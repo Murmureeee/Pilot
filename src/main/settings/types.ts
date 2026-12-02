@@ -76,6 +76,7 @@ export interface Settings {
   mcpOAuth?: Record<string, McpOAuthCredential>;
   importedPlugins?: ImportedPlugin[];
   pluginMarketplaces?: PluginMarketplaceSource[];
+  mcpRegistrySources?: string[];
   /** 用户在界面确认后清除。 */
   recoveredFrom?: string;
   /** 只在内存中保留，供用户修复文件访问后重试。 */

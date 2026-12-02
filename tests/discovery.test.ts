@@ -1,9 +1,44 @@
 // @env node
 import { describe, expect, it, vi } from "vitest";
 
-import { searchMcpRegistry } from "../src/main/discovery/registry";
+import {
+  addMcpRegistrySource,
+  listMcpRegistrySources,
+  mcpRegistrySearchAddress,
+  removeMcpRegistrySource,
+  searchMcpRegistry,
+} from "../src/main/discovery/registry";
+import { MCP_REGISTRY_SERVERS_URL } from "../src/shared/discovery";
 
 describe("MCP Registry discovery", () => {
+  it("searches registered custom endpoints while keeping the official source available", async () => {
+    const address = "https://example.test/team/v0.1/servers";
+    const settings = addMcpRegistrySource({ providers: [], activeProviderId: "" }, address);
+    expect(listMcpRegistrySources(settings).map(({ location }) => location)).toEqual([
+      MCP_REGISTRY_SERVERS_URL,
+      address,
+    ]);
+    expect(addMcpRegistrySource(settings, address)).toBe(settings);
+    expect(addMcpRegistrySource(settings, MCP_REGISTRY_SERVERS_URL)).toBe(settings);
+    expect(removeMcpRegistrySource(settings, MCP_REGISTRY_SERVERS_URL)).toBe(settings);
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ servers: [] }));
+    await searchMcpRegistry("docs", undefined, fetch, mcpRegistrySearchAddress(settings, address));
+    expect(fetch.mock.calls[0][0].toString()).toBe(
+      address + "?version=latest&limit=24&search=docs",
+    );
+    const removed = removeMcpRegistrySource(settings, address);
+    expect(() => mcpRegistrySearchAddress(removed, address)).toThrow(/来源已移除/);
+    for (const invalid of [
+      "file:///tmp/servers",
+      "https://secret@example.test/v0.1/servers",
+      "https://example.test/v0.1/servers?token=value",
+      "https://example.test/",
+    ])
+      expect(() => addMcpRegistrySource(settings, invalid)).toThrow(/完整/);
+  });
+
   it("uses the official latest-version search and forwards the pagination cursor", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()

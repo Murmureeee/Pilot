@@ -128,6 +128,11 @@ describe("IPC contract", () => {
     expect(IPC.settingsBrowsePluginMarketplace).toBe("settings:browse-plugin-marketplace");
     expect(IPC.settingsRemovePluginMarketplace).toBe("settings:remove-plugin-marketplace");
     expect(IPC.settingsSearchMcpRegistry).toBe("settings:search-mcp-registry");
+    expect(IPC.settingsMcpRegistrySources).toBe("settings:mcp-registry-sources");
+    expect(IPC.settingsAddMcpRegistrySource).toBe("settings:add-mcp-registry-source");
+    expect(IPC.settingsRemoveMcpRegistrySource).toBe("settings:remove-mcp-registry-source");
+    expect(IPC.settingsSearchMarketplaceSkills).toBe("settings:search-marketplace-skills");
+    expect(IPC.settingsResolveMarketplaceSkill).toBe("settings:resolve-marketplace-skill");
   });
 
   it("exposes Phase 3 wrap-up channels (重命名/删除/清空队列/数据目录/标题栏主题)", () => {

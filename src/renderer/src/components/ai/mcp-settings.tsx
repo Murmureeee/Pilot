@@ -75,10 +75,14 @@ export function McpSettings({
   composerId,
   locale,
   workingDirectory,
+  marketplace = false,
+  onDiscover,
 }: {
   composerId: string | null;
   locale: Locale;
   workingDirectory: string | null;
+  marketplace?: boolean;
+  onDiscover?(): void;
 }): JSX.Element {
   const [report, setReport] = useState<ImportReport | null>(null);
   const [servers, setServers] = useState<McpServerInfo[]>([]);
@@ -86,19 +90,18 @@ export function McpSettings({
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState("");
   const [headers, setHeaders] = useState("");
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(!marketplace);
   const [error, setError] = useState<string | null>(null);
   const [remove, setRemove] = useState<McpServerInfo | null>(null);
-  const [discovering, setDiscovering] = useState(false);
   const [registry, setRegistry] = useState<RegistryDraft>();
   const [registrySaved, setRegistrySaved] = useState(false);
-  const discoveryButton = useRef<HTMLButtonElement>(null);
   const registryTrigger = useRef<HTMLButtonElement>(null);
 
   const errorText = (err: unknown): string =>
     localizeError(err instanceof Error ? err.message : String(err), locale);
 
   useEffect(() => {
+    if (marketplace) return;
     let live = true;
     void window.pi.mcpList().then(
       (items) => {
@@ -117,7 +120,7 @@ export function McpSettings({
     return () => {
       live = false;
     };
-  }, []);
+  }, [marketplace]);
 
   const run = async (operation: () => Promise<McpServerInfo[]>): Promise<void> => {
     setBusy(true);
@@ -262,20 +265,12 @@ export function McpSettings({
 
   return (
     <div className="grid gap-3">
-      {discovering ? (
-        <>
-          <McpRegistryDiscovery
-            locale={locale}
-            saved={registrySaved}
-            onSelect={useRegistryConnection}
-            onBack={() => {
-              setDiscovering(false);
-              setRegistrySaved(false);
-              setError(null);
-              requestAnimationFrame(() => discoveryButton.current?.focus());
-            }}
-          />
-        </>
+      {marketplace ? (
+        <McpRegistryDiscovery
+          locale={locale}
+          saved={registrySaved}
+          onSelect={useRegistryConnection}
+        />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -294,12 +289,7 @@ export function McpSettings({
                 void run(() => window.pi.mcpList());
               }}
             />
-            <Button
-              ref={discoveryButton}
-              variant="outline"
-              size="sm"
-              onClick={() => setDiscovering(true)}
-            >
+            <Button variant="outline" size="sm" onClick={onDiscover}>
               <CompassIcon data-icon="inline-start" /> {t("发现 MCP 服务", locale)}
             </Button>
           </div>

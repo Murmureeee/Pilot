@@ -10,7 +10,14 @@ import {
   listPluginMarketplaces,
   rememberMarketplace,
 } from "../discovery/marketplace";
-import { searchMcpRegistry } from "../discovery/registry";
+import {
+  addMcpRegistrySource,
+  listMcpRegistrySources,
+  mcpRegistrySearchAddress,
+  removeMcpRegistrySource,
+  searchMcpRegistry,
+} from "../discovery/registry";
+import { resolveSkillMarketplaceSource, searchSkillsMarketplace } from "../discovery/skills";
 import {
   importedPlugins,
   prepareExternalImport,
@@ -150,8 +157,37 @@ export function registerIntegrationRoutes(
       ctx.saveSettings({ ...current, pluginMarketplaces: next });
     return listPluginMarketplaces(ctx.getSettings());
   });
-  handle(IPC.settingsSearchMcpRegistry, (_event, query, cursor) =>
-    searchMcpRegistry(query, cursor, ctx.request),
+  handle(IPC.settingsMcpRegistrySources, () => listMcpRegistrySources(ctx.getSettings()));
+  handle(IPC.settingsAddMcpRegistrySource, async (_event, location) => {
+    const current = ctx.getSettings();
+    const pending = addMcpRegistrySource(current, location);
+    if (current !== pending) {
+      await searchMcpRegistry("", undefined, ctx.request, pending.mcpRegistrySources?.at(-1));
+      const latest = ctx.getSettings();
+      const next = addMcpRegistrySource(latest, location);
+      if (latest !== next) ctx.saveSettings(next);
+    }
+    return listMcpRegistrySources(ctx.getSettings());
+  });
+  handle(IPC.settingsRemoveMcpRegistrySource, (_event, location) => {
+    const current = ctx.getSettings();
+    const next = removeMcpRegistrySource(current, location);
+    if (current !== next) ctx.saveSettings(next);
+    return listMcpRegistrySources(ctx.getSettings());
+  });
+  handle(IPC.settingsSearchMcpRegistry, (_event, query, cursor, location) =>
+    searchMcpRegistry(
+      query,
+      cursor,
+      ctx.request,
+      mcpRegistrySearchAddress(ctx.getSettings(), location),
+    ),
+  );
+  handle(IPC.settingsSearchMarketplaceSkills, (_event, query) =>
+    searchSkillsMarketplace(query, ctx.request),
+  );
+  handle(IPC.settingsResolveMarketplaceSkill, (_event, source, skillId) =>
+    resolveSkillMarketplaceSource(source, skillId),
   );
 
   handle(IPC.settingsMcpList, () => listMcp());

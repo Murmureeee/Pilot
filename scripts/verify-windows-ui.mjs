@@ -145,11 +145,24 @@ let oauthFixture;
 let instructionSession;
 let memorySession;
 let verificationSession;
-try {
+async function runMarketplaceScenes() {
+  mkdirSync(discoveryProfile);
+  await withApp(discoveryProfile, async (page, window, app) => {
+    await runScene("Open the Extensions Marketplace and preview and confirm plugin, skill, and MCP changes", () =>
+      verifyDiscovery(page, window, app, discoveryMarket),
+    );
+  });
+  await withApp(discoveryProfile, async (page, _window, app) => {
+    await runScene("Restore marketplace sources, installed items, and the hidden shortcut after restarting", () =>
+      verifyRestoredDiscovery(page, app, discoveryMarket),
+    );
+  });
+}
+
+async function runDesktopScenes() {
   mkdirSync(profile);
   mkdirSync(utilityProfile);
   mkdirSync(pluginProfile);
-  mkdirSync(discoveryProfile);
   mkdirSync(projectConfigProfile);
   mkdirSync(oauthProfile);
   mkdirSync(diagnosticsProfile);
@@ -374,16 +387,7 @@ try {
       verifyRestoredPluginPackages(page, pluginFixture, pluginProfile),
     );
   });
-  await withApp(discoveryProfile, async (page, window, app) => {
-    await runScene("Browse a Git marketplace and review MCP Registry configurations", () =>
-      verifyDiscovery(page, window, app, discoveryMarket),
-    );
-  });
-  await withApp(discoveryProfile, async (page) => {
-    await runScene("Restore marketplace and MCP settings and remove the source independently", () =>
-      verifyRestoredDiscovery(page),
-    );
-  });
+  await runMarketplaceScenes();
   let trustedSession;
   await withApp(projectConfigProfile, async (page, window) => {
     await runScene("Review project sources, skip trust, then use a project MCP service and verification", async () => {
@@ -454,6 +458,11 @@ try {
       verifyBackupRestored(page, app, backup, true),
     );
   });
+}
+
+try {
+  if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
+  else await runDesktopScenes();
 } finally {
   try {
     await Promise.all([model?.close(), oauthFixture?.close()]);

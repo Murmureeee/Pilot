@@ -11,6 +11,7 @@ export interface GitPluginSource {
   path?: string;
   ref?: string;
   sha?: string;
+  skill?: string;
 }
 
 export type PluginPackageSource = GitPluginSource | { kind: "directory" | "zip"; location: string };

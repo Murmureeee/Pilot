@@ -5,6 +5,19 @@ import type { McpTransportConfig } from "./mcp";
 export const MCP_REGISTRY_SERVERS_URL = "https://registry.modelcontextprotocol.io/v0.1/servers";
 export const MCP_REGISTRY_MIN_QUERY = 3;
 
+export interface McpRegistrySource {
+  location: string;
+  name: string;
+  builtIn?: boolean;
+}
+
+export interface SkillMarketplaceEntry {
+  id: string;
+  name: string;
+  source: string;
+  installs: number;
+}
+
 export interface PluginMarketplaceSource {
   location: string;
   name: string;

@@ -13,7 +13,6 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { SkillMeta } from "@shared/contract";
 import type { ImportReport } from "@shared/imports";
 
-import { PluginMarketplace } from "./PluginMarketplace";
 import { SkillDetailsDialog } from "./SkillDetailsDialog";
 
 function messageOf(cause: unknown): string {
@@ -23,9 +22,11 @@ function messageOf(cause: unknown): string {
 export function SkillSettings({
   composerId,
   workingDirectory,
+  onDiscover,
 }: {
   composerId: string;
   workingDirectory: string | null;
+  onDiscover(): void;
 }): JSX.Element {
   const locale = useLocale();
   const [skills, setSkills] = useState<SkillMeta[] | null>(null);
@@ -34,10 +35,8 @@ export function SkillSettings({
   const [pending, setPending] = useState(false);
   const [target, setTarget] = useState<SkillMeta | null>(null);
   const [open, setOpen] = useState(false);
-  const [discovering, setDiscovering] = useState(false);
   const importButton = useRef<HTMLButtonElement>(null);
   const detailButton = useRef<HTMLButtonElement>(null);
-  const discoveryButton = useRef<HTMLButtonElement>(null);
 
   const run = async (action: () => Promise<SkillMeta[] | null>): Promise<void> => {
     setError(null);
@@ -67,19 +66,6 @@ export function SkillSettings({
     };
   }, [composerId]);
 
-  if (discovering) {
-    return (
-      <PluginMarketplace
-        locale={locale}
-        onInstalled={() => void run(() => window.pi.skillsList(composerId))}
-        onBack={() => {
-          setDiscovering(false);
-          requestAnimationFrame(() => discoveryButton.current?.focus());
-        }}
-      />
-    );
-  }
-
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -101,13 +87,8 @@ export function SkillSettings({
             void run(() => window.pi.skillsList(composerId));
           }}
         />
-        <Button
-          ref={discoveryButton}
-          variant="outline"
-          size="sm"
-          onClick={() => setDiscovering(true)}
-        >
-          <CompassIcon data-icon="inline-start" /> {t("发现插件", locale)}
+        <Button variant="outline" size="sm" onClick={onDiscover}>
+          <CompassIcon data-icon="inline-start" /> {t("发现技能", locale)}
         </Button>
         <Button
           variant="ghost"

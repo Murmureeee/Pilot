@@ -16,6 +16,7 @@ import { VERIFICATION_KINDS, type ExternalEditor } from "../../shared/contract";
 import { isMcpOAuthCallbackUrl } from "../../shared/mcp";
 import { WEB_DOMAIN_PATTERN } from "../../shared/web";
 import { SETTINGS_FILE_NAME, SETTINGS_FORMAT_VERSION } from "../constants";
+import { REGISTRY_SOURCE_LIMIT } from "../discovery/constants";
 import { formatVersion } from "../storage-format";
 import { normalizeModelCatalog } from "./models";
 import type { Settings } from "./types";
@@ -160,6 +161,12 @@ export const gitPluginSourceSchema = z.strictObject({
     .string()
     .regex(/^[a-f0-9]{40}$/)
     .optional(),
+  skill: z
+    .string()
+    .min(1)
+    .max(200)
+    .refine((name) => !!name.trim() && !/[\p{Cc}\p{Cf}]/u.test(name))
+    .optional(),
 });
 
 export const pluginPackageSourceSchema = z.discriminatedUnion("kind", [
@@ -255,6 +262,7 @@ const storedSettings = z.looseObject({
       }),
     )
     .optional(),
+  mcpRegistrySources: z.array(z.string().url().max(2048)).max(REGISTRY_SOURCE_LIMIT).optional(),
   recoveredFrom: optionalText,
   recoveryBlocked: z.never().optional(),
   upgradeRequired: z.never().optional(),

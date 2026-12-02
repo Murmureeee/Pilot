@@ -1,5 +1,37 @@
 // @env browser
 export const EN_MESSAGES: Record<string, string> = {
+  扩展市场: "Extensions Marketplace",
+  隐藏扩展市场: "Hide Extensions Marketplace",
+  在左侧导航栏显示扩展市场: "Show Extensions Marketplace in the left navigation",
+  "浏览和预览可安装的插件、技能和 MCP 服务。":
+    "Browse plugins, skills, and MCP servers before installing.",
+  发现技能: "Discover skills",
+  安装技能: "Install skill",
+  "核对技能来源和文件。安装后可以在插件设置中启用。":
+    "Review the skill source and files. You can enable it in Plugins settings after installation.",
+  "正在读取技能…": "Loading skill…",
+  "搜索 skills.sh": "Search skills.sh",
+  "正在搜索 skills.sh…": "Searching skills.sh…",
+  没有匹配的技能: "No matching skills",
+  "安装次数 {0}": "{0} installs",
+  "技能已安装，可在插件设置中启用。": "Skill installed. Enable it in Plugins settings.",
+  "添加 MCP Registry": "Add an MCP registry",
+  "正在读取市场来源…": "Loading marketplace sources…",
+  "官方 MCP Registry": "Official MCP Registry",
+  "请输入完整的 MCP Registry 服务目录地址。": "Enter the full MCP Registry servers endpoint.",
+  "该 MCP Registry 来源已移除。请选择其他来源。":
+    "This MCP Registry source was removed. Choose another source.",
+  "已达到 MCP Registry 来源数量上限。请先移除一个来源。":
+    "The MCP Registry source limit has been reached. Remove a source first.",
+  "无法搜索 skills.sh。请检查连接后重试。":
+    "Couldn't search skills.sh. Check your connection and try again.",
+  "skills.sh 返回了无法读取的目录。请重试。":
+    "skills.sh returned an unreadable catalog. Try again.",
+  "无法读取技能来源。请检查连接和 Git 后重试。":
+    "Couldn't read the skill source. Check your connection and Git, then try again.",
+  "技能来源中找不到同名的 SKILL.md。": "No SKILL.md with this skill name was found in the source.",
+  "技能来源中存在多个同名的 SKILL.md。请从 Git 地址指定目录。":
+    "Multiple SKILL.md files use this skill name. Specify a directory when installing from Git.",
   定时任务: "Scheduled tasks",
   "管理 Pilot 运行期间执行的只读任务。": "Manage read-only tasks that run while Pilot is open.",
   调度: "Scheduling",

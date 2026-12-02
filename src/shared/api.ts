@@ -79,12 +79,19 @@ import type {
   WorkspaceReferenceRequest,
 } from "./contract";
 import type { DesktopBackgroundSetting, DesktopBackgroundState } from "./desktop-background";
-import type { McpRegistryPage, PluginMarketplace, PluginMarketplaceSource } from "./discovery";
+import type {
+  McpRegistryPage,
+  McpRegistrySource,
+  PluginMarketplace,
+  PluginMarketplaceSource,
+  SkillMarketplaceEntry,
+} from "./discovery";
 import type {
   ExternalImportKind,
   ExternalImportPreview,
   ImportedPluginInfo,
   ImportReport,
+  GitPluginSource,
   PluginPackagePreview,
   PluginPackageSource,
 } from "./imports";
@@ -337,7 +344,12 @@ export interface PiApi {
   pluginMarketplaces(): Promise<PluginMarketplaceSource[]>;
   browsePluginMarketplace(location: string, remember: boolean): Promise<PluginMarketplace>;
   removePluginMarketplace(location: string): Promise<PluginMarketplaceSource[]>;
-  searchMcpRegistry(query: string, cursor?: string): Promise<McpRegistryPage>;
+  mcpRegistrySources(): Promise<McpRegistrySource[]>;
+  addMcpRegistrySource(location: string): Promise<McpRegistrySource[]>;
+  removeMcpRegistrySource(location: string): Promise<McpRegistrySource[]>;
+  searchMcpRegistry(query: string, cursor?: string, location?: string): Promise<McpRegistryPage>;
+  searchMarketplaceSkills(query: string): Promise<SkillMarketplaceEntry[]>;
+  resolveMarketplaceSkill(source: string, skillId: string): Promise<GitPluginSource>;
   /** 技能列表（FR-5.8）：扫描 userData/skills/ + 合并启停状态 */
   skillsList(composerId: string): Promise<SkillMeta[]>;
   skillsRead(composerId: string, id: string, directory: string): Promise<string>;

@@ -17,21 +17,11 @@ import { localizeError, t } from "@renderer/lib/i18n";
 import type { Locale } from "@shared/contract";
 import type { PluginMarketplace as Catalog, PluginMarketplaceSource } from "@shared/discovery";
 
-import { DiscoveryHeading } from "./DiscoveryHeading";
-
 function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-export function PluginMarketplace({
-  locale,
-  onBack,
-  onInstalled,
-}: {
-  locale: Locale;
-  onBack(): void;
-  onInstalled(): void;
-}): JSX.Element {
+export function PluginMarketplace({ locale }: { locale: Locale }): JSX.Element {
   const [sources, setSources] = useState<PluginMarketplaceSource[]>([]);
   const [selected, setSelected] = useState("");
   const [address, setAddress] = useState("");
@@ -43,19 +33,24 @@ export function PluginMarketplace({
 
   useEffect(() => {
     let live = true;
-    void window.pi.pluginMarketplaces().then(
-      (next) => {
+    const load = async (): Promise<void> => {
+      try {
+        const next = await window.pi.pluginMarketplaces();
         if (!live) return;
+        const location = next[0]?.location ?? "";
         setSources(next);
-        setSelected(next[0]?.location ?? "");
-        setBusy(false);
-      },
-      (cause: unknown) => {
-        if (!live) return;
-        setError(messageOf(cause));
-        setBusy(false);
-      },
-    );
+        setSelected(location);
+        if (location) {
+          const first = await window.pi.browsePluginMarketplace(location, false);
+          if (live) setCatalog(first);
+        }
+      } catch (cause) {
+        if (live) setError(messageOf(cause));
+      } finally {
+        if (live) setBusy(false);
+      }
+    };
+    void load();
     return () => {
       live = false;
     };
@@ -108,11 +103,6 @@ export function PluginMarketplace({
   );
   return (
     <section className="grid min-w-0 gap-4" data-discovery="plugins">
-      <DiscoveryHeading
-        title={t("插件市场", locale)}
-        back={t("返回技能", locale)}
-        onBack={onBack}
-      />
       <div className="grid min-w-0 gap-2">
         <label htmlFor="plugin-marketplace-source" className="text-sm font-medium">
           {t("市场来源", locale)}
@@ -247,7 +237,6 @@ export function PluginMarketplace({
                     source={entry.source}
                     disabled={busy}
                     onInstalled={(_items, updated) => {
-                      onInstalled();
                       setNotice(
                         updated
                           ? "插件已更新，当前处于停用状态。"

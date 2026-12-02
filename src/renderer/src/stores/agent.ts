@@ -34,7 +34,7 @@ import { applyAgentEvent, initialAgentUiState, type AgentUiState } from "../adap
 import { showFeedback, showFeedbackError } from "../lib/feedback";
 import { currentLocale } from "../lib/i18n";
 import { initialNavState, moveNav, peekNav, pushNav, type NavState } from "../lib/nav";
-import type { ChatFind, ProjectSelection, SettingsSection } from "../lib/types";
+import type { ChatFind, MarketplaceTab, ProjectSelection, SettingsSection } from "../lib/types";
 
 type View = "chat" | "settings";
 
@@ -54,6 +54,7 @@ interface AgentStore extends AgentUiState {
   view: View;
   /** 设置页当前分区（侧栏导航与设置内容共用） */
   settingsSection: SettingsSection;
+  marketplaceTab: MarketplaceTab;
   initialized: boolean;
   paletteOpen: boolean;
   chatFind: ChatFind | null;
@@ -61,6 +62,8 @@ interface AgentStore extends AgentUiState {
   setPaletteOpen(open: boolean): void;
   setChatFind(find: ChatFind | null): void;
   setSettingsSection(section: SettingsSection): void;
+  openMarketplace(tab?: MarketplaceTab): void;
+  setMarketplaceTab(tab: MarketplaceTab): void;
   /** 保存全局人设/自定义指令（"" = 清空） */
   savePersona(text: string): Promise<void>;
   /** 会话级人设覆盖（null = 清除回落全局） */
@@ -286,6 +289,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   projectError: null,
   view: "chat",
   settingsSection: "general",
+  marketplaceTab: "plugins",
   initialized: false,
   paletteOpen: false,
   chatFind: null,
@@ -295,6 +299,13 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   setChatFind: (chatFind) => set({ chatFind }),
   setSettingsSection: (section) => set({ settingsSection: section }),
+  openMarketplace: (tab) =>
+    set((state) => ({
+      view: "settings",
+      settingsSection: "marketplace",
+      marketplaceTab: tab ?? state.marketplaceTab,
+    })),
+  setMarketplaceTab: (marketplaceTab) => set({ marketplaceTab }),
 
   savePersona: async (text) => {
     const s = get().settings;

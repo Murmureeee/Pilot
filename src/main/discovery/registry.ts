@@ -4,14 +4,20 @@ import {
   type McpRegistryConnection,
   type McpRegistryEntry,
   type McpRegistryPage,
+  type McpRegistrySource,
 } from "../../shared/discovery";
 import { object } from "../external-import/sources";
 import type { ConfigObject } from "../external-import/types";
+import type { Settings } from "../settings/types";
 import {
   REGISTRY_INVALID,
+  REGISTRY_INVALID_SOURCE,
   REGISTRY_MAX_BYTES,
   REGISTRY_METADATA,
   REGISTRY_PAGE_SIZE,
+  REGISTRY_SOURCE_LIMIT,
+  REGISTRY_SOURCE_LIST_FULL,
+  REGISTRY_SOURCE_MISSING,
   REGISTRY_TIMEOUT,
   REGISTRY_UNAVAILABLE,
 } from "./constants";
@@ -21,6 +27,66 @@ const envName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const headerName = /^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/;
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
 const packageVersion = /^[0-9][\w.+!-]*$/;
+
+function registryAddress(input: string): URL | undefined {
+  const address = URL.parse(input);
+  if (
+    !address ||
+    !["http:", "https:"].includes(address.protocol) ||
+    address.username ||
+    address.password ||
+    address.search ||
+    address.hash ||
+    !address.pathname.endsWith("/servers")
+  )
+    return;
+  return address;
+}
+
+export function listMcpRegistrySources(settings: Settings): McpRegistrySource[] {
+  const sources = new Map<string, McpRegistrySource>([
+    [
+      MCP_REGISTRY_SERVERS_URL,
+      { location: MCP_REGISTRY_SERVERS_URL, name: "官方 MCP Registry", builtIn: true },
+    ],
+  ]);
+  for (const input of settings.mcpRegistrySources ?? []) {
+    const address = registryAddress(input);
+    if (address && !sources.has(address.href)) {
+      sources.set(address.href, {
+        location: address.href,
+        name: address.host + address.pathname,
+      });
+    }
+  }
+  return [...sources.values()];
+}
+
+export function mcpRegistrySearchAddress(settings: Settings, input?: string): string | undefined {
+  if (input === undefined) return;
+  const location = registryAddress(input)?.href;
+  if (!location || !listMcpRegistrySources(settings).some((source) => source.location === location))
+    throw new Error(REGISTRY_SOURCE_MISSING);
+  return location;
+}
+
+export function addMcpRegistrySource(settings: Settings, input: string): Settings {
+  const address = registryAddress(input);
+  if (!address) throw new Error(REGISTRY_INVALID_SOURCE);
+  const sources = listMcpRegistrySources(settings);
+  if (sources.some((source) => source.location === address.href)) return settings;
+  const custom = sources.filter((source) => !source.builtIn).map((source) => source.location);
+  if (custom.length >= REGISTRY_SOURCE_LIMIT) throw new Error(REGISTRY_SOURCE_LIST_FULL);
+  return { ...settings, mcpRegistrySources: [...custom, address.href] };
+}
+
+export function removeMcpRegistrySource(settings: Settings, input: string): Settings {
+  const location = registryAddress(input)?.href;
+  const current = settings.mcpRegistrySources;
+  if (!current || !location || location === MCP_REGISTRY_SERVERS_URL) return settings;
+  const next = current.filter((source) => registryAddress(source)?.href !== location);
+  return next.length === current.length ? settings : { ...settings, mcpRegistrySources: next };
+}
 
 function records(value: unknown): ConfigObject[] {
   return Array.isArray(value) ? value.map(object) : [];
@@ -194,8 +260,9 @@ export async function searchMcpRegistry(
   query: string,
   cursor: string | undefined,
   request: typeof fetch,
+  location = MCP_REGISTRY_SERVERS_URL,
 ): Promise<McpRegistryPage> {
-  const url = new URL(MCP_REGISTRY_SERVERS_URL);
+  const url = new URL(location);
   url.searchParams.set("version", "latest");
   url.searchParams.set("limit", String(REGISTRY_PAGE_SIZE));
   if (query) url.searchParams.set("search", query);

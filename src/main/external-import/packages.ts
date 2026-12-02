@@ -56,7 +56,8 @@ function packageId(origin: PluginPackageSource): string {
     origin.kind === "git" && (origin.path || origin.ref || origin.sha)
       ? [origin.path ?? "", origin.ref ?? "", origin.sha ?? ""]
       : [];
-  return fingerprint("package", origin.kind, location, ...selectors);
+  const skill = origin.kind === "git" && origin.skill ? ["skill", origin.skill] : [];
+  return fingerprint("package", origin.kind, location, ...selectors, ...skill);
 }
 
 function assets(locations: ImportLocations, id: string): string {
@@ -194,10 +195,12 @@ function prepare(
     packagePath?.split("/").at(-1) ??
     source.location.replaceAll("\\", "/").replace(/\/$/, "").split(/[/:]/).at(-1) ??
     "plugin";
-  const manifest = readPackageManifest(root, label.replace(/\.(git|zip)$/i, ""), {
-    ...locations,
-    workspace: undefined,
-  });
+  const manifest = readPackageManifest(
+    root,
+    label.replace(/\.(git|zip)$/i, ""),
+    { ...locations, workspace: undefined },
+    source.kind === "git" ? source.skill : undefined,
+  );
   const id = packageId(source);
   if (replacing && replacing !== id) throw new Error(PACKAGE_CHANGED);
   const previous = settings.importedPlugins?.find((entry) => entry.id === id);

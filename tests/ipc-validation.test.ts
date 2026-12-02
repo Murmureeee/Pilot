@@ -187,6 +187,11 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.settingsBrowsePluginMarketplace]: ["https://example.test/market.git", true],
   [IPC.settingsRemovePluginMarketplace]: ["https://example.test/market.git"],
   [IPC.settingsSearchMcpRegistry]: ["filesystem"],
+  [IPC.settingsMcpRegistrySources]: [],
+  [IPC.settingsAddMcpRegistrySource]: ["https://example.test/v0.1/servers"],
+  [IPC.settingsRemoveMcpRegistrySource]: ["https://example.test/v0.1/servers"],
+  [IPC.settingsSearchMarketplaceSkills]: ["review"],
+  [IPC.settingsResolveMarketplaceSkill]: ["example/skills", "review"],
   [IPC.skillsList]: [sessionId],
   [IPC.skillsRead]: [
     sessionId,
@@ -252,6 +257,15 @@ describe("IPC argument validation", () => {
       "search",
       "next",
     ]);
+    const registry = "https://example.test/v0.1/servers";
+    expect(parseIpcArgs(IPC.settingsSearchMcpRegistry, ["", undefined, registry])).toEqual([
+      "",
+      undefined,
+      registry,
+    ]);
+    expect(() => parseIpcArgs(IPC.settingsSearchMarketplaceSkills, ["  "])).toThrow(
+      /Invalid IPC arguments/,
+    );
     expect(() => parseIpcArgs(IPC.settingsSearchMcpRegistry, ["ab"])).toThrow(
       /Invalid IPC arguments/,
     );

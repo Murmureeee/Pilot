@@ -10,6 +10,7 @@ import {
   HardDriveIcon,
   InfoIcon,
   KeyboardIcon,
+  LayoutGridIcon,
   PaletteIcon,
   PlugIcon,
   SearchIcon,
@@ -48,6 +49,7 @@ const SETTINGS_NAV: {
   {
     label: "集成",
     items: [
+      { id: "marketplace", icon: LayoutGridIcon },
       { id: "skills", icon: BlocksIcon },
       { id: "mcp", icon: PlugIcon },
       { id: "imports", icon: DownloadIcon },

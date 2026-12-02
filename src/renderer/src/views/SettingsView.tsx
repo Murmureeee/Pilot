@@ -7,6 +7,7 @@ import {
   SettingsRecoveryNotice,
   StorageUpgradeNotice,
 } from "@renderer/components/ai/settings-recovery-notice";
+import { Switch } from "@renderer/components/ui/switch";
 import { SETTINGS_SECTION_DESCRIPTIONS, SETTINGS_SECTION_LABELS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -17,21 +18,33 @@ import { AppearanceSettings } from "./settings/AppearanceSettings";
 import { ArchivedSettings } from "./settings/ArchivedSettings";
 import { DataSettings } from "./settings/DataSettings";
 import { GeneralSettings } from "./settings/GeneralSettings";
+import { MarketplaceView } from "./settings/MarketplaceView";
 import { PermissionSettings } from "./settings/PermissionSettings";
 import { PersonalizationSettings } from "./settings/PersonalizationSettings";
 import { ProviderSettings } from "./settings/ProviderSettings";
 import { ScheduledTaskSettings } from "./settings/ScheduledTaskSettings";
+import { SettingsItem } from "./settings/SettingsGroup";
 import { ShortcutSettings } from "./settings/ShortcutSettings";
 import { SkillSettings } from "./settings/SkillSettings";
 import { UsageSettings } from "./settings/UsageSettings";
 
-export function SettingsView(): JSX.Element {
+export function SettingsView({
+  marketplaceShortcut,
+  onMarketplaceShortcutChange,
+}: {
+  marketplaceShortcut: boolean;
+  onMarketplaceShortcutChange(visible: boolean): void;
+}): JSX.Element {
   const settings = useAgentStore((s) => s.settings);
   const sessionStorageUpgrade = useAgentStore((s) => s.sessionStorageUpgrade);
   const locale = useLocale();
   const section = useAgentStore((s) => s.settingsSection);
+  const marketplaceTab = useAgentStore((s) => s.marketplaceTab);
+  const openMarketplace = useAgentStore((s) => s.openMarketplace);
+  const setMarketplaceTab = useAgentStore((s) => s.setMarketplaceTab);
   const composerId = useAgentStore((s) => s.composerId);
   const scroller = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const previousSection = useRef(section);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const workingDirectory = settings?.workingDirectory ?? null;
@@ -43,6 +56,7 @@ export function SettingsView(): JSX.Element {
   useEffect(() => {
     if (previousSection.current !== section) scroller.current?.scrollTo(0, 0);
     previousSection.current = section;
+    if (section === "marketplace") heading.current?.focus({ preventScroll: true });
   }, [section]);
 
   return (
@@ -53,6 +67,7 @@ export function SettingsView(): JSX.Element {
       <div className="workspace-column grid gap-8 pt-8 pb-12 sm:pt-10">
         <header className="grid gap-1.5">
           <h1
+            ref={heading}
             data-settings-heading
             tabIndex={-1}
             className="text-xl leading-tight font-semibold tracking-tight"
@@ -102,11 +117,31 @@ export function SettingsView(): JSX.Element {
 
         {section === "about" && <AboutSettings appInfo={appInfo} />}
 
+        {section === "marketplace" && (
+          <div className="grid min-w-0 gap-6">
+            <div className="settings-list">
+              <SettingsItem
+                label={t("在左侧导航栏显示扩展市场", locale)}
+                htmlFor="settings-marketplace-shortcut"
+              >
+                <Switch
+                  id="settings-marketplace-shortcut"
+                  aria-label={t("在左侧导航栏显示扩展市场", locale)}
+                  checked={marketplaceShortcut}
+                  onCheckedChange={onMarketplaceShortcutChange}
+                />
+              </SettingsItem>
+            </div>
+            <MarketplaceView locale={locale} tab={marketplaceTab} onTabChange={setMarketplaceTab} />
+          </div>
+        )}
+
         {section === "skills" && composerId && (
           <SkillSettings
             key={composerId}
             composerId={composerId}
             workingDirectory={workingDirectory}
+            onDiscover={() => openMarketplace("skills")}
           />
         )}
 
@@ -115,6 +150,7 @@ export function SettingsView(): JSX.Element {
             composerId={composerId}
             locale={locale}
             workingDirectory={workingDirectory}
+            onDiscover={() => openMarketplace("mcp")}
           />
         )}
 

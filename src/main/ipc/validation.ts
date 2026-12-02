@@ -36,6 +36,14 @@ import type { IpcChannel } from "./types";
 const none = z.tuple([]);
 const id = z.string().min(1);
 const nonBlank = z.string().refine((value) => value.trim().length > 0);
+const marketplaceText = (max: number): z.ZodType<string> =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((value) => !/[\0\r\n]/.test(value));
+const registryAddress = z.string().trim().min(1).max(2048);
 const gitBranchName = z
   .string()
   .min(1)
@@ -422,6 +430,11 @@ const inputs = {
   [IPC.settingsPluginMarketplaces]: none,
   [IPC.settingsBrowsePluginMarketplace]: z.tuple([pluginLocationSchema, z.boolean()]),
   [IPC.settingsRemovePluginMarketplace]: z.tuple([pluginLocationSchema]),
+  [IPC.settingsMcpRegistrySources]: none,
+  [IPC.settingsAddMcpRegistrySource]: z.tuple([registryAddress]),
+  [IPC.settingsRemoveMcpRegistrySource]: z.tuple([registryAddress]),
+  [IPC.settingsSearchMarketplaceSkills]: z.tuple([marketplaceText(200)]),
+  [IPC.settingsResolveMarketplaceSkill]: z.tuple([marketplaceText(180), marketplaceText(500)]),
   [IPC.settingsSearchMcpRegistry]: z.tuple([
     z
       .string()
@@ -436,6 +449,7 @@ const inputs = {
       .max(2048)
       .refine((cursor) => !cursor.includes("\0"))
       .optional(),
+    registryAddress.optional(),
   ]),
   [IPC.skillsList]: session,
   [IPC.skillsRead]: z.tuple([z.uuid(), mentionId, nonBlank]),

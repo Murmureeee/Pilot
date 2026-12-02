@@ -37,6 +37,7 @@ export function saveCollapsedProjects(directories: readonly string[]): void {
 const SIDEBAR_WIDTH_STORAGE_KEY = "pilot-sidebar-width";
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "pilot-sidebar-collapsed";
 const REVIEW_WIDTH_STORAGE_KEY = "pilot-review-width";
+const MARKETPLACE_SHORTCUT_STORAGE_KEY = "pilot-marketplace-shortcut";
 
 function readLayoutPreference(key: string): string | null {
   try {
@@ -71,6 +72,14 @@ export function loadSidebarCollapsed(): boolean {
 
 export function saveSidebarCollapsed(collapsed: boolean): void {
   writeLayoutPreference(SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
+}
+
+export function loadMarketplaceShortcut(): boolean {
+  return readLayoutPreference(MARKETPLACE_SHORTCUT_STORAGE_KEY) !== "false";
+}
+
+export function saveMarketplaceShortcut(visible: boolean): void {
+  writeLayoutPreference(MARKETPLACE_SHORTCUT_STORAGE_KEY, String(visible));
 }
 
 export function loadReviewWidth(): number | null {

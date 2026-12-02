@@ -246,10 +246,17 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.settingsBrowsePluginMarketplace, location, remember),
   removePluginMarketplace: (location) =>
     ipcRenderer.invoke(IPC.settingsRemovePluginMarketplace, location),
-  searchMcpRegistry: (query, cursor) =>
-    cursor === undefined
-      ? ipcRenderer.invoke(IPC.settingsSearchMcpRegistry, query)
-      : ipcRenderer.invoke(IPC.settingsSearchMcpRegistry, query, cursor),
+  mcpRegistrySources: () => ipcRenderer.invoke(IPC.settingsMcpRegistrySources),
+  addMcpRegistrySource: (location) =>
+    ipcRenderer.invoke(IPC.settingsAddMcpRegistrySource, location),
+  removeMcpRegistrySource: (location) =>
+    ipcRenderer.invoke(IPC.settingsRemoveMcpRegistrySource, location),
+  searchMcpRegistry: (query, cursor, location) =>
+    ipcRenderer.invoke(IPC.settingsSearchMcpRegistry, query, cursor, location),
+  searchMarketplaceSkills: (query) =>
+    ipcRenderer.invoke(IPC.settingsSearchMarketplaceSkills, query),
+  resolveMarketplaceSkill: (source, skillId) =>
+    ipcRenderer.invoke(IPC.settingsResolveMarketplaceSkill, source, skillId),
   pickWorkingDirectory: (locale: Locale) =>
     ipcRenderer.invoke(IPC.settingsPickWorkingDirectory, locale),
   skillsList: (composerId) =>

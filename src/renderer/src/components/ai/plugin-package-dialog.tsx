@@ -161,12 +161,14 @@ export function PluginPackageDialog({
   locale,
   pluginId,
   source,
+  resolveSkillSource,
   disabled,
   onInstalled,
 }: {
   locale: Locale;
   pluginId?: string;
   source?: PluginPackageSource;
+  resolveSkillSource?(): Promise<PluginPackageSource>;
   disabled: boolean;
   onInstalled(items: ImportedPluginInfo[], updated: boolean): void;
 }): JSX.Element {
@@ -187,13 +189,17 @@ export function PluginPackageDialog({
     if (open && preview) previewHeading.current?.focus();
   }, [open, preview]);
 
-  const load = async (source: PluginPackageSource | string): Promise<void> => {
+  const load = async (
+    source: PluginPackageSource | string | (() => Promise<PluginPackageSource>),
+  ): Promise<void> => {
     const ticket = ++request.current;
     setPreview(undefined);
     setBusy("preview");
     setError("");
     try {
-      const result = await window.pi.previewPluginPackage(source);
+      const resolved = typeof source === "function" ? await source() : source;
+      if (request.current !== ticket) return;
+      const result = await window.pi.previewPluginPackage(resolved);
       if (request.current === ticket) setPreview(result);
     } catch (reason) {
       if (request.current === ticket) reportError(reason);
@@ -236,7 +242,7 @@ export function PluginPackageDialog({
 
   const empty =
     preview && !preview.skills.length && !preview.templates.length && !preview.servers.length;
-  const suppliedSource = pluginId ?? source;
+  const suppliedSource = pluginId ?? source ?? resolveSkillSource;
   const retrySource = suppliedSource ?? preview?.source;
   return (
     <Dialog
@@ -254,7 +260,7 @@ export function PluginPackageDialog({
       <DialogTrigger
         render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
       >
-        {t(pluginId ? "检查更新" : source ? "预览安装" : "安装插件…", locale)}
+        {t(pluginId ? "检查更新" : suppliedSource ? "预览安装" : "安装插件…", locale)}
       </DialogTrigger>
       <DialogContent
         className="max-h-[calc(100dvh-1rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-4 sm:max-w-xl"
@@ -263,9 +269,16 @@ export function PluginPackageDialog({
         showCloseButton={busy !== "apply"}
       >
         <DialogHeader className="pr-8">
-          <DialogTitle>{t(pluginId ? "检查插件更新" : "安装插件", locale)}</DialogTitle>
+          <DialogTitle>
+            {t(pluginId ? "检查插件更新" : resolveSkillSource ? "安装技能" : "安装插件", locale)}
+          </DialogTitle>
           <DialogDescription>
-            {t("核对要安装的组件和 MCP 命令。安装或更新后，插件处于停用状态。", locale)}
+            {t(
+              resolveSkillSource
+                ? "核对技能来源和文件。安装后可以在插件设置中启用。"
+                : "核对要安装的组件和 MCP 命令。安装或更新后，插件处于停用状态。",
+              locale,
+            )}
           </DialogDescription>
         </DialogHeader>
         <div data-plugin-review className="min-h-0 min-w-0 [scrollbar-width:thin] overflow-y-auto">
@@ -321,7 +334,7 @@ export function PluginPackageDialog({
           )}
           {busy === "preview" && (
             <p className="py-2 text-xs text-muted-foreground" role="status">
-              {t("正在读取插件…", locale)}
+              {t(resolveSkillSource ? "正在读取技能…" : "正在读取插件…", locale)}
             </p>
           )}
           {preview && <Inventory preview={preview} locale={locale} heading={previewHeading} />}

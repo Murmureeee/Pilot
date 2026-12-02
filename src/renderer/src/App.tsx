@@ -31,9 +31,11 @@ import {
 } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
 import {
+  loadMarketplaceShortcut,
   loadReviewWidth,
   loadSidebarCollapsed,
   loadSidebarWidth,
+  saveMarketplaceShortcut,
   saveReviewWidth,
   saveSidebarCollapsed,
   saveSidebarWidth,
@@ -82,6 +84,11 @@ export default function App(): JSX.Element {
   const locale = useLocale();
   const setPaletteOpen = useAgentStore((s) => s.setPaletteOpen);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
+  const [marketplaceShortcut, setMarketplaceShortcut] = useState(loadMarketplaceShortcut);
+  const changeMarketplaceShortcut = (visible: boolean): void => {
+    setMarketplaceShortcut(visible);
+    saveMarketplaceShortcut(visible);
+  };
   const [collapsed, setCollapsed] = useState(loadSidebarCollapsed);
   const [dragging, setDragging] = useState(false);
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
@@ -470,7 +477,12 @@ export default function App(): JSX.Element {
       <div className="app-drag" aria-hidden="true" />
 
       <div className="col-span-2 flex min-h-0 pt-1.5 pr-2.5 pb-2.5">
-        <AppRail collapsed={sidebarCollapsed} onExpand={expandSidebar} />
+        <AppRail
+          collapsed={sidebarCollapsed}
+          onExpand={expandSidebar}
+          marketplaceShortcut={marketplaceShortcut}
+          onHideMarketplace={() => changeMarketplaceShortcut(false)}
+        />
         <ProjectDropTarget>
           {sidebarOverlay && (
             <button
@@ -530,7 +542,10 @@ export default function App(): JSX.Element {
               ) : (
                 <>
                   {!sidebarOverlay && <FeedbackBar />}
-                  <SettingsView />
+                  <SettingsView
+                    marketplaceShortcut={marketplaceShortcut}
+                    onMarketplaceShortcutChange={changeMarketplaceShortcut}
+                  />
                 </>
               )}
             </main>

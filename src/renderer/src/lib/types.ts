@@ -171,9 +171,12 @@ export type SettingsSection =
   | "usage"
   | "data"
   | "about"
+  | "marketplace"
   | "skills"
   | "mcp"
   | "imports";
+
+export type MarketplaceTab = "plugins" | "skills" | "mcp";
 
 export type SendKey = "enter" | "mod-enter";
 

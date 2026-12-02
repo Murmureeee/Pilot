@@ -184,6 +184,7 @@ function mergeSettingsInput(current: Settings, input: SettingsInput): Settings {
     mcpOAuth: current.mcpOAuth,
     importedPlugins: current.importedPlugins,
     pluginMarketplaces: current.pluginMarketplaces,
+    mcpRegistrySources: current.mcpRegistrySources,
     recoveredFrom: current.recoveredFrom,
     recoveryBlocked: current.recoveryBlocked,
     upgradeRequired: current.upgradeRequired,

@@ -10,8 +10,10 @@ import {
   PROMPT_TEMPLATE_NAME_PATTERN,
   PROMPT_TEMPLATE_TEXT_LIMIT,
 } from "../../shared/constants";
+import { parseSkillMarkdown } from "../agent-host/skills";
 import { within } from "./files";
 import {
+  PACKAGE_CHANGED,
   PACKAGE_ROOT_MARKERS,
   PACKAGE_SCRIPT,
   PACKAGE_UNSUPPORTED_LABELS,
@@ -115,12 +117,58 @@ function templatesOf(
   return result;
 }
 
+function packageFiles(root: string, paths: string[]): PackageManifest["files"] {
+  return paths.map((path) => ({
+    path: relative(root, path).split(sep).join("/"),
+    digest: createHash("sha256")
+      .update(String(statSync(path).mode & 0o111) + "\0")
+      .update(readFileSync(path))
+      .digest("hex"),
+  }));
+}
+
+function standaloneSkill(root: string, selected: string, paths: string[]): PackageManifest {
+  const skillFile = join(root, "SKILL.md");
+  if (
+    !paths.includes(skillFile) ||
+    parseSkillMarkdown("", readFileSync(skillFile, "utf8")).name !== selected
+  )
+    throw new Error(PACKAGE_CHANGED);
+  const otherSkills = [
+    ...new Set(
+      paths.filter((path) => path !== skillFile && basename(path) === "SKILL.md").map(dirname),
+    ),
+  ];
+  const files = packageFiles(
+    root,
+    paths.filter((path) => !otherSkills.some((directory) => within(directory, path))),
+  );
+  return {
+    root,
+    format: "skill",
+    name: selected,
+    files,
+    skillPaths: [root],
+    templates: [],
+    scripts: files.map(({ path }) => path).filter((path) => PACKAGE_SCRIPT.test(path)),
+    servers: {},
+    configFiles: new Set(otherSkills),
+    unsupported: [],
+  };
+}
+
 export function readPackageManifest(
   snapshot: string,
   fallbackName: string,
   locations: ImportLocations,
+  skill?: string,
 ): PackageManifest {
-  const root = packageRoot(snapshot);
+  const root = skill === undefined ? packageRoot(snapshot) : snapshot;
+  const paths = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
+  if (skill !== undefined) return standaloneSkill(root, skill, paths);
   const npm = json(join(root, "package.json"));
   const format = formatOf(root, npm);
   const issues: Parameters<typeof readPlugin>[4] = [];
@@ -132,10 +180,6 @@ export function readPackageManifest(
     issues,
   );
   const pi = object(npm.pi);
-  const paths = readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort();
   const skillFiles = paths.filter((path) => basename(path) === "SKILL.md");
   const skillPaths =
     format === "pi"
@@ -167,16 +211,7 @@ export function readPackageManifest(
     unsupported.add("npm 依赖");
   if (Object.keys(object(npm.scripts)).length) unsupported.add("npm 生命周期脚本");
   if (existsSync(join(root, ".gitmodules"))) unsupported.add("Git 子模块");
-  const files = paths.map((path) => {
-    const mode = statSync(path).mode & 0o111;
-    return {
-      path: relative(root, path).split(sep).join("/"),
-      digest: createHash("sha256")
-        .update(String(mode) + "\0")
-        .update(readFileSync(path))
-        .digest("hex"),
-    };
-  });
+  const files = packageFiles(root, paths);
   return {
     root,
     name,

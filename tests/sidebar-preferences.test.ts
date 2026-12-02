@@ -2,8 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
+  loadMarketplaceShortcut,
   loadSidebarCollapsed,
   loadSidebarWidth,
+  saveMarketplaceShortcut,
   saveSidebarCollapsed,
   saveSidebarWidth,
 } from "../src/renderer/src/lib/preferences";
@@ -17,6 +19,14 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("shows the marketplace shortcut by default and remembers hiding and restoring it", () => {
+  expect(loadMarketplaceShortcut()).toBe(true);
+  saveMarketplaceShortcut(false);
+  expect(loadMarketplaceShortcut()).toBe(false);
+  saveMarketplaceShortcut(true);
+  expect(loadMarketplaceShortcut()).toBe(true);
+});
 
 it("keeps the remembered width through collapse and expansion", () => {
   expect(loadSidebarWidth()).toBe(262);
