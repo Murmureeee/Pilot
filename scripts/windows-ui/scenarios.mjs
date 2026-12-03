@@ -3296,7 +3296,7 @@ export async function verifyMcpOAuth(page, window, app, fixture, profile) {
   assert.equal(fixture.seen.authorized, 0);
   let current = locales[0];
   let contrast = Infinity;
-  const row = page.locator(".settings-row").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const row = page.locator(`[data-managed-mcp="${id}"]`);
   const loginDialog = page.locator("[data-mcp-oauth-dialog]");
   for (const [size, zoom] of [[wide, 1], [narrow, 1], [narrow, 1.5]]) {
     await resize(page, window, size, zoom);
@@ -3344,9 +3344,7 @@ export async function verifyMcpOAuth(page, window, app, fixture, profile) {
 export async function verifyRestoredMcpOAuth(page, app, model, fixture, profile, server, project) {
   const nextBrowser = await interceptMcpBrowser(app);
   await openSettings(page, locales[1], "MCP servers");
-  const row = page.locator(".settings-row").filter({
-    has: page.getByRole("heading", { name: server.name, exact: true }),
-  });
+  const row = page.locator(`[data-managed-mcp="${server.id}"]`);
   await row.getByText("Signed in", { exact: true }).waitFor();
   await row.getByText(/Connected, 1 tool/).waitFor();
   assert.equal(fixture.seen.refreshed, 1);
