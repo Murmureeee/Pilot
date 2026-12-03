@@ -25,6 +25,7 @@ import {
   verifyBackupRestored,
   verifyBackupSameProfile,
   verifyCommandsAndTemplates,
+  verifyComposerSuggestions,
   verifyCredentialMigration,
   verifyDiagnostics,
   verifyDiscovery,
@@ -157,6 +158,18 @@ async function runMarketplaceScenes() {
       verifyRestoredDiscovery(page, app, discoveryMarket),
     );
   });
+}
+
+async function runComposerSuggestionScene() {
+  const suggestionProfile = join(scratch, "composer-suggestions-profile");
+  const suggestionProject = join(scratch, "composer-suggestions-project");
+  mkdirSync(suggestionProfile);
+  mkdirSync(suggestionProject);
+  await withApp(suggestionProfile, async (page, window) => {
+    await runScene("Align composer suggestions and select commands and files", () =>
+      verifyComposerSuggestions(page, window, suggestionProject),
+    );
+  }, suggestionProject);
 }
 
 async function runDesktopScenes() {
@@ -458,10 +471,12 @@ async function runDesktopScenes() {
       verifyBackupRestored(page, app, backup, true),
     );
   });
+  await runComposerSuggestionScene();
 }
 
 try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
+  else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else await runDesktopScenes();
 } finally {
   try {

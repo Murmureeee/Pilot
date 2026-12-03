@@ -7,7 +7,6 @@ import {
   CheckIcon,
   ClipboardListIcon,
   EyeIcon,
-  FileIcon,
   FolderIcon,
   ImageOffIcon,
   ImagePlusIcon,
@@ -70,6 +69,7 @@ import {
   quickMemoryText,
   trimPrompt,
 } from "@renderer/lib/composer-shortcuts";
+import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import type { ComposerSelection } from "@renderer/lib/composer/types";
 import {
   APPROVAL_MODE_OPTIONS,
@@ -106,7 +106,7 @@ import { effectiveModelCapabilities } from "@shared/model-capabilities";
 import { selectedCatalogModel } from "@shared/providers";
 
 import { ComposerModelControls } from "./composer-model-controls";
-import { ComposerCaretMenu, ComposerSuggestions } from "./composer-suggestions";
+import { ComposerSuggestionPopover, ComposerSuggestions } from "./composer-suggestions";
 import { ContextUsage } from "./context-usage";
 import { ImageAttachments } from "./image-attachments";
 import { MemoryDialog } from "./memory-dialog";
@@ -188,6 +188,7 @@ export function Composer({
   const [fileDragging, setFileDragging] = useState(false);
   const [dropPending, setDropPending] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
+  const composerSurface = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
   const imagePicker = useRef<HTMLInputElement>(null);
   const lastRange = useRef<Range | null>(null);
@@ -250,7 +251,7 @@ export function Composer({
     if (!field || document.activeElement !== field) return;
     const range = composerRange(field);
     lastRange.current = range;
-    setSelection(range ? readComposerSelection(field, range) : null);
+    setSelection(range ? readComposerSelection(range) : null);
   }, []);
 
   useEffect(() => {
@@ -483,10 +484,11 @@ export function Composer({
     } else {
       for (const { path, kind } of workspace.entries) {
         const label = path.split("/").at(-1) ?? path;
+        const detail = path === label && mentionOpen ? "./" + path : path;
         addMention(
           { type: kind, id: path, label, meta: { workingDirectory } },
-          path !== label ? path : undefined,
-          kind === "directory" ? FolderIcon : FileIcon,
+          detail === label ? undefined : detail,
+          composerFileIcon(path, kind),
           mentionOpen ? t("工作目录", locale) : undefined,
         );
       }
@@ -777,8 +779,8 @@ export function Composer({
         </div>
       )}
 
-      {trigger && selection && (
-        <ComposerCaretMenu selection={selection}>
+      {trigger && (
+        <ComposerSuggestionPopover anchor={composerSurface}>
           <ComposerSuggestions
             id={inlineId}
             label={t(trigger.kind === "command" ? "快捷操作" : "提及资源", locale)}
@@ -787,8 +789,9 @@ export function Composer({
             setActiveIndex={setHighlighted}
             feedback={feedback}
             error={localizedLookupError}
+            inlineDetails
           />
-        </ComposerCaretMenu>
+        </ComposerSuggestionPopover>
       )}
       {sendError && (
         <p role="alert" className="px-2 text-xs wrap-anywhere text-destructive">
@@ -796,6 +799,7 @@ export function Composer({
         </p>
       )}
       <InputGroup
+        ref={composerSurface}
         data-composer-file-drop
         className={cn(COMPOSER_SURFACE_CLASS, fileDragging && "ring-2 ring-ring")}
         onDragOver={(event) => {

@@ -2,32 +2,17 @@
 import { Popover } from "@base-ui/react/popover";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
-import { Fragment, useLayoutEffect, useMemo, useRef, type JSX, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode, type RefObject } from "react";
 
-import type { ComposerSelection } from "@renderer/lib/composer/types";
 import type { ComposerSuggestion } from "@renderer/lib/types";
 
-export function ComposerCaretMenu({
-  selection,
+export function ComposerSuggestionPopover({
+  anchor,
   children,
 }: {
-  selection: ComposerSelection;
+  anchor: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }): JSX.Element {
-  const { caret, element } = selection;
-  const anchor = useMemo(
-    () => ({
-      contextElement: element,
-      getBoundingClientRect() {
-        const rect = caret.getBoundingClientRect();
-        if (rect.height > 0) return rect;
-        const box = element.getBoundingClientRect();
-        return new DOMRect(box.left + 16, box.top + 12, 0, 24);
-      },
-    }),
-    [caret, element],
-  );
-
   return (
     <Popover.Root open>
       <Popover.Portal>
@@ -38,14 +23,15 @@ export function ComposerCaretMenu({
           align="start"
           sideOffset={7}
           collisionPadding={8}
-          collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+          collisionAvoidance={{ side: "none", align: "none" }}
           className="z-50"
         >
           <Popover.Popup
             initialFocus={false}
             finalFocus={false}
             role="presentation"
-            className="w-max max-w-[min(38rem,calc(100vw-1rem),var(--available-width))] min-w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+            data-composer-suggestions
+            className="w-(--anchor-width) overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
           >
             {children}
           </Popover.Popup>
@@ -63,6 +49,7 @@ export function ComposerSuggestions({
   setActiveIndex,
   feedback,
   error,
+  inlineDetails = false,
 }: {
   id: string;
   label: string;
@@ -71,6 +58,7 @@ export function ComposerSuggestions({
   setActiveIndex(index: number): void;
   feedback: string;
   error?: string;
+  inlineDetails?: boolean;
 }): JSX.Element {
   const active = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -109,7 +97,8 @@ export function ComposerSuggestions({
                 aria-selected={index === activeIndex}
                 aria-description={group}
                 className={cn(
-                  "flex min-h-7 cursor-pointer items-start gap-2 rounded-md px-2.5 py-1 text-[13px] leading-5",
+                  "flex min-h-7 cursor-pointer gap-2 rounded-md px-2.5 py-1 text-[13px] leading-5",
+                  inlineDetails ? "items-center" : "items-start",
                   index === activeIndex && "bg-accent",
                 )}
                 onMouseMove={() => setActiveIndex(index)}
@@ -118,15 +107,33 @@ export function ComposerSuggestions({
               >
                 <Icon
                   aria-hidden="true"
-                  className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                  className={cn(
+                    "size-3.5 shrink-0 text-muted-foreground",
+                    !inlineDetails && "mt-0.5",
+                  )}
                 />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate" title={name}>
+                <span
+                  className={cn(
+                    "flex min-w-0 flex-1",
+                    inlineDetails ? "items-baseline gap-2" : "flex-col gap-0.5",
+                  )}
+                >
+                  <span
+                    data-composer-suggestion-label
+                    className={cn("min-w-0 truncate", inlineDetails && detail && "max-w-[60%]")}
+                    title={name}
+                  >
                     {name}
                   </span>
                   {detail && (
                     <span
-                      className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground"
+                      data-composer-suggestion-detail
+                      className={cn(
+                        "text-muted-foreground",
+                        inlineDetails
+                          ? "min-w-0 flex-1 truncate"
+                          : "line-clamp-2 text-xs wrap-anywhere",
+                      )}
                       title={detail}
                     >
                       {detail}
@@ -136,12 +143,20 @@ export function ComposerSuggestions({
                 {shortcut && (
                   <kbd
                     title={shortcut}
-                    className="max-w-[32%] shrink-0 truncate font-mono text-[11px] text-muted-foreground"
+                    className={cn(
+                      "shrink-0 truncate font-mono text-[11px] text-muted-foreground",
+                      inlineDetails ? "max-w-[28%]" : "max-w-[32%]",
+                    )}
                   >
                     {shortcut}
                   </kbd>
                 )}
-                {attached && <CheckIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />}
+                {attached && (
+                  <CheckIcon
+                    aria-hidden="true"
+                    className={cn("size-3.5 shrink-0", !inlineDetails && "mt-0.5")}
+                  />
+                )}
               </div>
             </Fragment>
           ),

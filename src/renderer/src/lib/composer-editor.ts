@@ -83,8 +83,8 @@ export function composerRange(editor: HTMLDivElement): Range | null {
   return editor.contains(range.commonAncestorContainer) ? range.cloneRange() : null;
 }
 
-export function readComposerSelection(editor: HTMLDivElement, caret: Range): ComposerSelection {
-  const state: ComposerSelection = { element: editor, caret, trigger: null };
+export function readComposerSelection(caret: Range): ComposerSelection {
+  const state: ComposerSelection = { caret, trigger: null };
   if (!caret.collapsed) return state;
 
   const { startContainer, startOffset } = caret;

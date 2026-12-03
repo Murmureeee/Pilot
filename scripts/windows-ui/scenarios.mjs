@@ -4120,6 +4120,117 @@ export async function verifyRestoredDiscovery(page, app, root) {
   await page.getByRole("tab", { name: "MCP", exact: true, selected: true }).waitFor();
 }
 
+async function assertComposerSuggestionAlignment(page) {
+  const popup = page.locator("[data-composer-suggestions]");
+  await popup.waitFor();
+  await page.waitForFunction(() => {
+    const popupBounds = document.querySelector("[data-composer-suggestions]")?.getBoundingClientRect();
+    const composer = document.querySelector("[data-composer-file-drop]")?.getBoundingClientRect();
+    if (!popupBounds || !composer || !popupBounds.height) return false;
+    const gap = composer.top - popupBounds.bottom;
+    return gap >= -1 && gap <= 12 &&
+      Math.abs(popupBounds.left - composer.left) <= 1 &&
+      Math.abs(popupBounds.right - composer.right) <= 1;
+  });
+  await assertFits(popup);
+}
+
+async function assertComposerSuggestionRow(row, title, detail, iconClass) {
+  await row.waitFor();
+  const layout = await row.evaluate((element, { title, detail, iconClass }) => {
+    const name = element.querySelector("[data-composer-suggestion-label]");
+    const secondary = element.querySelector("[data-composer-suggestion-detail]");
+    const icon = element.querySelector("svg." + iconClass);
+    const centerY = (node) => {
+      const bounds = node.getBoundingClientRect();
+      return bounds.top + bounds.height / 2;
+    };
+    if (name?.getAttribute("title") !== title || secondary?.getAttribute("title") !== detail || !icon) return null;
+    const styles = getComputedStyle(secondary);
+    return {
+      horizontal: icon.getBoundingClientRect().right <= name.getBoundingClientRect().left &&
+        name.getBoundingClientRect().right <= secondary.getBoundingClientRect().left,
+      aligned: Math.abs(centerY(icon) - centerY(name)) <= 2 &&
+        Math.abs(centerY(name) - centerY(secondary)) <= 2,
+      detailColor: styles.color,
+      titleColor: getComputedStyle(name).color,
+      wraps: styles.whiteSpace !== "nowrap",
+      ellipsis: styles.textOverflow === "ellipsis",
+      clipped: secondary.scrollWidth > secondary.clientWidth,
+    };
+  }, { title, detail, iconClass });
+  assert.ok(layout, "Each suggestion shows the expected icon, name and secondary text");
+  assert.ok(layout.horizontal && layout.aligned, "Suggestion content shares a single line");
+  assert.notEqual(layout.detailColor, layout.titleColor, "Suggestion detail uses muted text");
+  assert.ok(!layout.wraps && layout.ellipsis, "Long suggestion details truncate on one line");
+  return layout.clipped;
+}
+
+export async function verifyComposerSuggestions(page, window, project) {
+  const firstName = "anchor-one.md";
+  const secondName = "anchor-two.ts";
+  const folders = ["documentation-with-long-name", "workspace-with-a-long-directory-name", "more-nested-reference-notes"];
+  mkdirSync(join(project, ...folders), { recursive: true });
+  for (const file of [firstName, secondName]) writeFileSync(join(project, ...folders, file), "\n");
+  const firstPath = [...folders, firstName].join("/");
+  const secondPath = [...folders, secondName].join("/");
+  const field = editor(page);
+  const en = locales[1];
+  const zh = locales[0];
+  await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+  await waitForProjectDraft(page, project);
+  await selectAppearance(page, zh, en, "light");
+  const mentions = page.getByRole("listbox", { name: "Mention a resource", exact: true });
+  const actions = page.getByRole("listbox", { name: "Actions", exact: true });
+  const fileOption = (name) => mentions.getByRole("option").filter({
+    has: page.getByText(name, { exact: true }),
+  });
+  const init = actions.getByRole("option").filter({
+    has: page.getByText("Generate project instructions", { exact: true }),
+  });
+
+  for (const [size, zoom, theme] of [[wide, 1, "light"], [narrow, 1, "dark"], [narrow, 1.5, "light"]]) {
+    await resize(page, window, size, zoom);
+    await selectAppearance(page, en, en, theme);
+    await field.fill("Previous line\nInspect these notes: @anchor");
+    await field.press("End");
+    const first = fileOption(firstName);
+    const second = fileOption(secondName);
+    const clipped = await assertComposerSuggestionRow(first, firstName, firstPath, "lucide-file-text");
+    await assertComposerSuggestionRow(second, secondName, secondPath, "lucide-file-code");
+    if (zoom === 1.5) assert.ok(clipped, "The narrow composer truncates a long relative path");
+    await assertComposerSuggestionAlignment(page);
+    if (size === wide) {
+      await resize(page, window, narrow);
+      await assertComposerSuggestionAlignment(page);
+      assert.ok(await assertComposerSuggestionRow(first, firstName, firstPath, "lucide-file-text"));
+    }
+    await field.press("ArrowDown");
+    assert.equal(await second.getAttribute("aria-selected"), "true");
+    await field.press("Enter");
+    await mentions.waitFor({ state: "hidden" });
+    await field.locator("[data-mention]").filter({ hasText: secondName }).waitFor();
+
+    await field.fill("@anchor");
+    await field.press("End");
+    await first.click();
+    await mentions.waitFor({ state: "hidden" });
+    await field.locator("[data-mention]").filter({ hasText: firstName }).waitFor();
+    await field.and(page.locator(":focus")).waitFor();
+
+    await field.fill("/init");
+    await field.press("End");
+    await init.locator("kbd").filter({ hasText: /^\/init$/ }).waitFor();
+    await assertComposerSuggestionRow(init, "Generate project instructions", "Draft a request to create or update AGENTS.md.", "lucide-file-plus");
+    await assertComposerSuggestionAlignment(page);
+    await field.press("Enter");
+    await actions.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.querySelector("[data-composer-editor]")?.innerText.includes("Create or update AGENTS.md"));
+    assert.equal(await page.locator("[data-session-id]").count(), 0);
+    console.log("Checked composer suggestions", size.width, size.height, zoom, theme);
+  }
+}
+
 export async function verifyCommandsAndTemplates(page, app, model, originalProject, project) {
   await app.evaluate(({ dialog }, folder) => {
     const original = dialog.showOpenDialog;
