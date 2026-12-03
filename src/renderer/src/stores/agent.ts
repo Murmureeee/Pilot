@@ -20,6 +20,7 @@ import type {
   SessionMeta,
   SessionSettings,
   SessionSettingsInput,
+  SettingsChange,
   SettingsInput,
   Snapshot,
   StorageUpgrade,
@@ -28,7 +29,6 @@ import type {
   UiAgentEvent,
 } from "@shared/contract";
 import type { ProjectTrustDecision } from "@shared/project-config";
-import { modelCatalogInput } from "@shared/providers";
 
 import { applyAgentEvent, initialAgentUiState, type AgentUiState } from "../adapters/agent-events";
 import { showFeedback, showFeedbackError } from "../lib/feedback";
@@ -103,7 +103,7 @@ interface AgentStore extends AgentUiState {
   deleteSession(id: string): Promise<void>;
   navBack(): Promise<void>;
   navForward(): Promise<void>;
-  saveSettings(input: SettingsInput): Promise<void>;
+  saveSettings(input: SettingsInput | SettingsChange): Promise<void>;
   savePromptTemplates(templates: PromptTemplate[]): Promise<void>;
   setLogLevel(level: LogLevel): Promise<void>;
   setNotificationsEnabled(enabled: boolean): Promise<void>;
@@ -126,22 +126,6 @@ interface AgentStore extends AgentUiState {
   setDefaultApprovalMode(mode: ApprovalMode): Promise<void>;
   setThinkingLevel(level: ThinkingLevel): Promise<void>;
   removeToolRule(rule: ToolRule): Promise<void>;
-}
-
-function providerSelection(
-  settings: PublicSettings,
-): Pick<SettingsInput, "providers" | "activeProviderId"> {
-  return {
-    providers: settings.providers.map(({ id, kind, name, baseUrl, modelId, models }) => ({
-      id,
-      kind,
-      name,
-      baseUrl,
-      modelId,
-      models: modelCatalogInput(models),
-    })),
-    activeProviderId: settings.activeProviderId,
-  };
 }
 
 export function selectActiveSession(
@@ -311,8 +295,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const s = get().settings;
     if (!s) return;
     const settings = await window.pi.settingsSave({
-      ...providerSelection(s),
-      persona: text,
+      kind: "preferences",
+      values: { persona: text },
     });
     set({ settings });
   },
@@ -572,7 +556,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   saveToolEnvironment: async (input) => {
     const current = get().settings;
     if (!current) return;
-    const settings = await window.pi.settingsSave({ ...providerSelection(current), ...input });
+    const settings = await window.pi.settingsSave({ kind: "preferences", values: input });
     set({ settings });
   },
 
@@ -600,8 +584,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     const s = get().settings;
     if (!s) return;
     const settings = await window.pi.settingsSave({
-      ...providerSelection(s),
-      approvalMode: mode,
+      kind: "preferences",
+      values: { approvalMode: mode },
     });
     set({ settings });
   },

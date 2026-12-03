@@ -133,11 +133,28 @@ async function openSettings(page, locale, section) {
 export async function verifyFirstRun(page, window, app, model, project) {
   await resize(page, window, wide);
   await openSettings(page, locales[0], "模型与提供方");
+  const row = page.locator('[data-provider-row="faux-default"]');
+  const edit = button(row, "编辑…");
+  await edit.press("Enter");
+  await page.getByRole("heading", { name: "Faux 测试", exact: true }).and(page.locator(":focus")).waitFor();
+  const name = page.getByLabel("名称", { exact: true });
+  await name.fill("未保存的名称");
+  await button(page, "返回提供方列表").press("Enter");
+  const discard = page.getByRole("dialog", { name: "放弃未保存的改动？" });
+  await button(discard, "取消").press("Enter");
+  await discard.waitFor({ state: "hidden" });
+  assert.equal(await name.inputValue(), "未保存的名称");
+  await button(page, "返回提供方列表").press("Enter");
+  await button(discard, "放弃改动").press("Enter");
+  await edit.and(page.locator(":focus")).waitFor();
+  await edit.press("Enter");
   await page.getByRole("heading", { name: "Faux 测试", exact: true }).waitFor();
   // Removing the demo from this profile makes the first-run wizard available.
-  await button(page, "删除提供方").click();
-  await button(page, "保存").click();
-  await page.getByText("已保存", { exact: true }).waitFor();
+  await button(page, "删除提供方").press("Enter");
+  const remove = page.getByRole("dialog", { name: "删除提供方" });
+  await button(remove, "删除").press("Enter");
+  await row.waitFor({ state: "hidden" });
+  await button(page, "添加提供方").and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Control+l");
   await button(page, "配置模型").click();
   const setup = page.getByRole("dialog", { name: "开始配置 Pilot" });
@@ -3737,6 +3754,7 @@ export async function verifyRestoredExternalEditor(page, fixture) {
 
 async function chooseUtilityModel(page, option) {
   await openSettings(page, locales[1], "Models & providers");
+  await page.getByRole("tab", { name: "Model preferences", exact: true }).press("Enter");
   const trigger = button(page, "Auxiliary model");
   await trigger.press("Enter");
   const item = page.getByRole("menuitemradio", { name: option });
@@ -3791,6 +3809,7 @@ export async function verifyAuxiliaryModels(page, window, model) {
         await selectAppearance(page, locale, next, theme);
         locale = next;
         await openSettings(page, locale, locale === en ? "Models & providers" : "模型与提供方");
+        await page.getByRole("tab", { name: locale === en ? "Model preferences" : "模型偏好", exact: true }).press("Enter");
         const trigger = button(page, locale === en ? "Auxiliary model" : "辅助模型");
         await trigger.scrollIntoViewIfNeeded();
         await assertFits(trigger);
@@ -3951,9 +3970,16 @@ function installedDesktopPlugin(page) {
   return page.locator("[data-installed-plugin]").filter({ hasText: desktopPlugin });
 }
 
+async function choosePluginAction(page, row, action) {
+  const trigger = button(row, "Actions for " + desktopPlugin);
+  await trigger.press("Enter");
+  await page.getByRole("menuitem", { name: action, exact: true }).press("Enter");
+  return trigger;
+}
+
 async function enableDesktopPlugin(page, row, fixture, version) {
   await button(row, "Enable components").press("Enter");
-  await row.getByText(/· Enabled/).waitFor();
+  await row.getByText("Enabled", { exact: true }).waitFor();
   const servers = await page.evaluate(() => window.pi.mcpList());
   const server = servers.find(({ name }) => name === desktopMcp);
   assert.equal(server?.status, "connected", server?.error);
@@ -4050,7 +4076,8 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
   assert.ok(!existsSync(fixture.marker));
   await button(dialog, "Confirm installation").press("Enter");
   await dialog.waitFor({ state: "hidden" });
-  await row.getByText(/Version 1.0.0 · Off/).waitFor();
+  await row.getByText("Version 1.0.0", { exact: true }).waitFor();
+  await row.getByText("Off", { exact: true }).waitFor();
   assert.ok(!existsSync(fixture.marker));
   assert.deepEqual(await page.evaluate(async () => {
     const { settings, composerId } = await window.pi.getSnapshot();
@@ -4086,12 +4113,13 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
 
   await openSettings(page, en, "Plugins");
   const update = page.getByRole("dialog", { name: "Check for plugin updates" });
-  await button(row, "Check for updates").press("Enter");
+  const actions = await choosePluginAction(page, row, "Check for updates…");
   await update.getByText("The plugin is up to date.").waitFor();
   await page.keyboard.press("Escape");
   await update.waitFor({ state: "hidden" });
+  await actions.and(page.locator(":focus")).waitFor();
   writePluginVersion(fixture, "2.0.0");
-  await button(row, "Check for updates").press("Enter");
+  await choosePluginAction(page, row, "Check for updates…");
   await update.getByText(/^Version 2\.0\.0 · [a-f0-9]{12}$/).waitFor();
   const change = update.locator("summary").filter({ hasText: /Modified scripts\/fixture\.cjs/ });
   await change.press("Enter");
@@ -4104,7 +4132,8 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
   await update.getByText(/^Version 3\.0\.0 · [a-f0-9]{12}$/).waitFor();
   await button(update, "Install update").press("Enter");
   await update.waitFor({ state: "hidden" });
-  await row.getByText(/Version 3.0.0 · Off/).waitFor();
+  await row.getByText("Version 3.0.0", { exact: true }).waitFor();
+  await row.getByText("Off", { exact: true }).waitFor();
   assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
   assert.equal(JSON.parse(readFileSync(fixture.marker, "utf8")).version, "1.0.0");
 }
@@ -4112,16 +4141,16 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
 export async function verifyRestoredPluginPackages(page, fixture, profile) {
   await openSettings(page, locales[1], "Plugins");
   const row = installedDesktopPlugin(page);
-  await row.getByText(/Version 3.0.0 · Off/).waitFor();
+  await row.getByText("Version 3.0.0", { exact: true }).waitFor();
+  await row.getByText("Off", { exact: true }).waitFor();
   const pid = await enableDesktopPlugin(page, row, fixture, "3.0.0");
-  const trigger = button(row, "Uninstall");
   const remove = page.getByRole("dialog", { name: "Uninstall plugin" });
-  await trigger.press("Enter");
+  const trigger = await choosePluginAction(page, row, "Uninstall");
   await remove.waitFor();
   await page.keyboard.press("Escape");
   await remove.waitFor({ state: "hidden" });
   await trigger.and(page.locator(":focus")).waitFor();
-  await trigger.press("Enter");
+  await choosePluginAction(page, row, "Uninstall");
   await button(remove, "Confirm uninstall").press("Enter");
   await remove.waitFor({ state: "hidden" });
   await row.waitFor({ state: "hidden" });
@@ -4482,7 +4511,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await page.keyboard.press("Escape");
   await edit.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(async () => (await window.pi.mcpList()).length), 1);
-  await button(stdio, "Preview install…").press("Enter");
+  await button(stdio, "Preview install…").and(page.locator(":focus:enabled")).press("Enter");
   await button(edit, "Save").press("Enter");
   await edit.waitFor({ state: "hidden" });
   const manageRegistrySources = button(registry, "Manage sources…");

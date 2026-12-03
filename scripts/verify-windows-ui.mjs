@@ -213,6 +213,64 @@ async function runSubtaskScene() {
   }, subtaskProject);
 }
 
+async function runScheduledTaskScenes() {
+  const scheduledProfile = join(scratch, "scheduled-task-profile");
+  await withApp(scheduledProfile, async (page, _window, app) => {
+    await runScene("Create, edit and execute isolated read-only scheduled chats", () =>
+      verifyScheduledTasks(page, app, model, project),
+    );
+  });
+  seedScheduleRecovery(scheduledProfile);
+  await withApp(scheduledProfile, async (page) => {
+    await runScene("Recover missed and interrupted schedules and retry from history", () =>
+      verifyRecoveredSchedules(page, model),
+    );
+  });
+}
+
+async function runAuxiliaryModelScenes() {
+  let utilityChats;
+  await withApp(utilityProfile, async (page, window) => {
+    await runScene("Choose a utility model for titles and compaction while preserving manual titles", async () => {
+      utilityChats = await verifyAuxiliaryModels(page, window, model);
+    });
+  });
+  await withApp(utilityProfile, async (page) => {
+    await runScene("Restore the utility setting and use the current chat model by default", () =>
+      verifyRestoredAuxiliaryModels(page, model, utilityChats),
+    );
+  });
+}
+
+async function runSettingsWorkbenchScenes() {
+  mkdirSync(profile);
+  mkdirSync(utilityProfile);
+  mkdirSync(pluginProfile);
+  mkdirSync(project);
+  model = await startModelFixture();
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Edit, discard and remove a provider before configuring its replacement", () =>
+      verifyFirstRun(page, window, app, model, project),
+    );
+  }, project);
+  await runAuxiliaryModelScenes();
+  await runScheduledTaskScenes();
+  await runInstalledPluginScenes();
+}
+
+async function runInstalledPluginScenes() {
+  await withApp(pluginProfile, async (page, window, app) => {
+    await runScene("Review and install a plugin, use it with the agent, and confirm a fresh update", () =>
+      verifyPluginPackages(page, window, app, model, pluginFixture),
+    );
+  });
+  await withApp(pluginProfile, async (page) => {
+    await runScene("Restore an updated plugin and remove its files, commands, and server", () =>
+      verifyRestoredPluginPackages(page, pluginFixture, pluginProfile),
+    );
+  });
+}
+
 async function runProjectExtensionScene() {
   const extensionProfile = join(scratch, "project-extension-profile");
   const extensionProject = join(scratch, "project-extension-project");
@@ -320,18 +378,7 @@ async function runDesktopScenes() {
     scripts: { test: 'node -e "console.log(123456789)"' },
   }));
   model = await startModelFixture();
-  const scheduledProfile = join(scratch, "scheduled-task-profile");
-  await withApp(scheduledProfile, async (page, _window, app) => {
-    await runScene("Create, edit and execute isolated read-only scheduled chats", () =>
-      verifyScheduledTasks(page, app, model, project),
-    );
-  });
-  seedScheduleRecovery(scheduledProfile);
-  await withApp(scheduledProfile, async (page) => {
-    await runScene("Recover missed and interrupted schedules and retry from history", () =>
-      verifyRecoveredSchedules(page, model),
-    );
-  });
+  await runScheduledTaskScenes();
   mkdirSync(hooksProject);
   await withApp(hooksProfile, async (page, window) => {
     await runScene("Configure project hooks and restore their traces", () =>
@@ -475,27 +522,8 @@ async function runDesktopScenes() {
       }),
     );
   }, entryProject);
-  let utilityChats;
-  await withApp(utilityProfile, async (page, window) => {
-    await runScene("Choose a utility model for titles and compaction while preserving manual titles", async () => {
-      utilityChats = await verifyAuxiliaryModels(page, window, model);
-    });
-  });
-  await withApp(utilityProfile, async (page) => {
-    await runScene("Restore the utility setting and use the current chat model by default", () =>
-      verifyRestoredAuxiliaryModels(page, model, utilityChats),
-    );
-  });
-  await withApp(pluginProfile, async (page, window, app) => {
-    await runScene("Review and install a plugin, use it with the agent, and confirm a fresh update", () =>
-      verifyPluginPackages(page, window, app, model, pluginFixture),
-    );
-  });
-  await withApp(pluginProfile, async (page) => {
-    await runScene("Restore an updated plugin and remove its files, commands, and server", () =>
-      verifyRestoredPluginPackages(page, pluginFixture, pluginProfile),
-    );
-  });
+  await runAuxiliaryModelScenes();
+  await runInstalledPluginScenes();
   await runMarketplaceScenes();
   let trustedSession;
   await withApp(projectConfigProfile, async (page, window) => {
@@ -587,6 +615,7 @@ async function runPullRequestCheckScene() {
 
 try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
+  else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();

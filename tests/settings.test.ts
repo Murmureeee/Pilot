@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SETTINGS_FORMAT_VERSION } from "../src/main/constants";
 import {
   loadSettings,
+  prepareSettingsChange,
   prepareSettingsInput,
   saveSettings,
   toPublicSettings,
@@ -25,6 +26,34 @@ vi.mock("node:fs", { spy: true });
 async function mergeSettingsInput(current: Settings, input: SettingsInput): Promise<Settings> {
   return (await prepareSettingsInput(input))(current);
 }
+
+it("merges a scoped provider edit and preferences into the latest catalog", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-scoped-provider-"));
+  const initial = loadSettings(profile.path);
+  const primary = initial.providers[0]!;
+  const utility = { ...primary, id: "utility", name: "Utility" };
+  const applyEdit = await prepareSettingsChange({
+    kind: "save-provider",
+    provider: { ...primary, name: "Updated" },
+  });
+  const selection = { providerId: utility.id, modelId: utility.modelId };
+  const latest = { ...initial, providers: [primary, utility], activeProviderId: utility.id };
+  const updated = applyEdit(latest);
+  expect(updated.providers.map(({ name }) => name)).toEqual(["Updated", "Utility"]);
+  expect(updated.activeProviderId).toBe(utility.id);
+  const applyPreferences = await prepareSettingsChange({
+    kind: "preferences",
+    values: { auxiliaryModel: selection, subtaskModel: selection },
+  });
+  const selected = applyPreferences(updated);
+  expect(selected.providers).toEqual(updated.providers);
+  expect(selected.auxiliaryModel).toEqual(selection);
+  const remove = await prepareSettingsChange({ kind: "remove-provider", providerId: utility.id });
+  const removed = remove(selected);
+  expect(removed.activeProviderId).toBe(primary.id);
+  expect(removed.auxiliaryModel).toBeUndefined();
+  expect(removed.subtaskModel).toEqual(selection);
+});
 
 it("persists an auxiliary selection and clears it when its catalog entry is removed", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-aux-model-"));

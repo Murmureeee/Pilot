@@ -621,4 +621,17 @@ describe("IPC argument validation", () => {
       ]),
     ).toThrow(/^Invalid IPC arguments for settings:save at 0\.providers\.0\.modelId$/);
   });
+
+  it("validates scoped provider edits and rejects unauthorized settings fields", () => {
+    const edit = { kind: "save-provider", provider: draft, makeDefault: true };
+    expect(parseIpcArgs(IPC.settingsSave, [edit])).toEqual([edit]);
+    expect(() =>
+      parseIpcArgs(IPC.settingsSave, [
+        { ...edit, provider: { ...draft, apiKey: "fixture-only", modelId: false } },
+      ]),
+    ).toThrow(/^Invalid IPC arguments for settings:save at 0\.provider\.modelId$/);
+    expect(() =>
+      parseIpcArgs(IPC.settingsSave, [{ kind: "preferences", values: { providers: [] } }]),
+    ).toThrow(/Invalid IPC arguments/);
+  });
 });

@@ -28,6 +28,16 @@ async function openTasks(page) {
   await page.getByRole("heading", { name: "定时任务", exact: true }).waitFor();
 }
 
+async function chooseTaskAction(page, title, action) {
+  const row = page.locator("[data-scheduled-task]").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  const trigger = button(row, title + " 的操作");
+  await trigger.and(page.locator(":enabled")).press("Enter");
+  await page.getByRole("menuitem", { name: action, exact: true })
+    .and(page.locator(':not([aria-disabled="true"]):not([data-disabled])'))
+    .press("Enter");
+  return trigger;
+}
+
 export async function verifyScheduledTasks(page, app, model, directory) {
   await page.evaluate(({ baseUrl, modelId }) => window.pi.settingsSave({
     providers: [{ id: "schedule", kind: "openai-compatible", name: "Schedule fixture", baseUrl, modelId }],
@@ -69,7 +79,7 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   manual.write({ content: "Manual scheduled chat result." });
   manual.finish();
   await page.getByText("执行记录", { exact: true }).press("Enter");
-  await page.getByText("已完成", { exact: true }).waitFor();
+  await page.locator("[data-scheduled-task] ol").getByText("已完成", { exact: true }).waitFor();
   const snapshotAfter = await page.evaluate(() => window.pi.getSnapshot());
   assert.equal(snapshotAfter.sessionId, snapshotBefore.sessionId);
   assert.equal(snapshotAfter.composerId, snapshotBefore.composerId);
@@ -83,23 +93,24 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   assert.equal(task.nextAt, null);
   assert.deepEqual(task.runs.map(({ status, trigger }) => [status, trigger]), [["success", "schedule"], ["success", "manual"]]);
   assert.notEqual(task.runs[0].sessionId, task.runs[1].sessionId);
-  const scheduledEntry = page.getByRole("listitem").filter({ hasText: "定时执行" });
+  const scheduledEntry = page.locator("[data-scheduled-task] ol > li").filter({ hasText: "定时执行" });
   await button(scheduledEntry, "打开会话").press("Enter");
   await page.getByText("On-time scheduled chat result.", { exact: true }).waitFor();
 
   await openTasks(page);
-  await button(page, "暂停").press("Enter");
-  const resume = button(page, "恢复调度");
-  await resume.and(page.locator(":enabled")).waitFor();
+  const title = "Check project on schedule";
+  const more = await chooseTaskAction(page, title, "暂停");
+  await more.and(page.locator(":enabled")).waitFor();
   assert.equal((await tasks())[0].paused, true);
-  await resume.press("Enter");
-  await button(page, "暂停").and(page.locator(":enabled")).waitFor();
+  await chooseTaskAction(page, title, "恢复调度");
+  await more.and(page.locator(":enabled")).waitFor();
   assert.equal((await tasks())[0].paused, false);
-  await button(page, "编辑…").press("Enter");
+  await chooseTaskAction(page, title, "编辑…");
   const edit = page.getByRole("dialog", { name: "编辑定时任务" });
   await edit.getByLabel("任务名称").fill("Check project again");
   await button(edit, "保存").press("Enter");
   await page.getByRole("heading", { name: "Check project again" }).waitFor();
+  await button(page, "Check project again 的操作").and(page.locator(":focus")).waitFor();
 }
 
 export function seedScheduleRecovery(profile) {
@@ -115,15 +126,19 @@ export function seedScheduleRecovery(profile) {
 export async function verifyRecoveredSchedules(page, model) {
   await openTasks(page);
   await page.getByText("执行记录", { exact: true }).press("Enter");
-  await page.getByText("已错过", { exact: true }).waitFor();
-  await page.getByText("已中断", { exact: true }).waitFor();
+  const history = page.locator("[data-scheduled-task] ol");
+  await history.getByText("已错过", { exact: true }).waitFor();
+  await history.getByText("已中断", { exact: true }).waitFor();
   await button(page, "重跑").first().press("Enter");
   const rerun = await model.nextCompletion();
   rerun.write({ content: "Recovered scheduled chat result." });
   rerun.finish();
   await waitForRun(page, "retry", "success");
-  await button(page, "删除…").and(page.locator(":enabled")).press("Enter");
+  const more = await chooseTaskAction(page, "Check project again", "删除…");
   const dialog = page.getByRole("dialog", { name: "删除定时任务？" });
+  await button(dialog, "取消").press("Enter");
+  await more.and(page.locator(":focus")).waitFor();
+  await chooseTaskAction(page, "Check project again", "删除…");
   await button(dialog, "删除").press("Enter");
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await page.evaluate(() => window.pi.scheduledTasksList()), []);

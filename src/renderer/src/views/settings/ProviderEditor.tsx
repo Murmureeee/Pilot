@@ -24,6 +24,7 @@ import { ModelCatalogDialog } from "./ModelCatalogDialog";
 import type { DraftModel, DraftProvider, ModelCatalogState, ProviderEditorProps } from "./types";
 
 export function ProviderEditor({
+  heading,
   draft,
   active,
   toInput,
@@ -103,7 +104,12 @@ export function ProviderEditor({
   return (
     <section className="settings-card" aria-labelledby={uid + "-heading"}>
       <div className="settings-row gap-x-3">
-        <h2 id={uid + "-heading"} className="min-w-0 flex-1 truncate text-sm font-medium">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          id={uid + "-heading"}
+          className="min-w-0 flex-1 text-base font-semibold wrap-anywhere"
+        >
           {displayProviderName(draft, locale) || t("新提供方", locale)}
         </h2>
         <div className="flex items-center gap-1.5">
@@ -112,19 +118,22 @@ export function ProviderEditor({
               {t("设为当前提供方", locale)}
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-destructive"
-            aria-label={t("删除提供方", locale)}
-            title={t("删除提供方", locale)}
-            onClick={onRemove}
-          >
-            <TrashIcon />
-          </Button>
+          {onRemove && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-destructive"
+              aria-label={t("删除提供方", locale)}
+              title={t("删除提供方", locale)}
+              onClick={onRemove}
+            >
+              <TrashIcon />
+            </Button>
+          )}
         </div>
       </div>
       <div className="grid gap-3.5 p-4">
+        <h3 className="text-sm font-medium">{t("连接设置", locale)}</h3>
         <div className="settings-fields">
           <label className="grid gap-1.5 text-xs text-muted-foreground">
             {t("名称", locale)}

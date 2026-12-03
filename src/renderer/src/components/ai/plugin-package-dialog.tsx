@@ -1,4 +1,5 @@
 // @env browser
+import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useId, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -163,6 +164,8 @@ export function PluginPackageDialog({
   source,
   resolveSkillSource,
   projectExtension,
+  handle,
+  finalFocus,
   disabled,
   triggerLabel,
   notifyAfterClose,
@@ -173,6 +176,8 @@ export function PluginPackageDialog({
   source?: PluginPackageSource;
   resolveSkillSource?(): Promise<PluginPackageSource>;
   projectExtension?: { composerId: string; id: string; skill: boolean };
+  handle?: BaseDialog.Handle<unknown>;
+  finalFocus?: BaseDialog.Popup.Props["finalFocus"];
   disabled: boolean;
   triggerLabel?: string;
   notifyAfterClose?: boolean;
@@ -264,6 +269,7 @@ export function PluginPackageDialog({
   const retrySource = suppliedSource ?? preview?.source;
   return (
     <Dialog
+      handle={handle}
       open={open}
       onOpenChange={(next) => {
         if (!next && busy === "apply") return;
@@ -281,25 +287,28 @@ export function PluginPackageDialog({
         onInstalled(pending.items, pending.updated);
       }}
     >
-      <DialogTrigger
-        render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
-      >
-        {triggerLabel ??
-          t(
-            projectExtension
-              ? "预览扩展…"
-              : pluginId
-                ? "检查更新"
-                : suppliedSource
-                  ? "预览安装"
-                  : "安装插件…",
-            locale,
-          )}
-      </DialogTrigger>
+      {!handle && (
+        <DialogTrigger
+          render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
+        >
+          {triggerLabel ??
+            t(
+              projectExtension
+                ? "预览扩展…"
+                : pluginId
+                  ? "检查更新"
+                  : suppliedSource
+                    ? "预览安装"
+                    : "安装插件…",
+              locale,
+            )}
+        </DialogTrigger>
+      )}
       <DialogContent
         layout="scrollable"
         className="max-h-[calc(100dvh-1rem)] gap-3 p-4 sm:max-w-xl"
         closeLabel={t("关闭", locale)}
+        finalFocus={finalFocus}
         initialFocus={suppliedSource ? undefined : gitField}
         showCloseButton={busy !== "apply"}
       >

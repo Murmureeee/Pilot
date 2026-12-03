@@ -1,5 +1,5 @@
 // @env browser
-import { CompassIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import { CableIcon, CompassIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type JSX } from "react";
 
 import {
@@ -115,7 +115,7 @@ export function McpSettings({
   const registryChoice = useRef<HTMLButtonElement>(null);
   const lastRegistryChoice = useRef<string>(undefined);
   const nameField = useRef<HTMLInputElement>(null);
-  const managementRow = useRef<HTMLElement>(null);
+  const managementRow = useRef<HTMLLIElement>(null);
   const hasFocusRow = servers.some((server) => server.id === focusId);
 
   const errorText = (err: unknown): string =>
@@ -379,99 +379,114 @@ export function McpSettings({
                 description={t("添加服务后，这里会显示连接状态和它提供的工具。", locale)}
               />
             )}
-            {servers.map((server) => (
-              <section
-                key={server.id}
-                data-managed-mcp={server.id}
-                ref={server.id === focusId ? managementRow : undefined}
-                tabIndex={server.id === focusId ? -1 : undefined}
-                aria-label={server.name}
-                className="settings-row flex-nowrap items-start gap-x-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-medium wrap-anywhere">{server.name}</h2>
-                  <p className="truncate text-xs leading-5 text-muted-foreground">
-                    {server.transport.type === "stdio"
-                      ? server.transport.command || "stdio"
-                      : server.transport.url || "Streamable HTTP"}
-                  </p>
-                  {server.status === "connected" &&
-                    (server.tools.length > 0 ? (
-                      <details className="mt-0.5 text-xs">
-                        <summary className="cursor-pointer text-emerald-600 dark:text-emerald-400">
-                          {t("已连接，{0} 个工具", locale, [server.tools.length])}
-                        </summary>
-                        <ul className="mt-1 grid gap-0.5 pl-3 text-muted-foreground">
-                          {server.tools.map((tool) => (
-                            <li key={tool.name} className="wrap-anywhere">
-                              {tool.label}
-                            </li>
+            {servers.length > 0 && (
+              <ul>
+                {servers.map((server) => (
+                  <ResourceRow
+                    key={server.id}
+                    data-managed-mcp={server.id}
+                    ref={server.id === focusId ? managementRow : undefined}
+                    tabIndex={server.id === focusId ? -1 : undefined}
+                    aria-label={server.name}
+                    className="focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    icon={<CableIcon />}
+                    name={server.name}
+                    description={server.transport.type === "stdio" ? "stdio" : "Streamable HTTP"}
+                    status={
+                      <>
+                        {server.status === "connected" &&
+                          (server.tools.length > 0 ? (
+                            <details className="mt-0.5 text-xs">
+                              <summary className="cursor-pointer text-emerald-600 dark:text-emerald-400">
+                                {t("已连接，{0} 个工具", locale, [server.tools.length])}
+                              </summary>
+                              <ul className="mt-1 grid gap-0.5 pl-3 text-muted-foreground">
+                                {server.tools.map((tool) => (
+                                  <li key={tool.name} className="wrap-anywhere">
+                                    {tool.label}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          ) : (
+                            <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                              {t("已连接，{0} 个工具", locale, [0])}
+                            </p>
                           ))}
-                        </ul>
-                      </details>
-                    ) : (
-                      <p className="text-xs text-emerald-600 dark:text-emerald-400">
-                        {t("已连接，{0} 个工具", locale, [0])}
-                      </p>
-                    ))}
-                  {server.error && server.oauth?.status !== "required" && (
-                    <p className="text-xs wrap-anywhere text-destructive">
-                      {t(server.error, locale)}
-                    </p>
-                  )}
-                  {server.oauth && (
-                    <McpOAuthControl
-                      key={server.oauth.revision}
-                      info={server.oauth}
-                      name={server.name}
-                      onChanged={() => void run(() => window.pi.mcpList())}
-                    />
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Switch
-                    aria-label={t("启用 {0}", locale, [server.name])}
-                    checked={server.enabled}
-                    disabled={busy}
-                    onCheckedChange={(enabled) =>
-                      void run(() => window.pi.mcpSave({ ...asInput(server), enabled }))
-                    }
-                  />
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      disabled={busy}
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("{0} 的操作", locale, [server.name])}
-                        />
-                      }
-                    >
-                      <EllipsisIcon />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem onClick={() => edit(server)}>
-                          {t("编辑", locale)}
-                        </DropdownMenuItem>
-                        {server.enabled && (
-                          <DropdownMenuItem
-                            onClick={() => void run(() => window.pi.mcpReconnect(server.id))}
-                          >
-                            {t("重新连接", locale)}
-                          </DropdownMenuItem>
+                        {server.status === "disabled" && (
+                          <span className="text-muted-foreground">{t("已停用", locale)}</span>
                         )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onClick={() => setRemove(server)}>
-                          {t("删除", locale)}
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </section>
-            ))}
+                      </>
+                    }
+                    actions={
+                      <>
+                        {server.oauth && (
+                          <McpOAuthControl
+                            key={server.oauth.revision}
+                            info={server.oauth}
+                            name={server.name}
+                            onChanged={() => void run(() => window.pi.mcpList())}
+                          />
+                        )}
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Switch
+                            aria-label={t("启用 {0}", locale, [server.name])}
+                            checked={server.enabled}
+                            disabled={busy}
+                            onCheckedChange={(enabled) =>
+                              void run(() => window.pi.mcpSave({ ...asInput(server), enabled }))
+                            }
+                          />
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              disabled={busy}
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={t("{0} 的操作", locale, [server.name])}
+                                />
+                              }
+                            >
+                              <EllipsisIcon aria-hidden="true" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuGroup>
+                                <DropdownMenuItem onClick={() => edit(server)}>
+                                  {t("编辑", locale)}
+                                </DropdownMenuItem>
+                                {server.enabled && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      void run(() => window.pi.mcpReconnect(server.id))
+                                    }
+                                  >
+                                    {t("重新连接", locale)}
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() => setRemove(server)}
+                                >
+                                  {t("删除", locale)}
+                                </DropdownMenuItem>
+                              </DropdownMenuGroup>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </>
+                    }
+                  >
+                    {server.error && server.oauth?.status !== "required" && (
+                      <p role="alert" className="mt-1 text-xs wrap-anywhere text-destructive">
+                        {t(server.error, locale)}
+                      </p>
+                    )}
+                  </ResourceRow>
+                ))}
+              </ul>
+            )}
           </div>
           {composerId && <ProjectConfigSettingsSection composerId={composerId} section="mcp" />}
           {error && !draft && (

@@ -1,10 +1,13 @@
 // @env browser
+import type { RefObject } from "react";
+
 import type {
   ModelCapabilities,
   ModelCatalogEntry,
   PromptTemplate,
   ProviderInput,
   ProviderKind,
+  SettingsInput,
 } from "@shared/contract";
 
 export type PromptTemplateChange =
@@ -39,10 +42,22 @@ export interface ModelCatalogDialogProps {
 }
 
 export interface ProviderEditorProps {
+  heading: RefObject<HTMLHeadingElement | null>;
   draft: DraftProvider;
   active: boolean;
   toInput(draft: DraftProvider): ProviderInput;
   onChange(patch: Partial<DraftProvider>): void;
   onActivate(): void;
-  onRemove(): void;
+  onRemove?(): void;
 }
+
+export interface ProviderEditorState {
+  baseline: DraftProvider | null;
+  draft: DraftProvider;
+  makeDefault: boolean;
+}
+
+export type ModelPreferencesDraft = Pick<
+  SettingsInput,
+  "thinkingLevels" | "auxiliaryModel" | "subtaskModel"
+>;

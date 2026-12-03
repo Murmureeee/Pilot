@@ -6,7 +6,12 @@ import { SKILL_UNAVAILABLE } from "../agent-host/constants";
 import { listModels, resolveProviderRef, testProvider } from "../agent-host/models";
 import { deleteSkillDirectory, importSkill, readSkillFile } from "../agent-host/skills";
 import { NATIVE_DIALOG_TITLES } from "../constants";
-import { prepareSettingsInput, toPublicSettings, validateSettingsInput } from "../settings";
+import {
+  prepareSettingsChange,
+  prepareSettingsInput,
+  toPublicSettings,
+  validateSettingsInput,
+} from "../settings";
 import { updateActiveModel } from "../settings/models";
 import { decryptProviderKey } from "../settings/secrets";
 import { sameToolRule } from "../settings/tool-rules";
@@ -152,10 +157,12 @@ export function registerSettingsRoutes(
   });
   let pendingSave = Promise.resolve();
   handle(IPC.settingsSave, (_event, input) => {
-    const invalid = validateSettingsInput(input);
+    const invalid = "kind" in input ? undefined : validateSettingsInput(input);
     if (invalid) throw new Error(invalid);
     const save = pendingSave.then(async () => {
-      const apply = await prepareSettingsInput(input);
+      const apply = await ("kind" in input
+        ? prepareSettingsChange(input)
+        : prepareSettingsInput(input));
       const current = ctx.getSettings();
       const merged = apply(current);
       ctx.saveSettings(merged);

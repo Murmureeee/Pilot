@@ -1,5 +1,7 @@
 // @env browser
-import { useEffect, useRef, useState, type JSX } from "react";
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { EllipsisIcon, PuzzleIcon } from "lucide-react";
+import { useEffect, useRef, useState, type JSX, type Ref } from "react";
 
 import {
   ExternalImportDialog,
@@ -7,6 +9,7 @@ import {
 } from "@renderer/components/ai/external-import-dialog";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
 import { PluginPackageDialog } from "@renderer/components/ai/plugin-package-dialog";
+import { ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -17,11 +20,127 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import { EXTERNAL_IMPORT_OPTIONS, IMPORT_SOURCE_LABELS } from "@renderer/lib/constants";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { importSummary } from "@renderer/lib/import-summary";
+import { MARKETPLACE_PLUGIN_STATE } from "@renderer/lib/marketplace";
 import type { Locale } from "@shared/contract";
 import type { ExternalImportKind, ImportedPluginInfo, ImportReport } from "@shared/imports";
+
+function InstalledPluginRow({
+  plugin,
+  locale,
+  busy,
+  rowRef,
+  onToggle,
+  onInstalled,
+  onRemove,
+}: {
+  plugin: ImportedPluginInfo;
+  locale: Locale;
+  busy: boolean;
+  rowRef?: Ref<HTMLLIElement>;
+  onToggle(enabled: boolean): void;
+  onInstalled(items: ImportedPluginInfo[]): void;
+  onRemove(trigger: HTMLButtonElement | null): void;
+}): JSX.Element {
+  const more = useRef<HTMLButtonElement>(null);
+  const [updateHandle] = useState(() => BaseDialog.createHandle());
+  const [expanded, setExpanded] = useState(false);
+  const version = plugin.version ?? plugin.revision?.slice(0, 12) ?? t("未声明版本", locale);
+  const enabled = plugin.enabled === "all";
+  return (
+    <ResourceRow
+      ref={rowRef}
+      tabIndex={rowRef ? -1 : undefined}
+      className="focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      data-installed-plugin={plugin.id}
+      icon={<PuzzleIcon />}
+      name={plugin.name}
+      description={t("版本 {0}", locale, [version])}
+      status={t(MARKETPLACE_PLUGIN_STATE[plugin.enabled], locale)}
+      actions={
+        <>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => onToggle(!enabled)}>
+            {t(enabled ? "停用组件" : plugin.enabled === "some" ? "全部启用" : "启用组件", locale)}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  ref={more}
+                  size="icon-sm"
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={t("{0} 的操作", locale, [plugin.name])}
+                />
+              }
+            >
+              <EllipsisIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => setExpanded((open) => !open)}>
+                  {t(expanded ? "收起详情" : "展开详情", locale)}
+                </DropdownMenuItem>
+                {plugin.packageSource && (
+                  <DropdownMenuItem onClick={() => updateHandle.open(null)}>
+                    {t("检查更新…", locale)}
+                  </DropdownMenuItem>
+                )}
+                {plugin.enabled === "some" && (
+                  <DropdownMenuItem onClick={() => onToggle(false)}>
+                    {t("全部停用", locale)}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => onRemove(more.current)}>
+                  {t("卸载", locale)}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {plugin.packageSource && (
+            <PluginPackageDialog
+              locale={locale}
+              pluginId={plugin.id}
+              handle={updateHandle}
+              finalFocus={more}
+              disabled={busy}
+              onInstalled={onInstalled}
+            />
+          )}
+        </>
+      }
+    >
+      {expanded && (
+        <div className="mt-2 grid min-w-0 gap-1 pl-7 text-xs text-muted-foreground">
+          <p>{t(IMPORT_SOURCE_LABELS[plugin.source], locale)}</p>
+          {plugin.packageSource && (
+            <p className="wrap-anywhere">
+              <bdi>{plugin.packageSource.location}</bdi>
+              {plugin.packageSource.kind === "git" && plugin.packageSource.path && (
+                <>
+                  <br />
+                  <bdi>{plugin.packageSource.path}</bdi>
+                </>
+              )}
+            </p>
+          )}
+          <p>{importSummary(plugin, locale)}</p>
+        </div>
+      )}
+    </ResourceRow>
+  );
+}
 
 export function ExternalImportSettings({
   locale,
@@ -41,7 +160,7 @@ export function ExternalImportSettings({
   const [removeError, setRemoveError] = useState("");
   const removalButton = useRef<HTMLButtonElement>(null);
   const installedHeading = useRef<HTMLHeadingElement>(null);
-  const managementRow = useRef<HTMLDivElement>(null);
+  const managementRow = useRef<HTMLLIElement>(null);
   const hasFocusRow = plugins.some((plugin) => plugin.id === focusId);
 
   useEffect(() => {
@@ -171,97 +290,27 @@ export function ExternalImportSettings({
             description={t("已安装和导入的插件会显示在这里。", locale)}
           />
         )}
-        <div className="settings-list">
+        <ul className="settings-list">
           {plugins.map((plugin) => (
-            <div
+            <InstalledPluginRow
               key={plugin.id}
-              role="group"
-              aria-label={plugin.name}
-              ref={plugin.id === focusId ? managementRow : undefined}
-              tabIndex={plugin.id === focusId ? -1 : undefined}
-              className="settings-row focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              data-installed-plugin={plugin.id}
-            >
-              <div className="min-w-0 flex-1 basis-44">
-                <p className="text-sm font-medium wrap-anywhere">{plugin.name}</p>
-                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-                  {t(IMPORT_SOURCE_LABELS[plugin.source], locale)}
-                  {" · " +
-                    t("版本 {0}", locale, [
-                      plugin.version ?? plugin.revision?.slice(0, 12) ?? t("未声明版本", locale),
-                    ])}
-                  {" · " +
-                    t(
-                      plugin.enabled === "none"
-                        ? "已停用"
-                        : plugin.enabled === "all"
-                          ? "已启用"
-                          : "部分启用",
-                      locale,
-                    )}
-                </p>
-                {plugin.packageSource && (
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {plugin.packageSource.location}
-                    {plugin.packageSource.kind === "git" && plugin.packageSource.path && (
-                      <>
-                        <br />
-                        {plugin.packageSource.path}
-                      </>
-                    )}
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground">{importSummary(plugin, locale)}</p>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {plugin.packageSource && (
-                  <PluginPackageDialog
-                    locale={locale}
-                    pluginId={plugin.id}
-                    disabled={busy}
-                    onInstalled={(items) => {
-                      setPlugins(items);
-                      setNotice("插件已更新，当前处于停用状态。");
-                    }}
-                  />
-                )}
-                {plugin.enabled !== "none" && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void toggle(plugin.id, false)}
-                  >
-                    {t(plugin.enabled === "some" ? "全部停用" : "停用组件", locale)}
-                  </Button>
-                )}
-                {plugin.enabled !== "all" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void toggle(plugin.id, true)}
-                  >
-                    {t(plugin.enabled === "some" ? "全部启用" : "启用组件", locale)}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive"
-                  disabled={busy}
-                  onClick={(event) => {
-                    removalButton.current = event.currentTarget;
-                    setRemoveError("");
-                    setRemoving(plugin);
-                  }}
-                >
-                  {t("卸载", locale)}
-                </Button>
-              </div>
-            </div>
+              rowRef={plugin.id === focusId ? managementRow : undefined}
+              plugin={plugin}
+              locale={locale}
+              busy={busy}
+              onToggle={(enabled) => void toggle(plugin.id, enabled)}
+              onInstalled={(items) => {
+                setPlugins(items);
+                setNotice("插件已更新，当前处于停用状态。");
+              }}
+              onRemove={(trigger) => {
+                removalButton.current = trigger;
+                setRemoveError("");
+                setRemoving(plugin);
+              }}
+            />
           ))}
-        </div>
+        </ul>
       </section>
       <Dialog
         open={Boolean(removing)}

@@ -1,9 +1,18 @@
 // @env browser
-import { cn } from "cn";
-import { CheckIcon, ChevronDownIcon, PlusIcon, SaveIcon } from "lucide-react";
-import { useState, type JSX } from "react";
+import { ArrowLeftIcon, BotIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type JSX } from "react";
 
+import { ListEmpty } from "@renderer/components/ai/list-empty";
+import { ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@renderer/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -13,23 +22,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
 import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { levelLabel } from "@renderer/lib/thinking-level";
 import { useAgentStore } from "@renderer/stores/agent";
 import { THINKING_LEVELS } from "@shared/constants";
-import type {
-  ProviderInput,
-  PublicSettings,
-  SessionModelSelection,
-  ThinkingLevel,
-} from "@shared/contract";
+import type { ProviderInput, PublicSettings } from "@shared/contract";
 import { hasSavedModel, isOpenAiProvider, modelCatalogInput } from "@shared/providers";
 
 import { AuxiliaryModelSetting } from "./AuxiliaryModelSetting";
 import { ProviderEditor } from "./ProviderEditor";
 import { SettingsGroup } from "./SettingsGroup";
-import type { DraftProvider } from "./types";
+import type { DraftProvider, ModelPreferencesDraft, ProviderEditorState } from "./types";
 
 function toProviderInput(draft: DraftProvider): ProviderInput {
   return {
@@ -43,174 +48,367 @@ function toProviderInput(draft: DraftProvider): ProviderInput {
   };
 }
 
-function toDrafts(settings: PublicSettings): DraftProvider[] {
-  return settings.providers.map((provider) => ({
-    ...provider,
-    baseUrl: provider.baseUrl ?? "",
-    apiKeyInput: "",
-  }));
+function toDraft(provider: PublicSettings["providers"][number]): DraftProvider {
+  return { ...provider, baseUrl: provider.baseUrl ?? "", apiKeyInput: "" };
 }
 
 export function ProviderSettings({ settings }: { settings: PublicSettings }): JSX.Element {
   const locale = useLocale();
   const saveSettings = useAgentStore((state) => state.saveSettings);
-  const [drafts, setDrafts] = useState<DraftProvider[]>(() => toDrafts(settings));
-  const [activeId, setActiveId] = useState(settings.activeProviderId);
-  const [editorId, setEditorId] = useState(settings.activeProviderId || drafts[0]?.id);
-  const [levels, setLevels] = useState<ThinkingLevel[]>(settings.thinkingLevels);
-  const [auxiliaryModel, setAuxiliaryModel] = useState<SessionModelSelection | null>(
-    settings.auxiliaryModel,
-  );
-  const [subtaskModel, setSubtaskModel] = useState(settings.subtaskModel);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [tab, setTab] = useState("providers");
+  const [editing, setEditing] = useState<ProviderEditorState | null>(null);
+  const [confirm, setConfirm] = useState<"back" | "preferences" | "remove" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const editor = drafts.find(({ id }) => id === editorId);
-  const selectedAuxiliary =
-    auxiliaryModel && hasSavedModel(drafts, auxiliaryModel) ? auxiliaryModel : null;
-  const dirty =
-    JSON.stringify([drafts, activeId, levels, selectedAuxiliary, subtaskModel]) !==
-    JSON.stringify([
-      toDrafts(settings),
-      settings.activeProviderId,
-      settings.thinkingLevels,
-      settings.auxiliaryModel,
-      settings.subtaskModel,
-    ]);
+  const [saved, setSaved] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const preferencesTab = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLButtonElement>(null);
+  const confirmCancel = useRef<HTMLButtonElement>(null);
+  const scrollPosition = useRef(0);
+  const needsFocus = useRef(false);
+  const editingId = editing?.draft.id;
+  const dirty = Boolean(
+    editing &&
+    (editing.baseline === null ||
+      editing.makeDefault ||
+      JSON.stringify(editing.draft) !== JSON.stringify(editing.baseline)),
+  );
 
-  const add = (): void => {
-    const id = crypto.randomUUID();
-    setDrafts((current) => [
-      ...current,
-      {
-        id,
-        kind: "openai-compatible",
-        name: t("新提供方", locale),
-        baseUrl: "",
-        modelId: "",
-        models: [],
-        hasKey: false,
-        apiKeyInput: "",
-      },
-    ]);
-    setEditorId(id);
+  useLayoutEffect(() => {
+    if (!needsFocus.current) return;
+    needsFocus.current = false;
+    const scroller = tabs.current?.closest(".settings-scroll");
+    if (editingId) {
+      scroller?.scrollTo({ top: 0 });
+      heading.current?.focus({ preventScroll: true });
+    } else if (tab === "providers") {
+      scroller?.scrollTo({ top: scrollPosition.current });
+      (returnTo.current?.isConnected ? returnTo.current : addButton.current)?.focus({
+        preventScroll: true,
+      });
+    } else {
+      scroller?.scrollTo({ top: 0 });
+      preferencesTab.current?.focus({ preventScroll: true });
+    }
+  }, [editingId, tab]);
+
+  const open = (
+    provider: PublicSettings["providers"][number] | undefined,
+    trigger: HTMLButtonElement,
+  ): void => {
+    const baseline = provider ? toDraft(provider) : null;
+    const draft: DraftProvider = baseline ?? {
+      id: crypto.randomUUID(),
+      kind: "openai-compatible",
+      name: t("新提供方", locale),
+      baseUrl: "",
+      modelId: "",
+      models: [],
+      hasKey: false,
+      apiKeyInput: "",
+    };
+    scrollPosition.current = list.current?.closest(".settings-scroll")?.scrollTop ?? 0;
+    returnTo.current = trigger;
+    needsFocus.current = true;
+    setEditing({ baseline, draft, makeDefault: false });
+    setSaved(false);
+    setError(null);
   };
 
-  const remove = (id: string): void => {
-    const remaining = drafts.filter((draft) => draft.id !== id);
-    setDrafts(remaining);
-    if (activeId === id) setActiveId(remaining.find((draft) => draft.modelId)?.id ?? "");
-    setEditorId(remaining[0]?.id);
+  const leave = (next: "back" | "preferences"): void => {
+    needsFocus.current = true;
+    setConfirm(null);
+    setEditing(null);
+    setError(null);
+    if (next === "preferences") setTab("preferences");
+  };
+
+  const requestLeave = (next: "back" | "preferences"): void => {
+    if (dirty) setConfirm(next);
+    else leave(next);
   };
 
   const save = async (): Promise<void> => {
-    setSaving(true);
+    if (!editing || busy) return;
+    setBusy(true);
     setError(null);
-    const providers = drafts.map(toProviderInput);
-    const active =
-      providers.find((provider) => provider.id === activeId && provider.modelId) ??
-      providers.find((provider) => provider.modelId);
     try {
       await saveSettings({
-        providers,
-        activeProviderId: active?.id ?? "",
-        thinkingLevels: levels,
-        auxiliaryModel: selectedAuxiliary,
-        subtaskModel:
-          subtaskModel && !hasSavedModel(drafts, subtaskModel) ? undefined : subtaskModel,
+        kind: "save-provider",
+        provider: toProviderInput(editing.draft),
+        makeDefault: editing.makeDefault,
       });
-      // 以主进程落盘后的结果为准：清空已提交的密钥输入，并同步规范化后的名称与当前提供方。
-      const next = useAgentStore.getState().settings;
-      if (next) {
-        setDrafts(toDrafts(next));
-        setActiveId(next.activeProviderId);
-        setLevels(next.thinkingLevels);
-        setAuxiliaryModel(next.auxiliaryModel);
-        setSubtaskModel(next.subtaskModel);
+      const provider = useAgentStore
+        .getState()
+        .settings?.providers.find(({ id }) => id === editingId);
+      if (provider) {
+        const baseline = toDraft(provider);
+        setEditing({ baseline, draft: baseline, makeDefault: false });
       }
       setSaved(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setSaving(false);
+      setBusy(false);
+    }
+  };
+
+  const remove = async (): Promise<void> => {
+    if (!editingId || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveSettings({ kind: "remove-provider", providerId: editingId });
+      leave("back");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-5">
-      <section className="grid gap-2.5" aria-labelledby="provider-list-heading">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="provider-list-heading" className="text-sm font-medium">
-            {t("提供方", locale)}
-          </h2>
-          <Button variant="outline" size="sm" onClick={add}>
-            <PlusIcon data-icon="inline-start" /> {t("添加提供方", locale)}
-          </Button>
-        </div>
-        <div className="settings-card max-h-52 [scrollbar-width:thin] overflow-y-auto">
-          {drafts.length === 0 && (
-            <p className="px-4 py-3.5 text-sm text-muted-foreground">
-              {t("尚未配置 Provider", locale)}
-            </p>
+    <>
+      <Tabs
+        ref={tabs}
+        value={tab}
+        onValueChange={(next, details) => {
+          if (next === "preferences" && editing) {
+            details.cancel();
+            requestLeave("preferences");
+          } else if (next === "providers" || next === "preferences") setTab(next);
+        }}
+        className="grid min-w-0 gap-5"
+      >
+        <TabsList aria-label={t("模型与提供方", locale)}>
+          <TabsTrigger value="providers" disabled={busy}>
+            {t("提供方管理", locale)}
+          </TabsTrigger>
+          <TabsTrigger ref={preferencesTab} value="preferences" disabled={busy}>
+            {t("模型偏好", locale)}
+          </TabsTrigger>
+        </TabsList>
+        <TabsPanel value="providers" className="min-w-0">
+          <div ref={list} hidden={Boolean(editing)}>
+            <div className="grid min-w-0 gap-3">
+              <div className="flex justify-end">
+                <Button
+                  ref={addButton}
+                  size="sm"
+                  onClick={(event) => open(undefined, event.currentTarget)}
+                >
+                  <PlusIcon data-icon="inline-start" /> {t("添加提供方", locale)}
+                </Button>
+              </div>
+              {settings.providers.length === 0 ? (
+                <ListEmpty
+                  title={t("尚未配置 Provider", locale)}
+                  description={t("添加提供方后可配置模型。", locale)}
+                />
+              ) : (
+                <ul className="settings-list">
+                  {settings.providers.map((provider) => (
+                    <ResourceRow
+                      key={provider.id}
+                      data-provider-row={provider.id}
+                      icon={<BotIcon />}
+                      name={displayProviderName(provider, locale) || provider.id}
+                      description={t(PROVIDER_KIND_LABELS[provider.kind], locale)}
+                      status={
+                        provider.id === settings.activeProviderId ? (
+                          <span className="inline-flex items-center gap-1">
+                            <CheckIcon className="size-3.5" aria-hidden="true" />
+                            {t("当前提供方", locale)}
+                          </span>
+                        ) : !provider.models.length ? (
+                          t("尚未配置模型", locale)
+                        ) : undefined
+                      }
+                      actions={
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(event) => open(provider, event.currentTarget)}
+                        >
+                          {t("编辑…", locale)}
+                        </Button>
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+          {editing && (
+            <section className="grid min-w-0 gap-4" data-provider-editor>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-fit"
+                disabled={busy}
+                onClick={() => requestLeave("back")}
+              >
+                <ArrowLeftIcon data-icon="inline-start" /> {t("返回提供方列表", locale)}
+              </Button>
+              <fieldset disabled={busy} className="min-w-0">
+                <ProviderEditor
+                  key={editing.draft.id}
+                  heading={heading}
+                  draft={editing.draft}
+                  active={editing.makeDefault || editingId === settings.activeProviderId}
+                  toInput={toProviderInput}
+                  onChange={(patch) =>
+                    setEditing({ ...editing, draft: { ...editing.draft, ...patch } })
+                  }
+                  onActivate={() => setEditing({ ...editing, makeDefault: true })}
+                  onRemove={
+                    editing.baseline
+                      ? () => {
+                          setError(null);
+                          setConfirm("remove");
+                        }
+                      : undefined
+                  }
+                />
+              </fieldset>
+              {error && confirm !== "remove" && (
+                <p role="alert" className="text-sm wrap-anywhere text-destructive">
+                  {localizeError(error, locale)}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {(dirty || saved) && (
+                  <output className="text-xs text-muted-foreground">
+                    {t(dirty ? "有未保存的改动" : "已保存", locale)}
+                  </output>
+                )}
+                <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>
+                  {t(busy ? "保存中…" : "保存", locale)}
+                </Button>
+              </div>
+            </section>
           )}
-          {drafts.map((draft) => (
-            <button
-              type="button"
-              key={draft.id}
-              aria-pressed={draft.id === editorId}
-              onClick={() => setEditorId(draft.id)}
-              className={cn(
-                "settings-row w-full gap-x-3 text-start outline-none hover:bg-accent/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                draft.id === editorId && "bg-accent/65",
-              )}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-sm">
-                  {displayProviderName(draft, locale) || draft.id}
-                </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {t(PROVIDER_KIND_LABELS[draft.kind], locale)}
-                </span>
-              </span>
-              {draft.id === activeId && (
-                <span title={t("当前提供方", locale)} className="shrink-0">
-                  <CheckIcon aria-hidden="true" className="size-4" />
-                  <span className="sr-only">{t("当前提供方", locale)}</span>
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </section>
-      {editor && (
-        <ProviderEditor
-          key={editor.id}
-          draft={editor}
-          active={editor.id === activeId}
-          toInput={toProviderInput}
-          onChange={(patch) =>
-            setDrafts((list) =>
-              list.map((draft) => (draft.id === editor.id ? { ...draft, ...patch } : draft)),
-            )
-          }
-          onActivate={() => setActiveId(editor.id)}
-          onRemove={() => remove(editor.id)}
-        />
-      )}
+        </TabsPanel>
+        <TabsPanel value="preferences" keepMounted className="min-w-0">
+          <ModelPreferences settings={settings} />
+        </TabsPanel>
+      </Tabs>
+      <Dialog
+        open={confirm !== null}
+        onOpenChange={(nextOpen, details) => {
+          if (nextOpen) return;
+          if (busy) details.cancel();
+          else setConfirm(null);
+        }}
+      >
+        {confirm && (
+          <DialogContent
+            closeLabel={t("关闭", locale)}
+            showCloseButton={false}
+            initialFocus={confirmCancel}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {t(confirm === "remove" ? "删除提供方" : "放弃未保存的改动？", locale)}
+              </DialogTitle>
+              <DialogDescription>
+                {confirm === "remove" && editing
+                  ? t("将删除「{0}」及其已保存的模型和凭据。", locale, [
+                      displayProviderName(editing.draft, locale),
+                    ])
+                  : t("此提供方的未保存改动将丢失。", locale)}
+              </DialogDescription>
+            </DialogHeader>
+            {error && confirm === "remove" && (
+              <p role="alert" className="text-sm wrap-anywhere text-destructive">
+                {localizeError(error, locale)}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                ref={confirmCancel}
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setConfirm(null)}
+              >
+                {t("取消", locale)}
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (confirm === "remove") void remove();
+                  else leave(confirm);
+                }}
+              >
+                {t(confirm === "remove" ? "删除" : "放弃改动", locale)}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function ModelPreferences({ settings }: { settings: PublicSettings }): JSX.Element {
+  const locale = useLocale();
+  const saveSettings = useAgentStore((state) => state.saveSettings);
+  const [draft, setDraft] = useState<ModelPreferencesDraft>({});
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const levels = draft.thinkingLevels ?? settings.thinkingLevels;
+  const auxiliary =
+    draft.auxiliaryModel === undefined ? settings.auxiliaryModel : draft.auxiliaryModel;
+  const subtask = draft.subtaskModel === undefined ? settings.subtaskModel : draft.subtaskModel;
+  const modelChanged = (
+    left: ModelPreferencesDraft["subtaskModel"],
+    right: ModelPreferencesDraft["subtaskModel"],
+  ): boolean => left?.providerId !== right?.providerId || left?.modelId !== right?.modelId;
+  const values: ModelPreferencesDraft = {};
+  if (JSON.stringify(levels) !== JSON.stringify(settings.thinkingLevels))
+    values.thinkingLevels = levels;
+  if (modelChanged(auxiliary, settings.auxiliaryModel)) values.auxiliaryModel = auxiliary;
+  if (modelChanged(subtask, settings.subtaskModel)) values.subtaskModel = subtask;
+  const dirty = Object.keys(values).length > 0;
+
+  const save = async (): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveSettings({ kind: "preferences", values });
+      setDraft({});
+      setSaved(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid min-w-0 gap-4">
       <SettingsGroup id="model-preferences-heading" title={t("模型偏好", locale)}>
         <div className="settings-list">
           <AuxiliaryModelSetting
-            providers={drafts}
-            selection={selectedAuxiliary}
-            onChange={setAuxiliaryModel}
-            disabled={saving}
+            providers={settings.providers.map(toDraft)}
+            selection={auxiliary && hasSavedModel(settings.providers, auxiliary) ? auxiliary : null}
+            onChange={(auxiliaryModel) => setDraft({ ...draft, auxiliaryModel })}
+            disabled={busy}
           />
           <AuxiliaryModelSetting
-            providers={drafts}
-            selection={subtaskModel}
+            providers={settings.providers.map(toDraft)}
+            selection={subtask}
             purpose="subtask"
-            onChange={setSubtaskModel}
-            disabled={saving}
+            onChange={(subtaskModel) => setDraft({ ...draft, subtaskModel })}
+            disabled={busy}
           />
           <div className="settings-row gap-x-3">
             <div className="min-w-0 flex-1 basis-48">
@@ -222,13 +420,15 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
               </p>
             </div>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+              <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={busy} />}>
                 {t("已选 {0} 档", locale, [levels.length])}
                 <ChevronDownIcon data-icon="inline-end" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-40">
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setLevels([...THINKING_LEVELS])}>
+                  <DropdownMenuItem
+                    onClick={() => setDraft({ ...draft, thinkingLevels: [...THINKING_LEVELS] })}
+                  >
                     {t("恢复默认", locale)}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -240,11 +440,14 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                         checked={checked}
                         disabled={checked && levels.length === 1}
                         onCheckedChange={(selected) =>
-                          setLevels((current) =>
-                            selected
-                              ? [...current, level]
-                              : current.filter((item) => item !== level),
-                          )
+                          setDraft({
+                            ...draft,
+                            thinkingLevels: selected
+                              ? THINKING_LEVELS.filter(
+                                  (item) => item === level || levels.includes(item),
+                                )
+                              : levels.filter((item) => item !== level),
+                          })
                         }
                         closeOnClick={false}
                       >
@@ -264,11 +467,13 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
         </p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {saved && !dirty && (
-          <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
+        {(dirty || saved) && (
+          <output className="text-xs text-muted-foreground">
+            {t(dirty ? "有未保存的改动" : "已保存", locale)}
+          </output>
         )}
-        <Button size="sm" disabled={saving || !dirty} onClick={() => void save()}>
-          <SaveIcon data-icon="inline-start" /> {t(saving ? "保存中…" : "保存", locale)}
+        <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>
+          {t(busy ? "保存中…" : "保存", locale)}
         </Button>
       </div>
     </div>

@@ -1179,6 +1179,11 @@ export interface SettingsInput {
   skillsEnabled?: string[];
 }
 
+export type SettingsChange =
+  | { kind: "preferences"; values: Omit<SettingsInput, "providers" | "activeProviderId"> }
+  | { kind: "save-provider"; provider: ProviderInput; makeDefault?: boolean }
+  | { kind: "remove-provider"; providerId: string };
+
 export interface Snapshot {
   sessionId: string | null;
   composerId: string;

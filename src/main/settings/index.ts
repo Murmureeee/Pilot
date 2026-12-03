@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { LogLevel, PublicSettings, SettingsInput } from "@shared/contract";
+import type { LogLevel, PublicSettings, SettingsChange, SettingsInput } from "@shared/contract";
 
 import {
   DEFAULT_EXTERNAL_EDITOR,
@@ -125,6 +125,43 @@ export async function prepareSettingsInput(
   );
   // Read current settings at commit time so unrelated writes survive the encryption.
   return (current) => mergeSettingsInput(current, { ...input, providers });
+}
+
+export async function prepareSettingsChange(
+  change: SettingsChange,
+): Promise<(current: Settings) => Settings> {
+  const credential = change.kind === "save-provider" ? change.provider.apiKey : undefined;
+  const apiKey = credential ? await encryptSecret(credential) : undefined;
+  return (current) => {
+    let providers = current.providers.map(({ apiKey: _storedKey, ...provider }) => provider);
+    let activeProviderId = current.activeProviderId;
+    if (change.kind === "save-provider") {
+      const provider = { ...change.provider, apiKey };
+      providers = providers.some(({ id }) => id === provider.id)
+        ? providers.map((previous) => (previous.id === provider.id ? provider : previous))
+        : [...providers, provider];
+      if (change.makeDefault) {
+        if (!getProviderModels(provider).length) throw new Error("当前提供方需要至少一个模型。");
+        activeProviderId = provider.id;
+      }
+    } else if (change.kind === "remove-provider") {
+      providers = providers.filter(({ id }) => id !== change.providerId);
+    }
+    if (
+      !providers.some(
+        (provider) => provider.id === activeProviderId && getProviderModels(provider).length,
+      )
+    )
+      activeProviderId = providers.find((provider) => getProviderModels(provider).length)?.id ?? "";
+    const input = {
+      providers,
+      activeProviderId,
+      ...(change.kind === "preferences" ? change.values : {}),
+    };
+    const invalid = validateSettingsInput(input);
+    if (invalid) throw new Error(invalid);
+    return mergeSettingsInput(current, input);
+  };
 }
 
 function mergeSettingsInput(current: Settings, input: SettingsInput): Settings {

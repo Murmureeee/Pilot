@@ -1,6 +1,9 @@
 // @env browser
+import { CalendarClockIcon, EllipsisIcon } from "lucide-react";
 import { useEffect, useRef, useState, type JSX } from "react";
 
+import { ListEmpty } from "@renderer/components/ai/list-empty";
+import { ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -10,13 +13,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { LOCALE_DETAILS } from "@shared/constants";
-import type { ScheduledTask } from "@shared/scheduled-tasks";
+import type { ScheduledTask, ScheduledTaskRun } from "@shared/scheduled-tasks";
 
 import { FREQUENCY_LABELS, RUN_LABELS, TRIGGER_LABELS } from "./scheduled-task-copy";
 import { ScheduledTaskDialog } from "./ScheduledTaskDialog";
+
+function runTone(status: ScheduledTaskRun["status"]): string {
+  if (status === "failed") return "text-destructive";
+  if (status === "running" || status === "success") return "text-emerald-700 dark:text-emerald-400";
+  return "text-muted-foreground";
+}
 
 export function ScheduledTaskSettings(): JSX.Element {
   const locale = useLocale();
@@ -30,6 +47,7 @@ export function ScheduledTaskSettings(): JSX.Element {
   const [pending, setPending] = useState(false);
   const focus = useRef<HTMLButtonElement>(null);
   const create = useRef<HTMLButtonElement>(null);
+  const moreButtons = useRef(new Map<string, HTMLButtonElement>());
   const revision = useRef(0);
   const dateFormat = new Intl.DateTimeFormat(LOCALE_DETAILS[locale].htmlLang, {
     dateStyle: "medium",
@@ -43,7 +61,10 @@ export function ScheduledTaskSettings(): JSX.Element {
       const request = ++revision.current;
       try {
         const result = await window.pi.scheduledTasksList();
-        if (current && revision.current === request) setTasks(result);
+        if (current && revision.current === request) {
+          setTasks(result);
+          setError(undefined);
+        }
       } catch (cause) {
         if (current && revision.current === request)
           setError(cause instanceof Error ? cause.message : String(cause));
@@ -91,147 +112,195 @@ export function ScheduledTaskSettings(): JSX.Element {
           {localizeError(error, locale)}
         </p>
       )}
-      {tasks?.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {t("定时任务及其执行记录会显示在这里。", locale)}
-        </p>
+      {tasks === null && error == null && (
+        <output className="text-sm text-muted-foreground">{t("正在读取定时任务…", locale)}</output>
       )}
-      <div className="settings-list">
-        {tasks?.map((task) => {
-          const running = task.runs.some(({ status }) => status === "running");
-          return (
-            <article key={task.id} className="grid min-w-0 gap-2 border-b border-border/65 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1 basis-48">
-                  <h2 className="text-sm font-medium wrap-anywhere">{task.title}</h2>
-                  <p className="text-xs leading-5 wrap-anywhere text-muted-foreground">
-                    {task.directory}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {t(FREQUENCY_LABELS[task.frequency], locale)}
-                    <br />
-                    {task.paused
-                      ? t("已暂停", locale)
-                      : task.nextAt === null
-                        ? t("暂无下次执行时间", locale)
-                        : t("下次执行 {0}", locale, [dateFormat.format(task.nextAt)])}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={pending || running}
-                    onClick={() => void perform(() => window.pi.scheduledTasksRun(task.id))}
-                  >
-                    {t("立即运行", locale)}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={() => {
-                      const { id, runs: _runs, nextAt: _nextAt, ...input } = task;
-                      void perform(() =>
-                        window.pi.scheduledTasksSave({ ...input, paused: !task.paused }, id),
-                      );
-                    }}
-                  >
-                    {t(task.paused ? "恢复调度" : "暂停", locale)}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={(event) => {
-                      focus.current = event.currentTarget;
-                      setEditor(task);
-                    }}
-                  >
-                    {t("编辑…", locale)}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending || running}
-                    onClick={(event) => {
-                      focus.current = event.currentTarget;
-                      setRemoving(task);
-                    }}
-                  >
-                    {t("删除…", locale)}
-                  </Button>
-                </div>
-              </div>
-              {task.runs.length > 0 && (
-                <details className="text-sm">
-                  <summary className="w-fit cursor-pointer rounded-sm ring-ring focus-visible:ring-2">
-                    {t("执行记录", locale)}
-                  </summary>
-                  <ol className="mt-2 max-h-64 space-y-2 overflow-y-auto pr-1">
-                    {task.runs.map((run) => (
-                      <li
-                        key={run.id}
-                        className="flex flex-wrap items-center justify-between gap-1 border-t border-border/65 pt-2"
-                      >
-                        <div className="min-w-0 flex-1 basis-48">
-                          <p
-                            className={
-                              run.status === "failed"
-                                ? "text-destructive"
-                                : run.status === "running" || run.status === "success"
-                                  ? "text-emerald-700 dark:text-emerald-400"
-                                  : "text-muted-foreground"
-                            }
-                          >
-                            {t(RUN_LABELS[run.status], locale)}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {dateFormat.format(run.at)} · {t(TRIGGER_LABELS[run.trigger], locale)}
-                          </p>
-                          {run.error && (
-                            <p className="text-xs wrap-anywhere text-destructive">
-                              {localizeError(run.error, locale)}
-                            </p>
-                          )}
-                        </div>
-                        {run.sessionId && sessions.some(({ id }) => id === run.sessionId) && (
+      {tasks?.length === 0 && (
+        <ListEmpty
+          title={t("还没有定时任务", locale)}
+          description={t("定时任务及其执行记录会显示在这里。", locale)}
+        />
+      )}
+      {Boolean(tasks?.length) && (
+        <ul className="settings-list">
+          {tasks?.map((task) => {
+            const running = task.runs.some(({ status }) => status === "running");
+            const latest = task.runs[0];
+            const nextTime = task.paused
+              ? t("已暂停", locale)
+              : task.nextAt === null
+                ? t("暂无下次执行时间", locale)
+                : t("下次执行 {0}", locale, [dateFormat.format(task.nextAt)]);
+            return (
+              <ResourceRow
+                key={task.id}
+                data-scheduled-task={task.id}
+                icon={<CalendarClockIcon />}
+                name={<h2>{task.title}</h2>}
+                description={
+                  <div className="grid min-w-0 gap-0.5">
+                    <bdi className="wrap-anywhere">{task.directory}</bdi>
+                    <span>
+                      {t(FREQUENCY_LABELS[task.frequency], locale)} · {nextTime}
+                    </span>
+                  </div>
+                }
+                status={
+                  latest && (
+                    <span className={runTone(latest.status)}>
+                      {t(RUN_LABELS[latest.status], locale)}
+                    </span>
+                  )
+                }
+                actions={
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={pending || running}
+                      onClick={() => void perform(() => window.pi.scheduledTasksRun(task.id))}
+                    >
+                      {t("立即运行", locale)}
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
                           <Button
-                            size="sm"
+                            ref={(button) => {
+                              if (button) moreButtons.current.set(task.id, button);
+                              else moreButtons.current.delete(task.id);
+                            }}
+                            size="icon-sm"
                             variant="ghost"
+                            disabled={pending}
+                            aria-label={t("{0} 的操作", locale, [task.title])}
+                          />
+                        }
+                      >
+                        <EllipsisIcon />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
                             onClick={() => {
-                              if (run.sessionId) {
-                                setView("chat");
-                                void loadSession(run.sessionId, true, true);
-                              }
+                              focus.current = moreButtons.current.get(task.id) ?? null;
+                              setEditor(task);
                             }}
                           >
-                            {t("打开会话", locale)}
-                          </Button>
-                        )}
-                        {(run.status === "failed" ||
-                          run.status === "interrupted" ||
-                          run.status === "missed") && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={pending || running}
-                            onClick={() =>
-                              void perform(() => window.pi.scheduledTasksRun(task.id, run.id))
-                            }
+                            {t("编辑…", locale)}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              const { id, runs: _runs, nextAt: _nextAt, ...input } = task;
+                              void perform(() =>
+                                window.pi.scheduledTasksSave(
+                                  { ...input, paused: !task.paused },
+                                  id,
+                                ),
+                              );
+                            }}
                           >
-                            {t("重跑", locale)}
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
-            </article>
-          );
-        })}
-      </div>
+                            {t(task.paused ? "恢复调度" : "暂停", locale)}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={running}
+                            onClick={() => {
+                              focus.current = moreButtons.current.get(task.id) ?? null;
+                              setError(undefined);
+                              setRemoving(task);
+                            }}
+                          >
+                            {t("删除…", locale)}
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </>
+                }
+              >
+                {latest?.status === "failed" && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {latest.error && (
+                      <p className="text-xs wrap-anywhere text-destructive">
+                        {localizeError(latest.error, locale)}
+                      </p>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending || running}
+                      onClick={() =>
+                        void perform(() => window.pi.scheduledTasksRun(task.id, latest.id))
+                      }
+                    >
+                      {t("重跑", locale)}
+                    </Button>
+                  </div>
+                )}
+                {task.runs.length > 0 && (
+                  <details className="mt-2 text-sm">
+                    <summary className="w-fit cursor-pointer rounded-sm ring-ring focus-visible:ring-2">
+                      {t("执行记录", locale)}
+                    </summary>
+                    <ol className="mt-2 max-h-64 space-y-2 overflow-y-auto pr-1">
+                      {task.runs.map((run) => (
+                        <li
+                          key={run.id}
+                          className="flex flex-wrap items-center justify-between gap-1 border-t border-border/65 pt-2"
+                        >
+                          <div className="min-w-0 flex-1 basis-48">
+                            <p className={runTone(run.status)}>
+                              {t(RUN_LABELS[run.status], locale)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {dateFormat.format(run.at)} · {t(TRIGGER_LABELS[run.trigger], locale)}
+                            </p>
+                            {run.error && (
+                              <p className="text-xs wrap-anywhere text-destructive">
+                                {localizeError(run.error, locale)}
+                              </p>
+                            )}
+                          </div>
+                          {run.sessionId && sessions.some(({ id }) => id === run.sessionId) && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                if (run.sessionId) {
+                                  setView("chat");
+                                  void loadSession(run.sessionId, true, true);
+                                }
+                              }}
+                            >
+                              {t("打开会话", locale)}
+                            </Button>
+                          )}
+                          {(run.status === "failed" ||
+                            run.status === "interrupted" ||
+                            run.status === "missed") && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={pending || running}
+                              onClick={() =>
+                                void perform(() => window.pi.scheduledTasksRun(task.id, run.id))
+                              }
+                            >
+                              {t("重跑", locale)}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </ResourceRow>
+            );
+          })}
+        </ul>
+      )}
       {editor && (
         <ScheduledTaskDialog
           task={editor === "new" ? undefined : editor}

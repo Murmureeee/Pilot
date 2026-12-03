@@ -198,6 +198,18 @@ const settings = z.strictObject({
   persona: z.string().optional(),
   skillsEnabled: z.array(id).optional(),
 });
+const settingsChange = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("preferences"),
+    values: settings.omit({ providers: true, activeProviderId: true }),
+  }),
+  z.strictObject({
+    kind: z.literal("save-provider"),
+    provider,
+    makeDefault: z.boolean().optional(),
+  }),
+  z.strictObject({ kind: z.literal("remove-provider"), providerId: id }),
+]);
 
 const importKind = z.enum(["skill", "plugin", "mcp"]);
 const importId = z.string().regex(/^[a-f0-9]{24}$/);
@@ -470,7 +482,7 @@ const inputs = {
     z.enum(["closeToTray", "globalComposerShortcut"]),
     z.boolean(),
   ]),
-  [IPC.settingsSave]: z.tuple([settings]),
+  [IPC.settingsSave]: z.tuple([z.union([settings, settingsChange])]),
   [IPC.settingsSetProjectHooks]: z.tuple([
     nonBlank,
     z.enum(["powershell", "bash"]),
@@ -508,7 +520,11 @@ export function parseIpcArgs<C extends IpcChannel>(
   channel: C,
   args: unknown[],
 ): z.output<(typeof inputs)[C]> {
-  const schema: z.ZodType<unknown[]> = inputs[channel];
+  const input = args[0];
+  const schema: z.ZodType<unknown[]> =
+    channel === IPC.settingsSave
+      ? z.tuple([input && typeof input === "object" && "kind" in input ? settingsChange : settings])
+      : inputs[channel];
   const result = schema.safeParse(args);
   if (!result.success) {
     // Electron forwards handler errors to the renderer, including settings forms containing secrets.

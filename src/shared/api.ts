@@ -60,6 +60,7 @@ import type {
   SessionSearchResults,
   SessionInstructionSources,
   SessionSettingsInput,
+  SettingsChange,
   SettingsInput,
   SkillMeta,
   Snapshot,
@@ -312,7 +313,7 @@ export interface PiApi {
     setting: DesktopBackgroundSetting,
     enabled: boolean,
   ): Promise<DesktopBackgroundState>;
-  settingsSave(input: SettingsInput): Promise<PublicSettings>;
+  settingsSave(input: SettingsInput | SettingsChange): Promise<PublicSettings>;
   settingsSetProjectHooks(
     directory: string,
     shell: CommandShell,
