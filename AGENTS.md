@@ -56,9 +56,9 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
 
 ## UI 适配备忘（本项目是 Base UI / base-rhea 世代，不是 Radix）
 
-- **AI 界面优先参考 shadcn/ui AI Elements。** 新增或修改对话、输入框、模型选择、工具步骤、终端输出、引用等界面时，
-  先核对官方 Base UI 示例，复用 `src/renderer/src/components/ui/` 中已有的组件，例如 `MessageScroller`、`Trace` 和
-  `CodeBlock`，并按 Pilot 的实际事件和交互需求适配。[AI Elements 文档](https://ui.shadcn.com/docs/ai-elements)
+- **AI 界面按 Pilot 规范与仓库实现开发。** 对话、输入框、模型选择、工具步骤、终端和引用从
+  [Pilot 组件规则](./docs/DESIGN.md#5-组件规则)选择组件。优先复用本地 `MessageScroller`、`Trace`、`CodeBlock`
+  及对应页面模式。外部组件文档仅在排查组件 API 时按需查阅。
 - **没有 `asChild`**：自定义触发器用 `render={<button .../>}`，children 写在组件内。
 - `DropdownMenuLabel`（Menu.GroupLabel）**必须包在 `DropdownMenuGroup` 内**，否则运行时抛
   `MenuGroupContext is missing`。
@@ -76,8 +76,16 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
 
 ## UI 设计规范（牢记，写代码前过一遍）
 
-页面结构、状态模型、视觉与键盘规则的完整定义在 [`docs/DESIGN.md`](./docs/DESIGN.md)。**动界面前先读对应章节，
-提交前过一遍文末的自检清单；界面结构或交互规则有变化，同一个提交里更新 DESIGN.md。** 下面是最容易犯错的硬约束：
+[`docs/DESIGN.md`](./docs/DESIGN.md) 是 Pilot 界面开发与验收的唯一规范。从[开发入口](./docs/DESIGN.md#开发入口)
+查对应页面、共享组件和验收项。研究与审计记录供追溯，开发约束以 Pilot 规范为准。
+
+1. **写界面前**定下所属区域、默认展示和展开内容、主要动作、键盘焦点及窄窗行为。定位可复用的本地组件。
+2. **实现时**按对应章节组合共享组件。尺寸、颜色、控件形状和状态样式由主题或组件变体提供。规则或交互结构有变化时，
+   在同一提交更新 DESIGN.md。迁移「目标」规则时同步标记已落地的部分。
+3. **提交前**执行[界面自检](./docs/DESIGN.md#提交前自检)，核验受影响的正常、空、失败、返回和取消场景。
+   在交付说明记录复用组件和实际验证过的窗口、主题、语言及键盘路径。代码改动继续走本文件的验证流水线。
+
+以下约束适用于所有页面。
 
 - **新界面先定位置**：持续查看、与对话并行的内容进右侧审查面板的页签；需要确认范围或不可撤销的操作用对话框；
   阻塞任务的请求进输入坞。**禁止**在主列顶栏新增并列按钮，**禁止**新增与现有面板互斥的右侧面板。
