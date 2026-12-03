@@ -14,7 +14,7 @@ Pilot 是长时间使用的桌面开发工作区。对话区让用户读懂任�
 | 影响范围可见 | 审批、安装和删除前说明作用对象、来源、权限和结果。原因与下一步就地出现，原始日志和完整参数可以展开。 |
 | 轻重随状态变化 | 成功结果显示摘要，运行中的步骤保留可见反馈，阻塞与失败优先给原因和动作。用户手动展开的内容在本次查看期间保留。 |
 
-采用 Ant Design 的确定性和模块化，将重复决策收敛到组件与页面模式。参考 Fluent 2 的专注和平台适配，沿用 Windows 原生窗控、系统字体和键盘访问方式，把视觉强调集中在当前任务。[Ant Design 设计价值观](https://ant.design/docs/spec/values-cn/) · [Fluent 2 设计原则](https://fluent2.microsoft.design/design-principles)
+采用 Ant Design 的确定性和模块化，将重复决策收敛到组件与页面模式。参考 Fluent 2 的专注和平台适配，沿用 Windows 原生窗控、系统字体和键盘访问方式，把视觉强调集中在当前任务。[Ant Design 设计价值观](https://ant.design/docs/spec/values-cn/) · [Fluent 2 设计原则](https://fluent2.microsoft.design/design-principles) · [参考依据](#6-参考依据)
 
 ## 2. 视觉基础
 
@@ -39,6 +39,10 @@ Pilot 是长时间使用的桌面开发工作区。对话区让用户读懂任�
 | 输入坞中的待处理项 | 操作、目标、范围、阻塞原因，以及主要决定和安全退出 | 来源、完整命令参数与配置详情可展开。会影响决定的权限、删除范围和安装副作用在确认前可见。 |
 | 对话框 | 小型确认、标准表单、宽幅预览三种结构共享标题、内容区与底栏 | 长内容在内容区滚动，主要动作保持可达。多步骤通过「列表 → 详情 → 确认」切换，每一层都有返回路径。 |
 | 输入候选 | `@` 和 `/` 在输入框正上方同宽，单行显示图标、名称和灰阶描述或路径 | 候选区滚动，焦点留在输入框。这个单行结构服务于快速输入，与一般设置行的双行结构分别使用。 |
+
+**按任务复杂度选择展开方式。** 单字段就地编辑或切换，短详情在原列表展开。多个字段需要一起保存时，在当前设置视图内打开对应对象编辑。真正需要先后完成的步骤才使用分步流程，例如先检查安装范围再确认安装。详情关闭后，保留列表位置、选择和焦点。常用和待处理动作直接可见，低频动作由行内菜单或已有的 `Ctrl+K` 命令面板承接。[直截了当](https://ant.design/docs/spec/direct-cn/) · [足不出户](https://ant.design/docs/spec/stay-cn/) · [简化交互](https://ant.design/docs/spec/lightweight-cn/) · [数据列表](https://ant.design/docs/spec/data-list-cn/) · [表单页](https://ant.design/docs/spec/research-form-cn/)
+
+**反馈跟着结果走。** 普通保存、启用和安装成功优先更新原条目。字段错误留在字段旁，加载失败说明原因并提供重试。首次还没有配置时给创建或配置入口，筛选无结果时给清除条件入口，已经没有待处理对象时说明当前状态。[消息与反馈](https://ant.design/docs/spec/research-message-and-feedback-cn/) · [空状态](https://ant.design/docs/spec/research-empty-cn/)
 
 以安装为例，市场显示扩展名称、摘要、状态和「预览安装…」。预览先说明来源、版本、安装范围和主要变化，再提供完整配置与连接选项。底栏提供取消与确认。安装完成后，原结果行反馈状态并给出管理入口。
 
@@ -77,3 +81,16 @@ Pilot 是长时间使用的桌面开发工作区。对话区让用户读懂任�
 4. **对话与导航。** 统一回合产出的摘要行与模型选择入口。核对回复、输入候选、停止、审查和全局搜索之间的焦点转移。
 
 每阶段用同一份示例数据对比亮暗主题、简中和英文，在 1100 × 750、720 × 480 及窄窗 150% 缩放下检查。用长名称、长路径、空列表、加载、失败和运行中覆盖截断、状态反馈与布局。用键盘走完选中、展开、确认、取消和返回，检查可见焦点与文字对比度，覆盖系统减少动态效果设置。复核页面源码中的尺寸和状态是否复用已落地的共享组件。[现行自检清单](./DESIGN.md#提交前自检) · [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
+
+## 6. 参考依据
+
+已逐页核对 Ant Design 中文「设计规范」侧栏的 42 个页面。重点细读对齐、亲密性、对比、重复、简化交互、足不出户、按钮、列表、表单和状态反馈，用这些模式定义 Pilot 的层级与操作位置。视觉尺寸依据 Pilot 的现有密度和窗口适配目标确定。探索栏目用于比较工作台、设置、导航及状态的处理方式。[Ant Design 设计模式](https://ant.design/docs/spec/overview-cn) · [按钮](https://ant.design/docs/spec/buttons-cn/) · [数据列表](https://ant.design/docs/spec/data-list-cn/) · [设计模式探索](https://ant.design/docs/spec/research-overview-cn/)
+
+| 产品 | 核对的交互 | Pilot 的取舍 |
+| --- | --- | --- |
+| VS Code | 活动栏切换视图，命令面板查找操作。扩展结果负责浏览，详情呈现 README 和能力，安装后呈现管理入口。 | 应用导航、命令面板和输入候选各有固定用途。市场将来源、版本、权限与配置放进预览，沿用 Pilot 的安装确认。[工作区界面](https://code.visualstudio.com/docs/getstarted/userinterface#command-palette) · [扩展市场](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace) |
+| GitHub Desktop | 点击文件查看差异，单独勾选纳入提交。分支旁先呈现检查状态，工作树先列目录和分支，再提供对象操作。 | 文件占据变更页的首屏，区分查看和暂存。PR 检查摘要跟随分支，失败可就地查看。工作树删除前核对目录和本地改动。[提交和审查](https://docs.github.com/en/desktop/making-changes-in-a-branch/committing-and-reviewing-changes-to-your-project-in-github-desktop) · [PR 检查](https://docs.github.com/en/desktop/working-with-your-remote-repository-on-github-or-github-enterprise/viewing-and-re-running-checks-in-github-desktop) · [工作树](https://docs.github.com/en/desktop/making-changes-in-a-branch/managing-worktrees-in-github-desktop) |
+| Cursor | Agent 界面集中审查一次任务的多文件变更，输入框用文件与目录芯片保留上下文。 | 把长差异集中在 Pilot 审查面板，对话保留变更摘要，继续沿用输入框的引用芯片和同宽候选。[Cursor 2.0](https://cursor.com/changelog/2-0) · [Cursor 3](https://cursor.com/blog/cursor-3) |
+| Linear | 选中的条目可用快捷键、命令菜单和上下文菜单操作，批量工具栏在多选时出现。 | 常态只露出高频和当前状态所需的操作，勾选文件后再显示批量动作，菜单与快捷键作用于同一对象。[Linear 条目操作](https://linear.app/docs/creating-issues#select-issues) |
+
+产品对照以官方文档和发布说明为依据。实现时用 Pilot 的窄窗、键盘和实际流程验证这些取舍。
