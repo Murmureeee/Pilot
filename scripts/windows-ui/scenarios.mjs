@@ -4449,7 +4449,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await button(market, "Refresh marketplace").and(page.locator(":enabled")).waitFor();
   const plugin = market.locator('[data-marketplace-entry="catalog-notes"]');
   await plugin.getByText("Catalog notes", { exact: true }).waitFor();
-  await plugin.and(page.locator("[data-resource-row]")).waitFor();
+  await plugin.and(page.locator("[data-marketplace-card]")).waitFor();
   const blocked = market.locator('[data-marketplace-entry="catalog-npm"]');
   await blocked.getByText("Installation from this source is unavailable.").waitFor();
   const filter = market.getByRole("searchbox", { name: "Filter marketplace plugins" });
@@ -4484,7 +4484,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await skillQuery.fill(standaloneSkill);
   await skillQuery.press("Enter");
   const skillResult = page.locator("[data-skill-marketplace-entry]").filter({ hasText: standaloneSkill });
-  await skillResult.and(page.locator("[data-resource-row]")).waitFor();
+  await skillResult.and(page.locator("[data-marketplace-card]")).waitFor();
   await selectMarketplaceTab(page, "MCP");
   await selectMarketplaceTab(page, "Skills");
   assert.equal(await skillQuery.inputValue(), standaloneSkill);
@@ -4530,7 +4530,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await query.press("Enter");
   const http = registry.locator('[data-registry-entry="io.github.Fixture/http"]');
   await http.getByText("HTTP discovery fixture", { exact: true }).waitFor();
-  await http.and(page.locator("[data-resource-row]")).waitFor();
+  await http.and(page.locator("[data-marketplace-card]")).waitFor();
   await button(registry, "Load more").press("Enter");
   await registry.getByText("No supported connection is available for this entry.").waitFor();
   await selectMarketplaceTab(page, "Plugins");

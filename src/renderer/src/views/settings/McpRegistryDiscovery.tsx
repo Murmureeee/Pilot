@@ -33,6 +33,8 @@ import {
   type McpRegistrySource,
 } from "@shared/discovery";
 
+import { MarketplaceCard, MarketplaceGrid } from "./MarketplaceCard";
+
 export function McpRegistryDiscovery({
   locale,
   saved,
@@ -342,7 +344,7 @@ export function McpRegistryDiscovery({
         />
       )}
       {active && Boolean(entries?.length) && (
-        <ul className="settings-list" aria-busy={busy}>
+        <MarketplaceGrid busy={busy}>
           {entries?.map((entry) => {
             const configured = entry.connections.map((connection) =>
               installedMarketplaceMcp(installed, connection),
@@ -352,11 +354,12 @@ export function McpRegistryDiscovery({
             const hasConnections = configured.length > 0;
             const fullyConfigured = hasConnections && count === configured.length;
             return (
-              <ResourceRow
+              <MarketplaceCard
                 key={entry.id + "@" + entry.version}
                 data-registry-entry={entry.id}
                 icon={<CableIcon aria-hidden="true" />}
                 name={entry.name}
+                source={entry.publisher}
                 description={entry.description}
                 status={
                   hasConnections
@@ -384,7 +387,7 @@ export function McpRegistryDiscovery({
               />
             );
           })}
-        </ul>
+        </MarketplaceGrid>
       )}
       {cursor && (
         <Button

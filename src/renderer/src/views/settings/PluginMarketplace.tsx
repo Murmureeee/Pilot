@@ -29,6 +29,7 @@ import type { Locale } from "@shared/contract";
 import type { PluginMarketplace as Catalog, PluginMarketplaceSource } from "@shared/discovery";
 import type { ImportedPluginInfo } from "@shared/imports";
 
+import { MarketplaceCard, MarketplaceGrid } from "./MarketplaceCard";
 import { MarketplacePackageAction } from "./MarketplacePackageAction";
 
 function messageOf(cause: unknown): string {
@@ -334,16 +335,17 @@ export function PluginMarketplace({
         </div>
       )}
       {entries && entries.length > 0 && (
-        <ul className="settings-list" aria-busy={busy}>
+        <MarketplaceGrid busy={busy}>
           {entries.map((entry) => {
             const plugin = entry.source && installedMarketplacePlugin(installed, entry.source);
             return (
-              <ResourceRow
+              <MarketplaceCard
                 key={entry.key}
                 data-marketplace-entry={entry.key}
                 icon={<PuzzleIcon aria-hidden="true" />}
                 name={entry.name}
-                description={entry.description || t("作者 {0}", locale, [entry.author])}
+                source={entry.author}
+                description={entry.description}
                 status={
                   plugin
                     ? t(MARKETPLACE_PLUGIN_STATE[plugin.enabled], locale)
@@ -367,7 +369,7 @@ export function PluginMarketplace({
               />
             );
           })}
-        </ul>
+        </MarketplaceGrid>
       )}
     </section>
   );

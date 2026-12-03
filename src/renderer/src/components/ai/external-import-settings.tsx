@@ -8,7 +8,7 @@ import {
 } from "@renderer/components/ai/external-import-dialog";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
 import { PluginPackageDialog } from "@renderer/components/ai/plugin-package-dialog";
-import { ResourceRow } from "@renderer/components/ai/resource-row";
+import { InstalledExtensionList, ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -57,18 +57,16 @@ function InstalledPluginRow({
   const enabled = plugin.enabled === "all";
   const renderMenu = (openUpdate?: () => void): JSX.Element => (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            ref={more}
-            size="icon-sm"
-            variant="ghost"
-            disabled={busy}
-            aria-label={t("{0} 的操作", locale, [plugin.name])}
-          />
-        }
-      >
-        <EllipsisIcon />
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={more}
+          size="icon-sm"
+          variant="ghost"
+          disabled={busy}
+          aria-label={t("{0} 的操作", locale, [plugin.name])}
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuGroup>
@@ -98,10 +96,24 @@ function InstalledPluginRow({
       tabIndex={rowRef ? -1 : undefined}
       className="focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       data-installed-plugin={plugin.id}
+      variant="installed"
       icon={<PuzzleIcon />}
       name={plugin.name}
       description={t("版本 {0}", locale, [version])}
-      status={t(MARKETPLACE_PLUGIN_STATE[plugin.enabled], locale)}
+      detail={
+        plugin.packageSource ? (
+          <bdi className="block truncate" title={plugin.packageSource.location}>
+            {plugin.packageSource.location}
+          </bdi>
+        ) : (
+          t(IMPORT_SOURCE_LABELS[plugin.source], locale)
+        )
+      }
+      status={
+        <span className="text-muted-foreground">
+          {t(MARKETPLACE_PLUGIN_STATE[plugin.enabled], locale)}
+        </span>
+      }
       actions={
         <>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => onToggle(!enabled)}>
@@ -292,27 +304,29 @@ export function ExternalImportSettings({
             description={t("已安装和导入的插件会显示在这里。", locale)}
           />
         )}
-        <ul className="settings-list">
-          {plugins.map((plugin) => (
-            <InstalledPluginRow
-              key={plugin.id}
-              rowRef={plugin.id === focusId ? managementRow : undefined}
-              plugin={plugin}
-              locale={locale}
-              busy={busy}
-              onToggle={(enabled) => void toggle(plugin.id, enabled)}
-              onInstalled={(items) => {
-                setPlugins(items);
-                setNotice("插件已更新，当前处于停用状态。");
-              }}
-              onRemove={(trigger) => {
-                removalButton.current = trigger;
-                setRemoveError("");
-                setRemoving(plugin);
-              }}
-            />
-          ))}
-        </ul>
+        {plugins.length > 0 && (
+          <InstalledExtensionList>
+            {plugins.map((plugin) => (
+              <InstalledPluginRow
+                key={plugin.id}
+                rowRef={plugin.id === focusId ? managementRow : undefined}
+                plugin={plugin}
+                locale={locale}
+                busy={busy}
+                onToggle={(enabled) => void toggle(plugin.id, enabled)}
+                onInstalled={(items) => {
+                  setPlugins(items);
+                  setNotice("插件已更新，当前处于停用状态。");
+                }}
+                onRemove={(trigger) => {
+                  removalButton.current = trigger;
+                  setRemoveError("");
+                  setRemoving(plugin);
+                }}
+              />
+            ))}
+          </InstalledExtensionList>
+        )}
       </section>
       <Dialog
         open={Boolean(removing)}

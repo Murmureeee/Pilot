@@ -1,5 +1,5 @@
 // @env browser
-import { CompassIcon, FolderOpenIcon, PlusIcon } from "lucide-react";
+import { CompassIcon, FileTextIcon, FolderOpenIcon, PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState, type JSX } from "react";
 
 import {
@@ -7,6 +7,7 @@ import {
   ExternalImportResult,
 } from "@renderer/components/ai/external-import-dialog";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
+import { InstalledExtensionList, ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import { Switch } from "@renderer/components/ui/switch";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -109,58 +110,72 @@ export function SkillSettings({
         </p>
       )}
       <ExternalImportResult report={report} locale={locale} />
-      <div className="settings-list">
-        {skills?.length === 0 && (
-          <ListEmpty
-            title={t("还没有技能", locale)}
-            description={t("导入含 SKILL.md 的目录，启用后从下一次请求开始生效。", locale)}
-          />
-        )}
-        {skills?.map((skill) => (
-          <div key={skill.id} className="settings-row flex-nowrap gap-x-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium wrap-anywhere">{skill.name}</p>
-              {skill.description && (
-                <p
-                  className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground"
-                  title={skill.description}
-                >
-                  {skill.description}
-                </p>
-              )}
-              <p className="text-xs leading-5 wrap-anywhere text-muted-foreground">
-                {skill.source === "installed"
-                  ? t("本机安装", locale)
-                  : t("项目技能（{0}）", locale, [skill.source])}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {skill.source === "installed" && (
-                <Switch
-                  aria-label={skill.name}
-                  checked={skill.enabled}
-                  disabled={pending}
-                  onCheckedChange={(checked) =>
-                    void run(() => window.pi.skillsToggle(composerId, skill.id, checked))
-                  }
-                />
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={t("查看技能 {0}", locale, [skill.name])}
-                onClick={(event) => {
-                  detailButton.current = event.currentTarget;
-                  setTarget(skill);
-                  setOpen(true);
-                }}
-              >
-                {t("查看", locale)}
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {skills === null && !error && (
+        <output className="py-4 text-sm text-muted-foreground">{t("正在读取技能…", locale)}</output>
+      )}
+      {skills?.length === 0 && !error && (
+        <ListEmpty
+          title={t("还没有技能", locale)}
+          description={t("导入含 SKILL.md 的目录，启用后从下一次请求开始生效。", locale)}
+        />
+      )}
+      {skills && skills.length > 0 && (
+        <InstalledExtensionList aria-busy={pending}>
+          {skills.map((skill) => (
+            <ResourceRow
+              key={skill.id}
+              variant="installed"
+              icon={<FileTextIcon />}
+              name={<bdi>{skill.name}</bdi>}
+              description={
+                skill.description && (
+                  <p className="line-clamp-1" title={skill.description}>
+                    {skill.description}
+                  </p>
+                )
+              }
+              detail={
+                <bdi className="block truncate" title={skill.directory}>
+                  {skill.directory}
+                </bdi>
+              }
+              status={
+                <span className="text-muted-foreground">
+                  {skill.source === "installed"
+                    ? t("本机安装", locale)
+                    : t("项目技能（{0}）", locale, [skill.source])}
+                </span>
+              }
+              actions={
+                <>
+                  {skill.source === "installed" && (
+                    <Switch
+                      aria-label={skill.name}
+                      checked={skill.enabled}
+                      disabled={pending}
+                      onCheckedChange={(checked) =>
+                        void run(() => window.pi.skillsToggle(composerId, skill.id, checked))
+                      }
+                    />
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("查看技能 {0}", locale, [skill.name])}
+                    onClick={(event) => {
+                      detailButton.current = event.currentTarget;
+                      setTarget(skill);
+                      setOpen(true);
+                    }}
+                  >
+                    {t("查看", locale)}
+                  </Button>
+                </>
+              }
+            />
+          ))}
+        </InstalledExtensionList>
+      )}
       {target && (
         <SkillDetailsDialog
           key={target.directory}
