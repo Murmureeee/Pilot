@@ -3986,12 +3986,14 @@ function discoveryLabels(locale) {
     ? {
         market: "Extensions Marketplace", plugins: "Plugins", skills: "Skills",
         source: "Official Claude Code marketplace", query: "Search MCP servers by name",
-        configure: "Configure MCP server", useConfig: "Use configuration",
+        manageSources: "Manage sources…", sources: "Manage sources",
+        configure: "Preview MCP installation", previewMcp: "Preview install…",
       }
     : {
         market: "扩展市场", plugins: "插件", skills: "技能",
         source: "Claude Code 官方市场", query: "按名称搜索 MCP 服务",
-        configure: "配置 MCP 服务", useConfig: "填入配置",
+        manageSources: "管理来源…", sources: "管理来源",
+        configure: "预览安装 MCP 服务", previewMcp: "预览安装…",
       };
 }
 
@@ -4084,6 +4086,10 @@ async function mockDiscoverySources(app, root) {
           { server: { name: "io.github.Fixture/stdio", title: "Stdio discovery fixture", version: "2.0.0",
             packages: [{ registryType: "npm", identifier: "@fixture/discovery", version: "2.0.0",
               transport: { type: "stdio" }, environmentVariables: [{ name: "FIXTURE_MODE", default: "demo" }] }] } },
+          { server: { name: "io.github.Fixture/multiple", title: "Multiple connections fixture", version: "3.0.0",
+            remotes: [{ type: "streamable-http", url: "https://multiple.discovery.example.test/mcp" }],
+            packages: [{ registryType: "npm", identifier: "@fixture/discovery-alternate", version: "3.0.0",
+              transport: { type: "stdio" } }] } },
         ],
         metadata: { nextCursor: "next:1" },
       });
@@ -4122,16 +4128,16 @@ export async function verifyDiscovery(page, window, app, root) {
         await page.getByRole("heading", { name: labels.market, exact: true }).waitFor();
         await selectMarketplaceTab(page, labels.plugins);
         const market = page.locator('[data-discovery="plugins"]');
-        const source = market.locator("#plugin-marketplace-source");
-        await source.getByText(labels.source, { exact: true }).waitFor();
-        await source.and(page.locator(":enabled")).waitFor();
-        await source.scrollIntoViewIfNeeded();
-        await assertFits(source);
-        await source.press("Enter");
-        const selected = page.getByRole("option", { name: labels.source, selected: true });
-        await assertFits(selected);
+        const sourcesTrigger = button(market, labels.manageSources);
+        await sourcesTrigger.scrollIntoViewIfNeeded();
+        await assertFits(sourcesTrigger);
+        await sourcesTrigger.press("Enter");
+        const sources = page.getByRole("dialog", { name: labels.sources, exact: true });
+        await sources.getByText(labels.source, { exact: true }).waitFor();
+        await assertFits(sources);
         await page.keyboard.press("Escape");
-        await source.and(page.locator(":focus")).waitFor();
+        await sources.waitFor({ state: "hidden" });
+        await sourcesTrigger.and(page.locator(":focus")).waitFor();
         await selectMarketplaceTab(page, labels.skills);
         const skillQuery = page.locator("#skill-marketplace-query");
         await skillQuery.scrollIntoViewIfNeeded();
@@ -4139,19 +4145,19 @@ export async function verifyDiscovery(page, window, app, root) {
         await selectMarketplaceTab(page, "MCP");
         const registry = page.locator('[data-discovery="mcp"]');
         const query = registry.getByRole("searchbox", { name: labels.query });
-        await registry.locator("#mcp-registry-source").and(page.locator(":enabled")).waitFor();
+        await button(registry, locale === en ? "Search" : "搜索").and(page.locator(":enabled")).waitFor();
         await query.scrollIntoViewIfNeeded();
         await assertFits(query);
         await query.fill("fixture");
         await query.press("Enter");
         const http = registry.locator('[data-registry-entry="io.github.Fixture/http"]');
-        await button(http, labels.useConfig).press("Enter");
+        await button(http, labels.previewMcp).press("Enter");
         const edit = page.getByRole("dialog", { name: labels.configure });
         await assertFits(edit);
         contrast = Math.min(contrast, await minimumTextContrast(edit, "h2, p, label"));
         await page.keyboard.press("Escape");
         await edit.waitFor({ state: "hidden" });
-        await button(http, labels.useConfig).and(page.locator(":focus")).waitFor();
+        await button(http, labels.previewMcp).and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Control+l");
         console.log("Checked discovery at " + size.width + " × " + size.height + " " +
           zoom * 100 + "% " + locale.lang + " " + theme);
@@ -4165,37 +4171,49 @@ export async function verifyDiscovery(page, window, app, root) {
   await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "Plugins");
   const market = page.locator('[data-discovery="plugins"]');
-  await button(market, "Refresh marketplace").and(page.locator(":enabled")).waitFor();
-  const address = market.getByRole("textbox", { name: "Add a Git marketplace" });
+  const managePluginSources = button(market, "Manage sources…");
+  await managePluginSources.press("Enter");
+  const pluginSources = page.getByRole("dialog", { name: "Manage sources", exact: true });
+  const address = pluginSources.getByRole("textbox", { name: "Add a Git marketplace" });
   await address.fill("missing-marketplace");
   await address.press("Enter");
-  await market.getByRole("alert").filter({ hasText: /Could not load the marketplace/ }).waitFor();
+  await pluginSources.getByRole("alert").filter({ hasText: /Could not load the marketplace/ }).waitFor();
   await address.fill(root);
   await address.press("Enter");
+  await pluginSources.getByText("fixture-market", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await pluginSources.waitFor({ state: "hidden" });
+  await managePluginSources.and(page.locator(":focus")).waitFor();
   await market.locator("#plugin-marketplace-source").getByText("fixture-market", { exact: true }).waitFor();
   await button(market, "Refresh marketplace").and(page.locator(":enabled")).waitFor();
   const plugin = market.locator('[data-marketplace-entry="catalog-notes"]');
-  await plugin.getByText("By Fixture author · Version 1.2.0").waitFor();
-  await plugin.getByText("plugins/catalog-notes", { exact: true }).waitFor();
+  await plugin.getByText("Catalog notes", { exact: true }).waitFor();
+  await plugin.and(page.locator("[data-resource-row]")).waitFor();
   const blocked = market.locator('[data-marketplace-entry="catalog-npm"]');
   await blocked.getByText("Installation from this source is unavailable.").waitFor();
   const filter = market.getByRole("searchbox", { name: "Filter marketplace plugins" });
   await filter.fill("Fixture author");
   await blocked.waitFor({ state: "hidden" });
-  await button(plugin, "Preview installation").press("Enter");
+  await selectMarketplaceTab(page, "Skills");
+  await selectMarketplaceTab(page, "Plugins");
+  assert.equal(await filter.inputValue(), "Fixture author");
+  await plugin.waitFor();
+  await blocked.waitFor({ state: "hidden" });
+  await button(plugin, "Preview install…").press("Enter");
   const preview = page.getByRole("dialog", { name: "Install plugin" });
   await preview.getByText("Catalog notes skill", { exact: true }).waitFor();
   await preview.getByText("plugins/catalog-notes", { exact: true }).waitFor();
   assert.deepEqual(await discoveredSkills(page), []);
   await page.keyboard.press("Escape");
   await preview.waitFor({ state: "hidden" });
-  await button(plugin, "Preview installation").and(page.locator(":focus")).waitFor();
+  await button(plugin, "Preview install…").and(page.locator(":focus")).waitFor();
   assert.deepEqual(await discoveredSkills(page), []);
-  await button(plugin, "Preview installation").press("Enter");
+  await button(plugin, "Preview install…").press("Enter");
   await preview.getByText("Catalog notes skill", { exact: true }).waitFor();
   await button(preview, "Confirm installation").press("Enter");
   await preview.waitFor({ state: "hidden" });
   await plugin.getByText("Off", { exact: true }).waitFor();
+  await button(plugin, "Manage").and(page.locator(":focus")).waitFor();
   await button(plugin, "Manage").press("Enter");
   await page.locator("[data-installed-plugin]:focus").filter({ hasText: "catalog-notes" }).waitFor();
 
@@ -4205,15 +4223,21 @@ export async function verifyDiscovery(page, window, app, root) {
   await skillQuery.fill(standaloneSkill);
   await skillQuery.press("Enter");
   const skillResult = page.locator("[data-skill-marketplace-entry]").filter({ hasText: standaloneSkill });
-  await button(skillResult, "Preview installation").press("Enter");
+  await skillResult.and(page.locator("[data-resource-row]")).waitFor();
+  await selectMarketplaceTab(page, "MCP");
+  await selectMarketplaceTab(page, "Skills");
+  assert.equal(await skillQuery.inputValue(), standaloneSkill);
+  await skillResult.waitFor();
+  await button(skillResult, "Preview install…").press("Enter");
   const skillPreview = page.getByRole("dialog", { name: "Install skill" });
   await skillPreview.getByRole("heading", { name: standaloneSkill, exact: true }).waitFor();
   await skillPreview.getByText("scripts/fixture.cjs", { exact: true }).waitFor();
   assert.deepEqual(await discoveredSkills(page), ["Catalog notes skill"]);
   await page.keyboard.press("Escape");
   await skillPreview.waitFor({ state: "hidden" });
+  await button(skillResult, "Preview install…").and(page.locator(":focus")).waitFor();
   assert.deepEqual(await discoveredSkills(page), ["Catalog notes skill"]);
-  await button(skillResult, "Preview installation").press("Enter");
+  await button(skillResult, "Preview install…").press("Enter");
   await skillPreview.getByRole("heading", { name: standaloneSkill, exact: true }).waitFor();
   await button(skillPreview, "Confirm installation").press("Enter");
   await skillPreview.waitFor({ state: "hidden" });
@@ -4235,7 +4259,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await selectMarketplaceTab(page, "MCP");
   const registry = page.locator('[data-discovery="mcp"]');
   const query = registry.getByRole("searchbox", { name: "Search MCP servers by name" });
-  await registry.locator("#mcp-registry-source").and(page.locator(":enabled")).waitFor();
+  await button(registry, "Search").and(page.locator(":enabled")).waitFor();
   await query.fill("ab");
   assert.ok(await button(registry, "Search").isDisabled());
   await query.fill("broken");
@@ -4244,12 +4268,35 @@ export async function verifyDiscovery(page, window, app, root) {
   await query.fill("fixture");
   await query.press("Enter");
   const http = registry.locator('[data-registry-entry="io.github.Fixture/http"]');
-  await http.getByText("Publisher Fixture · Version 1.2.3").waitFor();
-  await http.getByText("https://github.com/Fixture/discovery").waitFor();
+  await http.getByText("HTTP discovery fixture", { exact: true }).waitFor();
+  await http.and(page.locator("[data-resource-row]")).waitFor();
   await button(registry, "Load more").press("Enter");
   await registry.getByText("No supported connection is available for this entry.").waitFor();
-  await button(http, "Use configuration").press("Enter");
-  const edit = page.getByRole("dialog", { name: "Configure MCP server" });
+  await selectMarketplaceTab(page, "Plugins");
+  await selectMarketplaceTab(page, "MCP");
+  assert.equal(await query.inputValue(), "fixture");
+  await registry.getByText("No supported connection is available for this entry.").waitFor();
+  const edit = page.getByRole("dialog", { name: "Preview MCP installation" });
+  const multiple = registry.locator('[data-registry-entry="io.github.Fixture/multiple"]');
+  await button(multiple, "Preview install…").press("Enter");
+  const connections = edit.locator("[data-mcp-registry-connection]");
+  await connections.first().waitFor();
+  assert.equal(await connections.count(), 2);
+  const multipleHttp = connections.filter({ hasText: "https://multiple.discovery.example.test/mcp" });
+  const multipleStdio = connections.filter({ hasText: "@fixture/discovery-alternate@3.0.0" });
+  await multipleHttp.getByText("Streamable HTTP", { exact: true }).waitFor();
+  await button(multipleStdio, "Use configuration").press("Enter");
+  assert.equal(await edit.getByRole("textbox", { name: "Command", exact: true }).inputValue(), "npx");
+  assert.equal(await edit.getByRole("textbox", { name: "Arguments (one per line)" }).inputValue(),
+    "--yes\n@fixture/discovery-alternate@3.0.0");
+  assert.deepEqual(await page.evaluate(() => window.pi.mcpList()), []);
+  await page.keyboard.press("Escape");
+  await edit.waitFor({ state: "hidden" });
+  await button(multiple, "Preview install…").and(page.locator(":focus")).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pi.mcpList()), []);
+  await button(http, "Preview install…").press("Enter");
+  await edit.getByText("Version 1.2.3", { exact: true }).waitFor();
+  await edit.getByText("https://github.com/Fixture/discovery", { exact: true }).waitFor();
   const endpoint = edit.getByRole("textbox", { name: "URL", exact: true });
   assert.equal(await endpoint.inputValue(), "https://{tenant}.discovery.example.test/mcp");
   await button(edit, "Save").press("Enter");
@@ -4260,31 +4307,39 @@ export async function verifyDiscovery(page, window, app, root) {
   await endpoint.fill("https://team.discovery.example.test/mcp");
   await button(edit, "Save").press("Enter");
   await edit.waitFor({ state: "hidden" });
-  await registry.getByText("MCP configuration saved. Enable it from the server list.").waitFor();
+  await registry.getByText("MCP configuration saved. Enable it from the server list.", { exact: true })
+    .waitFor({ state: "attached" });
   await http.getByText("Off", { exact: true }).waitFor();
+  await button(http, "Manage").and(page.locator(":focus")).waitFor();
   await button(http, "Manage").press("Enter");
   await page.locator("[data-managed-mcp]:focus").filter({ hasText: "HTTP discovery fixture" }).waitFor();
   await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "MCP");
-  await registry.locator("#mcp-registry-source").and(page.locator(":enabled")).waitFor();
+  await button(registry, "Search").and(page.locator(":enabled")).waitFor();
   await query.fill("fixture");
   await query.press("Enter");
   await http.getByText("Off", { exact: true }).waitFor();
   const stdio = registry.locator('[data-registry-entry="io.github.Fixture/stdio"]');
-  await stdio.getByText('npx "--yes" "@fixture/discovery@2.0.0"', { exact: true }).waitFor();
-  await button(stdio, "Use configuration").press("Enter");
+  await button(stdio, "Preview install…").press("Enter");
   assert.equal(await edit.getByRole("textbox", { name: "Command", exact: true }).inputValue(), "npx");
   assert.equal(await edit.getByRole("textbox", { name: "Arguments (one per line)" }).inputValue(), "--yes\n@fixture/discovery@2.0.0");
   assert.equal(await page.evaluate(async () => (await window.pi.mcpList()).length), 1);
   await page.keyboard.press("Escape");
   await edit.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(async () => (await window.pi.mcpList()).length), 1);
-  await button(stdio, "Use configuration").press("Enter");
+  await button(stdio, "Preview install…").press("Enter");
   await button(edit, "Save").press("Enter");
   await edit.waitFor({ state: "hidden" });
-  const registryAddress = registry.locator("#mcp-registry-url");
+  const manageRegistrySources = button(registry, "Manage sources…");
+  await manageRegistrySources.press("Enter");
+  const registrySourcesDialog = page.getByRole("dialog", { name: "Manage sources", exact: true });
+  const registryAddress = registrySourcesDialog.locator("#mcp-registry-url");
   await registryAddress.fill(customRegistry);
   await registryAddress.press("Enter");
+  await registrySourcesDialog.getByText("registry.marketplace.example.test/v0.1/servers", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await registrySourcesDialog.waitFor({ state: "hidden" });
+  await manageRegistrySources.and(page.locator(":focus")).waitFor();
   await registry.locator("#mcp-registry-source").getByText("registry.marketplace.example.test", { exact: false }).waitFor();
   await query.fill("team fixture");
   await query.press("Enter");
@@ -4313,7 +4368,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await shortcut.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Hide Extensions Marketplace", exact: true }).click();
   await shortcut.waitFor({ state: "hidden" });
-  await openSettings(page, en, "Extensions Marketplace");
+  await openSettings(page, en, "Appearance");
   await page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation", checked: false }).waitFor();
 }
 
@@ -4330,23 +4385,27 @@ export async function verifyRestoredDiscovery(page, app, root) {
   ]);
   const shortcut = page.locator("[data-marketplace-shortcut]");
   assert.equal(await shortcut.count(), 0);
-  await openSettings(page, en, "Extensions Marketplace");
-  const shortcutSwitch = page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation" });
+  await openSettings(page, en, "Appearance");
+  const shortcutSwitch = page.locator("#settings-marketplace-shortcut");
   await page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation", checked: false }).waitFor();
+  await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "MCP");
   const registry = page.locator('[data-discovery="mcp"]');
-  const registrySource = registry.locator("#mcp-registry-source");
-  await registrySource.and(page.locator(":enabled")).waitFor();
-  await registrySource.scrollIntoViewIfNeeded();
-  await registrySource.press("Enter");
-  await page.getByRole("option", { name: "registry.marketplace.example.test/v0.1/servers", exact: true }).press("Enter");
-  await button(registry, "Remove source").press("Enter");
-  await button(registry, "Remove source").waitFor({ state: "hidden" });
+  const manageRegistrySources = button(registry, "Manage sources…");
+  await manageRegistrySources.press("Enter");
+  const registrySourcesDialog = page.getByRole("dialog", { name: "Manage sources", exact: true });
+  const registryName = registrySourcesDialog.getByText("registry.marketplace.example.test/v0.1/servers", { exact: true });
+  await registryName.waitFor();
+  await button(registrySourcesDialog, /^Remove source(?: |$)/).press("Enter");
+  await registryName.waitFor({ state: "hidden" });
   const registrySources = await page.evaluate(() => window.pi.mcpRegistrySources());
-  assert.ok(await registrySource.isVisible());
   assert.equal(registrySources.length, 1);
   assert.equal(registrySources[0].builtIn, true);
   assert.equal((await page.evaluate(() => window.pi.mcpList())).length, 2);
+  await page.keyboard.press("Escape");
+  await registrySourcesDialog.waitFor({ state: "hidden" });
+  await manageRegistrySources.and(page.locator(":focus")).waitFor();
+  await openSettings(page, en, "Appearance");
   await shortcutSwitch.press("Space");
   await shortcut.waitFor();
   await page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation", checked: true }).waitFor();
@@ -4356,17 +4415,24 @@ export async function verifyRestoredDiscovery(page, app, root) {
   await selectMarketplaceTab(page, "Plugins");
   const market = page.locator('[data-discovery="plugins"]');
   const source = market.locator("#plugin-marketplace-source");
-  await source.getByText("Official Claude Code marketplace", { exact: true }).waitFor();
   await source.and(page.locator(":enabled")).waitFor();
   await source.press("Enter");
   await page.getByRole("option", { name: "fixture-market", exact: true }).press("Enter");
   await button(market, "Browse marketplace").press("Enter");
-  await market.getByRole("heading", { name: "Catalog notes", exact: true }).waitFor();
-  await button(market, "Remove source").press("Enter");
-  await market.getByRole("heading", { name: "Catalog notes", exact: true }).waitFor({ state: "hidden" });
+  await market.locator('[data-marketplace-entry="catalog-notes"]').waitFor();
+  const managePluginSources = button(market, "Manage sources…");
+  await managePluginSources.press("Enter");
+  const pluginSources = page.getByRole("dialog", { name: "Manage sources", exact: true });
+  const fixtureName = pluginSources.getByText("fixture-market", { exact: true });
+  await fixtureName.waitFor();
+  await button(pluginSources, /^Remove source(?: |$)/).press("Enter");
+  await fixtureName.waitFor({ state: "hidden" });
   const sources = await page.evaluate(() => window.pi.pluginMarketplaces());
   assert.equal(sources.length, 1);
   assert.match(sources[0].location, /anthropics\/claude-plugins-official/);
+  await page.keyboard.press("Escape");
+  await pluginSources.waitFor({ state: "hidden" });
+  await managePluginSources.and(page.locator(":focus")).waitFor();
   await openSettings(page, en, "Skills");
   for (const name of ["Catalog notes skill", standaloneSkill])
     await page.getByRole("switch", { name }).waitFor();

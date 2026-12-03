@@ -119,7 +119,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "外部编辑器",
     ...Object.values(EXTERNAL_EDITOR_LABELS),
   ],
-  appearance: ["主题", "亮色", "暗色", "跟随系统", "语言"],
+  appearance: ["主题", "亮色", "暗色", "跟随系统", "语言", "在左侧导航栏显示扩展市场"],
   permissions: [
     "默认权限模式",
     "确认模式",
@@ -175,7 +175,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "脱敏诊断",
   ],
   about: ["版本", "软件更新", "检查更新", "自动下载更新", "更新记录", "反馈问题"],
-  marketplace: ["插件市场", "skills.sh", "MCP Registry", "在左侧导航栏显示扩展市场"],
+  marketplace: ["插件市场", "skills.sh", "MCP Registry", "管理来源"],
   skills: ["导入技能目录", "打开技能目录", "查看技能", "项目技能", "删除技能", "发现技能"],
   mcp: [
     "添加 MCP 服务",

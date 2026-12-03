@@ -1,8 +1,9 @@
 // @env browser
-import { useState, type JSX } from "react";
+import { BookOpenIcon } from "lucide-react";
+import { useRef, useState, type JSX } from "react";
 
 import { ListEmpty } from "@renderer/components/ai/list-empty";
-import { PluginPackageDialog } from "@renderer/components/ai/plugin-package-dialog";
+import { ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t } from "@renderer/lib/i18n";
@@ -11,6 +12,8 @@ import { LOCALE_DETAILS } from "@shared/constants";
 import type { Locale } from "@shared/contract";
 import type { SkillMarketplaceEntry } from "@shared/discovery";
 import type { ImportedPluginInfo } from "@shared/imports";
+
+import { MarketplacePackageAction } from "./MarketplacePackageAction";
 
 export function SkillsMarketplace({
   locale,
@@ -28,18 +31,20 @@ export function SkillsMarketplace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [lastSearch, setLastSearch] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const trimmed = query.trim();
   const number = new Intl.NumberFormat(LOCALE_DETAILS[locale].htmlLang);
 
-  const search = async (): Promise<void> => {
-    if (busy || !trimmed) return;
+  const search = async (keyword: string): Promise<void> => {
+    if (busy || !keyword) return;
+    setLastSearch(keyword);
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      setEntries(await window.pi.searchMarketplaceSkills(trimmed));
+      setEntries(await window.pi.searchMarketplaceSkills(keyword));
     } catch (cause) {
-      setEntries(undefined);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
@@ -52,7 +57,7 @@ export function SkillsMarketplace({
         className="grid min-w-0 gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void search();
+          void search(trimmed);
         }}
       >
         <label htmlFor="skill-marketplace-query" className="text-sm font-medium">
@@ -60,6 +65,7 @@ export function SkillsMarketplace({
         </label>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Input
+            ref={searchInput}
             id="skill-marketplace-query"
             type="search"
             maxLength={200}
@@ -78,61 +84,65 @@ export function SkillsMarketplace({
         </output>
       )}
       {error && (
-        <p role="alert" className="text-xs wrap-anywhere text-destructive">
-          {localizeError(error, locale)}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-xs wrap-anywhere text-destructive">
+            {localizeError(error, locale)}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void search(lastSearch)}>
+            {t("重试", locale)}
+          </Button>
+        </div>
       )}
       {notice && <output className="text-xs text-muted-foreground">{t(notice, locale)}</output>}
-      {entries && (
-        <div className="settings-list" aria-busy={busy}>
-          {entries.length === 0 && (
-            <ListEmpty
-              title={t("没有匹配的技能", locale)}
-              description={t("换一个名称再搜索。", locale)}
-            />
-          )}
+      {!busy && !error && entries?.length === 0 && (
+        <div>
+          <ListEmpty
+            title={t("没有匹配的技能", locale)}
+            description={t("换一个名称再搜索。", locale)}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setQuery("");
+              setEntries(undefined);
+              searchInput.current?.focus();
+            }}
+          >
+            {t("清除筛选", locale)}
+          </Button>
+        </div>
+      )}
+      {entries && entries.length > 0 && (
+        <ul className="settings-list" aria-busy={busy}>
           {entries.map((entry) => {
             const { id, name, source, installs } = entry;
             const skill = installedMarketplaceSkill(installed, entry);
             return (
-              <article
+              <ResourceRow
                 key={source + "/" + id}
-                className="settings-row items-start"
                 data-skill-marketplace-entry={id}
-              >
-                <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
-                  <h3 className="text-sm font-medium wrap-anywhere">{name}</h3>
-                  <p className="text-xs wrap-anywhere text-muted-foreground">{source}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {t("安装次数 {0}", locale, [number.format(installs)])}
-                  </p>
-                  {skill && (
-                    <p className="text-xs text-muted-foreground">
-                      {t(MARKETPLACE_PLUGIN_STATE[skill.enabled], locale)}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {skill && (
-                    <Button variant="outline" size="sm" onClick={() => onManage(skill.id)}>
-                      {t("管理", locale)}
-                    </Button>
-                  )}
-                  <PluginPackageDialog
+                icon={<BookOpenIcon aria-hidden="true" />}
+                name={name}
+                description={t("安装次数 {0}", locale, [number.format(installs)])}
+                status={skill && t(MARKETPLACE_PLUGIN_STATE[skill.enabled], locale)}
+                actions={
+                  <MarketplacePackageAction
                     locale={locale}
-                    pluginId={skill?.id}
+                    installedId={skill?.id}
                     disabled={busy}
                     resolveSkillSource={() => window.pi.resolveMarketplaceSkill(source, id)}
+                    onManage={onManage}
                     onInstalled={(items) => {
                       onInstalled(items);
                       setNotice("技能已安装，可在插件设置中启用。");
                     }}
                   />
-                </div>
-              </article>
+                }
+              />
             );
           })}
-        </div>
+        </ul>
       )}
     </section>
   );

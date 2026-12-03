@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
+import { Switch } from "@renderer/components/ui/switch";
 import { THEME_LABELS } from "@renderer/lib/constants";
 import { setLocale, t, useLocale } from "@renderer/lib/i18n";
 import { applyTheme, useTheme } from "@renderer/lib/theme";
@@ -25,7 +26,13 @@ const THEME_ICONS: Record<ThemeSetting, typeof SunIcon> = {
   system: MonitorIcon,
 };
 
-export function AppearanceSettings(): JSX.Element {
+export function AppearanceSettings({
+  marketplaceShortcut,
+  onMarketplaceShortcutChange,
+}: {
+  marketplaceShortcut: boolean;
+  onMarketplaceShortcutChange(visible: boolean): void;
+}): JSX.Element {
   const locale = useLocale();
   const theme = useTheme();
 
@@ -83,6 +90,16 @@ export function AppearanceSettings(): JSX.Element {
             </SelectGroup>
           </SelectContent>
         </Select>
+      </SettingsItem>
+      <SettingsItem
+        label={t("在左侧导航栏显示扩展市场", locale)}
+        htmlFor="settings-marketplace-shortcut"
+      >
+        <Switch
+          id="settings-marketplace-shortcut"
+          checked={marketplaceShortcut}
+          onCheckedChange={onMarketplaceShortcutChange}
+        />
       </SettingsItem>
     </div>
   );

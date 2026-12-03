@@ -7,7 +7,6 @@ import {
   SettingsRecoveryNotice,
   StorageUpgradeNotice,
 } from "@renderer/components/ai/settings-recovery-notice";
-import { Switch } from "@renderer/components/ui/switch";
 import { SETTINGS_SECTION_DESCRIPTIONS, SETTINGS_SECTION_LABELS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ExtensionManagementTarget } from "@renderer/lib/types";
@@ -24,7 +23,6 @@ import { PermissionSettings } from "./settings/PermissionSettings";
 import { PersonalizationSettings } from "./settings/PersonalizationSettings";
 import { ProviderSettings } from "./settings/ProviderSettings";
 import { ScheduledTaskSettings } from "./settings/ScheduledTaskSettings";
-import { SettingsItem } from "./settings/SettingsGroup";
 import { ShortcutSettings } from "./settings/ShortcutSettings";
 import { SkillSettings } from "./settings/SkillSettings";
 import { UsageSettings } from "./settings/UsageSettings";
@@ -93,7 +91,12 @@ export function SettingsView({
           )}
         </div>
 
-        {section === "appearance" && <AppearanceSettings />}
+        {section === "appearance" && (
+          <AppearanceSettings
+            marketplaceShortcut={marketplaceShortcut}
+            onMarketplaceShortcutChange={onMarketplaceShortcutChange}
+          />
+        )}
 
         {section === "permissions" && settings && <PermissionSettings settings={settings} />}
 
@@ -122,30 +125,16 @@ export function SettingsView({
         {section === "about" && <AboutSettings appInfo={appInfo} />}
 
         {section === "marketplace" && (
-          <div className="grid min-w-0 gap-6">
-            <div className="settings-list">
-              <SettingsItem
-                label={t("在左侧导航栏显示扩展市场", locale)}
-                htmlFor="settings-marketplace-shortcut"
-              >
-                <Switch
-                  id="settings-marketplace-shortcut"
-                  aria-label={t("在左侧导航栏显示扩展市场", locale)}
-                  checked={marketplaceShortcut}
-                  onCheckedChange={onMarketplaceShortcutChange}
-                />
-              </SettingsItem>
-            </div>
-            <MarketplaceView
-              locale={locale}
-              tab={marketplaceTab}
-              onTabChange={setMarketplaceTab}
-              onManage={(target) => {
-                setManagementTarget(target);
-                setSection(target.section);
-              }}
-            />
-          </div>
+          <MarketplaceView
+            locale={locale}
+            tab={marketplaceTab}
+            scrollContainer={scroller}
+            onTabChange={setMarketplaceTab}
+            onManage={(target) => {
+              setManagementTarget(target);
+              setSection(target.section);
+            }}
+          />
         )}
 
         {section === "skills" && composerId && (

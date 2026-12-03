@@ -316,11 +316,11 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 
 #### 2.12.2 扩展发现、预览和本机管理
 
-- 左侧应用导航默认显示市场图标，同「设置 → 集成 → 扩展市场」通往市场。右键图标可隐藏快捷入口，焦点回到设置图标。设置中的显示开关控制本机偏好，重启后继续生效。技能和 MCP 分区的发现按钮打开对应页签。[应用导航](../src/renderer/src/views/sidebar/AppRail.tsx) · [扩展市场](../src/renderer/src/views/settings/MarketplaceView.tsx)
-- （目标）市场首屏依次放置类别页签、查询和适用的来源选择、结果列表。市场类别为插件、技能和 MCP。来源地址及来源的添加、移除进入「管理来源」，结果刷新归在当前查询区域。关闭来源管理后返回原页签和触发入口。导航显示开关归入外观设置。页签有可读的名称、可见选中态和键盘切换，窄窗保留查询和结果入口。
-- （目标）三类结果共用对象行，显示类型图标、名称、简短说明及影响下一步的状态。未安装条目提供「预览安装…」，已匹配条目提供「管理」。安装后原结果行立即显示状态。完整来源、版本和连接方式在预览中按类别呈现。管理入口按 Git 来源和范围或 MCP 连接来源找到本机条目，并把焦点移到对应设置行。市场安装的技能在插件分区管理。
+- 左侧应用导航默认显示市场图标，同「设置 → 集成 → 扩展市场」通往市场。右键图标可隐藏快捷入口，焦点回到设置图标。「设置 → 外观」的显示开关控制本机偏好，重启后继续生效。技能和 MCP 分区的发现按钮打开对应页签。[应用导航](../src/renderer/src/views/sidebar/AppRail.tsx) · [扩展市场](../src/renderer/src/views/settings/MarketplaceView.tsx)
+- 市场首屏依次放置类别页签、查询和适用的来源选择、结果列表。市场类别为插件、技能和 MCP。来源地址及来源的添加、移除进入「管理来源」，结果刷新归在当前查询区域。关闭来源管理后返回原页签和触发入口。各页签首次进入时加载，切换时保留已浏览页签的查询、结果和滚动。页签有可读的名称、可见选中态和键盘切换。
+- 三类结果共用对象行，显示类型图标、名称、简短说明及影响下一步的状态。未安装条目提供「预览安装…」，已匹配条目提供「管理」。同一 MCP 条目的多个连接方式在预览中选择，各自显示本机配置状态。安装后原结果行显示状态。完整来源、版本和连接方式在预览中按类别呈现。管理入口按 Git 来源和范围或 MCP 连接来源找到本机条目，并把焦点移到对应设置行。市场安装的技能在插件分区管理。[共享对象行](../src/renderer/src/components/ai/resource-row.tsx)
 - 插件可浏览或刷新内置的 Claude Code 官方市场和添加的 Git 市场，用名称、作者和说明筛选。技能从 skills.sh 按名称搜索，可查看来源和安装次数。MCP 可浏览或分页搜索内置官方 MCP Registry 和其他兼容 Registry。Registry 来源通过目录查询后保存。[插件市场](../src/renderer/src/views/settings/PluginMarketplace.tsx) · [技能市场](../src/renderer/src/views/settings/SkillsMarketplace.tsx) · [MCP Registry](../src/renderer/src/views/settings/McpRegistryDiscovery.tsx)
-- （目标）选择结果后先预览，再确认安装或保存。预览首层显示对象、来源、版本、安装范围、主要变化及生效条件。涉及启动命令、连接权限或数据移除时，相关影响在确认前可见。文件、配置和差异按类别展开。正文可以滚动，底栏固定呈现取消和确认。取消回到触发入口，确认后更新原行与本机清单。
+- 选择结果后先预览，再确认安装或保存。预览显示对象和来源，也根据类型显示版本、安装范围、连接方式及安装影响。涉及启动命令、连接权限或数据移除时，相关影响在确认前可见。文件、配置和差异按类别展示。正文可以滚动，底栏保留取消和确认。取消回到触发入口，确认后更新原行与本机清单。
 - 「插件 → 从来源安装」支持 Git 地址、文件夹和 ZIP。预览列出技能、提示词模板、脚本、MCP 命令或 HTTP 来源及暂不支持的组件。技能预览包含 `SKILL.md` 和附带文件。确认时重新读取来源，内容或安装版本变化后要求重新预览。更新说明新增、修改和移除的文件，可展开小型 Markdown 和脚本的前后节选。MCP 配置从预览所选连接方式带入 HTTP 地址或本地命令、参数和必填字段，核对后保存。[插件和技能预览](../src/renderer/src/components/ai/plugin-package-dialog.tsx) · [MCP 配置](../src/renderer/src/components/ai/mcp-settings.tsx)
 - 技能和 MCP 服务的导入入口位于各自分区的已安装列表上方。「插件」也提供从 Codex 或 Claude Code 导入组件的入口。完成后就近显示结果并刷新列表。所选目录缺少 `SKILL.md` 等失败情况应说明原因并提供重新选择入口。
 - （目标）本机插件和服务列表优先显示名称、启停或连接状态、一个常用操作及「更多」。编辑、更新和删除等低频操作进入菜单，连接、版本与完整路径按需查看。卸载后聚焦相邻条目或列表标题。[插件设置](../src/renderer/src/components/ai/external-import-settings.tsx)
@@ -462,8 +462,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 
 同组标题、列表的文字起点和操作位置对齐。间距随信息关系增大。重复行用同一种内边距和分隔方式。表单和正文小屏按一列组织，控件之间留出可辨认的间距。
 
-- **现行圆角。** 共享样式以 `--radius`（10px）为基准。工作卡片使用 `rounded-xl`，常规按钮与单行输入沿用共享组件现有的胶囊，列表行与菜单项使用 `rounded-lg`。消息引用、输入坞和卡片按各自的共享组件定义。
-- **目标圆角。** 标准按钮、单行输入、选择器统一为 8px 圆角矩形，胶囊用于会话上下文和筛选控件。工作卡片、输入坞、对话框使用各自的容器圆角。迁移通过共享组件变体完成，同一个页面的同用途控件共同切换。
+- **圆角。** 共享样式以 `--radius`（10px）为基准。标准按钮、单行输入和选择器使用 `rounded-md`（8px），胶囊用于会话上下文和筛选控件。工作卡片使用 `rounded-xl`，列表行与菜单项使用 `rounded-lg`。消息引用、输入坞和对话框沿用各自的容器圆角。迁移同类控件时使用共享组件的变体。
 
 ### 4.4 动效
 
@@ -497,6 +496,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 | 普通、次要、行内、风险按钮 | [Button](../src/renderer/src/components/ui/button.tsx) |
 | 表单输入、长文本和开关 | [Input](../src/renderer/src/components/ui/input.tsx) · [Textarea](../src/renderer/src/components/ui/textarea.tsx) · [Switch](../src/renderer/src/components/ui/switch.tsx) |
 | 命令菜单、互斥值、提示 | [DropdownMenu](../src/renderer/src/components/ui/dropdown-menu.tsx) · [Select](../src/renderer/src/components/ui/select.tsx) · [Tooltip](../src/renderer/src/components/ui/tooltip.tsx) |
+| 同一对象的并列视图与结果行 | [Tabs](../src/renderer/src/components/ui/tabs.tsx) · [ResourceRow](../src/renderer/src/components/ai/resource-row.tsx) |
 | 设置组与行 | [SettingsGroup、SettingsItem](../src/renderer/src/views/settings/SettingsGroup.tsx) |
 | 对话框、滚动、可展开详情 | [Dialog](../src/renderer/src/components/ui/dialog.tsx) · [ScrollArea](../src/renderer/src/components/ui/scroll-area.tsx) · [Collapsible](../src/renderer/src/components/ui/collapsible.tsx) |
 | 轨迹、代码、对话滚动 | [Trace](../src/renderer/src/components/ui/trace.tsx) · [CodeBlock](../src/renderer/src/components/ui/code-block.tsx) · [MessageScroller](../src/renderer/src/components/ui/message-scroller.tsx) |

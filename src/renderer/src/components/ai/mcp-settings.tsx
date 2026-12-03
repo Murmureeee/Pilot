@@ -7,6 +7,7 @@ import {
   ExternalImportResult,
 } from "@renderer/components/ai/external-import-dialog";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
+import { ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -36,12 +37,14 @@ import {
 import { Switch } from "@renderer/components/ui/switch";
 import { Textarea } from "@renderer/components/ui/textarea";
 import { localizeError, t } from "@renderer/lib/i18n";
+import { installedMarketplaceMcp } from "@renderer/lib/marketplace";
 import { McpRegistryDiscovery } from "@renderer/views/settings/McpRegistryDiscovery";
 import type { Locale } from "@shared/contract";
 import type {
   MarketplaceMcpServer,
   McpRegistryConnection,
   McpRegistryEntry,
+  McpRegistrySource,
 } from "@shared/discovery";
 import type { ImportReport } from "@shared/imports";
 import type { McpServerInfo, McpServerInput, McpTransportConfig } from "@shared/mcp";
@@ -51,7 +54,11 @@ import { McpOAuthControl } from "./mcp-oauth-control";
 import { ProjectConfigSettingsSection } from "./project-config-details";
 
 type McpDraft = McpServerInput & { transport: McpTransportConfig; imported: boolean };
-type RegistryDraft = { type: McpTransportConfig["type"]; required: string[] };
+type RegistryDraft = {
+  entry: McpRegistryEntry;
+  source: McpRegistrySource;
+  connection?: McpRegistryConnection;
+};
 
 const unresolvedRegistryField = /\{[-\w.]+\}/;
 
@@ -105,6 +112,9 @@ export function McpSettings({
   const [registry, setRegistry] = useState<RegistryDraft>();
   const [registrySaved, setRegistrySaved] = useState<string>();
   const registryTrigger = useRef<HTMLButtonElement>(null);
+  const registryChoice = useRef<HTMLButtonElement>(null);
+  const lastRegistryChoice = useRef<string>(undefined);
+  const nameField = useRef<HTMLInputElement>(null);
   const managementRow = useRef<HTMLElement>(null);
   const hasFocusRow = servers.some((server) => server.id === focusId);
 
@@ -194,14 +204,13 @@ export function McpSettings({
   const useRegistryConnection = (
     entry: McpRegistryEntry,
     connection: McpRegistryConnection,
-    trigger: HTMLButtonElement,
+    source: McpRegistrySource,
   ): void => {
-    const { transport, values, required } = connection;
+    const { transport, values } = connection;
     const defaults = values.length ? JSON.stringify(Object.fromEntries(values), null, 2) : "";
-    registryTrigger.current = trigger;
     setError(null);
     setRegistrySaved(undefined);
-    setRegistry({ type: transport.type, required });
+    setRegistry({ entry, source, connection });
     setArgs(transport.type === "stdio" ? transport.args.join("\n") : "");
     setEnv(transport.type === "stdio" ? defaults : "");
     setHeaders(transport.type === "http" ? defaults : "");
@@ -214,6 +223,32 @@ export function McpSettings({
       transport,
       imported: false,
     });
+  };
+
+  const previewRegistryEntry = (
+    entry: McpRegistryEntry,
+    source: McpRegistrySource,
+    trigger: HTMLButtonElement,
+  ): void => {
+    registryTrigger.current = trigger;
+    lastRegistryChoice.current = undefined;
+    setError(null);
+    const [connection] = entry.connections;
+    if (connection && entry.connections.length === 1)
+      useRegistryConnection(entry, connection, source);
+    else setRegistry({ entry, source });
+  };
+
+  useEffect(() => {
+    if (registry?.connection) nameField.current?.focus();
+    else if (registry) registryChoice.current?.focus();
+  }, [registry]);
+
+  const closeDraft = (): void => {
+    setDraft(null);
+    setRegistry(undefined);
+    setError(null);
+    setEnv("");
   };
 
   const save = (): void => {
@@ -247,8 +282,8 @@ export function McpSettings({
           t("OAuth 回调地址须使用本机 HTTP 地址，例如 http://127.0.0.1:8080/callback。", locale),
         );
       const catalogValues = variables ?? requestHeaders ?? [];
-      if (registry?.type === transport.type) {
-        const missing = registry.required.filter(
+      if (registry?.connection) {
+        const missing = registry.connection.required.filter(
           (key) => !catalogValues.some(([name, value]) => name === key && value.trim()),
         );
         if (missing.length)
@@ -284,6 +319,7 @@ export function McpSettings({
         setMarketplaceServers(saved);
       }
       setDraft(null);
+      setRegistry(undefined);
       setEnv("");
       setHeaders("");
       return saved;
@@ -306,7 +342,7 @@ export function McpSettings({
           saved={registrySaved}
           installed={marketplaceServers}
           onManage={onManage}
-          onSelect={useRegistryConnection}
+          onSelect={previewRegistryEntry}
         />
       ) : (
         <>
@@ -446,25 +482,27 @@ export function McpSettings({
         </>
       )}
       <Dialog
-        open={draft !== null}
+        open={draft !== null || registry !== undefined}
         onOpenChange={(open) => {
-          if (!open && !busy) {
-            setDraft(null);
-            setEnv("");
-          }
+          if (!open && !busy) closeDraft();
         }}
       >
         <DialogContent
-          closeLabel={t("关闭", locale)}
-          className="max-h-[80vh] max-w-sm overflow-y-auto"
+          data-mcp-install-preview={registry ? "" : undefined}
+          showCloseButton={false}
+          layout="scrollable"
+          className="sm:max-w-lg"
+          initialFocus={registry && !draft ? registryChoice : nameField}
           finalFocus={registryTrigger.current ? () => registryTrigger.current : undefined}
         >
           <DialogHeader>
-            <DialogTitle>{t("配置 MCP 服务", locale)}</DialogTitle>
+            <DialogTitle>{t(registry ? "预览安装 MCP 服务" : "配置 MCP 服务", locale)}</DialogTitle>
             <DialogDescription>
               {t(
                 registry
-                  ? "核对地址或启动命令，填写必填字段并替换占位符。保存后默认停用。"
+                  ? draft
+                    ? "核对地址或启动命令，填写必填字段并替换占位符。保存后默认停用。"
+                    : "选择连接方式"
                   : draft?.imported
                     ? "留空保留导入的连接信息。"
                     : "添加本地程序或 Streamable HTTP 地址。",
@@ -472,196 +510,278 @@ export function McpSettings({
               )}
             </DialogDescription>
           </DialogHeader>
-          {draft && (
-            <div className="grid gap-3">
-              <label className="grid gap-1 text-xs">
-                {t("名称", locale)}
-                <Input
-                  value={draft.name}
-                  onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                />
-              </label>
-              <Select
-                value={draft.transport.type}
-                onValueChange={(type: "stdio" | "http" | null) => {
-                  if (type && type !== draft.transport.type) {
-                    setArgs("");
-                    setEnv("");
-                    setHeaders("");
-                    setRegistry(undefined);
-                    setDraft({
-                      ...draft,
-                      imported: false,
-                      oauthClient: null,
-                      transport:
-                        type === "stdio" ? { type, command: "", args: [] } : { type, url: "" },
-                    });
-                  }
-                }}
-              >
-                <SelectTrigger aria-label={t("传输方式", locale)}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="stdio">stdio</SelectItem>
-                    <SelectItem value="http">Streamable HTTP</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              {draft.transport.type === "stdio" ? (
-                <>
-                  <label className="grid gap-1 text-xs">
-                    {t("启动命令", locale)}
-                    <Input
-                      value={draft.transport.command}
-                      onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          transport: { type: "stdio", command: event.target.value, args: [] },
-                        })
+          <div className="grid min-h-0 min-w-0 content-start gap-4 overflow-y-auto overscroll-contain p-0.5">
+            {registry && (
+              <div className="grid min-w-0 gap-1">
+                <p className="text-sm font-medium wrap-anywhere">{registry.entry.name}</p>
+                <p className="text-xs wrap-anywhere text-muted-foreground">{registry.entry.id}</p>
+                <p className="text-xs wrap-anywhere text-muted-foreground">
+                  {t("发布者 {0}", locale, [registry.entry.publisher])}
+                </p>
+                <p className="text-xs wrap-anywhere text-muted-foreground">
+                  {t("版本 {0}", locale, [registry.entry.version])}
+                </p>
+                <p className="text-xs wrap-anywhere text-muted-foreground">
+                  {registry.source.location}
+                </p>
+                {registry.entry.repository && (
+                  <p className="text-xs wrap-anywhere text-muted-foreground">
+                    {registry.entry.repository}
+                  </p>
+                )}
+                {registry.connection?.required.length ? (
+                  <p className="text-xs wrap-anywhere text-muted-foreground">
+                    {t("请填写必填字段 {0}。", locale, [registry.connection.required.join(", ")])}
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {registry && !draft && (
+              <ul className="settings-list" aria-label={t("选择连接方式", locale)}>
+                {registry.entry.connections.map((connection) => {
+                  const server = installedMarketplaceMcp(marketplaceServers, connection);
+                  const { transport } = connection;
+                  const focusedKey =
+                    lastRegistryChoice.current ?? registry.entry.connections[0]?.key;
+                  const launch =
+                    transport.type === "http"
+                      ? transport.url
+                      : [
+                          transport.command,
+                          ...transport.args.map((arg) => JSON.stringify(arg)),
+                        ].join(" ");
+                  return (
+                    <ResourceRow
+                      key={connection.key}
+                      data-mcp-registry-connection={connection.key}
+                      name={transport.type === "http" ? "Streamable HTTP" : "stdio"}
+                      description={<code>{launch}</code>}
+                      status={server && t(server.enabled ? "已启用" : "已停用", locale)}
+                      actions={
+                        <Button
+                          ref={connection.key === focusedKey ? registryChoice : undefined}
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (server && onManage) onManage(server.id);
+                            else {
+                              lastRegistryChoice.current = connection.key;
+                              useRegistryConnection(registry.entry, connection, registry.source);
+                            }
+                          }}
+                        >
+                          {t(server && onManage ? "管理" : "填入配置", locale)}
+                        </Button>
                       }
                     />
-                  </label>
-                  <label className="grid gap-1 text-xs">
-                    {t("参数（每行一个）", locale)}
-                    <Textarea
-                      value={args}
-                      rows={2}
-                      onChange={(event) => setArgs(event.target.value)}
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs">
-                    {t("环境变量（JSON）", locale)}
-                    <Textarea
-                      value={env}
-                      rows={2}
-                      onChange={(event) => setEnv(event.target.value)}
-                    />
-                    <span className="text-muted-foreground">
-                      {t("保留同一命令的变量可留空，输入 {} 可清空。", locale)}
-                    </span>
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className="grid gap-1 text-xs">
-                    URL
-                    <Input
-                      value={draft.transport.url}
-                      onChange={(event) =>
-                        setDraft({ ...draft, transport: { type: "http", url: event.target.value } })
-                      }
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs">
-                    {t("请求头（JSON）", locale)}
-                    <Textarea
-                      value={headers}
-                      rows={2}
-                      onChange={(event) => setHeaders(event.target.value)}
-                    />
-                    <span className="text-muted-foreground">
-                      {t("留空保留同一连接的请求头，输入 {} 可清空。", locale)}
-                    </span>
-                  </label>
-                  <details className="text-xs">
-                    <summary className="cursor-pointer">
-                      {t("OAuth 客户端（可选）", locale)}
-                    </summary>
-                    <div className="mt-2 grid gap-2">
-                      <p className="text-muted-foreground">
-                        {t("默认自动注册。如果服务提供了公共客户端 ID，可在这里填写。", locale)}
-                      </p>
-                      <label className="grid gap-1">
-                        {t("OAuth 客户端 ID", locale)}
-                        <Input
-                          value={draft.oauthClient?.clientId ?? ""}
-                          maxLength={2048}
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              oauthClient: { ...draft.oauthClient, clientId: event.target.value },
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="grid gap-1">
-                        {t("OAuth 回调地址", locale)}
-                        <Input
-                          value={draft.oauthClient?.callbackUrl ?? ""}
-                          maxLength={2048}
-                          placeholder="http://127.0.0.1:8080/callback"
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              oauthClient: {
-                                clientId: "",
-                                ...draft.oauthClient,
-                                callbackUrl: event.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="grid gap-1">
-                        {t("OAuth 授权范围", locale)}
-                        <Input
-                          value={draft.oauthClient?.scope ?? ""}
-                          maxLength={2048}
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              oauthClient: {
-                                clientId: "",
-                                ...draft.oauthClient,
-                                scope: event.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
-                  </details>
-                </>
-              )}
-              <Select
-                value={draft.policy}
-                onValueChange={(policy: McpServerInput["policy"] | null) => {
-                  if (policy) setDraft({ ...draft, policy });
-                }}
-              >
-                <SelectTrigger aria-label={t("权限策略", locale)}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="inherit">{t("跟随当前权限模式", locale)}</SelectItem>
-                    <SelectItem value="confirm">{t("使用确认模式和授权规则", locale)}</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-          {error && (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
+                  );
+                })}
+              </ul>
+            )}
+            {draft && (
+              <div className="grid gap-3">
+                <label className="grid gap-1 text-xs">
+                  {t("名称", locale)}
+                  <Input
+                    ref={nameField}
+                    value={draft.name}
+                    onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                  />
+                </label>
+                <Select
+                  value={draft.transport.type}
+                  disabled={Boolean(registry?.connection)}
+                  onValueChange={(type: "stdio" | "http" | null) => {
+                    if (type && type !== draft.transport.type) {
+                      setArgs("");
+                      setEnv("");
+                      setHeaders("");
+                      setRegistry(undefined);
+                      setDraft({
+                        ...draft,
+                        imported: false,
+                        oauthClient: null,
+                        transport:
+                          type === "stdio" ? { type, command: "", args: [] } : { type, url: "" },
+                      });
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label={t("传输方式", locale)}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="stdio">stdio</SelectItem>
+                      <SelectItem value="http">Streamable HTTP</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {draft.transport.type === "stdio" ? (
+                  <>
+                    <label className="grid gap-1 text-xs">
+                      {t("启动命令", locale)}
+                      <Input
+                        value={draft.transport.command}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            transport: { type: "stdio", command: event.target.value, args: [] },
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                      {t("参数（每行一个）", locale)}
+                      <Textarea
+                        value={args}
+                        rows={2}
+                        onChange={(event) => setArgs(event.target.value)}
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                      {t("环境变量（JSON）", locale)}
+                      <Textarea
+                        value={env}
+                        rows={2}
+                        onChange={(event) => setEnv(event.target.value)}
+                      />
+                      <span className="text-muted-foreground">
+                        {t("保留同一命令的变量可留空，输入 {} 可清空。", locale)}
+                      </span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="grid gap-1 text-xs">
+                      URL
+                      <Input
+                        value={draft.transport.url}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            transport: { type: "http", url: event.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                      {t("请求头（JSON）", locale)}
+                      <Textarea
+                        value={headers}
+                        rows={2}
+                        onChange={(event) => setHeaders(event.target.value)}
+                      />
+                      <span className="text-muted-foreground">
+                        {t("留空保留同一连接的请求头，输入 {} 可清空。", locale)}
+                      </span>
+                    </label>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer">
+                        {t("OAuth 客户端（可选）", locale)}
+                      </summary>
+                      <div className="mt-2 grid gap-2">
+                        <p className="text-muted-foreground">
+                          {t("默认自动注册。如果服务提供了公共客户端 ID，可在这里填写。", locale)}
+                        </p>
+                        <label className="grid gap-1">
+                          {t("OAuth 客户端 ID", locale)}
+                          <Input
+                            value={draft.oauthClient?.clientId ?? ""}
+                            maxLength={2048}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                oauthClient: { ...draft.oauthClient, clientId: event.target.value },
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="grid gap-1">
+                          {t("OAuth 回调地址", locale)}
+                          <Input
+                            value={draft.oauthClient?.callbackUrl ?? ""}
+                            maxLength={2048}
+                            placeholder="http://127.0.0.1:8080/callback"
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                oauthClient: {
+                                  clientId: "",
+                                  ...draft.oauthClient,
+                                  callbackUrl: event.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="grid gap-1">
+                          {t("OAuth 授权范围", locale)}
+                          <Input
+                            value={draft.oauthClient?.scope ?? ""}
+                            maxLength={2048}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                oauthClient: {
+                                  clientId: "",
+                                  ...draft.oauthClient,
+                                  scope: event.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </details>
+                  </>
+                )}
+                <Select
+                  value={draft.policy}
+                  onValueChange={(policy: McpServerInput["policy"] | null) => {
+                    if (policy) setDraft({ ...draft, policy });
+                  }}
+                >
+                  <SelectTrigger aria-label={t("权限策略", locale)}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="inherit">{t("跟随当前权限模式", locale)}</SelectItem>
+                      <SelectItem value="confirm">{t("使用确认模式和授权规则", locale)}</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                setDraft(null);
-                setEnv("");
-              }}
-            >
+            {registry && draft && registry.entry.connections.length > 1 && (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  setDraft(null);
+                  setRegistry({ entry: registry.entry, source: registry.source });
+                }}
+              >
+                {t("返回连接方式", locale)}
+              </Button>
+            )}
+            <Button variant="outline" disabled={busy} onClick={closeDraft}>
               {t("取消", locale)}
             </Button>
-            <Button disabled={busy || !valid} onClick={save}>
-              {t("保存", locale)}
-            </Button>
+            {draft && (
+              <Button disabled={busy || !valid} onClick={save}>
+                {t(busy ? "保存中…" : "保存", locale)}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

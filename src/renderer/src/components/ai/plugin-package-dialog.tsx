@@ -164,6 +164,8 @@ export function PluginPackageDialog({
   resolveSkillSource,
   projectExtension,
   disabled,
+  triggerLabel,
+  notifyAfterClose,
   onInstalled,
 }: {
   locale: Locale;
@@ -172,6 +174,8 @@ export function PluginPackageDialog({
   resolveSkillSource?(): Promise<PluginPackageSource>;
   projectExtension?: { composerId: string; id: string; skill: boolean };
   disabled: boolean;
+  triggerLabel?: string;
+  notifyAfterClose?: boolean;
   onInstalled(items: ImportedPluginInfo[], updated: boolean): void;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -183,6 +187,7 @@ export function PluginPackageDialog({
   const gitField = useRef<HTMLInputElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const request = useRef(0);
+  const pendingNotification = useRef<{ items: ImportedPluginInfo[]; updated: boolean }>(undefined);
   const reportError = (reason: unknown): void =>
     setError(reason instanceof Error ? reason.message : String(reason));
 
@@ -241,7 +246,9 @@ export function PluginPackageDialog({
             preview.token,
           )
         : await window.pi.installPluginPackage(pluginId ?? preview.source, preview.token);
-      onInstalled(result, Boolean(preview.previous));
+      const updated = Boolean(preview.previous);
+      if (notifyAfterClose) pendingNotification.current = { items: result, updated };
+      else onInstalled(result, updated);
       setOpen(false);
     } catch (reason) {
       reportError(reason);
@@ -267,23 +274,31 @@ export function PluginPackageDialog({
         setError("");
         if (next && suppliedSource) void load(suppliedSource);
       }}
+      onOpenChangeComplete={(next) => {
+        const pending = pendingNotification.current;
+        if (next || !pending) return;
+        pendingNotification.current = undefined;
+        onInstalled(pending.items, pending.updated);
+      }}
     >
       <DialogTrigger
         render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
       >
-        {t(
-          projectExtension
-            ? "预览扩展…"
-            : pluginId
-              ? "检查更新"
-              : suppliedSource
-                ? "预览安装"
-                : "安装插件…",
-          locale,
-        )}
+        {triggerLabel ??
+          t(
+            projectExtension
+              ? "预览扩展…"
+              : pluginId
+                ? "检查更新"
+                : suppliedSource
+                  ? "预览安装"
+                  : "安装插件…",
+            locale,
+          )}
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-1rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-4 sm:max-w-xl"
+        layout="scrollable"
+        className="max-h-[calc(100dvh-1rem)] gap-3 p-4 sm:max-w-xl"
         closeLabel={t("关闭", locale)}
         initialFocus={suppliedSource ? undefined : gitField}
         showCloseButton={busy !== "apply"}
