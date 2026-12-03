@@ -2018,6 +2018,7 @@ export const EN_MESSAGES: Record<string, string> = {
   "原设置文件 {0}": "Original settings file at {0}",
   "原文件已另存为 {0}": "Backup saved at {0}",
   "无法打开设置目录。": "Could not open the settings folder.",
+  "无法打开文件夹。请重试。": "Could not open the folder. Try again.",
   "无法保存设置。请恢复原文件的访问权限后重试。":
     "Could not save settings. Restore access to the original file and try again.",
   "无法备份原会话索引，暂时不能保存会话索引。":

@@ -403,12 +403,17 @@ export async function verifyDiagnostics(page, window, app, profile, scratch) {
           });
           await page.waitForFunction((title) =>
             [...document.querySelectorAll("section")].some(
-              (node) => node.getAttribute("aria-label") === title && node.scrollTop > 0,
+              (node) => node.getAttribute("aria-label") === title &&
+                node.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 1,
             ), copy.title);
+          const scrollTop = await list.evaluate((node) => node.scrollTop);
           await page.keyboard.press("Tab");
-          await button(dialog, copy.refresh).and(page.locator(":focus-visible")).waitFor();
+          const refresh = button(dialog, copy.refresh).and(page.locator(":focus-visible"));
+          await refresh.waitFor();
           await page.keyboard.press("Enter");
+          await refresh.and(page.locator(":not([aria-disabled='true'])")).waitFor();
           await list.getByText(copy.event, { exact: true }).first().waitFor();
+          assert.ok(Math.abs((await list.evaluate((node) => node.scrollTop)) - scrollTop) <= 1);
         }
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
@@ -447,7 +452,7 @@ export async function verifyDiagnostics(page, window, app, profile, scratch) {
   assert.ok(!json.includes(diagnosticSecret));
   assert.ok(!json.includes(profile));
   const { runtime, events: saved } = JSON.parse(json);
-  assert.equal(runtime.platform, "win32");
+  assert.equal(runtime.platform, process.platform);
   assert.match(runtime.electron, /^\d+\.\d+\.\d+$/);
   assert.match(runtime.node, /^\d+\.\d+\.\d+$/);
   const fixtureEvents = saved.filter(({ time }) => time === diagnosticTime);

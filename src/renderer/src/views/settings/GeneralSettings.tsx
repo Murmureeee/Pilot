@@ -1,5 +1,5 @@
 // @env browser
-import { useState, type JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -38,6 +38,7 @@ function ToolEnvironmentForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const directoryPicker = useRef<HTMLButtonElement>(null);
   const directoryChanged = directory !== settings.workingDirectory;
   const shellChanged = shell !== settings.commandShell;
   const dirty = directoryChanged || shellChanged;
@@ -96,9 +97,12 @@ function ToolEnvironmentForm({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              ref={directoryPicker}
               variant="outline"
               size="sm"
               disabled={picking || saving}
+              focusableWhenDisabled
+              className="aria-disabled:opacity-50"
               onClick={() => void pickDirectory()}
             >
               {t("选择目录", locale)}
@@ -108,7 +112,10 @@ function ToolEnvironmentForm({
                 variant="ghost"
                 size="sm"
                 disabled={picking || saving}
-                onClick={() => updateDirectory(null)}
+                onClick={() => {
+                  directoryPicker.current?.focus({ preventScroll: true });
+                  updateDirectory(null);
+                }}
               >
                 {t("恢复默认", locale)}
               </Button>
@@ -164,11 +171,15 @@ function ToolEnvironmentForm({
           {saved && (
             <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
           )}
-          {(dirty || saving) && (
-            <Button size="sm" disabled={picking || saving} onClick={() => void save()}>
-              {saving ? t("保存中…", locale) : t("保存", locale)}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            disabled={!dirty || picking || saving}
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
+            onClick={() => void save()}
+          >
+            {t(saving ? "保存中…" : "保存", locale)}
+          </Button>
         </div>
       )}
       {error && (

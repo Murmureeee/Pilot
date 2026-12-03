@@ -70,11 +70,11 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
                 key={option}
                 type="button"
                 aria-pressed={selected}
-                disabled={saving}
+                aria-disabled={saving || undefined}
                 onClick={() => {
-                  if (!selected) void update(() => setDefaultApprovalMode(option));
+                  if (!selected && !saving) void update(() => setDefaultApprovalMode(option));
                 }}
-                className="group flex w-full items-start gap-3 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                className="group flex w-full items-start gap-3 py-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60"
               >
                 <Icon
                   aria-hidden="true"

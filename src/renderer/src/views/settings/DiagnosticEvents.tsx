@@ -75,7 +75,7 @@ function EventRow({
 export function DiagnosticEvents(): JSX.Element {
   const locale = useLocale();
   const scrollRegion = useRef<HTMLElement>(null);
-  const [events, setEvents] = useState<DiagnosticEvent[]>([]);
+  const [events, setEvents] = useState<DiagnosticEvent[]>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const title = t("诊断事件", locale);
@@ -97,14 +97,24 @@ export function DiagnosticEvents(): JSX.Element {
     }
   };
 
+  const feedback = loading ? (
+    <output className="block py-1 text-sm text-muted-foreground">{t("加载中…", locale)}</output>
+  ) : error ? (
+    <p role="alert" className="py-1 text-sm text-destructive">
+      {t("无法读取诊断事件。请刷新重试。", locale)}
+    </p>
+  ) : null;
+
   return (
     <Dialog
       onOpenChange={(open) => {
         if (open) void refresh();
       }}
     >
-      <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        {t("查看事件", locale)}
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          {t("查看事件", locale)}
+        </Button>
       </DialogTrigger>
       <DialogContent
         initialFocus={scrollRegion}
@@ -115,6 +125,7 @@ export function DiagnosticEvents(): JSX.Element {
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t("事件按记录顺序从新到旧显示。", locale)}</DialogDescription>
         </DialogHeader>
+        {events && feedback}
         {/* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- The focus trap needs an explicit tab stop for keyboard scrolling. */}
         <section
           ref={scrollRegion}
@@ -122,14 +133,8 @@ export function DiagnosticEvents(): JSX.Element {
           aria-label={title}
           className="min-h-0 overflow-y-auto overscroll-contain rounded-lg border px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {loading ? (
-            <output className="block py-3 text-sm text-muted-foreground">
-              {t("加载中…", locale)}
-            </output>
-          ) : error ? (
-            <p role="alert" className="py-3 text-sm text-destructive">
-              {t("无法读取诊断事件。请刷新重试。", locale)}
-            </p>
+          {!events ? (
+            feedback
           ) : events.length ? (
             <ul className="divide-y divide-border">
               {events.map((event, index) => (
@@ -154,7 +159,9 @@ export function DiagnosticEvents(): JSX.Element {
             <RefreshCwIcon data-icon="inline-start" />
             {t("刷新事件", locale)}
           </Button>
-          <DialogClose render={<Button />}>{t("关闭", locale)}</DialogClose>
+          <DialogClose asChild>
+            <Button>{t("关闭", locale)}</Button>
+          </DialogClose>
         </DialogFooter>
       </DialogContent>
     </Dialog>
