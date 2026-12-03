@@ -159,6 +159,7 @@ describe("IPC contract", () => {
     expect(IPC.sessionPreviewGitPush).toBe("session:preview-git-push");
     expect(IPC.sessionPushGit).toBe("session:push-git");
     expect(IPC.sessionPreviewGitPullRequest).toBe("session:preview-git-pull-request");
+    expect(IPC.sessionGitPullRequestChecks).toBe("session:git-pull-request-checks");
     expect(IPC.sessionCreateGitPullRequest).toBe("session:create-git-pull-request");
     expect(IPC.sessionGitCheckpointDiff).toBe("session:git-checkpoint-diff");
     expect(IPC.sessionPreviewGitRollback).toBe("session:preview-git-rollback");

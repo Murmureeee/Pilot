@@ -5,6 +5,7 @@ import { useState, type JSX } from "react";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { useGitReview } from "@renderer/hooks/use-git-review";
+import { useProjectGitHead } from "@renderer/hooks/use-project-git-head";
 import {
   GIT_CHANGE_AREAS,
   GIT_CHANGE_AREA_LABELS,
@@ -28,6 +29,7 @@ import { GitAnnotationEditor, GitAnnotationQueue } from "./git-annotations";
 import { GitBranchActions } from "./git-branch-actions";
 import { GitCommitDialog } from "./git-commit-dialog";
 import { GitCheckpointFilePreview, GitDiffPreview } from "./git-diff-preview";
+import { GitPullRequestChecksPanel } from "./git-pull-request-checks";
 import { GitWorktreeDialog } from "./git-worktree-dialog";
 
 function GitChangeRow({
@@ -129,11 +131,13 @@ function GitChangeRow({
 export function GitChangesPanel({
   composerId,
   workingDirectory,
+  active,
   liveReview,
   onAppendAnnotations,
 }: {
   composerId: string;
   workingDirectory: string | null;
+  active: boolean;
   liveReview: GitReview;
   onAppendAnnotations?: AppendGitAnnotations;
 }): JSX.Element {
@@ -142,6 +146,7 @@ export function GitChangesPanel({
   const [showHistory, setShowHistory] = useState(false);
   const [expanded, setExpanded] = useState<string>();
   const [revision, setRevision] = useState(0);
+  const [pullRequestRevision, setPullRequestRevision] = useState(0);
   const [selections, setSelections] = useState<GitPatchSelection[]>([]);
   const [staging, setStaging] = useState(false);
   const [stageError, setStageError] = useState("");
@@ -150,6 +155,8 @@ export function GitChangesPanel({
   const annotationScope = JSON.stringify([composerId, workingDirectory]);
   const busy = useAgentStore((state) => selectWorkspaceRun(state) !== null);
   const live = !showCheckpoint && !showHistory;
+  const head = useProjectGitHead(active && live ? workingDirectory : null);
+  const branch = head ? ("branch" in head ? head.branch : head.detachedAt) : undefined;
   const history = useGitReview(live ? null : composerId, workingDirectory, false);
   const review = live ? liveReview : history;
   const view = review.view;
@@ -169,6 +176,7 @@ export function GitChangesPanel({
     setSelections([]);
     refresh();
   };
+  const refreshPullRequest = (): void => setPullRequestRevision((value) => value + 1);
   const select = (path: string, selection?: GitPatchSelection): void =>
     setSelections((current) => [
       ...current.filter((item) => item.path !== path),
@@ -247,10 +255,12 @@ export function GitChangesPanel({
             key={composerId + ":" + workingDirectory}
             composerId={composerId}
             disabled={busy || staging}
+            onRemoteChanged={refreshPullRequest}
             otherActions={
               <GitWorktreeDialog composerId={composerId} onChanged={refreshSelection} />
             }
             onBranchChanged={() => {
+              refreshPullRequest();
               setExpanded(undefined);
               setStageError("");
               setCommit(undefined);
@@ -284,6 +294,12 @@ export function GitChangesPanel({
         data-git-changes-scroll
         className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-y-auto overscroll-contain"
       >
+        {active && live && workingDirectory && (
+          <GitPullRequestChecksPanel
+            key={JSON.stringify([composerId, workingDirectory, branch, pullRequestRevision])}
+            composerId={composerId}
+          />
+        )}
         {checkpoint ? (
           <ul aria-label={t("任务检查点", locale)} data-git-checkpoint>
             {checkpoint.files.map((file) => {

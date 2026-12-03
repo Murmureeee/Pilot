@@ -321,6 +321,7 @@ const inputs = {
   [IPC.sessionPreviewGitPush]: session,
   [IPC.sessionPushGit]: sessionChange,
   [IPC.sessionPreviewGitPullRequest]: session,
+  [IPC.sessionGitPullRequestChecks]: session,
   [IPC.sessionCreateGitPullRequest]: z.tuple([
     z.uuid(),
     z.uuid(),

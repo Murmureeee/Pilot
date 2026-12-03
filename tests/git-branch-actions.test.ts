@@ -16,6 +16,152 @@ import type { UiAgentEvent } from "../src/shared/contract";
 vi.mock("electron", () => ({ safeStorage: {} }));
 afterEach(() => vi.restoreAllMocks());
 
+it("reads the tracked branch's open pull request and distinguishes its check results", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-pr-checks-"));
+  const { host, composerId, git } = fixture(temp.path);
+  const head = git("rev-parse", "HEAD");
+  const remoteHead = "e".repeat(40);
+  git("switch", "-qc", "local/topic");
+  git("remote", "set-url", "origin", "git@github.com:contributor/fork.git");
+  git("config", "branch.local/topic.remote", "origin");
+  git("config", "branch.local/topic.merge", "refs/heads/remote/topic");
+  const cli = vi.spyOn(gh, "runGitHubCli").mockImplementation(async (_cwd, args) => {
+    if (args[0] === "repo") {
+      return JSON.stringify({
+        nameWithOwner: "Contributor/Fork",
+        defaultBranchRef: { name: "main" },
+        parent: { nameWithOwner: "upstream/project" },
+      });
+    }
+    if (args[0] === "api") {
+      return JSON.stringify([
+        {
+          number: 41,
+          head: { ref: "remote/topic", sha: head, repo: { full_name: "another/fork" } },
+        },
+        {
+          number: 42,
+          head: { ref: "remote/topic", sha: remoteHead, repo: { full_name: "contributor/fork" } },
+        },
+      ]);
+    }
+    return JSON.stringify({
+      number: 42,
+      title: "Check status fixture",
+      url: "https://github.com/upstream/project/pull/42",
+      state: "OPEN",
+      headRefName: "remote/topic",
+      headRefOid: remoteHead,
+      isDraft: true,
+      statusCheckRollup: [
+        {
+          name: "Build",
+          status: "COMPLETED",
+          conclusion: "SUCCESS",
+          workflowName: "CI",
+          detailsUrl: "https://github.com/upstream/project/actions/runs/1",
+        },
+        { context: "lint", state: "ERROR", targetUrl: "javascript:alert(1)" },
+        { name: "Win tests", status: "IN_PROGRESS", conclusion: "" },
+        { name: "Linux tests", status: "WAITING" },
+        { name: "Docs", status: "COMPLETED", conclusion: "SKIPPED" },
+        { name: "Coverage", status: "COMPLETED", conclusion: "CANCELLED" },
+        { name: "Next provider", status: "UNRECOGNIZED" },
+        { status: "QUEUED" },
+      ],
+    });
+  });
+  const result = await host.gitPullRequestChecks(composerId);
+  expect(result).toMatchObject({
+    kind: "open",
+    number: 42,
+    title: "Check status fixture",
+    branch: "local/topic",
+    draft: true,
+    remoteHead,
+    localHeadMatches: false,
+    checks: [
+      {
+        name: "Build",
+        status: "success",
+        workflow: "CI",
+        url: "https://github.com/upstream/project/actions/runs/1",
+      },
+      { name: "lint", status: "failure", url: undefined },
+      { name: "Win tests", status: "running" },
+      { name: "Linux tests", status: "pending" },
+      { name: "Docs", status: "skipped" },
+      { name: "Coverage", status: "cancelled" },
+      { name: "Next provider", status: "unknown" },
+    ],
+  });
+  expect(cli.mock.calls.map(([, args]) => args.slice(0, 5))).toEqual([
+    [
+      "repo",
+      "view",
+      "github.com/contributor/fork",
+      "--json",
+      "nameWithOwner,defaultBranchRef,parent",
+    ],
+    [
+      "api",
+      "--hostname",
+      "github.com",
+      "repos/upstream/project/pulls?state=open&head=Contributor%3Aremote%2Ftopic&per_page=100",
+      "--jq",
+    ],
+    ["pr", "view", "42", "--repo", "github.com/upstream/project"],
+  ]);
+});
+
+it("does not query unlinked worktrees and treats a missing PR as an empty result", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-pr-empty-"));
+  const { host, composerId, git } = fixture(temp.path);
+  const cli = vi
+    .spyOn(gh, "runGitHubCli")
+    .mockResolvedValueOnce(
+      JSON.stringify({ nameWithOwner: "org/project", defaultBranchRef: { name: "main" } }),
+    )
+    .mockResolvedValueOnce("[]");
+  await expect(host.gitPullRequestChecks(composerId)).resolves.toEqual({ kind: "unavailable" });
+  expect(cli).not.toHaveBeenCalled();
+  git("remote", "set-url", "origin", "https://github.com/org/project");
+  await expect(host.gitPullRequestChecks(composerId)).resolves.toEqual({
+    kind: "none",
+    branch: "main",
+  });
+  git("switch", "-q", "--detach");
+  await expect(host.gitPullRequestChecks(composerId)).resolves.toEqual({ kind: "unavailable" });
+  expect(cli).toHaveBeenCalledTimes(2);
+});
+
+it("rejects a PR response if the branch changed while gh was reading", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-pr-stale-"));
+  const { host, composerId, git } = fixture(temp.path);
+  git("remote", "set-url", "origin", "https://github.com/org/project");
+  vi.spyOn(gh, "runGitHubCli")
+    .mockResolvedValueOnce(
+      JSON.stringify({ nameWithOwner: "org/project", defaultBranchRef: { name: "main" } }),
+    )
+    .mockImplementationOnce(async () => {
+      git("switch", "-qc", "other");
+      return "[]";
+    });
+  await expect(host.gitPullRequestChecks(composerId)).rejects.toThrow("本地分支或远端已变更");
+});
+
+it("keeps the GitHub CLI failure message and checks the active composer", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-pr-cli-"));
+  const { host, composerId, git } = fixture(temp.path);
+  git("remote", "set-url", "origin", "https://github.com/org/project");
+  const cli = vi
+    .spyOn(gh, "runGitHubCli")
+    .mockRejectedValue(new Error("找不到 GitHub CLI。请安装 gh 后重试。"));
+  await expect(host.gitPullRequestChecks("old-composer")).rejects.toThrow("会话已切换");
+  expect(cli).not.toHaveBeenCalled();
+  await expect(host.gitPullRequestChecks(composerId)).rejects.toThrow("找不到 GitHub CLI");
+});
+
 function runGit(project: string, ...args: string[]): string {
   return execFileSync("git", args, {
     cwd: project,

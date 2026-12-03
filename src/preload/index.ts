@@ -122,6 +122,8 @@ const api: PiApi = {
   sessionPushGit: (composerId, token) => ipcRenderer.invoke(IPC.sessionPushGit, composerId, token),
   sessionPreviewGitPullRequest: (composerId) =>
     ipcRenderer.invoke(IPC.sessionPreviewGitPullRequest, composerId),
+  sessionGitPullRequestChecks: (composerId) =>
+    ipcRenderer.invoke(IPC.sessionGitPullRequestChecks, composerId),
   sessionCreateGitPullRequest: (composerId, token, draft) =>
     ipcRenderer.invoke(IPC.sessionCreateGitPullRequest, composerId, token, draft),
   sessionGitCheckpointDiff: (composerId, id, path) =>

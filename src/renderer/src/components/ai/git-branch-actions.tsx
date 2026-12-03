@@ -27,11 +27,13 @@ export function GitBranchActions({
   composerId,
   disabled,
   onBranchChanged,
+  onRemoteChanged,
   otherActions,
 }: {
   composerId: string;
   disabled: boolean;
   onBranchChanged(): void;
+  onRemoteChanged(): void;
   otherActions?: ReactNode;
 }): JSX.Element {
   const locale = useLocale();
@@ -112,6 +114,7 @@ export function GitBranchActions({
           destination: remote + "/" + targetBranch,
           trackingFailed: result.trackingFailed,
         });
+        onRemoteChanged();
       }
       if (preview.kind === "pull-request" && draft) {
         const url = await window.pi.sessionCreateGitPullRequest(composerId, preview.data.token, {
@@ -120,6 +123,7 @@ export function GitBranchActions({
           title: draft.title.trim(),
         });
         setFeedback({ kind: "pull-request", url });
+        onRemoteChanged();
       }
       setOpen(false);
     } catch (reason) {

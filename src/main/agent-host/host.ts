@@ -21,6 +21,7 @@ import type {
   GitFileDiff,
   GitPatchSelection,
   GitPullRequestDraft,
+  GitPullRequestChecks,
   GitPullRequestPreview,
   GitPushPreview,
   GitPushResult,
@@ -91,7 +92,11 @@ import {
   stageGitSelection,
 } from "../workspace/git-index-actions";
 import { displayGitPatch, readGitSelection } from "../workspace/git-patch";
-import { createGitPullRequest, previewGitPullRequest } from "../workspace/git-pull-request";
+import {
+  createGitPullRequest,
+  previewGitPullRequest,
+  readGitPullRequestChecks,
+} from "../workspace/git-pull-request";
 import {
   gitFileDiff,
   gitFilePath,
@@ -1670,6 +1675,18 @@ export class AgentHost {
       const { plan, preview } = await previewGitPullRequest(directory, task);
       return { action: { kind: "pull-request", plan }, preview };
     });
+  }
+
+  async gitPullRequestChecks(composerId: string): Promise<GitPullRequestChecks> {
+    const directory = this.getWorkingDirectory();
+    this.checkComposerId(composerId);
+    this.checkWorkspaceAvailable(directory);
+    if (!directory) return { kind: "unavailable" };
+    const checks = await readGitPullRequestChecks(directory);
+    this.checkComposerId(composerId);
+    this.checkWorkingDirectory(directory);
+    this.checkWorkspaceAvailable(directory);
+    return checks;
   }
 
   async createGitPullRequest(

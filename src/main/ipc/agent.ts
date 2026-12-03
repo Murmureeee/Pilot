@@ -163,6 +163,9 @@ export function registerAgentRoutes({
   handle(IPC.sessionPreviewGitPullRequest, (_event, composerId) =>
     host.previewGitPullRequest(composerId),
   );
+  handle(IPC.sessionGitPullRequestChecks, (_event, composerId) =>
+    host.gitPullRequestChecks(composerId),
+  );
   handle(IPC.sessionCreateGitPullRequest, (_event, composerId, token, draft) => {
     exit.checkWorkAllowed();
     return host.createGitPullRequest(composerId, token, draft);

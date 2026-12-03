@@ -10,6 +10,7 @@ import { startModelFixture } from "./windows-ui/model.mjs";
 import { seedScheduleRecovery, verifyRecoveredSchedules, verifyScheduledTasks } from "./windows-ui/scheduled-tasks.mjs";
 import { startMcpOAuthFixture } from "./windows-ui/mcp-oauth.mjs";
 import { verifyPagePreview } from "./windows-ui/page-preview.mjs";
+import { createPullRequestCheckFixture, verifyPullRequestChecks } from "./windows-ui/pr-checks.mjs";
 import {
   prepareTerminalExit,
   seedBackupProfile,
@@ -476,11 +477,26 @@ async function runDesktopScenes() {
     );
   });
   await runComposerSuggestionScene();
+  await runPullRequestCheckScene();
+}
+
+async function runPullRequestCheckScene() {
+  const directory = join(scratch, "pr-check-profile");
+  const project = join(scratch, "pr-check-project");
+  mkdirSync(directory);
+  mkdirSync(project);
+  const fixture = createPullRequestCheckFixture(project, join(scratch, "gh-fixture"));
+  await withApp(directory, async (page, _window, app) => {
+    await runScene("Read pull request checks, refresh, and change branches", () =>
+      verifyPullRequestChecks(page, app, fixture),
+    );
+  }, project);
 }
 
 try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
+  else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--pending-actions")) {
     model = await startModelFixture();
     await runParallelSessionScene();

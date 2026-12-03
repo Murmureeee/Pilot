@@ -19,6 +19,7 @@ import type {
   GitFileDiff,
   GitPatchSelection,
   GitPullRequestDraft,
+  GitPullRequestChecks,
   GitPullRequestPreview,
   GitPushPreview,
   GitPushResult,
@@ -203,6 +204,7 @@ export interface PiApi {
   sessionPreviewGitPush(composerId: string): Promise<GitPushPreview>;
   sessionPushGit(composerId: string, token: string): Promise<GitPushResult>;
   sessionPreviewGitPullRequest(composerId: string): Promise<GitPullRequestPreview>;
+  sessionGitPullRequestChecks(composerId: string): Promise<GitPullRequestChecks>;
   sessionCreateGitPullRequest(
     composerId: string,
     token: string,

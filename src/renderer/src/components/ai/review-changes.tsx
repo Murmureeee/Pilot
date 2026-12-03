@@ -52,6 +52,7 @@ export function ReviewChanges({
             key={workingDirectory}
             composerId={composerId}
             workingDirectory={workingDirectory}
+            active={active && !showFileChanges}
             liveReview={git}
             onAppendAnnotations={onAppendAnnotations}
           />

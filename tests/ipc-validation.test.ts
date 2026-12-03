@@ -116,6 +116,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionPreviewGitPush]: [sessionId],
   [IPC.sessionPushGit]: [sessionId, sessionId],
   [IPC.sessionPreviewGitPullRequest]: [sessionId],
+  [IPC.sessionGitPullRequestChecks]: [sessionId],
   [IPC.sessionCreateGitPullRequest]: [
     sessionId,
     sessionId,

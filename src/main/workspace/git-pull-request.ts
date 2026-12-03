@@ -3,9 +3,18 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { GitPullRequestDraft, GitPullRequestPreview } from "@shared/contract";
+import { z } from "zod";
+
+import type {
+  GitPullRequestCheck,
+  GitPullRequestChecks,
+  GitPullRequestCheckStatus,
+  GitPullRequestDraft,
+  GitPullRequestPreview,
+} from "@shared/contract";
 
 import { GIT_PR_TITLE_LIMIT } from "../../shared/constants";
+import { webLink } from "../../shared/web";
 import { GIT_BRANCH_REF_PREFIX, GIT_OBJECT_ID } from "./constants";
 import { runGitHubCli } from "./gh";
 import { readGit, readOptionalGit } from "./git";
@@ -20,8 +29,11 @@ import type { GitPullRequestPlan } from "./types";
 const REPOSITORY_NAME = /^[\w.-]+\/[\w.-]+$/;
 const GITHUB_HOST = "github.com";
 const STALE_PR = "本地分支或 PR 来源已变更，请重新加载确认范围。";
+const PR_LOOKUP_FAILED = "无法读取 GitHub PR 和检查。请检查 gh 登录状态、仓库权限和网络连接。";
+const PR_LOOKUP_INVALID = "无法识别 GitHub PR 或检查结果。请刷新后重试。";
+const PR_LOOKUP_STALE = "本地分支或远端已变更，请刷新 PR 检查。";
 
-function githubRepository(url: string): string {
+function githubRepository(url: string): string | undefined {
   const scp = /^(?:[^@/]+@)?github\.com:(.+)$/i.exec(url);
   if (scp?.[1]) {
     const name = scp[1].replace(/\.git$/, "");
@@ -40,7 +52,6 @@ function githubRepository(url: string): string {
       if (REPOSITORY_NAME.test(name)) return name;
     }
   }
-  throw new Error("当前推送地址无法对应到 GitHub.com 仓库。请检查 Git 远端配置。");
 }
 
 async function readRepository(
@@ -119,7 +130,9 @@ export async function previewGitPullRequest(
   const state = await readGitBranchState(directory);
   const { root } = state;
   const target = await resolveGitPushTarget(state);
-  const source = await readRepository(root, githubRepository(target.url));
+  const name = githubRepository(target.url);
+  if (!name) throw new Error("当前推送地址无法对应到 GitHub.com 仓库。请检查 Git 远端配置。");
+  const source = await readRepository(root, name);
   const branch = target.ref.slice(GIT_BRANCH_REF_PREFIX.length);
   const [published, destination] = await Promise.all([
     readPublishedHead(root, source.name, branch),
@@ -133,6 +146,192 @@ export async function previewGitPullRequest(
     plan: { root, target, sourceRepository: source.name, repository: destination.name, head },
     preview: { ...text, repository: destination.name, head, base: destination.base },
   };
+}
+
+const pullCandidates = z.array(
+  z.object({
+    number: z.number().int().positive(),
+    head: z.object({
+      ref: z.string(),
+      sha: z.string().regex(GIT_OBJECT_ID),
+      repo: z.object({ full_name: z.string() }).nullable(),
+    }),
+  }),
+);
+
+const remotePull = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  url: z.string(),
+  state: z.string(),
+  isDraft: z.boolean(),
+  headRefName: z.string(),
+  headRefOid: z.string().regex(GIT_OBJECT_ID),
+  statusCheckRollup: z.array(z.unknown()).nullable(),
+});
+
+const remoteCheck = z.object({
+  name: z.string().nullish(),
+  context: z.string().nullish(),
+  workflowName: z.string().nullish(),
+  detailsUrl: z.string().nullish(),
+  targetUrl: z.string().nullish(),
+  status: z.string().nullish(),
+  conclusion: z.string().nullish(),
+  state: z.string().nullish(),
+});
+
+function readPullJson<S extends z.ZodType>(schema: S, output: string): z.output<S> {
+  try {
+    return schema.parse(JSON.parse(output));
+  } catch (cause) {
+    throw new Error(PR_LOOKUP_INVALID, { cause });
+  }
+}
+
+function checkStatus(value: string | null | undefined): GitPullRequestCheckStatus {
+  switch (value) {
+    case "SUCCESS":
+      return "success";
+    case "IN_PROGRESS":
+      return "running";
+    case "PENDING":
+    case "EXPECTED":
+    case "QUEUED":
+    case "REQUESTED":
+    case "WAITING":
+      return "pending";
+    case "FAILURE":
+    case "ERROR":
+    case "TIMED_OUT":
+    case "ACTION_REQUIRED":
+    case "STARTUP_FAILURE":
+      return "failure";
+    case "CANCELLED":
+    case "STALE":
+      return "cancelled";
+    case "SKIPPED":
+    case "NEUTRAL":
+      return "skipped";
+    default:
+      return "unknown";
+  }
+}
+
+function checkFromRemote(value: unknown): GitPullRequestCheck[] {
+  const { data } = remoteCheck.safeParse(value);
+  const name = data?.name?.trim() || data?.context?.trim();
+  if (!data || !name) return [];
+  const location = data.detailsUrl || data.targetUrl;
+  return [
+    {
+      name,
+      workflow: data.workflowName?.trim() || undefined,
+      status: checkStatus(
+        data.state ?? (data.status === "COMPLETED" ? data.conclusion : data.status),
+      ),
+      url: location ? webLink(location)?.href : undefined,
+    },
+  ];
+}
+
+async function openPullNumber(
+  root: string,
+  repository: string,
+  source: string,
+  branch: string,
+  commit: string,
+): Promise<number | undefined> {
+  const qualifiedHead = source.split("/")[0] + ":" + branch;
+  const endpoint =
+    "repos/" +
+    repository +
+    "/pulls?" +
+    new URLSearchParams({ state: "open", head: qualifiedHead, per_page: "100" }).toString();
+  const output = await runGitHubCli(
+    root,
+    [
+      "api",
+      "--hostname",
+      GITHUB_HOST,
+      endpoint,
+      "--jq",
+      "map({number,head:{ref:.head.ref,sha:.head.sha,repo:(.head.repo | if . then {full_name} else null end)}})",
+    ],
+    PR_LOOKUP_FAILED,
+  );
+  const candidates = readPullJson(pullCandidates, output).filter(
+    ({ head }) =>
+      head.ref === branch && head.repo?.full_name.toLowerCase() === source.toLowerCase(),
+  );
+  return (candidates.find(({ head }) => head.sha === commit) ?? candidates[0])?.number;
+}
+
+export async function readGitPullRequestChecks(directory: string): Promise<GitPullRequestChecks> {
+  const state = await readGitBranchState(directory);
+  if (!state.ref || !state.commit) return { kind: "unavailable" };
+  const target = await resolveGitPushTarget(state);
+  const source = githubRepository(target.url);
+  if (!source) return { kind: "unavailable" };
+  const { root } = state;
+  const branch = target.ref.slice(GIT_BRANCH_REF_PREFIX.length);
+  const { name, parent } = await readRepository(root, source);
+  let repository = parent ?? name;
+  let number = await openPullNumber(root, repository, name, branch, target.head);
+  if (!number && parent) {
+    repository = name;
+    number = await openPullNumber(root, name, name, branch, target.head);
+  }
+
+  let result: GitPullRequestChecks = { kind: "none", branch: target.branch };
+  if (number) {
+    const output = await runGitHubCli(
+      root,
+      [
+        "pr",
+        "view",
+        String(number),
+        "--repo",
+        GITHUB_HOST + "/" + repository,
+        "--json",
+        "number,title,url,state,isDraft,headRefName,headRefOid,statusCheckRollup",
+      ],
+      PR_LOOKUP_FAILED,
+    );
+    const pull = readPullJson(remotePull, output);
+    const url = webLink(pull.url);
+    if (
+      pull.number !== number ||
+      pull.headRefName !== branch ||
+      url?.origin !== "https://" + GITHUB_HOST ||
+      url.pathname.toLowerCase() !== "/" + repository.toLowerCase() + "/pull/" + number ||
+      url.search ||
+      url.hash
+    )
+      throw new Error(PR_LOOKUP_INVALID);
+    if (pull.state === "OPEN") {
+      result = {
+        kind: "open",
+        number,
+        title: pull.title,
+        url: url.href,
+        branch: target.branch,
+        draft: pull.isDraft,
+        remoteHead: pull.headRefOid,
+        localHeadMatches: pull.headRefOid === target.head,
+        checks: (pull.statusCheckRollup ?? []).flatMap(checkFromRemote),
+      };
+    }
+  }
+  const current = await readGitBranchState(directory);
+  if (
+    current.root !== root ||
+    current.ref !== state.ref ||
+    current.commit !== state.commit ||
+    !sameGitPushTarget(target, await resolveGitPushTarget(current))
+  )
+    throw new Error(PR_LOOKUP_STALE);
+  return result;
 }
 
 export async function createGitPullRequest(

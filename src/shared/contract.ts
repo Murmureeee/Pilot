@@ -75,6 +75,7 @@ export const IPC = {
   sessionPreviewGitPush: "session:preview-git-push",
   sessionPushGit: "session:push-git",
   sessionPreviewGitPullRequest: "session:preview-git-pull-request",
+  sessionGitPullRequestChecks: "session:git-pull-request-checks",
   sessionCreateGitPullRequest: "session:create-git-pull-request",
   sessionGitCheckpointDiff: "session:git-checkpoint-diff",
   sessionPreviewGitRollback: "session:preview-git-rollback",
@@ -774,6 +775,37 @@ export interface GitPullRequestPreview extends GitPullRequestDraft {
   repository: string;
   head: string;
 }
+
+export type GitPullRequestCheckStatus =
+  | "success"
+  | "failure"
+  | "running"
+  | "pending"
+  | "skipped"
+  | "cancelled"
+  | "unknown";
+
+export interface GitPullRequestCheck {
+  name: string;
+  workflow?: string;
+  status: GitPullRequestCheckStatus;
+  url?: string;
+}
+
+export type GitPullRequestChecks =
+  | { kind: "unavailable" }
+  | { kind: "none"; branch: string }
+  | {
+      kind: "open";
+      number: number;
+      title: string;
+      url: string;
+      branch: string;
+      draft: boolean;
+      remoteHead: string;
+      localHeadMatches: boolean;
+      checks: GitPullRequestCheck[];
+    };
 
 export interface GitChange {
   path: string;

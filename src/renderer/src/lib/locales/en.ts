@@ -1343,6 +1343,33 @@ export const EN_MESSAGES: Record<string, string> = {
   "PR 标题": "PR title",
   "PR 说明": "PR description",
   "查看已创建的 PR": "View created pull request",
+  "PR 检查": "PR checks",
+  "刷新 PR 检查": "Refresh PR checks",
+  "正在读取 PR 检查…": "Loading PR checks…",
+  "切换到有提交和 GitHub.com 推送远端的分支以查看 PR。":
+    "Switch to a branch with a commit and a GitHub.com push remote to see its PR.",
+  "分支 {0} 暂无打开的 PR。": "Branch {0} has no open PR.",
+  "草稿 PR": "Draft PR",
+  "打开的 PR": "Open PR",
+  "以下是 GitHub 提交 {0} 的检查。当前本地提交不同。":
+    "These checks are for GitHub commit {0}. Your local commit is different.",
+  "查看 {0} 项检查": "View {0} checks",
+  "查看 {0} 的详情": "View details for {0}",
+  "在 GitHub PR 中查看失败的检查。": "View the failed check in the GitHub PR.",
+  "GitHub 尚未报告检查结果。": "GitHub has not reported checks yet.",
+  检查通过: "Passed",
+  检查失败: "Failed",
+  检查运行中: "Running",
+  检查排队中: "Pending",
+  检查已跳过: "Skipped",
+  检查已取消: "Cancelled",
+  检查状态未知: "Unknown check status",
+  "无法读取 GitHub PR 和检查。请检查 gh 登录状态、仓库权限和网络连接。":
+    "Could not load GitHub PRs and checks. Check your gh login, repository permissions, and network connection.",
+  "无法识别 GitHub PR 或检查结果。请刷新后重试。":
+    "Could not read the GitHub PR or checks. Refresh and try again.",
+  "本地分支或远端已变更，请刷新 PR 检查。":
+    "The local branch or remote changed. Refresh PR checks.",
   "分支名称无效。请检查名称后重试。": "Invalid branch name. Check the name and try again.",
   "当前分支已变更，请重新加载分支列表。": "The current branch changed. Reload the branch list.",
   "当前处于游离 HEAD。请先创建或切换到本地分支。":
