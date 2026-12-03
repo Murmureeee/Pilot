@@ -14,6 +14,8 @@ import * as gh from "../src/main/workspace/gh";
 import type { UiAgentEvent } from "../src/shared/contract";
 
 vi.mock("electron", () => ({ safeStorage: {} }));
+// These scenarios launch multiple Git processes on the Windows runner.
+vi.setConfig({ testTimeout: 20_000 });
 afterEach(() => vi.restoreAllMocks());
 
 it("reads the tracked branch's open pull request and distinguishes its check results", async () => {
