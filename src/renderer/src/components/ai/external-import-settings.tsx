@@ -1,5 +1,4 @@
 // @env browser
-import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { EllipsisIcon, PuzzleIcon } from "lucide-react";
 import { useEffect, useRef, useState, type JSX, type Ref } from "react";
 
@@ -53,10 +52,46 @@ function InstalledPluginRow({
   onRemove(trigger: HTMLButtonElement | null): void;
 }): JSX.Element {
   const more = useRef<HTMLButtonElement>(null);
-  const [updateHandle] = useState(() => BaseDialog.createHandle());
   const [expanded, setExpanded] = useState(false);
   const version = plugin.version ?? plugin.revision?.slice(0, 12) ?? t("未声明版本", locale);
   const enabled = plugin.enabled === "all";
+  const renderMenu = (openUpdate?: () => void): JSX.Element => (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            ref={more}
+            size="icon-sm"
+            variant="ghost"
+            disabled={busy}
+            aria-label={t("{0} 的操作", locale, [plugin.name])}
+          />
+        }
+      >
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => setExpanded((open) => !open)}>
+            {t(expanded ? "收起详情" : "展开详情", locale)}
+          </DropdownMenuItem>
+          {openUpdate && (
+            <DropdownMenuItem onClick={openUpdate}>{t("检查更新…", locale)}</DropdownMenuItem>
+          )}
+          {plugin.enabled === "some" && (
+            <DropdownMenuItem onClick={() => onToggle(false)}>
+              {t("全部停用", locale)}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={() => onRemove(more.current)}>
+            {t("卸载", locale)}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   return (
     <ResourceRow
       ref={rowRef}
@@ -72,51 +107,18 @@ function InstalledPluginRow({
           <Button size="sm" variant="outline" disabled={busy} onClick={() => onToggle(!enabled)}>
             {t(enabled ? "停用组件" : plugin.enabled === "some" ? "全部启用" : "启用组件", locale)}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  ref={more}
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={busy}
-                  aria-label={t("{0} 的操作", locale, [plugin.name])}
-                />
-              }
-            >
-              <EllipsisIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => setExpanded((open) => !open)}>
-                  {t(expanded ? "收起详情" : "展开详情", locale)}
-                </DropdownMenuItem>
-                {plugin.packageSource && (
-                  <DropdownMenuItem onClick={() => updateHandle.open(null)}>
-                    {t("检查更新…", locale)}
-                  </DropdownMenuItem>
-                )}
-                {plugin.enabled === "some" && (
-                  <DropdownMenuItem onClick={() => onToggle(false)}>
-                    {t("全部停用", locale)}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={() => onRemove(more.current)}>
-                  {t("卸载", locale)}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {plugin.packageSource && (
+
+          {plugin.packageSource ? (
             <PluginPackageDialog
               locale={locale}
               pluginId={plugin.id}
-              handle={updateHandle}
+              renderTrigger={renderMenu}
               finalFocus={more}
               disabled={busy}
               onInstalled={onInstalled}
             />
+          ) : (
+            renderMenu()
           )}
         </>
       }

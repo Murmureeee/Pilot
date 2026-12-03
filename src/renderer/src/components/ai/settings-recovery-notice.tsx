@@ -23,14 +23,10 @@ export function StorageUpgradeNotice({ issue }: { issue: StorageUpgrade }): JSX.
           ])}
         </p>
         <p className="wrap-anywhere select-text">{issue.path}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          nativeButton={false}
-          className="mt-1 justify-self-start"
-          render={<a href={release.href} target="_blank" rel="noreferrer" />}
-        >
-          {t(release.label, locale)}
+        <Button size="sm" variant="outline" className="mt-1 justify-self-start" asChild>
+          <a href={release.href} target="_blank" rel="noreferrer">
+            {t(release.label, locale)}
+          </a>
         </Button>
       </AlertDescription>
     </Alert>

@@ -494,7 +494,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 
 开发时从下表找仓库组件。组件的默认尺寸、焦点和状态由共享实现负责，页面负责布局和数据。已有组件差一个通用变体时，在共享组件补变体并验证原调用点。区域专用例外写入对应页面章节。
 
-本地组件缺少所需能力时，先查 shadcn/ui 及 AI Elements 的 Base UI 实现，再按需将组件源码纳入仓库。按本文件定义的布局、样式、状态和焦点适配。主题变量和通用变体由共享层维护，事件与数据映射按 Pilot 契约在调用处完成。[shadcn/ui 组件](https://ui.shadcn.com/docs/components) · [AI Elements](https://ui.shadcn.com/docs/ai-elements) · [组件引入流程](../AGENTS.md#ui-组件复用与适配)
+本地组件缺少所需能力时，先查 shadcn/ui 的 Radix 实现及 AI Elements 的交互模式，再按需引入组件源码。按本文件定义的布局、样式、状态和焦点适配。主题变量和通用变体由共享层维护，事件与数据映射按 Pilot 契约在调用处完成。[shadcn/ui 组件](https://ui.shadcn.com/docs/components) · [AI Elements](https://ui.shadcn.com/docs/ai-elements) · [组件引入流程](../AGENTS.md#ui-组件复用与适配)
 
 | 用途 | 仓库实现 |
 | --- | --- |

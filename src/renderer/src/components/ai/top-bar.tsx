@@ -130,7 +130,7 @@ export function TopBar({
               <button
                 ref={menuTrigger}
                 type="button"
-                className="app-titlebar-control w-7 data-popup-open:bg-sidebar-foreground/8"
+                className="app-titlebar-control w-7 aria-expanded:bg-sidebar-foreground/8"
                 aria-label={menuLabel}
                 title={menuLabel}
               />

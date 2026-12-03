@@ -1,5 +1,4 @@
 // @env browser
-import { Field } from "@base-ui/react/field";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState, type FormEvent, type JSX } from "react";
 
@@ -179,25 +178,27 @@ export function PromptTemplateSettings({
               <form className="grid gap-4" onSubmit={(event) => void submit(event)}>
                 {!removing && (
                   <>
-                    <Field.Root name="name" disabled={saving} className="grid gap-1.5">
-                      <Field.Label className="text-sm">{t("命令名称", locale)}</Field.Label>
-                      <Field.Control
-                        render={<Input defaultValue={original?.name} maxLength={40} required />}
+                    <label className="grid gap-1.5">
+                      <span className="text-sm">{t("命令名称", locale)}</span>
+                      <Input
+                        name="name"
+                        defaultValue={original?.name}
+                        maxLength={40}
+                        required
+                        disabled={saving}
                       />
-                    </Field.Root>
-                    <Field.Root name="text" disabled={saving} className="grid gap-1.5">
-                      <Field.Label className="text-sm">{t("提示词正文", locale)}</Field.Label>
-                      <Field.Control
-                        render={
-                          <Textarea
-                            defaultValue={original?.text}
-                            maxLength={PROMPT_TEMPLATE_TEXT_LIMIT}
-                            rows={5}
-                            required
-                          />
-                        }
+                    </label>
+                    <label className="grid gap-1.5">
+                      <span className="text-sm">{t("提示词正文", locale)}</span>
+                      <Textarea
+                        name="text"
+                        defaultValue={original?.text}
+                        maxLength={PROMPT_TEMPLATE_TEXT_LIMIT}
+                        rows={5}
+                        required
+                        disabled={saving}
                       />
-                    </Field.Root>
+                    </label>
                   </>
                 )}
                 {error && (

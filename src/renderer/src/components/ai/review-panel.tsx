@@ -184,6 +184,7 @@ export function ReviewPanel({
     >
       {!overlay && <ResizeHandle width={width} range={range} onResize={onResize} onSave={onSave} />}
       <Tabs
+        activationMode="automatic"
         value={tab}
         onValueChange={(value) => {
           const selected = REVIEW_TABS.find((item) => item.value === value);
@@ -205,7 +206,6 @@ export function ReviewPanel({
           )}
           <TabsList
             ref={tabList}
-            activateOnFocus
             aria-label={t("审查面板", locale)}
             className="flex-1 [scrollbar-width:none] border-b-0"
           >

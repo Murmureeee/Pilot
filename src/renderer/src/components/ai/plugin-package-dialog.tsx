@@ -1,6 +1,14 @@
 // @env browser
-import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { useId, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type JSX,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -164,7 +172,7 @@ export function PluginPackageDialog({
   source,
   resolveSkillSource,
   projectExtension,
-  handle,
+  renderTrigger,
   finalFocus,
   disabled,
   triggerLabel,
@@ -176,8 +184,8 @@ export function PluginPackageDialog({
   source?: PluginPackageSource;
   resolveSkillSource?(): Promise<PluginPackageSource>;
   projectExtension?: { composerId: string; id: string; skill: boolean };
-  handle?: BaseDialog.Handle<unknown>;
-  finalFocus?: BaseDialog.Popup.Props["finalFocus"];
+  renderTrigger?(open: () => void): ReactNode;
+  finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
   disabled: boolean;
   triggerLabel?: string;
   notifyAfterClose?: boolean;
@@ -267,19 +275,20 @@ export function PluginPackageDialog({
   const suppliedSource = pluginId ?? source ?? resolveSkillSource ?? projectExtension?.id;
   const skill = Boolean(resolveSkillSource || projectExtension?.skill);
   const retrySource = suppliedSource ?? preview?.source;
+  const changeOpen = (next: boolean): void => {
+    if (!next && busy === "apply") return;
+    request.current++;
+    setOpen(next);
+    setPreview(undefined);
+    setBusy(undefined);
+    setError("");
+    if (next && suppliedSource) void load(suppliedSource);
+  };
+
   return (
     <Dialog
-      handle={handle}
       open={open}
-      onOpenChange={(next) => {
-        if (!next && busy === "apply") return;
-        request.current++;
-        setOpen(next);
-        setPreview(undefined);
-        setBusy(undefined);
-        setError("");
-        if (next && suppliedSource) void load(suppliedSource);
-      }}
+      onOpenChange={changeOpen}
       onOpenChangeComplete={(next) => {
         const pending = pendingNotification.current;
         if (next || !pending) return;
@@ -287,7 +296,9 @@ export function PluginPackageDialog({
         onInstalled(pending.items, pending.updated);
       }}
     >
-      {!handle && (
+      {renderTrigger ? (
+        renderTrigger(() => changeOpen(true))
+      ) : (
         <DialogTrigger
           render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
         >

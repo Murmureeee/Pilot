@@ -5229,7 +5229,7 @@ export async function verifyImageConversation(page, model, project) {
   await warning.waitFor({ state: "hidden" });
   await models.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-popup-open][aria-label="Choose a model"]'));
+  await page.waitForFunction(() => !document.querySelector('[aria-expanded="true"][aria-label="Choose a model"]'));
   await editor(page).click();
   await editor(page).press("Control+End");
   await page.keyboard.insertText(" Compare the images.");
@@ -5285,7 +5285,7 @@ export async function verifyImageConversation(page, model, project) {
   await warning.waitFor();
   await models.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-popup-open][aria-label="Choose a model"]'));
+  await page.waitForFunction(() => !document.querySelector('[aria-expanded="true"][aria-label="Choose a model"]'));
   await button(page, "View image keep-in-draft.png").waitFor();
   assert.equal(await button(page, "Send").isDisabled(), true);
   await button(page, "Remove image keep-in-draft.png").press("Enter");

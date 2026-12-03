@@ -88,6 +88,13 @@ export interface ComposerSuggestion {
 
 export type ComposerToolbarMenu = "permissions" | "model" | "thinking";
 
+export type FeedbackNotice = {
+  id: number;
+  title: string;
+  description?: string;
+  type: "success" | "error";
+};
+
 export type ComposerShortcut =
   | "focus-composer"
   | "find-chat"

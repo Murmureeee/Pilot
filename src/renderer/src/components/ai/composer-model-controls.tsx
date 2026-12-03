@@ -1,7 +1,4 @@
 // @env browser
-import { Popover } from "@base-ui/react/popover";
-import { Slider } from "@base-ui/react/slider";
-import { Toolbar } from "@base-ui/react/toolbar";
 import { cn } from "cn";
 import {
   ArrowLeftIcon,
@@ -10,7 +7,8 @@ import {
   ChevronRightIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { Popover, Slider, Toolbar } from "radix-ui";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { COMPOSER_MODEL_OPTION_CLASS } from "@renderer/lib/constants";
@@ -49,6 +47,7 @@ export function ComposerModelControls({
   const savedLevel = settings?.thinkingLevel ?? defaultLevel;
   const [preview, setPreview] = useState<ThinkingLevel | null>(null);
   const [saving, setSaving] = useState(false);
+  const popupTitle = useId();
   const popup = useRef<HTMLDivElement>(null);
   const modelList = useRef<HTMLDivElement>(null);
   const selectedModelRow = useRef<HTMLButtonElement>(null);
@@ -144,251 +143,253 @@ export function ComposerModelControls({
         aria-description={supportsThinking ? modelName + " " + effort : modelName}
         title={summaryTitle}
         disabled={!settings}
-        className="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-full bg-secondary/75 px-3 text-xs text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/55 focus-visible:ring-inset disabled:opacity-60 data-popup-open:bg-accent"
+        className="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-full bg-secondary/75 px-3 text-xs text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/55 focus-visible:ring-inset disabled:opacity-60 data-[state=open]:bg-accent"
       >
         <span className="truncate">{modelName}</span>
         {supportsThinking && <span className="shrink-0 text-muted-foreground">{effort}</span>}
         <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="end" sideOffset={8} className="z-50">
-          <Popover.Popup
-            ref={popup}
-            initialFocus={() =>
-              choosingModel ? (selectedModelRow.current ?? backButton.current) : modelLink.current
-            }
-            className="flex max-h-[min(20rem,65dvh)] w-72 max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md transition-[opacity,translate] duration-100 outline-none data-ending-style:translate-y-1 data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
-          >
-            {choosingModel ? (
-              <>
-                <div className="flex shrink-0 items-center gap-1.5 border-b border-border/70 bg-muted/45 px-2 py-1.5">
+        <Popover.Content
+          ref={popup}
+          aria-labelledby={popupTitle}
+          side="top"
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          className="z-50 flex max-h-[min(20rem,65dvh,var(--radix-popover-content-available-height))] w-72 max-w-[calc(100vw-1.5rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-1 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-1 motion-reduce:animate-none"
+        >
+          {choosingModel ? (
+            <>
+              <div className="flex shrink-0 items-center gap-1.5 border-b border-border/70 bg-muted/45 px-2 py-1.5">
+                <Button
+                  ref={backButton}
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t("返回当前模型", locale)}
+                  title={t("返回当前模型", locale)}
+                  onClick={returnToThinking}
+                >
+                  <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+                </Button>
+                <h2 id={popupTitle} className="text-xs text-muted-foreground">
+                  {modelTitle}
+                </h2>
+              </div>
+              <Toolbar.Root
+                ref={modelList}
+                orientation="vertical"
+                aria-label={modelTitle}
+                aria-busy={saving}
+                className="min-h-0 [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain p-1"
+              >
+                <Toolbar.Button
+                  ref={usingDefault ? selectedModelRow : undefined}
+                  type="button"
+                  aria-pressed={usingDefault}
+                  disabled={saving}
+                  onClick={() => void commitModel(null)}
+                  className={COMPOSER_MODEL_OPTION_CLASS}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-[13px] leading-5">
+                      {t("跟随全局默认", locale)}
+                    </span>
+                    {defaultModel && (
+                      <>
+                        <span className="truncate text-xs leading-4 text-muted-foreground">
+                          {defaultModel.name}
+                        </span>
+                        <span className="text-xs leading-4 text-muted-foreground">
+                          {t(
+                            effectiveModelCapabilities(
+                              defaultModel.automatic,
+                              defaultModel.overrides,
+                            ).supportsImages
+                              ? "支持图像输入"
+                              : "仅支持文本输入",
+                            locale,
+                          )}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  {usingDefault && (
+                    <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                  )}
+                </Toolbar.Button>
+                {providers.map((entry) => (
+                  <div key={entry.id} role="group" aria-label={displayProviderName(entry, locale)}>
+                    <div className="truncate px-2.5 pt-2 pb-0.5 text-xs text-muted-foreground">
+                      {displayProviderName(entry, locale)}
+                    </div>
+                    {entry.models.map((model) => {
+                      const current =
+                        !usingDefault &&
+                        entry.id === selection?.providerId &&
+                        model.id === selection.modelId;
+                      return (
+                        <Toolbar.Button
+                          key={model.id}
+                          ref={current ? selectedModelRow : undefined}
+                          type="button"
+                          aria-pressed={current}
+                          disabled={saving}
+                          onClick={() =>
+                            void commitModel({ providerId: entry.id, modelId: model.id })
+                          }
+                          className={COMPOSER_MODEL_OPTION_CLASS}
+                        >
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span title={model.name} className="truncate text-[13px] leading-5">
+                              {model.name}
+                            </span>
+                            {model.name !== model.id && (
+                              <span
+                                title={model.id}
+                                className="truncate text-xs leading-4 text-muted-foreground"
+                              >
+                                {model.id}
+                              </span>
+                            )}
+                            <span className="text-xs leading-4 text-muted-foreground">
+                              {t(
+                                effectiveModelCapabilities(model.automatic, model.overrides)
+                                  .supportsImages
+                                  ? "支持图像输入"
+                                  : "仅支持文本输入",
+                                locale,
+                              )}
+                            </span>
+                          </span>
+                          {current && (
+                            <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                          )}
+                        </Toolbar.Button>
+                      );
+                    })}
+                  </div>
+                ))}
+                {providers.length === 0 && (
+                  <p className="px-2.5 py-2 text-xs text-muted-foreground">
+                    {t("暂无已保存的模型", locale)}
+                  </p>
+                )}
+              </Toolbar.Root>
+            </>
+          ) : (
+            <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-3">
+              <h2 id={popupTitle} className="text-xs text-muted-foreground">
+                {summaryTitle}
+              </h2>
+              <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
+                <div className="min-w-0 flex-1 basis-28">
+                  <p title={activeModel?.id} className="truncate text-sm font-medium">
+                    {modelName}
+                  </p>
+                  {capabilities && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(capabilities.supportsImages ? "支持图像输入" : "仅支持文本输入", locale)}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  ref={modelLink}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    popup.current?.focus({ preventScroll: true });
+                    setMenu("model");
+                  }}
+                >
+                  {modelTitle}
+                  <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
+                </Button>
+              </div>
+              {supportsThinking && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-border/65 pt-1">
+                  <p className="text-xs text-muted-foreground">
+                    {thinkingTitle} <span className="text-foreground">{effort}</span>
+                  </p>
                   <Button
-                    ref={backButton}
                     type="button"
                     size="icon-sm"
                     variant="ghost"
-                    aria-label={t("返回当前模型", locale)}
-                    title={t("返回当前模型", locale)}
-                    onClick={returnToThinking}
+                    className="ms-auto"
+                    aria-label={t("恢复默认", locale)}
+                    title={t("恢复默认", locale)}
+                    disabled={level === defaultLevel || saving}
+                    onClick={() => commitLevel(defaultLevel)}
                   >
-                    <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+                    <RotateCcwIcon aria-hidden="true" />
                   </Button>
-                  <Popover.Title className="text-xs text-muted-foreground">
-                    {modelTitle}
-                  </Popover.Title>
                 </div>
-                <Toolbar.Root
-                  ref={modelList}
-                  orientation="vertical"
-                  aria-label={modelTitle}
-                  aria-busy={saving}
+              )}
+              {supportsThinking && levels.length > 1 && (
+                <Slider.Root
+                  value={[index]}
+                  max={levels.length - 1}
+                  className="relative flex h-9 w-full cursor-pointer touch-none items-center px-2 select-none"
                   onKeyDown={(event) => {
-                    if (event.key !== "Home" && event.key !== "End") return;
+                    // Keep the existing single-level steps for Page keys and Shift+Arrow.
+                    const { key, shiftKey } = event;
+                    const forward = key === "PageUp" || (shiftKey && /^Arrow(Up|Right)$/.test(key));
+                    const backward =
+                      key === "PageDown" || (shiftKey && /^Arrow(Down|Left)$/.test(key));
+                    if (!forward && !backward) return;
                     event.preventDefault();
-                    const rows = event.currentTarget.querySelectorAll("button");
-                    rows[event.key === "Home" ? 0 : rows.length - 1]?.focus();
+                    const next = Math.max(
+                      0,
+                      Math.min(levels.length - 1, index + (forward ? 1 : -1)),
+                    );
+                    commitLevel(levels[next]);
                   }}
-                  className="min-h-0 [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain p-1"
+                  onValueChange={([value]) => {
+                    if (!saving) setPreview(levels[value]);
+                  }}
+                  onValueCommit={([value]) => commitLevel(levels[value])}
                 >
-                  <Toolbar.Button
-                    ref={usingDefault ? selectedModelRow : undefined}
-                    type="button"
-                    aria-pressed={usingDefault}
-                    disabled={saving}
-                    onClick={() => void commitModel(null)}
-                    className={COMPOSER_MODEL_OPTION_CLASS}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate text-[13px] leading-5">
-                        {t("跟随全局默认", locale)}
-                      </span>
-                      {defaultModel && (
-                        <>
-                          <span className="truncate text-xs leading-4 text-muted-foreground">
-                            {defaultModel.name}
-                          </span>
-                          <span className="text-xs leading-4 text-muted-foreground">
-                            {t(
-                              effectiveModelCapabilities(
-                                defaultModel.automatic,
-                                defaultModel.overrides,
-                              ).supportsImages
-                                ? "支持图像输入"
-                                : "仅支持文本输入",
-                              locale,
-                            )}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                    {usingDefault && (
-                      <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    )}
-                  </Toolbar.Button>
-                  {providers.map((entry) => (
+                  <Slider.Track className="relative h-5 w-full overflow-hidden rounded-full border border-border/80 bg-muted">
+                    <Slider.Range className="absolute h-full rounded-full bg-primary/85" />
                     <div
-                      key={entry.id}
-                      role="group"
-                      aria-label={displayProviderName(entry, locale)}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 inset-y-0 flex items-center justify-between"
                     >
-                      <div className="truncate px-2.5 pt-2 pb-0.5 text-xs text-muted-foreground">
-                        {displayProviderName(entry, locale)}
-                      </div>
-                      {entry.models.map((model) => {
-                        const current =
-                          !usingDefault &&
-                          entry.id === selection?.providerId &&
-                          model.id === selection.modelId;
-                        return (
-                          <Toolbar.Button
-                            key={model.id}
-                            ref={current ? selectedModelRow : undefined}
-                            type="button"
-                            aria-pressed={current}
-                            disabled={saving}
-                            onClick={() =>
-                              void commitModel({ providerId: entry.id, modelId: model.id })
-                            }
-                            className={COMPOSER_MODEL_OPTION_CLASS}
-                          >
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span title={model.name} className="truncate text-[13px] leading-5">
-                                {model.name}
-                              </span>
-                              {model.name !== model.id && (
-                                <span
-                                  title={model.id}
-                                  className="truncate text-xs leading-4 text-muted-foreground"
-                                >
-                                  {model.id}
-                                </span>
-                              )}
-                              <span className="text-xs leading-4 text-muted-foreground">
-                                {t(
-                                  effectiveModelCapabilities(model.automatic, model.overrides)
-                                    .supportsImages
-                                    ? "支持图像输入"
-                                    : "仅支持文本输入",
-                                  locale,
-                                )}
-                              </span>
-                            </span>
-                            {current && (
-                              <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                            )}
-                          </Toolbar.Button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                  {providers.length === 0 && (
-                    <p className="px-2.5 py-2 text-xs text-muted-foreground">
-                      {t("暂无已保存的模型", locale)}
-                    </p>
-                  )}
-                </Toolbar.Root>
-              </>
-            ) : (
-              <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-3">
-                <Popover.Title className="text-xs text-muted-foreground">
-                  {summaryTitle}
-                </Popover.Title>
-                <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
-                  <div className="min-w-0 flex-1 basis-28">
-                    <p title={activeModel?.id} className="truncate text-sm font-medium">
-                      {modelName}
-                    </p>
-                    {capabilities && (
-                      <p className="text-xs text-muted-foreground">
-                        {t(capabilities.supportsImages ? "支持图像输入" : "仅支持文本输入", locale)}
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    ref={modelLink}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      popup.current?.focus({ preventScroll: true });
-                      setMenu("model");
-                    }}
-                  >
-                    {modelTitle}
-                    <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
-                  </Button>
-                </div>
-                {supportsThinking && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-border/65 pt-1">
-                    <p className="text-xs text-muted-foreground">
-                      {thinkingTitle} <span className="text-foreground">{effort}</span>
-                    </p>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      className="ms-auto"
-                      aria-label={t("恢复默认", locale)}
-                      title={t("恢复默认", locale)}
-                      disabled={level === defaultLevel || saving}
-                      onClick={() => commitLevel(defaultLevel)}
-                    >
-                      <RotateCcwIcon aria-hidden="true" />
-                    </Button>
-                  </div>
-                )}
-                {supportsThinking && levels.length > 1 && (
-                  <Slider.Root
-                    value={index}
-                    max={levels.length - 1}
-                    largeStep={1}
-                    className="px-2"
-                    onValueChange={(value) => {
-                      if (!saving) setPreview(levels[value]);
-                    }}
-                    onValueCommitted={(value) => commitLevel(levels[value])}
-                  >
-                    <Slider.Control className="relative flex h-9 w-full cursor-pointer touch-none items-center">
-                      <Slider.Track className="relative h-5 w-full rounded-full border border-border/80 bg-muted">
-                        <Slider.Indicator className="rounded-full bg-primary/85" />
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-x-0 inset-y-0 flex items-center justify-between"
-                        >
-                          {levels.map((step, stepIndex) => (
-                            <span
-                              key={step}
-                              className={cn(
-                                "size-[3px] rounded-full",
-                                stepIndex < index
-                                  ? "bg-primary-foreground/60"
-                                  : "bg-muted-foreground/45",
-                              )}
-                            />
-                          ))}
-                        </div>
-                        <Slider.Thumb
-                          getAriaLabel={() => thinkingTitle}
-                          aria-valuetext={t(levelLabel(level), locale)}
-                          className="size-4 rounded-full border border-primary/40 bg-popover shadow-sm ring-ring/65 focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-offset-popover"
+                      {levels.map((step, stepIndex) => (
+                        <span
+                          key={step}
+                          className={cn(
+                            "size-[3px] rounded-full",
+                            stepIndex < index
+                              ? "bg-primary-foreground/60"
+                              : "bg-muted-foreground/45",
+                          )}
                         />
-                      </Slider.Track>
-                    </Slider.Control>
-                  </Slider.Root>
-                )}
-                {supportsThinking && levels.length > 1 && (
-                  <div
-                    className="flex justify-between px-0.5 text-xs text-muted-foreground"
-                    aria-hidden="true"
-                  >
-                    <span>{t(levelLabel(levels[0]), locale)}</span>
-                    <span>{t(levelLabel(levels[levels.length - 1]), locale)}</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </Popover.Popup>
-        </Popover.Positioner>
+                      ))}
+                    </div>
+                  </Slider.Track>
+                  <Slider.Thumb
+                    aria-label={thinkingTitle}
+                    aria-valuetext={t(levelLabel(level), locale)}
+                    className="block size-4 rounded-full border border-primary/40 bg-popover shadow-sm ring-ring/65 outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-popover"
+                  />
+                </Slider.Root>
+              )}
+              {supportsThinking && levels.length > 1 && (
+                <div
+                  className="flex justify-between px-0.5 text-xs text-muted-foreground"
+                  aria-hidden="true"
+                >
+                  <span>{t(levelLabel(levels[0]), locale)}</span>
+                  <span>{t(levelLabel(levels[levels.length - 1]), locale)}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   );
