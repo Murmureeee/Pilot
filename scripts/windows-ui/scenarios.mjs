@@ -4590,6 +4590,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await button(stdio, "Preview install…").and(page.locator(":focus:enabled")).press("Enter");
   await button(edit, "Save").press("Enter");
   await edit.waitFor({ state: "hidden" });
+  await button(stdio, "Manage").and(page.locator(":focus")).waitFor();
   const manageRegistrySources = button(registry, "Manage sources…");
   await manageRegistrySources.press("Enter");
   const registrySourcesDialog = page.getByRole("dialog", { name: "Manage sources", exact: true });
