@@ -106,7 +106,8 @@ async function assertFits(locator) {
       element.scrollWidth > element.clientWidth + 1
     ) {
       throw new Error(
-        "Control is clipped at " + innerWidth + " × " + innerHeight + ": " + element.innerText,
+        "Control is clipped at " + innerWidth + " × " + innerHeight + ": " + element.innerText +
+          " " + JSON.stringify({ rect: rect.toJSON(), scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }),
       );
     }
   });
@@ -2434,7 +2435,14 @@ export async function verifySubtasks(page, window, model, project) {
         await subtask.and(page.locator('[aria-expanded="false"]')).waitFor();
         assert.match(await subtask.innerText(), english ? /Subtask/ : /子任务/);
         await subtask.press("Space");
-        await subtask.and(page.locator(":focus-visible")).waitFor();
+        await subtask.and(page.locator(':focus-visible[aria-expanded="true"]')).waitFor();
+        await subtask.evaluate(async (trigger) => {
+          const transitions = trigger.closest("[data-slot=trace-collapsible]")
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation instanceof CSSTransition);
+          await Promise.allSettled(transitions.map((animation) => animation.finished));
+        });
+        await subtask.scrollIntoViewIfNeeded();
         await assertFits(subtask);
         await trace.getByText(english ? "Subtask usage 60 tokens" : "子任务用量 60 token", { exact: true }).waitFor();
         await page.getByText(conclusion, { exact: true }).waitFor();
@@ -2447,6 +2455,7 @@ export async function verifySubtasks(page, window, model, project) {
         await evidenceLink.focus();
         await page.keyboard.press("Tab");
         await read.and(page.locator(":focus-visible")).waitFor();
+        await read.scrollIntoViewIfNeeded();
         await assertFits(read);
         await page.keyboard.press("Enter");
         await steps.getByText(evidence, { exact: false }).waitFor();
