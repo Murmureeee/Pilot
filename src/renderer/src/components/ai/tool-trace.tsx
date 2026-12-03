@@ -220,6 +220,26 @@ function SubtaskDetails({
           {stopError}
         </p>
       )}
+      {trace.workingDirectory && Boolean(trace.evidence?.length) && (
+        <div data-subtask-evidence className="grid min-w-0 gap-1">
+          <p className="text-xs text-muted-foreground">{t("文件证据", locale)}</p>
+          <ul className="grid min-w-0 gap-1 text-[13px]">
+            {trace.evidence?.map(({ path, startLine, endLine }) => (
+              <li key={path + ":" + startLine + "-" + endLine} className="min-w-0 wrap-anywhere">
+                <InlineWorkspaceReference
+                  path={path}
+                  kind="file"
+                  line={startLine}
+                  workingDirectory={trace.workingDirectory}
+                >
+                  {path}:{startLine}
+                  {endLine > startLine && "–" + endLine}
+                </InlineWorkspaceReference>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {trace.steps.length > 0 && (
         <Trace role="group" aria-label={t("子任务步骤", locale)}>
           {trace.steps.map(({ id, ...step }, index) => (
@@ -311,7 +331,8 @@ export function ToolTrace({
   const locale = useLocale();
   const [open, setOpen] = useState<boolean | null>(null);
   const input = useMemo(() => toolInput(part.inputSummary), [part.inputSummary]);
-  const output = part.output?.trim() && part.output !== "(无输出)" ? part.output : undefined;
+  const resultText = part.subtask?.conclusion ?? part.output;
+  const output = resultText?.trim() && resultText !== "(无输出)" ? resultText : undefined;
   const failureText =
     part.state === "error"
       ? [part.error, part.error !== output && output].filter(Boolean).join("\n").trim() ||

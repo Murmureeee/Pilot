@@ -260,6 +260,7 @@ export interface SubtaskToolOptions {
   subtaskModel?: SubtaskModelResolution;
   tools: AgentTool[];
   projectDirectory?: string;
+  workingDirectory?: string;
   signal: AbortSignal;
   report(callId: string, progress: SubtaskProgress): void;
 }

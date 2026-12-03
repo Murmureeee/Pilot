@@ -101,7 +101,14 @@ describe("agent-events adapter", () => {
     const progress = {
       type: "subtask_progress",
       callId: "second",
-      trace: { question: "Find files", status: "running", steps: [], usage: tools.usage },
+      trace: {
+        question: "Find files",
+        status: "running",
+        steps: [],
+        workingDirectory: "E:/a",
+        evidence: [{ path: "notes.txt", startLine: 2, endLine: 4 }],
+        usage: tools.usage,
+      },
     } satisfies AgentRunEvent;
     const started = applyRunEvent(tools, progress);
     expect(applyAgentEvent(started, { ...progress, run: { ...run, runId: "old" } })).toBe(started);
@@ -113,7 +120,11 @@ describe("agent-events adapter", () => {
     });
     expect(settled.messages[0].parts[0]).toBe(tools.messages[0].parts[0]);
     expect(settled.messages[0].parts[1]).toMatchObject({
-      subtask: { status: "success", usage: { input: 55 } },
+      subtask: {
+        status: "success",
+        evidence: [{ path: "notes.txt", startLine: 2, endLine: 4 }],
+        usage: { input: 55 },
+      },
     });
     expect(settled.usage).toBe(tools.usage);
   });

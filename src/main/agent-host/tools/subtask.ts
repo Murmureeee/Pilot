@@ -29,6 +29,7 @@ import {
 } from "../constants";
 import { accumulateUsage, assistantUsage } from "../context-compaction";
 import { loadProjectInstructions, ProjectInstructionScopes } from "../project-instructions";
+import { collectSubtaskEvidence, subtaskEvidenceIndex } from "../subtask-evidence";
 import { finishSubtaskTrace } from "../subtask-record";
 import type { SubtaskToolOptions } from "../types";
 import { TOOL_LABELS } from "./constants";
@@ -91,7 +92,7 @@ async function runSubtask(
   question: string,
   tools: AgentTool[],
   signal: AbortSignal,
-  { parent, stream, subtaskModel, projectDirectory, report }: SubtaskToolOptions,
+  { parent, stream, subtaskModel, projectDirectory, workingDirectory, report }: SubtaskToolOptions,
 ): Promise<AgentToolResult> {
   signal.throwIfAborted();
   const selected = subtaskModel && "stream" in subtaskModel ? subtaskModel : undefined;
@@ -159,11 +160,18 @@ async function runSubtask(
       );
       if (index < 0) return;
       const result: AgentToolResult = event.result;
+      const evidence =
+        !event.isError &&
+        workingDirectory &&
+        (event.toolName === "read_file" || event.toolName === "grep")
+          ? collectSubtaskEvidence(workingDirectory, trace.evidence ?? [], result.details)
+          : undefined;
       const output = (result.content ?? [])
         .flatMap((part) => (part.type === "text" ? [part.text] : []))
         .join("\n");
       trace = {
         ...trace,
+        ...(evidence ? { workingDirectory, evidence } : {}),
         steps: trace.steps.with(index, {
           ...trace.steps[index],
           state: event.isError ? "error" : "success",
@@ -230,10 +238,11 @@ async function runSubtask(
     cancellation[Symbol.dispose]();
     unsubscribe();
   }
-  const finished = finishSubtaskTrace(trace, "success");
-  report(callId, { trace: finished, text: conclusion });
+  const finished = { ...finishSubtaskTrace(trace, "success"), conclusion };
+  const withEvidence = conclusion + subtaskEvidenceIndex(finished.evidence ?? []);
+  report(callId, { trace: finished, text: withEvidence });
   return {
-    content: [{ type: "text", text: conclusion }],
+    content: [{ type: "text", text: withEvidence }],
     details: { pilotSubtask: finished },
   };
 }

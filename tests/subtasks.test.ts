@@ -342,8 +342,24 @@ it("runs two isolated subtasks and persists their steps and usage with the paren
     expect.objectContaining({ text: expect.stringContaining("Raw second evidence") }),
   );
   expect(parentResults).toEqual([
-    { content: [{ type: "text", text: "First finding" }], details: undefined },
-    { content: [{ type: "text", text: "Second finding" }], details: undefined },
+    {
+      content: [
+        {
+          type: "text",
+          text: 'First finding\n\nFile locations observed by the subtask:\n- "first.txt":1',
+        },
+      ],
+      details: undefined,
+    },
+    {
+      content: [
+        {
+          type: "text",
+          text: 'Second finding\n\nFile locations observed by the subtask:\n- "second.txt":1',
+        },
+      ],
+      details: undefined,
+    },
   ]);
   expect(events.filter(({ type }) => type === "permission_request")).toEqual([]);
   const finished = host.getSnapshot();
@@ -358,6 +374,8 @@ it("runs two isolated subtasks and persists their steps and usage with the paren
       callId: "first",
       subtask: {
         status: "success",
+        conclusion: "First finding",
+        evidence: [{ path: "first.txt", startLine: 1, endLine: 1 }],
         usage: { input: 60 },
         steps: [
           { id: "first-read", state: "success" },
@@ -543,7 +561,15 @@ it("stops just the selected child and preserves completed steps and usage across
     expect(host.stopSubtask(ref, "sibling")).toBe(false);
     expect(parentResults).toMatchObject([
       { toolCallId: "target", isError: true },
-      { toolCallId: "sibling", isError: false, content: [{ text: "Sibling finding" }] },
+      {
+        toolCallId: "sibling",
+        isError: false,
+        content: [
+          {
+            text: 'Sibling finding\n\nFile locations observed by the subtask:\n- "evidence.txt":1',
+          },
+        ],
+      },
     ]);
     const finished = host.getSnapshot();
     expect(finished.usage.input).toBe(76);
@@ -556,6 +582,7 @@ it("stops just the selected child and preserves completed steps and usage across
           status: "stopped",
           startedAt: expect.any(Number),
           endedAt: expect.any(Number),
+          evidence: [{ path: "evidence.txt", startLine: 1, endLine: 1 }],
           usage: { input: 15 },
           steps: [
             {

@@ -6,11 +6,15 @@ import { extname, join, relative } from "node:path";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { int, obj, opt, str } from "@earendil-works/pi-schema";
 
+import type { SubtaskEvidence } from "@shared/contract";
+
+import { MAX_SUBTASK_EVIDENCE } from "../constants";
 import { TOOL_LABELS } from "./constants";
 import { looksBinary, truncate } from "./output";
 import type { ResolveToolPath } from "./types";
 
 const MAX_FILE_BYTES = 512 * 1024;
+const GREP_OUTPUT_LIMIT = 16_000;
 const TEXT_EXTS = new Set([
   ".ts",
   ".tsx",
@@ -110,31 +114,44 @@ export function createGrepTool(
       const regex = new RegExp(params.pattern, "i");
       const files = statSync(root).isFile() ? [root] : walk(root, scoped);
       const results: string[] = [];
+      const ranges: SubtaskEvidence[] = [];
+      let resultLength = 0;
       for (const file of files) {
         if (results.length >= max) break;
         if (!TEXT_EXTS.has(extname(file).toLowerCase())) continue;
-        const stat = statSync(file);
-        if (stat.size > MAX_FILE_BYTES || stat.size === 0) continue;
+        let resolved: string;
         let text: string;
         try {
-          const buf = readFileSync(file);
+          resolved = scoped ? resolvePath(file) : file;
+          const stat = statSync(resolved);
+          if (!stat.isFile() || stat.size > MAX_FILE_BYTES || stat.size === 0) continue;
+          const buf = readFileSync(resolved);
           if (looksBinary(buf)) continue;
           text = buf.toString("utf-8");
         } catch {
           continue;
         }
-        const lines = text.split("\n");
+        const lines = text.split(/\r\n?|\n/u);
+        const lastLine = lines.length - Number(/[\r\n]$/u.test(text));
         for (let i = 0; i < lines.length && results.length < max; i++) {
           if (regex.test(lines[i])) {
-            results.push(`${relative(root, file)}:${i + 1}: ${lines[i].trim().slice(0, 200)}`);
+            const result = `${relative(root, file)}:${i + 1}: ${lines[i].trim().slice(0, 200)}`;
+            resultLength += result.length + Number(results.length > 0);
+            results.push(result);
+            if (
+              i < lastLine &&
+              resultLength <= GREP_OUTPUT_LIMIT &&
+              ranges.length < MAX_SUBTASK_EVIDENCE
+            )
+              ranges.push({ path: resolved, startLine: i + 1, endLine: i + 1 });
           }
         }
       }
       if (results.length === 0)
         throw new Error(`未找到匹配 /${params.pattern}/ 的内容（于 ${root}）`);
       return {
-        content: [{ type: "text", text: truncate(results.join("\n"), 16_000) }],
-        details: { count: results.length },
+        content: [{ type: "text", text: truncate(results.join("\n"), GREP_OUTPUT_LIMIT) }],
+        details: { count: results.length, pilotFileRanges: ranges },
       };
     },
   };

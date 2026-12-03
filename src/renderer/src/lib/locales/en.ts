@@ -1148,6 +1148,7 @@ export const EN_MESSAGES: Record<string, string> = {
   "本次任务已达到子任务委派上限。请使用已取得的结果继续。":
     "This run reached its delegation limit. Continue with the available results.",
   子任务步骤: "Subtask steps",
+  文件证据: "File evidence",
   "子任务用量 {0} token": "Subtask usage {0} tokens",
   "使用 {0}（{1}）": "Used {0} ({1})",
   "已停止 {0}": "Stopped {0}",

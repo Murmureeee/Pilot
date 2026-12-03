@@ -3,7 +3,8 @@ import { z } from "zod";
 
 import type { SubtaskTrace } from "@shared/contract";
 
-import { MAX_SUBTASK_STEPS } from "./constants";
+import { MAX_SUBTASK_EVIDENCE, MAX_SUBTASK_STEPS } from "./constants";
+import { subtaskEvidenceSchema } from "./subtask-evidence";
 
 const subtaskDetails = z.object({
   pilotSubtask: z.object({
@@ -28,6 +29,9 @@ const subtaskDetails = z.object({
       .object({ provider: z.string().min(1), model: z.string().min(1) })
       .optional()
       .catch(undefined),
+    workingDirectory: z.string().min(1).optional(),
+    evidence: z.array(subtaskEvidenceSchema).max(MAX_SUBTASK_EVIDENCE).optional().catch(undefined),
+    conclusion: z.string().optional(),
     usage: z.object({
       input: z.number().nonnegative(),
       output: z.number().nonnegative(),

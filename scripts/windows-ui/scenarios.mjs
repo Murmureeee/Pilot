@@ -2200,12 +2200,15 @@ export async function verifySubtasks(page, window, model, project) {
   const toolNames = ({ input }) => input.tools.map(({ function: tool }) => tool.name);
   const question = "What does notes.txt say?";
   const evidence = "Private trace fixture details.";
-  const conclusion = "The workspace note describes the fixture.";
+  const notes = "Fixture heading.\n" + evidence + "\nFixture context.\n";
+  const conclusion = "The workspace note describes the fixture. An unverified location is fake.txt:99.";
   const answer = "The project research is complete.";
   const success = page.locator("[data-subtask-status=success]");
   const trigger = (line) => page.locator("[data-slot=trace-collapsible-trigger]").filter({ has: line });
   const subtask = trigger(success);
   const trace = page.locator("[data-subtask-trace]");
+  const fileEvidence = trace.locator("[data-subtask-evidence]");
+  const evidenceLink = button(fileEvidence, "notes.txt:2–3");
   const waitForUsage = (input, output, contextTokens) => page.waitForFunction(
     async ({ input, output, contextTokens }) => {
       const { usage, contextTokens: context } = await window.pi.getSnapshot();
@@ -2213,7 +2216,8 @@ export async function verifySubtasks(page, window, model, project) {
     },
     { input, output, contextTokens },
   );
-  writeFileSync(join(project, "notes.txt"), evidence + "\n");
+  const notesPath = join(project, "notes.txt");
+  writeFileSync(notesPath, notes);
   await page.evaluate(async ({ baseUrl, modelId }) => {
     await window.pi.settingsSave({
       providers: [{ id: "subtask-model", kind: "openai-compatible", name: "Subtask fixture",
@@ -2235,22 +2239,26 @@ export async function verifySubtasks(page, window, model, project) {
   assert.deepEqual(child.input.messages.filter(({ role }) => role === "user").map(({ content }) => content),
     [[{ type: "text", text: question }]]);
   await page.locator("[data-subtask-status=running][data-status=running]").getByText(question, { exact: false }).waitFor();
-  sendTool(child, "fixture-subtask-read", "read_file", { path: "notes.txt" }, tokenUsage(17, 5));
+  sendTool(child, "fixture-subtask-read", "read_file", { path: "notes.txt", offset: 2, limit: 2 }, tokenUsage(17, 5));
   const childReply = await model.nextCompletion();
   assert.ok(childReply.input.messages.at(-1).content.includes(evidence));
+  assert.ok(!childReply.input.messages.at(-1).content.includes("Fixture heading."));
   await trace.getByRole("group", { name: "子任务步骤" }).getByText("读取文件 notes.txt").waitFor();
+  await evidenceLink.waitFor();
   await trace.getByText("子任务用量 22 token", { exact: true }).waitFor();
   await waitForUsage(28, 8, 14);
   const sessionId = (await snapshot()).sessionId;
   assert.ok(sessionId);
   await page.reload();
   await trace.getByText("子任务用量 22 token", { exact: true }).waitFor();
+  await evidenceLink.waitFor();
   assert.equal((await snapshot()).sessionId, sessionId);
 
   childReply.write({ content: conclusion });
   childReply.finish("stop", tokenUsage(31, 7));
   const parentReply = await model.nextCompletion();
-  assert.equal(parentReply.input.messages.at(-1).content, conclusion);
+  assert.equal(parentReply.input.messages.at(-1).content,
+    conclusion + '\n\nFile locations observed by the subtask:\n- "notes.txt":2-3');
   assert.ok(!JSON.stringify(parentReply.input.messages).includes(evidence));
   parentReply.write({ content: answer });
   parentReply.finish("stop", tokenUsage(12, 4));
@@ -2276,14 +2284,18 @@ export async function verifySubtasks(page, window, model, project) {
         await assertFits(subtask);
         await trace.getByText(english ? "Subtask usage 60 tokens" : "子任务用量 60 token", { exact: true }).waitFor();
         await page.getByText(conclusion, { exact: true }).waitFor();
-        const read = button(trace.getByRole("group", { name: english ? "Subtask steps" : "子任务步骤" }),
+        await fileEvidence.getByText(english ? "File evidence" : "文件证据", { exact: true }).waitFor();
+        await evidenceLink.waitFor();
+        assert.equal(await fileEvidence.getByRole("button").count(), 1);
+        const steps = trace.getByRole("group", { name: english ? "Subtask steps" : "子任务步骤" });
+        const read = button(steps,
           english ? "Read file notes.txt" : "读取文件 notes.txt");
-        await page.keyboard.press("Tab");
+        await evidenceLink.focus();
         await page.keyboard.press("Tab");
         await read.and(page.locator(":focus-visible")).waitFor();
         await assertFits(read);
         await page.keyboard.press("Enter");
-        await trace.getByText(evidence, { exact: true }).waitFor();
+        await steps.getByText(evidence, { exact: false }).waitFor();
         contrast = Math.min(contrast, await minimumTextContrast(trace, "[data-slot=trace-title], [data-subtask-usage]"));
         await page.keyboard.press("Enter");
         await read.and(page.locator(':focus-visible[aria-expanded="false"]')).waitFor();
@@ -2322,8 +2334,28 @@ export async function verifySubtasks(page, window, model, project) {
   await subtask.press("Enter");
   await trace.getByText("Subtask usage 60 tokens", { exact: true }).waitFor();
   await button(trace, "Read file notes.txt").press("Enter");
-  await trace.getByText(evidence, { exact: true }).waitFor();
-  assert.equal(readFileSync(join(project, "notes.txt"), "utf8"), evidence + "\n");
+  await trace.getByText(evidence, { exact: false }).waitFor();
+  assert.equal(readFileSync(notesPath, "utf8"), notes);
+  const preview = page.locator("[data-workspace-reference-panel]");
+  const closeReview = button(page, "Close review panel");
+  const updatedEvidence = "Updated file contents at the cited line.";
+  writeFileSync(notesPath, notes.replace(evidence, updatedEvidence));
+  try {
+    await evidenceLink.press("Enter");
+    await page.getByRole("tab", { name: "Files", selected: true }).waitFor();
+    await preview.getByRole("heading", { name: "notes.txt", exact: true }).waitFor();
+    await preview.locator('[data-reference-line="2"]').getByText(updatedEvidence, { exact: true }).waitFor();
+    await closeReview.press("Enter");
+    await evidenceLink.and(page.locator(":focus")).waitFor();
+
+    unlinkSync(notesPath);
+    await evidenceLink.press("Enter");
+    await preview.getByRole("alert").waitFor();
+    await button(preview, "Retry").waitFor();
+    assert.equal(await preview.locator("[data-reference-line]").count(), 0);
+  } finally {
+    writeFileSync(notesPath, notes);
+  }
 }
 
 export async function verifySubtaskControls(page, model, project) {
@@ -2336,20 +2368,27 @@ export async function verifySubtaskControls(page, model, project) {
     .filter({ hasText: query }).locator("xpath=ancestor::*[@data-slot='trace-collapsible'][1]");
   const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
   const lastUserText = ({ input }) => JSON.stringify(input.messages.findLast(({ role }) => role === "user")?.content);
+  const selection = { providerId: "subtask-control-fixture", modelId: model.visionModelId };
   writeFileSync(join(project, "evidence.txt"), remoteEvidence);
-  await page.evaluate(async ({ baseUrl, modelId }) => {
+  await page.evaluate(async ({ baseUrl, modelId, selection }) => {
     localStorage.setItem("pilot-locale", "en");
     await window.pi.settingsSave({
-      providers: [{ id: "subtask-control-fixture", kind: "openai-compatible", name: "Subtask control fixture",
-        baseUrl, modelId, models: [{ id: modelId, name: "Subtask control test model" }] }],
-      activeProviderId: "subtask-control-fixture",
+      providers: [{ id: selection.providerId, kind: "openai-compatible", name: "Subtask control fixture",
+        baseUrl, modelId, models: [
+          { id: modelId, name: "Main fixture model" },
+          { id: selection.modelId, name: "Subtask fixture model" },
+        ] }],
+      activeProviderId: selection.providerId,
+      subtaskModel: selection,
     });
     await window.pi.settingsSetNotificationsEnabled(false);
-  }, { baseUrl: model.baseUrl, modelId: model.modelId });
+  }, { baseUrl: model.baseUrl, modelId: model.modelId, selection });
   await page.reload();
   await waitForProjectDraft(page, project);
+  assert.deepEqual((await snapshot()).settings.subtaskModel, selection);
   await send(page, "Use two independent workers.");
   const parent = await model.nextCompletion();
+  assert.equal(parent.input.model, model.modelId);
   parent.write({ tool_calls: [target, sibling].map((question, index) => ({
     index, id: "control-child-" + index, type: "function",
     function: { name: "run_subtask", arguments: JSON.stringify({ question }) },
@@ -2361,6 +2400,8 @@ export async function verifySubtaskControls(page, model, project) {
   const siblingRequest = targetRequest === first ? second : first;
   assert.ok(lastUserText(targetRequest)?.includes(target));
   assert.ok(lastUserText(siblingRequest)?.includes(sibling));
+  assert.equal(targetRequest.input.model, selection.modelId);
+  assert.equal(siblingRequest.input.model, selection.modelId);
 
   sendTool(targetRequest, "control-child-read", "read_file", { path: "evidence.txt" }, {
     prompt_tokens: 13, completion_tokens: 4, total_tokens: 17,
@@ -2395,6 +2436,8 @@ export async function verifySubtaskControls(page, model, project) {
   await button(page, "Delegated 2 subtasks").press("Enter");
   await stopped.waitFor();
   await stopped.getByText("Read file evidence.txt").waitFor();
+  await button(stopped.locator("[data-subtask-evidence]"), "evidence.txt:1").waitFor();
+  await stopped.locator("[data-subtask-model]").filter({ hasText: selection.modelId }).waitFor();
   assert.deepEqual((await snapshot()).usage, finished.usage);
   assert.equal(await stopped.locator("[data-stop-subtask]").count(), 0);
   assert.equal(await stopped.locator("[data-retry-subtask]").count(), 0);

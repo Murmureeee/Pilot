@@ -737,6 +737,7 @@ export class AgentRun {
             subtaskModel: this.deps.subtaskModel,
             tools,
             projectDirectory,
+            workingDirectory: directory,
             signal,
             report: (callId, progress) => this.recordSubtask(callId, progress),
           }),

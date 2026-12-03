@@ -203,6 +203,15 @@ async function runSubtaskControlScene() {
   }, project);
 }
 
+async function runSubtaskScene() {
+  mkdirSync(subtaskProject);
+  await withApp(subtaskProfile, async (page, window) => {
+    await runScene("Delegate read-only research, restore its trace and open file evidence", () =>
+      verifySubtasks(page, window, model, subtaskProject),
+    );
+  }, subtaskProject);
+}
+
 async function runProjectExtensionScene() {
   const extensionProfile = join(scratch, "project-extension-profile");
   const extensionProject = join(scratch, "project-extension-project");
@@ -271,12 +280,7 @@ async function runDesktopScenes() {
       );
     });
   }
-  mkdirSync(subtaskProject);
-  await withApp(subtaskProfile, async (page, window) => {
-    await runScene("Delegate read-only research, restore its trace and cancel a planning subtask", () =>
-      verifySubtasks(page, window, model, subtaskProject),
-    );
-  }, subtaskProject);
+  await runSubtaskScene();
   mkdirSync(worktreeProject);
   execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: worktreeProject });
   execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], { cwd: worktreeProject });
@@ -526,11 +530,14 @@ try {
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
-  else if (process.argv.includes("--subtask-controls")) {
+  else if (process.argv.includes("--subtasks")) {
+    model = await startModelFixture();
+    await runSubtaskScene();
+    await runSubtaskControlScene();
+  } else if (process.argv.includes("--subtask-controls")) {
     model = await startModelFixture();
     await runSubtaskControlScene();
-  }
-  else if (process.argv.includes("--pending-actions")) {
+  } else if (process.argv.includes("--pending-actions")) {
     model = await startModelFixture();
     await runParallelSessionScene();
   } else await runDesktopScenes();

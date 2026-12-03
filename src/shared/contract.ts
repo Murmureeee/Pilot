@@ -312,6 +312,12 @@ export type SubtaskStep = {
   durationMs?: number;
 };
 
+export type SubtaskEvidence = {
+  path: string;
+  startLine: number;
+  endLine: number;
+};
+
 export type SubtaskTrace = {
   question: string;
   status: "running" | "success" | "error" | "stopped" | "interrupted" | "timed_out";
@@ -319,6 +325,9 @@ export type SubtaskTrace = {
   endedAt?: number;
   steps: SubtaskStep[];
   usageModel?: { provider: string; model: string };
+  workingDirectory?: string;
+  evidence?: SubtaskEvidence[];
+  conclusion?: string;
   usage: UsageTotals & { costTotal: number };
 };
 

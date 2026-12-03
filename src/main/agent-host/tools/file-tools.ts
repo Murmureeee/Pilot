@@ -34,12 +34,26 @@ export function createReadFileTool(resolvePath: ResolveToolPath): AgentTool<type
           `文件过大（${stat.size} 字节 > ${MAX_READ_BYTES}），请用 offset/limit 分段读取`,
         );
       }
-      const raw = readFileSync(abs, "utf-8");
+      const raw = readFileSync(abs, "utf-8").replace(/\r(?!\n)/gu, "\n");
       const lines = raw.split("\n");
       const start = Math.max(0, (params.offset ?? 1) - 1);
       const end = params.limit ? start + params.limit : lines.length;
-      const selected = lines.slice(start, end).join("\n");
-      return { content: [{ type: "text", text: truncate(selected, MAX_READ_BYTES) }], details: {} };
+      const selected = lines.slice(start, end);
+      const text = selected.join("\n");
+      const visible = text.slice(0, MAX_READ_BYTES);
+      const lastLine = raw.endsWith("\n") || !raw ? lines.length - 1 : lines.length;
+      const visibleLines =
+        text.length > MAX_READ_BYTES
+          ? visible.split("\n").length - Number(visible.endsWith("\n"))
+          : selected.length;
+      const endLine = Math.min(start + visibleLines, lastLine);
+      return {
+        content: [{ type: "text", text: truncate(text, MAX_READ_BYTES) }],
+        details:
+          endLine > start
+            ? { pilotFileRanges: [{ path: abs, startLine: start + 1, endLine }] }
+            : {},
+      };
     },
   };
 }
