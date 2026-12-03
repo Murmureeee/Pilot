@@ -236,12 +236,10 @@ export function GitAnnotationQueue({
       }}
     >
       {notes.length > 0 && (
-        <div className="flex shrink-0 flex-wrap gap-2 border-b border-border/65 px-3 py-2">
-          <DialogTrigger render={<Button ref={trigger} size="xs" variant="outline" />}>
-            <MessageSquarePlusIcon data-icon="inline-start" aria-hidden="true" />
-            {t("查看批注（{0}）…", locale, [notes.length])}
-          </DialogTrigger>
-        </div>
+        <DialogTrigger render={<Button ref={trigger} size="xs" variant="ghost" />}>
+          <MessageSquarePlusIcon data-icon="inline-start" aria-hidden="true" />
+          {t("查看批注（{0}）…", locale, [notes.length])}
+        </DialogTrigger>
       )}
       <DialogContent
         showCloseButton={false}

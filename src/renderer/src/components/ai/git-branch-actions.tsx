@@ -1,5 +1,12 @@
 // @env browser
-import { CheckIcon, GitBranchIcon, GitPullRequestIcon, UploadIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  GitBranchIcon,
+  GitForkIcon,
+  GitPullRequestIcon,
+  UploadIcon,
+} from "lucide-react";
 import { useId, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -11,6 +18,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import { Input } from "@renderer/components/ui/input";
 import { Textarea } from "@renderer/components/ui/textarea";
 import { GIT_BRANCH_DIALOG } from "@renderer/lib/constants";
@@ -23,17 +38,23 @@ import type {
 import { GIT_BRANCH_NAME_LIMIT, GIT_PR_BODY_LIMIT, GIT_PR_TITLE_LIMIT } from "@shared/constants";
 import type { GitBranchRequest, GitPullRequestDraft } from "@shared/contract";
 
+import { GitWorktreeDialog } from "./git-worktree-dialog";
+
 export function GitBranchActions({
   composerId,
+  branch,
   disabled,
   onBranchChanged,
   onRemoteChanged,
+  onWorktreeChanged,
   otherActions,
 }: {
   composerId: string;
+  branch?: string;
   disabled: boolean;
   onBranchChanged(): void;
   onRemoteChanged(): void;
+  onWorktreeChanged(): void;
   otherActions?: ReactNode;
 }): JSX.Element {
   const locale = useLocale();
@@ -50,6 +71,8 @@ export function GitBranchActions({
   const [newBranch, setNewBranch] = useState("");
   const [draft, setDraft] = useState<GitPullRequestDraft>();
   const [feedback, setFeedback] = useState<GitBranchFeedback>();
+  const [worktreeActivation, setWorktreeActivation] = useState(0);
+  const nextDialog = useRef<GitBranchDialogMode | "worktree">(undefined);
 
   const load = async (kind: GitBranchDialogMode, keepEdits = false): Promise<void> => {
     const sequence = ++request.current;
@@ -82,8 +105,7 @@ export function GitBranchActions({
     }
   };
 
-  const show = (kind: GitBranchDialogMode, button: HTMLButtonElement): void => {
-    trigger.current = button;
+  const show = (kind: GitBranchDialogMode): void => {
     setMode(kind);
     setNewBranch("");
     setDraft(undefined);
@@ -149,36 +171,66 @@ export function GitBranchActions({
 
   return (
     <>
-      <div data-git-branch-actions className="flex flex-wrap items-center gap-1.5">
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={disabled}
-          onClick={(event) => show("branch", event.currentTarget)}
+      <div data-git-branch-actions className="min-w-0">
+        <DropdownMenu
+          onOpenChangeComplete={(open) => {
+            if (open) return;
+            const next = nextDialog.current;
+            nextDialog.current = undefined;
+            if (next === "worktree") setWorktreeActivation((value) => value + 1);
+            else if (next) show(next);
+          }}
         >
-          <GitBranchIcon data-icon="inline-start" aria-hidden="true" />
-          {t("管理分支…", locale)}
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={disabled}
-          onClick={(event) => show("push", event.currentTarget)}
-        >
-          <UploadIcon data-icon="inline-start" aria-hidden="true" />
-          {t("推送…", locale)}
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={disabled}
-          onClick={(event) => show("pull-request", event.currentTarget)}
-        >
-          <GitPullRequestIcon data-icon="inline-start" aria-hidden="true" />
-          {t("创建 PR…", locale)}
-        </Button>
-        {otherActions}
+          <DropdownMenuTrigger
+            render={
+              <Button ref={trigger} size="sm" variant="ghost" className="max-w-full min-w-0" />
+            }
+            aria-label={t("分支操作", locale)}
+            title={branch ?? t("分支操作", locale)}
+          >
+            <GitBranchIcon data-icon="inline-start" aria-hidden="true" />
+            <span dir="auto" className="min-w-0 truncate">
+              {branch ?? t("分支操作", locale)}
+            </span>
+            <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuGroup>
+              <DropdownMenuItem disabled={disabled} onClick={() => (nextDialog.current = "branch")}>
+                <GitBranchIcon aria-hidden="true" />
+                {t("管理分支…", locale)}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={disabled} onClick={() => (nextDialog.current = "push")}>
+                <UploadIcon aria-hidden="true" />
+                {t("推送…", locale)}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={disabled}
+                onClick={() => (nextDialog.current = "pull-request")}
+              >
+                <GitPullRequestIcon aria-hidden="true" />
+                {t("创建 PR…", locale)}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => (nextDialog.current = "worktree")}>
+                <GitForkIcon aria-hidden="true" />
+                {t("工作树…", locale)}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            {otherActions && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>{otherActions}</DropdownMenuGroup>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+      <GitWorktreeDialog
+        composerId={composerId}
+        onChanged={onWorktreeChanged}
+        menuActivation={worktreeActivation}
+        returnFocus={trigger}
+      />
       {feedback && (
         <div
           role="status"

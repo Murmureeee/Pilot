@@ -1,6 +1,6 @@
 // @env browser
 import { GitForkIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX, type RefObject } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -70,16 +70,22 @@ function WorktreeRemainder({ report }: { report: GitWorktreeRemainder }): JSX.El
 export function GitWorktreeDialog({
   composerId,
   onChanged,
+  menuActivation,
+  returnFocus,
 }: {
   composerId: string;
   onChanged(): void;
+  menuActivation?: number;
+  returnFocus?: RefObject<HTMLButtonElement | null>;
 }): JSX.Element {
   const locale = useLocale();
   const labelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const openedFromMenu = useRef(0);
   const [pending, setPending] = useState(false);
   const [options, setOptions] = useState<GitWorktreeOptions>();
   const [review, setReview] = useState<GitWorktreeReview>();
@@ -137,6 +143,12 @@ export function GitWorktreeDialog({
   };
 
   useEffect(() => {
+    if (!menuActivation || pending || openedFromMenu.current === menuActivation) return;
+    openedFromMenu.current = menuActivation;
+    changeOpen(true);
+  }, [menuActivation, pending]);
+
+  useEffect(() => {
     if (review) heading.current?.focus({ preventScroll: true });
   }, [review]);
   useEffect(() => {
@@ -178,19 +190,23 @@ export function GitWorktreeDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={changeOpen}>
-        <DialogTrigger render={<Button ref={trigger} size="xs" variant="outline" />}>
-          <GitForkIcon data-icon="inline-start" aria-hidden="true" />
-          {t("工作树…", locale)}
-        </DialogTrigger>
+        {menuActivation === undefined && (
+          <DialogTrigger render={<Button ref={trigger} size="xs" variant="outline" />}>
+            <GitForkIcon data-icon="inline-start" aria-hidden="true" />
+            {t("工作树…", locale)}
+          </DialogTrigger>
+        )}
         <DialogContent
           data-worktree-dialog
           showCloseButton={false}
-          initialFocus={close}
-          finalFocus={trigger}
+          initialFocus={title}
+          finalFocus={returnFocus ?? trigger}
           className="flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col gap-3 p-4 sm:max-w-xl"
         >
           <DialogHeader>
-            <DialogTitle>{t("并行工作树", locale)}</DialogTitle>
+            <DialogTitle ref={title} tabIndex={-1}>
+              {t("并行工作树", locale)}
+            </DialogTitle>
             <DialogDescription className="wrap-anywhere">
               {options?.projectDirectory}
             </DialogDescription>

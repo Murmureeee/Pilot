@@ -1164,6 +1164,74 @@ const afterTurnCommand = "node check-after-turn.cjs";
 const afterTurnFailure = "The fixture needs fixed.txt";
 const afterTurnSuccess = "The after-turn check passed";
 
+async function openVerificationConfiguration(panel, locale = locales[1]) {
+  const english = locale === locales[1];
+  const settings = button(panel, english ? "Verification settings" : "验证设置");
+  if ((await settings.getAttribute("aria-expanded")) !== "true") await settings.press("Enter");
+  const trigger = button(panel, english ? "Configure after-turn verification…" : "配置回合后验证…");
+  await trigger.press("Enter");
+  return trigger;
+}
+
+export async function verifyManualVerification(page, window, project) {
+  const firstCommand = "node verification-success.cjs";
+  const stopCommand = "Write-Output 'Manual verification running'; Start-Sleep -Seconds 45";
+  writeFileSync(join(project, "verification-success.cjs"), "console.log('Manual verification complete');");
+  await page.evaluate(async () => {
+    localStorage.setItem("pilot-locale", "en");
+    await window.pi.settingsSave({ providers: [], activeProviderId: "", commandShell: "powershell" });
+  });
+  await page.reload();
+  await waitForProjectDraft(page, project);
+  await resize(page, window, narrow, 1.5);
+  await page.keyboard.press("Control+Shift+t");
+  const panel = page.locator("[data-verification-panel]");
+  const input = panel.getByRole("textbox", { name: "Command", exact: true });
+  const commandToggle = button(panel, "Edit verification command");
+  await commandToggle.waitFor();
+  assert.equal(await commandToggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await input.isVisible(), false);
+  await commandToggle.press("Enter");
+  await input.fill(firstCommand);
+  await commandToggle.press("Enter");
+  await input.waitFor({ state: "hidden" });
+  await panel.getByText(firstCommand, { exact: true }).waitFor();
+  await button(panel, "Run").press("Enter");
+  const detail = panel.locator("[data-verification-detail]");
+  await detail.locator('[data-verification-status="success"]').waitFor();
+  const firstRun = await detail.getAttribute("data-verification-detail");
+  assert.ok(firstRun);
+  await detail.locator("[data-verification-output]").waitFor({ state: "hidden" });
+  const historyToggle = button(panel, "Verification history");
+  const history = panel.locator("[data-verification-history]");
+  assert.equal(await historyToggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await history.isVisible(), false);
+  await historyToggle.press("Enter");
+  await history.locator('button[aria-current="true"]').waitFor();
+  await commandToggle.press("Enter");
+  await input.fill(stopCommand);
+  await commandToggle.press("Enter");
+  await button(panel, "Run").press("Enter");
+  await detail.locator('[data-verification-status="running"]').waitFor();
+  await detail.locator("[data-verification-output]").getByText(/Manual verification running/).waitFor();
+  const previous = history.getByRole("listitem")
+    .filter({ has: page.locator('[data-verification-status="success"]') }).getByRole("button");
+  await previous.press("Enter");
+  await panel.locator('[data-verification-detail="' + firstRun + '"]').waitFor();
+  const stop = button(panel, "Stop");
+  await stop.scrollIntoViewIfNeeded();
+  await assertFits(stop);
+  assert.equal(await detail.getAttribute("data-verification-detail"), firstRun);
+  assert.equal(await detail.locator("[data-verification-command]").innerText(), firstCommand);
+  await button(panel, "View current run").waitFor();
+  await stop.press("Enter");
+  await button(panel, "Run").and(page.locator(":enabled")).waitFor();
+  const latest = button(panel, "View latest result");
+  if (await latest.isVisible()) await latest.press("Enter");
+  await detail.locator('[data-verification-status="stopped"]').waitFor();
+  assert.equal(await detail.locator("[data-verification-command]").innerText(), stopCommand);
+}
+
 export async function verifyAfterTurnVerification(page, window, app, model, project, otherProject) {
   writeFileSync(join(project, "check-after-turn.cjs"), [
     "const fs = require('node:fs');",
@@ -1187,8 +1255,7 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
   const openConfiguration = async (locale) => {
     const en = locale.lang === "en";
     await page.keyboard.press("Control+Shift+t");
-    const trigger = button(panel, en ? "Configure after-turn verification…" : "配置回合后验证…");
-    await trigger.press("Enter");
+    const trigger = await openVerificationConfiguration(panel, locale);
     const dialog = page.getByRole("dialog", { name: en ? "After-turn verification" : "回合后验证" });
     const command = dialog.getByRole("textbox", { name: en ? "Command" : "命令", exact: true });
     await command.waitFor();
@@ -1227,7 +1294,9 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
   await assertFits(dialog);
   await button(dialog, "Save").press("Enter");
   await dialog.waitFor({ state: "hidden" });
-  await panel.locator('[data-after-turn-verification="enabled"]').getByText(afterTurnCommand, { exact: true }).waitFor();
+  const settings = panel.locator('[data-after-turn-verification="enabled"]');
+  await settings.waitFor();
+  await settings.getByText(afterTurnCommand, { exact: true }).waitFor();
   const draft = await page.evaluate(() => window.pi.getSnapshot());
   assert.equal(draft.sessionId, null);
   await page.keyboard.press("Control+l");
@@ -1291,13 +1360,14 @@ export async function verifyRestoredAfterTurnVerification(page, model, sessionId
   await page.locator("#review-trigger").press("Enter");
   await page.getByRole("tab", { name: /^Verify/ }).press("Enter");
   const panel = page.locator("[data-verification-panel]");
-  await panel.locator('[data-after-turn-verification="enabled"]').getByText(afterTurnCommand, { exact: true }).waitFor();
+  await panel.locator('[data-after-turn-verification="enabled"]').waitFor();
   const state = () => page.evaluate((id) => window.pi.sessionVerification(id), sessionId);
   const saved = await state();
   assert.deepEqual(saved.runs.map(({ status, trigger }) => [status, trigger]), [
     ["success", "after-turn"], ["failed", "after-turn"],
   ]);
-  await button(panel, "Configure after-turn verification…").press("Enter");
+  await openVerificationConfiguration(panel);
+  await panel.locator('[data-after-turn-verification="enabled"]').getByText(afterTurnCommand, { exact: true }).waitFor();
   const dialog = page.getByRole("dialog", { name: "After-turn verification" });
   await button(dialog, "Turn off after-turn verification").press("Enter");
   await dialog.waitFor({ state: "hidden" });
@@ -2462,6 +2532,16 @@ export async function verifySubtaskControls(page, model, project) {
   assert.equal((await snapshot()).activeRuns.length, 0);
 }
 
+function gitBranchActions(page, locale = locales[1]) {
+  return button(page.locator("[data-git-branch-actions]"),
+    locale === locales[1] ? "Branch actions" : "分支操作");
+}
+
+async function chooseGitBranchAction(page, trigger, name) {
+  await trigger.press("Enter");
+  await page.getByRole("menuitem", { name, exact: true }).press("Enter");
+}
+
 export async function verifyGitWorktrees(page, window, model, project) {
   const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
   await page.evaluate(async ({ baseUrl, modelId }) => {
@@ -2477,9 +2557,9 @@ export async function verifyGitWorktrees(page, window, model, project) {
   const dialog = page.locator("[data-worktree-dialog]");
   const card = page.locator("[data-permission-card]");
   const show = async (locale = locales[1]) => {
-    const trigger = button(page, locale.lang === "en" ? "Worktrees…" : "工作树…");
+    const trigger = gitBranchActions(page, locale);
     if (!(await trigger.isVisible())) await page.keyboard.press("Control+Shift+d");
-    await trigger.click();
+    await chooseGitBranchAction(page, trigger, locale.lang === "en" ? "Worktrees…" : "工作树…");
     await dialog.getByRole("combobox", { name: locale.lang === "en" ? "Base branch" : "基准分支" })
       .getByText("main", { exact: true }).waitFor();
     return trigger;
@@ -2982,6 +3062,7 @@ export async function verifyProjectConfiguration(page, window, model, project) {
   const panel = page.locator("[data-verification-panel]");
   await panel.locator('[data-verification-trigger="after-turn"] [data-verification-status="success"]').waitFor();
   assert.equal(readFileSync(log, "utf8").trim(), project);
+  await button(panel, "Edit verification command").press("Enter");
   const input = panel.getByRole("textbox", { name: "Command", exact: true });
   await panel.locator("form [data-project-config-source]").getByText(".pilot/config.json").waitFor();
   assert.equal(await input.inputValue(), command);
@@ -3232,9 +3313,9 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
     await actions.waitFor();
   };
   await openChanges(en);
-  const branches = button(actions, "Branches…");
+  const branches = gitBranchActions(page);
   const dialog = page.getByRole("dialog", { name: "Create or switch branches" });
-  await branches.press("Enter");
+  await chooseGitBranchAction(page, branches, "Branches…");
   const input = dialog.getByRole("textbox", { name: "New branch name" });
   await input.fill("feature/desktop");
   assert.equal(await dialog.locator('[aria-current="true"]').innerText(), "main");
@@ -3256,8 +3337,8 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
         await selectAppearance(page, current, locale, theme);
         current = locale;
         await openChanges(locale);
-        const push = button(actions, locale === zh ? "推送…" : "Push…");
-        await push.press("Enter");
+        const branchMenu = gitBranchActions(page, locale);
+        await chooseGitBranchAction(page, branchMenu, locale === zh ? "推送…" : "Push…");
         const preview = page.getByRole("dialog", { name: locale === zh ? "预览推送" : "Preview push" });
         await preview.getByText("Review this desktop commit", { exact: true }).waitFor();
         await preview.getByText("origin/feature/desktop", { exact: true }).waitFor();
@@ -3268,7 +3349,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
         await cancel.and(page.locator(":focus")).waitFor();
         await cancel.press("Escape");
         await preview.waitFor({ state: "hidden" });
-        await push.and(page.locator(":focus")).waitFor();
+        await branchMenu.and(page.locator(":focus")).waitFor();
         assert.equal(git("ls-remote", "--heads", "origin", destination), "");
         await page.keyboard.press("Escape");
         await actions.waitFor({ state: "hidden" });
@@ -3281,7 +3362,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await resize(page, window, wide);
   await selectAppearance(page, current, en, "light");
   await openChanges(en);
-  await button(actions, "Push…").press("Enter");
+  await chooseGitBranchAction(page, branches, "Push…");
   const preview = page.getByRole("dialog", { name: "Preview push" });
   await preview.getByText(latest.slice(0, 12), { exact: true }).waitFor();
   await button(preview, "Confirm push").press("Enter");
@@ -3289,7 +3370,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await page.getByText("Pushed to origin/feature/desktop", { exact: true }).waitFor();
   assert.equal(git("ls-remote", "--heads", "origin", destination), latest + "\t" + destination);
   assert.equal(git("rev-parse", "--abbrev-ref", "@{upstream}"), "origin/feature/desktop");
-  await branches.press("Enter");
+  await chooseGitBranchAction(page, branches, "Branches…");
   await button(dialog, "Switch to main").press("Enter");
   await dialog.waitFor({ state: "hidden" });
   assert.equal(git("branch", "--show-current"), "main");
@@ -3381,6 +3462,26 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
 
   const en = locales[1];
   await selectAppearance(page, current, en, "light");
+  await openChanges(en);
+  git("add", "module/" + amended);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const file = page.locator('[data-git-area="staged"] [data-git-file="module/' + amended + '"]');
+  const fileToggle = file.locator("[data-git-diff-toggle]");
+  const fileSelection = file.locator("[data-git-select-file]");
+  await fileSelection.waitFor();
+  if ((await fileToggle.getAttribute("aria-expanded")) === "true") await fileToggle.press("Enter");
+  await fileSelection.press("Space");
+  await fileSelection.and(file.getByRole("checkbox", { checked: true })).waitFor();
+  assert.equal(await fileToggle.getAttribute("aria-expanded"), "false");
+  await fileToggle.press("Enter");
+  assert.equal(await fileToggle.getAttribute("aria-expanded"), "true");
+  await fileSelection.and(file.getByRole("checkbox", { checked: true })).waitFor();
+  await fileSelection.press("Space");
+  await fileSelection.and(file.getByRole("checkbox", { checked: false })).waitFor();
+  assert.equal(await fileToggle.getAttribute("aria-expanded"), "true");
+  git("restore", "--staged", "--", "module/" + amended);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await file.waitFor({ state: "hidden" });
   const add = async (path, comment, select) => {
     const { trigger, dialog } = await openComment(path, en);
     await select(dialog);

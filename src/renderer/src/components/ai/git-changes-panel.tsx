@@ -1,9 +1,10 @@
 // @env browser
-import { CheckIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
-import { useState, type JSX } from "react";
+import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, HistoryIcon } from "lucide-react";
+import { useRef, useState, type JSX } from "react";
 
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
+import { DropdownMenuItem } from "@renderer/components/ui/dropdown-menu";
 import { useGitReview } from "@renderer/hooks/use-git-review";
 import { useProjectGitHead } from "@renderer/hooks/use-project-git-head";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { AppendGitAnnotations, GitAnnotationSource, GitReview } from "@renderer/lib/types";
+import { referenceName } from "@renderer/lib/workspace-links";
 import { selectWorkspaceRun, useAgentStore } from "@renderer/stores/agent";
 import { useGitAnnotationStore } from "@renderer/stores/git-annotations";
 import type {
@@ -30,7 +32,7 @@ import { GitBranchActions } from "./git-branch-actions";
 import { GitCommitDialog } from "./git-commit-dialog";
 import { GitCheckpointFilePreview, GitDiffPreview } from "./git-diff-preview";
 import { GitPullRequestChecksPanel } from "./git-pull-request-checks";
-import { GitWorktreeDialog } from "./git-worktree-dialog";
+import { ResourceRow } from "./resource-row";
 
 function GitChangeRow({
   change,
@@ -39,8 +41,10 @@ function GitChangeRow({
   live,
   revision,
   blocked,
+  selecting,
   selection,
   onToggle,
+  onSelectFile,
   onSelect,
   onStage,
   workingDirectory,
@@ -52,65 +56,88 @@ function GitChangeRow({
   live: boolean;
   revision: number;
   blocked: boolean;
+  selecting: boolean;
   selection?: GitPatchSelection;
   onToggle(): void;
+  onSelectFile(checked: boolean): void;
   onSelect(selection?: GitPatchSelection): void;
   onStage(selection: GitStageSelection): void;
   workingDirectory: string | null;
   onAnnotate(source: GitAnnotationSource): void;
 }): JSX.Element {
   const locale = useLocale();
+  const name = referenceName(change.path);
+  const selectable = live && change.area === "staged" && change.kind !== "conflicted";
   return (
-    <li
+    <ResourceRow
       data-git-file={change.path}
       data-git-origin={change.origin}
-      className="min-w-0 border-b border-border/65"
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        aria-expanded={expanded}
-        onClick={onToggle}
-        title={change.path}
-        data-git-diff-toggle
-        className="h-auto w-full min-w-0 items-start justify-start gap-2 rounded-none px-3 py-2 text-left font-normal"
-      >
-        <ChevronRightIcon aria-hidden="true" className={expanded ? "mt-0.5 rotate-90" : "mt-0.5"} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span dir="auto" className="truncate font-mono text-sm">
-            {change.path}
+      className="px-3 py-2"
+      name={
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onToggle}
+          title={change.path}
+          data-git-diff-toggle
+          className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRightIcon
+            aria-hidden="true"
+            className={expanded ? "size-4 shrink-0 rotate-90" : "size-4 shrink-0"}
+          />
+          <span dir="auto" className="truncate font-mono">
+            {name}
           </span>
-          {change.previousPath && (
-            <span
-              dir="auto"
-              title={change.previousPath}
-              className="truncate text-xs text-muted-foreground"
-            >
-              {t("原路径 {0}", locale, [change.previousPath])}
-            </span>
+        </button>
+      }
+      description={
+        (name !== change.path || change.previousPath) && (
+          <>
+            {name !== change.path && (
+              <div dir="auto" className="truncate font-mono" title={change.path}>
+                {change.path}
+              </div>
+            )}
+            {change.previousPath && (
+              <div dir="auto" className="truncate" title={change.previousPath}>
+                {t("原路径 {0}", locale, [change.previousPath])}
+              </div>
+            )}
+          </>
+        )
+      }
+      status={
+        <div className="flex flex-wrap items-center justify-end gap-2 text-muted-foreground">
+          <span>
+            {t(change.resolved ? "任务期间移出清单" : GIT_CHANGE_KIND_LABELS[change.kind], locale)}
+          </span>
+          <Badge variant={change.origin === "mixed" ? "outline" : "secondary"}>
+            {t(
+              change.taskReverted ? "任务改动已撤销" : GIT_CHANGE_ORIGIN_LABELS[change.origin],
+              locale,
+            )}
+          </Badge>
+          {selectable && (
+            <input
+              ref={(control) => {
+                if (control) control.indeterminate = Boolean(selection?.hunks);
+              }}
+              type="checkbox"
+              data-git-select-file
+              className="size-4 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={t("将 {0} 纳入提交", locale, [change.path])}
+              title={t("提交整个文件", locale)}
+              checked={Boolean(selection && !selection.hunks)}
+              disabled={blocked && !selecting}
+              aria-disabled={selecting || undefined}
+              aria-busy={selecting || undefined}
+              onChange={(event) => onSelectFile(event.currentTarget.checked)}
+            />
           )}
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span>
-              {t(
-                change.resolved ? "任务期间移出清单" : GIT_CHANGE_KIND_LABELS[change.kind],
-                locale,
-              )}
-            </span>
-            <Badge variant={change.origin === "mixed" ? "outline" : "secondary"}>
-              {t(
-                change.taskReverted ? "任务改动已撤销" : GIT_CHANGE_ORIGIN_LABELS[change.origin],
-                locale,
-              )}
-            </Badge>
-          </span>
-        </span>
-        {selection && live && (
-          <span className="flex items-center">
-            <CheckIcon aria-hidden="true" className="mt-0.5" />
-            <span className="sr-only">{t("已选入提交", locale)}</span>
-          </span>
-        )}
-      </Button>
+        </div>
+      }
+    >
       {expanded && (
         <GitDiffPreview
           key={revision}
@@ -124,7 +151,7 @@ function GitChangeRow({
           onAnnotate={onAnnotate}
         />
       )}
-    </li>
+    </ResourceRow>
   );
 }
 
@@ -149,9 +176,11 @@ export function GitChangesPanel({
   const [pullRequestRevision, setPullRequestRevision] = useState(0);
   const [selections, setSelections] = useState<GitPatchSelection[]>([]);
   const [staging, setStaging] = useState(false);
+  const [selectingPath, setSelectingPath] = useState<string>();
   const [stageError, setStageError] = useState("");
   const [commit, setCommit] = useState<GitCommitResult>();
   const [annotation, setAnnotation] = useState<GitAnnotationSource>();
+  const panel = useRef<HTMLDivElement>(null);
   const annotationScope = JSON.stringify([composerId, workingDirectory]);
   const busy = useAgentStore((state) => selectWorkspaceRun(state) !== null);
   const live = !showCheckpoint && !showHistory;
@@ -182,6 +211,36 @@ export function GitChangesPanel({
       ...current.filter((item) => item.path !== path),
       ...(selection ? [selection] : []),
     ]);
+  const selectFile = async (path: string, checked: boolean): Promise<void> => {
+    if (busy || staging || selectingPath) return;
+    if (!checked) {
+      select(path);
+      return;
+    }
+    setSelectingPath(path);
+    setStageError("");
+    try {
+      const diff = await window.pi.sessionGitDiff(composerId, { path, area: "staged", live: true });
+      if (!diff.revision) throw new Error("此文件没有可用的差异预览。");
+      select(path, { path, revision: diff.revision });
+    } catch (cause) {
+      setStageError(String(cause));
+    } finally {
+      setSelectingPath(undefined);
+    }
+  };
+  const changeRange = (range: "live" | "history" | "checkpoint"): void => {
+    setExpanded(undefined);
+    setShowHistory(range === "history");
+    setShowCheckpoint(range === "checkpoint");
+    requestAnimationFrame(() => {
+      panel.current
+        ?.querySelector<HTMLButtonElement>(
+          range === "live" ? "[data-git-branch-actions] button" : "[data-git-range-return]",
+        )
+        ?.focus({ preventScroll: true });
+    });
+  };
   const stage = async (selection: GitStageSelection): Promise<void> => {
     if (busy || staging) return;
     setStaging(true);
@@ -208,56 +267,39 @@ export function GitChangesPanel({
   const emptyMessage =
     view === undefined ? "加载中…" : !view ? "当前目录没有 Git 工作树" : "暂无文件变更";
   return (
-    <div data-git-changes className="flex min-h-0 flex-1 flex-col">
-      {phase && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-border/70 bg-muted/40 px-3 py-1.5">
-          <p className="text-xs text-muted-foreground">
-            {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(liveReview.view?.hasHistory || showHistory) && (
-              <Button
-                size="xs"
-                variant={showHistory ? "secondary" : "outline"}
-                aria-pressed={showHistory}
-                disabled={staging}
-                onClick={() => {
-                  setExpanded(undefined);
-                  setShowCheckpoint(false);
-                  setShowHistory(!showHistory);
-                }}
-              >
-                {t("任务变更记录", locale)}
-              </Button>
-            )}
-            {liveReview.view?.checkpoint && (
-              <Button
-                size="xs"
-                variant={showCheckpoint ? "secondary" : "outline"}
-                aria-pressed={showCheckpoint}
-                disabled={staging}
-                onClick={() => {
-                  setExpanded(undefined);
-                  setShowHistory(false);
-                  setShowCheckpoint(!showCheckpoint);
-                }}
-              >
-                <HistoryIcon data-icon="inline-start" />
-                {t("任务检查点", locale)}
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-      {live && (
-        <div className="flex shrink-0 flex-col gap-2 border-b border-border/65 px-3 py-2">
+    <div ref={panel} data-git-changes className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-border/65 px-3 py-1.5">
+        {live ? (
           <GitBranchActions
             key={composerId + ":" + workingDirectory}
             composerId={composerId}
-            disabled={busy || staging}
+            branch={branch}
+            disabled={busy || staging || Boolean(selectingPath)}
             onRemoteChanged={refreshPullRequest}
+            onWorktreeChanged={refreshSelection}
             otherActions={
-              <GitWorktreeDialog composerId={composerId} onChanged={refreshSelection} />
+              (liveReview.view?.hasHistory || liveReview.view?.checkpoint) && (
+                <>
+                  {liveReview.view.hasHistory && (
+                    <DropdownMenuItem
+                      disabled={staging || Boolean(selectingPath)}
+                      onClick={() => changeRange("history")}
+                    >
+                      <HistoryIcon aria-hidden="true" />
+                      {t("任务变更记录", locale)}
+                    </DropdownMenuItem>
+                  )}
+                  {liveReview.view.checkpoint && (
+                    <DropdownMenuItem
+                      disabled={staging || Boolean(selectingPath)}
+                      onClick={() => changeRange("checkpoint")}
+                    >
+                      <HistoryIcon aria-hidden="true" />
+                      {t("任务检查点", locale)}
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )
             }
             onBranchChanged={() => {
               refreshPullRequest();
@@ -267,11 +309,32 @@ export function GitChangesPanel({
               refreshSelection();
             }}
           />
-        </div>
-      )}
-      {workingDirectory && (
-        <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
-      )}
+        ) : (
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <Button
+              data-git-range-return
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => changeRange("live")}
+            >
+              <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
+              {t("返回实时变更", locale)}
+            </Button>
+            <p className="text-xs font-medium">
+              {t(showCheckpoint ? "任务检查点" : "任务变更记录", locale)}
+            </p>
+          </div>
+        )}
+        {phase && (
+          <p className="text-xs text-muted-foreground">
+            {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
+          </p>
+        )}
+        {workingDirectory && (
+          <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
+        )}
+      </div>
       {annotation && (
         <GitAnnotationEditor
           key={annotation.id}
@@ -308,41 +371,46 @@ export function GitChangesPanel({
               const change =
                 changes?.find((item) => item.path === file.path && item.area !== "staged") ??
                 changes?.find((item) => item.path === file.path);
+              const name = referenceName(file.path);
               return (
-                <li
+                <ResourceRow
                   key={file.path}
-                  className="min-w-0 border-b border-border/65"
+                  className="px-3 py-2"
                   data-checkpoint-file={file.path}
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-expanded={selected}
-                    title={file.path}
-                    onClick={() => toggle(key)}
-                    className="h-auto w-full min-w-0 items-start justify-start gap-2 rounded-none px-3 py-2 text-left font-normal"
-                  >
-                    <ChevronRightIcon
-                      aria-hidden="true"
-                      className={selected ? "mt-0.5 rotate-90" : "mt-0.5"}
-                    />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span dir="auto" className="truncate font-mono text-sm">
-                        {file.path}
+                  name={
+                    <button
+                      type="button"
+                      aria-expanded={selected}
+                      title={file.path}
+                      onClick={() => toggle(key)}
+                      className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <ChevronRightIcon
+                        aria-hidden="true"
+                        className={selected ? "size-4 shrink-0 rotate-90" : "size-4 shrink-0"}
+                      />
+                      <span dir="auto" className="truncate font-mono">
+                        {name}
                       </span>
-                      {(file.conflict || file.reverted) && (
-                        <span className="text-xs wrap-anywhere text-muted-foreground">
-                          {t(
-                            file.conflict
-                              ? GIT_ROLLBACK_CONFLICT_LABELS[file.conflict]
-                              : "任务改动已撤销",
-                            locale,
-                          )}
-                        </span>
-                      )}
-                    </span>
-                    {selected && <CheckIcon aria-hidden="true" className="mt-0.5" />}
-                  </Button>
+                    </button>
+                  }
+                  description={
+                    name !== file.path && (
+                      <p dir="auto" className="truncate font-mono" title={file.path}>
+                        {file.path}
+                      </p>
+                    )
+                  }
+                  status={
+                    (file.conflict || file.reverted) &&
+                    t(
+                      file.conflict
+                        ? GIT_ROLLBACK_CONFLICT_LABELS[file.conflict]
+                        : "任务改动已撤销",
+                      locale,
+                    )
+                  }
+                >
                   {selected && change && (
                     <GitCheckpointFilePreview
                       key={checkpoint.id + ":" + revision}
@@ -353,7 +421,7 @@ export function GitChangesPanel({
                       onApplied={refresh}
                     />
                   )}
-                </li>
+                </ResourceRow>
               );
             })}
           </ul>
@@ -380,13 +448,15 @@ export function GitChangesPanel({
                         expanded={expanded === key}
                         live={live}
                         revision={revision}
-                        blocked={busy || staging}
+                        blocked={busy || staging || Boolean(selectingPath)}
+                        selecting={selectingPath === change.path}
                         selection={
                           area === "staged"
                             ? selected.find((item) => item.path === change.path)
                             : undefined
                         }
                         onToggle={() => toggle(key)}
+                        onSelectFile={(checked) => void selectFile(change.path, checked)}
                         onSelect={(selection) => select(change.path, selection)}
                         onStage={(selection) => void stage(selection)}
                         workingDirectory={workingDirectory}
@@ -414,7 +484,7 @@ export function GitChangesPanel({
           <GitCommitDialog
             composerId={composerId}
             selections={selected}
-            disabled={busy || staging}
+            disabled={busy || staging || Boolean(selectingPath)}
             onRefresh={refreshSelection}
             onApplied={(result) => {
               setCommit(result);

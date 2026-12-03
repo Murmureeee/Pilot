@@ -8,6 +8,7 @@ export function ResourceRow({
   description,
   status,
   actions,
+  children,
   className,
   ...props
 }: ComponentProps<"li"> & {
@@ -47,6 +48,7 @@ export function ResourceRow({
           </div>
         )}
       </div>
+      {children}
     </li>
   );
 }

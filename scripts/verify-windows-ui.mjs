@@ -40,6 +40,7 @@ import {
   verifyInstructionSourceLayouts,
   verifyInteractiveTerminal,
   verifyLayouts,
+  verifyManualVerification,
   verifyMcpOAuth,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
@@ -225,6 +226,58 @@ async function runProjectExtensionScene() {
   }, extensionProject);
 }
 
+async function runGitWorktreeScene() {
+  mkdirSync(worktreeProject);
+  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: worktreeProject });
+  execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], { cwd: worktreeProject });
+  execFileSync("git", ["config", "user.email", "pilot@example.invalid"], { cwd: worktreeProject });
+  execFileSync("git", ["config", "core.autocrlf", "false"], { cwd: worktreeProject });
+  writeFileSync(join(worktreeProject, "initial.txt"), "Baseline\n");
+  execFileSync("git", ["add", "initial.txt"], { cwd: worktreeProject });
+  execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline"], { cwd: worktreeProject });
+  await withApp(worktreeProfile, async (page, window) => {
+    await runScene("Create parallel worktrees, merge one, and archive and discard the other", () =>
+      verifyGitWorktrees(page, window, model, worktreeProject),
+    );
+  }, worktreeProject);
+}
+
+async function runReviewWorkbenchScenes() {
+  model = await startModelFixture();
+  const manualVerificationProject = join(scratch, "manual-verification-project");
+  for (const directory of [manualVerificationProject, verificationProject, memoryProject, gitProject, annotationRepository])
+    mkdirSync(directory);
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Stop a verification while viewing a saved result", () =>
+      verifyManualVerification(page, window, manualVerificationProject),
+    );
+    await page.evaluate(async ({ baseUrl, modelId }) => {
+      await window.pi.settingsSave({
+        providers: [{ id: "review-workbench-model", kind: "openai-compatible",
+          name: "Review workbench fixture", baseUrl, modelId }],
+        activeProviderId: "review-workbench-model",
+      });
+    }, { baseUrl: model.baseUrl, modelId: model.modelId });
+    await page.keyboard.press("Control+l");
+    await runScene("Configure after-turn verification and send a failed result to the original chat", async () => {
+      verificationSession = await verifyAfterTurnVerification(page, window, app, model, verificationProject, memoryProject);
+    });
+  }, manualVerificationProject);
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Restore automatic verification history and turn off the project command", () =>
+      verifyRestoredAfterTurnVerification(page, model, verificationSession),
+    );
+    await runScene("Create and switch branches, preview commits, and push to a bare Git remote", () =>
+      verifyGitPublishing(page, window, app, gitProject, gitRemote),
+    );
+    await runScene("Select a file for committing, then send selected Git diff comments", () =>
+      verifyGitAnnotations(page, window, app, model, annotationRepository),
+    );
+  });
+  await runGitWorktreeScene();
+  await runPullRequestCheckScene();
+}
+
 async function runDesktopScenes() {
   mkdirSync(profile);
   mkdirSync(utilityProfile);
@@ -281,19 +334,7 @@ async function runDesktopScenes() {
     });
   }
   await runSubtaskScene();
-  mkdirSync(worktreeProject);
-  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "user.email", "pilot@example.invalid"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "core.autocrlf", "false"], { cwd: worktreeProject });
-  writeFileSync(join(worktreeProject, "initial.txt"), "Baseline\n");
-  execFileSync("git", ["add", "initial.txt"], { cwd: worktreeProject });
-  execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline"], { cwd: worktreeProject });
-  await withApp(worktreeProfile, async (page, window) => {
-    await runScene("Create parallel worktrees, merge one, and archive and discard the other", () =>
-      verifyGitWorktrees(page, window, model, worktreeProject),
-    );
-  }, worktreeProject);
+  await runGitWorktreeScene();
   await runParallelSessionScene();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
@@ -529,6 +570,7 @@ try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
+  else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
   else if (process.argv.includes("--subtasks")) {
     model = await startModelFixture();

@@ -4,6 +4,7 @@ import {
   ArrowUpRightIcon,
   CheckIcon,
   ChevronRightIcon,
+  PencilIcon,
   PlayIcon,
   RotateCcwIcon,
   SquareIcon,
@@ -102,7 +103,6 @@ function VerificationDetails({
   busy,
   pending,
   canRepair,
-  onStop,
   onRerun,
   onRepair,
 }: {
@@ -111,7 +111,6 @@ function VerificationDetails({
   busy: boolean;
   pending: boolean;
   canRepair: boolean;
-  onStop(): void;
   onRerun(): void;
   onRepair(): void;
 }): JSX.Element {
@@ -137,17 +136,7 @@ function VerificationDetails({
           <h3 className="text-sm font-medium">{t(VERIFICATION_LABELS[result.kind], locale)}</h3>
           <VerificationStatusText run={result} />
         </div>
-        {active ? (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={pending || result.status === "stopping"}
-            onClick={onStop}
-          >
-            <SquareIcon data-icon="inline-start" />
-            {t("停止", locale)}
-          </Button>
-        ) : (
+        {!active && (
           <Button size="sm" variant="outline" disabled={pending || busy} onClick={onRerun}>
             <RotateCcwIcon data-icon="inline-start" />
             {t("重跑", locale)}
@@ -259,6 +248,8 @@ export function VerificationPanel({
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const [configuring, setConfiguring] = useState(false);
+  const [editingCommand, setEditingCommand] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [showProject, setShowProject] = useState(false);
   const configure = useRef<HTMLButtonElement>(null);
   const projectDetails = useRef<HTMLButtonElement>(null);
@@ -268,8 +259,10 @@ export function VerificationPanel({
     drafts[kind] === undefined && project?.commandSources?.includes(kind)
       ? project.configRevision
       : undefined;
-  const busy = runs.some(isRunning);
-  const selectedId = selected ?? runs.find(isRunning)?.runId ?? runs[0]?.runId;
+  const activeRun = runs.find(isRunning);
+  const busy = Boolean(activeRun);
+  const newestRun = activeRun ?? runs[0];
+  const selectedId = selected ?? newestRun?.runId;
   const current = loaded?.runId === selectedId ? loaded : undefined;
   const result =
     latest && latest.runId === selectedId && latest.revision >= (current?.revision ?? -1)
@@ -382,14 +375,44 @@ export function VerificationPanel({
                 </Button>
               ))}
             </div>
-            <div className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
-              <span>{t("工作目录", locale)}</span>
-              <span className="font-mono wrap-anywhere text-foreground">
-                {state.workingDirectory}
-              </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 basis-28 truncate text-xs" title={command}>
+                {command || t("输入验证命令", locale)}
+              </code>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("编辑验证命令", locale)}
+                title={t("编辑验证命令", locale)}
+                aria-expanded={editingCommand}
+                onClick={() => setEditingCommand(!editingCommand)}
+              >
+                <PencilIcon aria-hidden="true" />
+              </Button>
+              {activeRun ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pending || activeRun.status === "stopping"}
+                  onClick={() =>
+                    void perform(() =>
+                      window.pi.sessionStopVerification(composerId, activeRun.runId),
+                    )
+                  }
+                >
+                  <SquareIcon data-icon="inline-start" />
+                  {t(activeRun.status === "stopping" ? "正在停止…" : "停止", locale)}
+                </Button>
+              ) : (
+                <Button type="submit" size="sm" disabled={pending || !command.trim()}>
+                  <PlayIcon data-icon="inline-start" />
+                  {t("运行", locale)}
+                </Button>
+              )}
             </div>
-            <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+            {editingCommand && (
+              <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
                 {t("命令", locale)}
                 <Input
                   value={command}
@@ -401,65 +424,9 @@ export function VerificationPanel({
                   className="font-mono text-sm"
                 />
               </label>
-              <Button type="submit" size="sm" disabled={busy || pending || !command.trim()}>
-                <PlayIcon data-icon="inline-start" />
-                {t("运行", locale)}
-              </Button>
-            </div>
+            )}
             {projectRevision && <ProjectConfigSource />}
           </form>
-        )}
-        {project && (
-          <div
-            className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3"
-            data-after-turn-verification={project.afterTurn ? "enabled" : "disabled"}
-          >
-            <div className="grid min-w-0 flex-1 gap-0.5">
-              <h3 className="text-sm font-medium">{t("回合后验证", locale)}</h3>
-              <p className="text-xs wrap-anywhere text-muted-foreground">
-                {project.afterTurn?.command ?? t("已停用", locale)}
-              </p>
-              {project.afterTurnSource === "project" && <ProjectConfigSource />}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                ref={configure}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setConfiguring(true)}
-              >
-                {t("配置回合后验证…", locale)}
-              </Button>
-              <Button
-                ref={projectDetails}
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowProject(true)}
-              >
-                {t("项目配置…", locale)}
-              </Button>
-            </div>
-            <ProjectConfigDialog
-              composerId={composerId}
-              open={showProject}
-              onOpenChange={setShowProject}
-              finalFocus={projectDetails}
-            />
-            {configuring && (
-              <VerificationSettingsDialog
-                key={project.directory}
-                composerId={composerId}
-                project={project}
-                commands={state?.workingDirectory === project.directory ? state.commands : {}}
-                defaultKind={kind}
-                finalFocus={configure}
-                onClose={() => setConfiguring(false)}
-                onSaved={() => setRetry((value) => value + 1)}
-              />
-            )}
-          </div>
         )}
         {state && !state.workingDirectory && (
           <p className="text-xs text-muted-foreground">{t("请先选择工作目录。", locale)}</p>
@@ -492,42 +459,17 @@ export function VerificationPanel({
           </p>
         )}
         {runs.length > 0 && (
-          <div className="grid min-w-0 gap-3 @xl:grid-cols-[10rem_minmax(0,1fr)]">
-            <ul
-              aria-label={t("验证记录", locale)}
-              className="max-h-36 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border/65 @xl:max-h-[min(47dvh,28rem)]"
-              data-verification-history
-            >
-              {runs.map((run) => (
-                <li key={run.runId}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-current={run.runId === selectedId ? "true" : undefined}
-                    onClick={() => {
-                      setError("");
-                      setSelected(run.runId);
-                    }}
-                    className="h-auto w-full min-w-0 items-start justify-start gap-2 px-2 py-1.5 text-left font-normal"
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span>{t(VERIFICATION_LABELS[run.kind], locale)}</span>
-                      <VerificationStatusText run={run} />
-                      <span className="truncate text-xs text-muted-foreground">
-                        {new Date(run.startedAt).toLocaleString(LOCALE_DETAILS[locale].htmlLang, {
-                          dateStyle: "short",
-                          timeStyle: "medium",
-                        })}
-                      </span>
-                    </span>
-                    {run.runId === selectedId && (
-                      <CheckIcon aria-hidden="true" className="mt-0.5" />
-                    )}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+          <div className="grid min-w-0 gap-3">
+            {selectedId !== newestRun?.runId && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="justify-self-start"
+                onClick={() => setSelected(undefined)}
+              >
+                {t(activeRun ? "查看当前运行" : "查看最新结果", locale)}
+              </Button>
+            )}
             {result ? (
               <VerificationDetails
                 key={result.runId}
@@ -536,9 +478,6 @@ export function VerificationPanel({
                 busy={busy}
                 pending={pending}
                 canRepair={canRepair}
-                onStop={() =>
-                  void perform(() => window.pi.sessionStopVerification(composerId, result.runId))
-                }
                 onRerun={() =>
                   void perform(() => window.pi.sessionRerunVerification(composerId, result.runId))
                 }
@@ -555,6 +494,120 @@ export function VerificationPanel({
                   {t("加载中…", locale)}
                 </p>
               )
+            )}
+            <Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>
+              <CollapsibleTrigger render={<Button size="sm" variant="ghost" className="group" />}>
+                <ChevronRightIcon
+                  data-icon="inline-start"
+                  className="group-aria-expanded:rotate-90"
+                />
+                {t("验证记录", locale)}
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <ul
+                  aria-label={t("验证记录", locale)}
+                  className="max-h-48 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-border/65"
+                  data-verification-history
+                >
+                  {runs.map((run) => (
+                    <li key={run.runId}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-current={run.runId === selectedId ? "true" : undefined}
+                        onClick={() => {
+                          setError("");
+                          setSelected(run.runId);
+                        }}
+                        className="h-auto w-full min-w-0 items-start justify-start gap-2 px-2 py-1.5 text-left font-normal"
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span>{t(VERIFICATION_LABELS[run.kind], locale)}</span>
+                          <VerificationStatusText run={run} />
+                          <span className="truncate text-xs text-muted-foreground">
+                            {new Date(run.startedAt).toLocaleString(
+                              LOCALE_DETAILS[locale].htmlLang,
+                              {
+                                dateStyle: "short",
+                                timeStyle: "medium",
+                              },
+                            )}
+                          </span>
+                        </span>
+                        {run.runId === selectedId && (
+                          <CheckIcon aria-hidden="true" className="mt-0.5" />
+                        )}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
+          </div>
+        )}
+        {project && (
+          <div
+            className="grid min-w-0 gap-2 border-t border-border pt-2"
+            data-after-turn-verification={project.afterTurn ? "enabled" : "disabled"}
+          >
+            <Collapsible>
+              <CollapsibleTrigger render={<Button size="sm" variant="ghost" className="group" />}>
+                <ChevronRightIcon
+                  data-icon="inline-start"
+                  className="group-aria-expanded:rotate-90"
+                />
+                {t("验证设置", locale)}
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pt-2">
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <h3 className="text-sm font-medium">{t("回合后验证", locale)}</h3>
+                    <p className="text-xs wrap-anywhere text-muted-foreground">
+                      {project.afterTurn?.command ?? t("已停用", locale)}
+                    </p>
+                    {project.afterTurnSource === "project" && <ProjectConfigSource />}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      ref={configure}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setConfiguring(true)}
+                    >
+                      {t("配置回合后验证…", locale)}
+                    </Button>
+                    <Button
+                      ref={projectDetails}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowProject(true)}
+                    >
+                      {t("项目配置…", locale)}
+                    </Button>
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+            <ProjectConfigDialog
+              composerId={composerId}
+              open={showProject}
+              onOpenChange={setShowProject}
+              finalFocus={projectDetails}
+            />
+            {configuring && (
+              <VerificationSettingsDialog
+                key={project.directory}
+                composerId={composerId}
+                project={project}
+                commands={state?.workingDirectory === project.directory ? state.commands : {}}
+                defaultKind={kind}
+                finalFocus={configure}
+                onClose={() => setConfiguring(false)}
+                onSaved={() => setRetry((value) => value + 1)}
+              />
             )}
           </div>
         )}

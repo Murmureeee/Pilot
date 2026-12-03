@@ -1,10 +1,10 @@
 // @env browser
-import { Tabs } from "@base-ui/react/tabs";
 import { cn } from "cn";
 import { ArrowLeftIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
@@ -119,7 +119,7 @@ export function ReviewPanel({
   const focusRequest = useReviewStore((state) => state.focusRequest);
   const selectTab = useReviewStore((state) => state.selectTab);
   const [visited, setVisited] = useState<ReviewTab[]>([]);
-  const panel = useRef<HTMLElement>(null);
+  const tabList = useRef<HTMLDivElement>(null);
   const focusedRequest = useRef(0);
   const closeLabel = t("关闭审查面板", locale);
   const backLabel = t("返回对话", locale);
@@ -135,19 +135,30 @@ export function ReviewPanel({
   }, [open, tab]);
 
   useLayoutEffect(() => {
-    if (!open || inert || !panel.current) return;
+    if (!open || inert || !tabList.current) return;
+    const list = tabList.current;
+    const selected = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (!selected) return;
+    const revealTab = (): void => {
+      const listBounds = list.getBoundingClientRect();
+      const tabBounds = selected.getBoundingClientRect();
+      if (tabBounds.right > listBounds.right) list.scrollLeft += tabBounds.right - listBounds.right;
+      else if (tabBounds.left < listBounds.left)
+        list.scrollLeft -= listBounds.left - tabBounds.left;
+    };
+    revealTab();
     const focused = document.activeElement;
     if (focusedRequest.current !== focusRequest || (overlay && focused === document.body)) {
       focusedRequest.current = focusRequest;
-      panel.current
-        .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-        ?.focus({ preventScroll: true });
+      selected.focus({ preventScroll: true });
     }
-  }, [focusRequest, open, overlay, inert]);
+    const observer = new ResizeObserver(revealTab);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [focusRequest, open, overlay, inert, tab]);
 
   return (
     <aside
-      ref={panel}
       id={REVIEW_PANEL_ID}
       hidden={!open}
       inert={inert}
@@ -172,7 +183,7 @@ export function ReviewPanel({
       }}
     >
       {!overlay && <ResizeHandle width={width} range={range} onResize={onResize} onSave={onSave} />}
-      <Tabs.Root
+      <Tabs
         value={tab}
         onValueChange={(value) => {
           const selected = REVIEW_TABS.find((item) => item.value === value);
@@ -192,25 +203,22 @@ export function ReviewPanel({
               <ArrowLeftIcon aria-hidden="true" />
             </Button>
           )}
-          <Tabs.List
+          <TabsList
+            ref={tabList}
             activateOnFocus
             aria-label={t("审查面板", locale)}
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+            className="flex-1 [scrollbar-width:none] border-b-0"
           >
             {REVIEW_TABS.map(({ value, label }) => (
-              <Tabs.Tab
-                key={value}
-                value={value}
-                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-active:bg-secondary data-active:text-secondary-foreground"
-              >
+              <TabsTrigger key={value} value={value} className="px-2.5">
                 {t(label, locale)}
                 {value === "changes" && count !== undefined && <ChangeCount count={count} />}
                 {value === "verification" && showStatus && (
                   <VerificationMark status={verificationStatus} />
                 )}
-              </Tabs.Tab>
+              </TabsTrigger>
             ))}
-          </Tabs.List>
+          </TabsList>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -223,16 +231,16 @@ export function ReviewPanel({
         </header>
         {feedback}
         {REVIEW_TABS.map(({ value }) => (
-          <Tabs.Panel
+          <TabsPanel
             key={value}
             value={value}
             keepMounted
             className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             {((open && value === tab) || visited.includes(value)) && contents[value]}
-          </Tabs.Panel>
+          </TabsPanel>
         ))}
-      </Tabs.Root>
+      </Tabs>
     </aside>
   );
 }

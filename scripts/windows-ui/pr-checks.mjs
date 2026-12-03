@@ -84,9 +84,11 @@ export async function verifyPullRequestChecks(page, app, fixture) {
   await page.keyboard.press("Control+Shift+d");
 
   const section = page.getByRole("region", { name: "PR checks", exact: true });
+  const summary = section.getByRole("button", { name: "PR checks", exact: true });
   const pull = section.getByRole("link", { name: "#42 Desktop CI fixture", exact: true });
   const refresh = section.getByRole("button", { name: "Refresh PR checks", exact: true });
   await pull.waitFor();
+  assert.equal(await summary.getAttribute("aria-expanded"), "true");
   assert.equal(await pull.getAttribute("href"), pullUrl);
   assert.equal(await pull.getAttribute("target"), "_blank");
   await section.getByText("Draft PR", { exact: false }).waitFor();
@@ -112,6 +114,8 @@ export async function verifyPullRequestChecks(page, app, fixture) {
   await pull.waitFor({ state: "hidden" });
 
   writeFileSync(join(fixture.directory, "signed-out"), "");
+  assert.equal(await summary.getAttribute("aria-expanded"), "false");
+  await summary.press("Enter");
   await refresh.press("Enter");
   await section.getByRole("alert").filter({ hasText: /gh sign-in|gh login/ }).waitFor();
 }

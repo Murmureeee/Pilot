@@ -91,6 +91,7 @@ export function GitPullRequestChecksPanel({ composerId }: { composerId: string }
   const locale = useLocale();
   const heading = useId();
   const [refresh, setRefresh] = useState(0);
+  const [expanded, setExpanded] = useState<boolean>();
   const [response, setResponse] = useState<
     { refresh: number; result: GitPullRequestChecks } | { refresh: number; error: string }
   >();
@@ -110,8 +111,9 @@ export function GitPullRequestChecksPanel({ composerId }: { composerId: string }
     };
   }, [composerId, refresh]);
 
-  const visible = response?.refresh === refresh ? response : undefined;
-  const result = visible && "result" in visible ? visible.result : undefined;
+  const loading = response?.refresh !== refresh;
+  const result = response && "result" in response ? response.result : undefined;
+  const error = response && "error" in response ? response.error : "";
   const primaryStatus =
     result?.kind === "open"
       ? SUMMARY_PRIORITY.find((status) => result.checks.some((check) => check.status === status))
@@ -121,105 +123,125 @@ export function GitPullRequestChecksPanel({ composerId }: { composerId: string }
   return (
     <section
       aria-labelledby={heading}
-      aria-busy={!visible}
-      className="grid min-w-0 gap-1.5 border-b border-border/65 px-3 py-2"
+      aria-busy={loading}
+      className="min-w-0 border-b border-border/65 px-3 py-1"
     >
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <h3 id={heading} className="text-xs font-medium">
-          {t("PR 检查", locale)}
-        </h3>
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={!visible}
-          aria-label={t("刷新 PR 检查", locale)}
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          <RefreshCwIcon data-icon="inline-start" aria-hidden="true" />
-          {t("刷新", locale)}
-        </Button>
-      </div>
-      {!visible && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {t("正在读取 PR 检查…", locale)}
-        </p>
-      )}
-      {visible && "error" in visible && (
-        <p role="alert" className="text-xs wrap-anywhere text-destructive">
-          {localizeError(visible.error, locale)}
-        </p>
-      )}
-      {result?.kind === "unavailable" && (
-        <p className="text-xs text-muted-foreground">
-          {t("切换到有提交和 GitHub.com 推送远端的分支以查看 PR。", locale)}
-        </p>
-      )}
-      {result?.kind === "none" && (
-        <p role="status" className="text-xs wrap-anywhere text-muted-foreground">
-          {t("分支 {0} 暂无打开的 PR。", locale, [result.branch])}
-        </p>
-      )}
-      {result?.kind === "open" && (
-        <>
-          <a
-            href={result.url}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(
-              "inline-flex w-fit max-w-full items-start gap-1.5 text-xs",
-              EXTERNAL_LINK,
-            )}
-          >
-            <span dir="auto" className="min-w-0 wrap-anywhere">
-              #{result.number} {result.title}
-            </span>
-            <ExternalLinkIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-          </a>
-          <p className="text-xs wrap-anywhere text-muted-foreground">
-            {t(result.draft ? "草稿 PR" : "打开的 PR", locale)}
-            {" · "}
-            <bdi>{result.branch}</bdi>
-          </p>
-          {!result.localHeadMatches && (
-            <p className="text-xs text-muted-foreground">
-              {t("以下是 GitHub 提交 {0} 的检查。当前本地提交不同。", locale, [
-                result.remoteHead.slice(0, 12),
-              ])}
+      <Collapsible
+        open={expanded ?? (primaryStatus === "failure" || Boolean(error))}
+        onOpenChange={setExpanded}
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <h3 id={heading} className="sr-only">
+            {t("PR 检查", locale)}
+          </h3>
+          <CollapsibleTrigger render={<Button size="xs" variant="ghost" className="group" />}>
+            <ChevronRightIcon
+              data-icon="inline-start"
+              className="group-data-panel-open:rotate-90"
+              aria-hidden="true"
+            />
+            {t("PR 检查", locale)}
+          </CollapsibleTrigger>
+          {summary && SummaryIcon && (
+            <p className={cn("flex min-w-0 items-center gap-1.5 text-xs", summary.tone)}>
+              <SummaryIcon className="size-3 shrink-0" aria-hidden="true" />
+              {t(summary.label, locale)}
             </p>
           )}
-          {result.checks.length ? (
-            <Collapsible defaultOpen={primaryStatus === "failure"}>
-              <CollapsibleTrigger
-                render={<Button size="xs" variant="ghost" className="group pl-0" />}
+          {!response && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {t("正在读取 PR 检查…", locale)}
+            </p>
+          )}
+          {result?.kind === "none" && (
+            <p role="status" className="text-xs wrap-anywhere text-muted-foreground">
+              {t("分支 {0} 暂无打开的 PR。", locale, [result.branch])}
+            </p>
+          )}
+        </div>
+        <CollapsibleContent className="grid max-h-[min(32dvh,18rem)] min-w-0 content-start gap-1.5 overflow-y-auto overscroll-contain px-1 pb-1">
+          <Button
+            size="xs"
+            variant="ghost"
+            className="justify-self-end"
+            disabled={loading}
+            focusableWhenDisabled
+            aria-label={t("刷新 PR 检查", locale)}
+            onClick={() => {
+              setExpanded(true);
+              setRefresh((value) => value + 1);
+            }}
+          >
+            <RefreshCwIcon data-icon="inline-start" aria-hidden="true" />
+            {t("刷新", locale)}
+          </Button>
+          {error && (
+            <p role="alert" className="text-xs wrap-anywhere text-destructive">
+              {localizeError(error, locale)}
+            </p>
+          )}
+          {result?.kind === "unavailable" && (
+            <p className="text-xs text-muted-foreground">
+              {t("切换到有提交和 GitHub.com 推送远端的分支以查看 PR。", locale)}
+            </p>
+          )}
+          {result?.kind === "open" && (
+            <>
+              <a
+                href={result.url}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  "inline-flex w-fit max-w-full items-start gap-1.5 text-xs",
+                  EXTERNAL_LINK,
+                )}
               >
-                <ChevronRightIcon
-                  data-icon="inline-start"
-                  className="group-data-panel-open:rotate-90"
-                  aria-hidden="true"
-                />
-                {t("查看 {0} 项检查", locale, [result.checks.length])}
-              </CollapsibleTrigger>
-              {summary && SummaryIcon && (
-                <p className={cn("flex min-w-0 items-center gap-1.5 pb-1.5 text-xs", summary.tone)}>
-                  <SummaryIcon className="size-3 shrink-0" aria-hidden="true" />
-                  {t(summary.label, locale)}
+                <span dir="auto" className="min-w-0 wrap-anywhere">
+                  #{result.number} {result.title}
+                </span>
+                <ExternalLinkIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+              </a>
+              <p className="text-xs wrap-anywhere text-muted-foreground">
+                {t(result.draft ? "草稿 PR" : "打开的 PR", locale)}
+                {" · "}
+                <bdi>{result.branch}</bdi>
+              </p>
+              {!result.localHeadMatches && (
+                <p className="text-xs text-muted-foreground">
+                  {t("以下是 GitHub 提交 {0} 的检查。当前本地提交不同。", locale, [
+                    result.remoteHead.slice(0, 12),
+                  ])}
                 </p>
               )}
-              <CollapsibleContent>
-                <ul>
-                  {result.checks.map((check, index) => (
-                    <CheckRow key={check.name + ":" + index} check={check} />
-                  ))}
-                </ul>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {t("GitHub 尚未报告检查结果。", locale)}
-            </p>
+              {result.checks.length ? (
+                <Collapsible defaultOpen={primaryStatus === "failure"}>
+                  <CollapsibleTrigger
+                    render={<Button size="xs" variant="ghost" className="group pl-0" />}
+                  >
+                    <ChevronRightIcon
+                      data-icon="inline-start"
+                      className="group-data-panel-open:rotate-90"
+                      aria-hidden="true"
+                    />
+                    {t("查看 {0} 项检查", locale, [result.checks.length])}
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <ul>
+                      {result.checks.map((check, index) => (
+                        <CheckRow key={check.name + ":" + index} check={check} />
+                      ))}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {t("GitHub 尚未报告检查结果。", locale)}
+                </p>
+              )}
+            </>
           )}
-        </>
-      )}
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }

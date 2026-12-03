@@ -180,37 +180,20 @@ export function GitDiffPreview({
         !data?.patch && <DiffStatus message={data ? "此文件没有可用的差异预览。" : "加载中…"} />
       )}
       {data?.diff?.truncated && <DiffStatus message="仅显示部分差异" />}
-      {revision && (
+      {revision && area !== "staged" && (
         <div className="flex flex-wrap justify-end gap-2 border-t border-border px-3 py-2">
-          {area === "staged" ? (
-            <label className="flex items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
-                className="size-3.5 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
-                disabled={blocked}
-                checked={Boolean(selected && !selected.hunks)}
-                onChange={(event) =>
-                  onSelect(event.currentTarget.checked ? { path, revision } : undefined)
-                }
-              />
-              {t("提交整个文件", locale)}
-            </label>
-          ) : (
-            <>
-              <Button size="sm" variant="outline" disabled={blocked} onClick={() => stage()}>
-                {t("暂存文件", locale)}
-              </Button>
-              {data.selectableHunks && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={blocked || !stageHunks.length}
-                  onClick={() => stage(stageHunks)}
-                >
-                  {t("暂存所选区块", locale)}
-                </Button>
-              )}
-            </>
+          <Button size="sm" variant="outline" disabled={blocked} onClick={() => stage()}>
+            {t("暂存文件", locale)}
+          </Button>
+          {data.selectableHunks && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={blocked || !stageHunks.length}
+              onClick={() => stage(stageHunks)}
+            >
+              {t("暂存所选区块", locale)}
+            </Button>
           )}
         </div>
       )}

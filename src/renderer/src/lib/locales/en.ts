@@ -1,5 +1,12 @@
 // @env browser
 export const EN_MESSAGES: Record<string, string> = {
+  分支操作: "Branch actions",
+  返回实时变更: "Back to live changes",
+  "将 {0} 纳入提交": "Include {0} in commit",
+  编辑验证命令: "Edit verification command",
+  验证设置: "Verification settings",
+  查看当前运行: "View current run",
+  查看最新结果: "View latest result",
   管理: "Manage",
   扩展市场: "Extensions Marketplace",
   隐藏扩展市场: "Hide Extensions Marketplace",

@@ -21,6 +21,7 @@ import type { FileChangeSummary } from "@shared/contract";
 import { DiffStats } from "./diff-stats";
 import { FileChangesNavigator } from "./file-changes-navigator";
 import { FileDiffPreview } from "./file-diff-preview";
+import { ResourceRow } from "./resource-row";
 
 function ChangedFile({
   change,
@@ -42,42 +43,44 @@ function ChangedFile({
   const Icon = change.kind === "created" ? FilePlusIcon : FileDiffIcon;
 
   return (
-    <li className="min-w-0 border-b border-border/70">
-      <Button
-        id={headerId}
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-expanded={expanded}
-        aria-controls={expanded ? contentId : undefined}
-        title={change.path}
-        onClick={() => useFileChangesStore.getState().toggleFile(change.id)}
-        className={cn(
-          "h-9 w-full min-w-0 justify-start gap-2 rounded-none border-s-2 border-transparent px-2.5 text-left text-xs font-normal",
-          expanded && "bg-muted/55",
-          selected && "border-s-primary/65 bg-accent/45",
-        )}
-      >
-        <ChevronRightIcon
-          aria-hidden="true"
-          className={cn(
-            "size-3 text-muted-foreground transition-transform motion-reduce:transition-none",
-            expanded && "rotate-90",
-          )}
-        />
-        <Icon aria-hidden="true" className="size-3.5 text-primary/80" />
-        <span className="flex min-w-0 flex-1">
-          {directory && (
-            <span className="max-w-[65%] truncate text-muted-foreground">{directory}</span>
-          )}
-          <span className="min-w-0 truncate">{name}</span>
-        </span>
-        {change.reverted ? (
+    <ResourceRow
+      className={cn("px-3 py-2", selected && "bg-accent/45")}
+      icon={<Icon />}
+      name={
+        <button
+          id={headerId}
+          type="button"
+          aria-expanded={expanded}
+          aria-current={selected || undefined}
+          aria-controls={expanded ? contentId : undefined}
+          title={change.path}
+          onClick={() => useFileChangesStore.getState().toggleFile(change.id)}
+          className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRightIcon
+            aria-hidden="true"
+            className={cn("size-4 shrink-0", expanded && "rotate-90")}
+          />
+          <span dir="auto" className="truncate font-mono">
+            {name}
+          </span>
+        </button>
+      }
+      description={
+        directory && (
+          <p dir="auto" className="truncate font-mono" title={directory}>
+            {directory}
+          </p>
+        )
+      }
+      status={
+        change.reverted ? (
           <span className="shrink-0 text-xs text-muted-foreground">{t("已撤销", locale)}</span>
         ) : (
           change.stats && <DiffStats stats={change.stats} />
-        )}
-      </Button>
+        )
+      }
+    >
       {expanded && (
         <div id={contentId} aria-labelledby={headerId}>
           <FileDiffPreview
@@ -89,7 +92,7 @@ function ChangedFile({
           />
         </div>
       )}
-    </li>
+    </ResourceRow>
   );
 }
 
