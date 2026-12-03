@@ -164,6 +164,49 @@ async function runMarketplaceScenes() {
   });
 }
 
+async function runComposerWorkbenchScenes() {
+  model = await startModelFixture();
+  mkdirSync(project);
+  mkdirSync(configurableProject);
+  mkdirSync(secondEntryProject);
+  await withApp(profile, async (page, window) => {
+    await page.evaluate(async ({ baseUrl, modelId }) => {
+      await window.pi.settingsSave({
+        providers: [{ id: "composer-workbench-model", kind: "openai-compatible",
+          name: "Composer workbench fixture", baseUrl, modelId, models: [{ id: modelId, name: modelId }] }],
+        activeProviderId: "composer-workbench-model",
+      });
+      await window.pi.settingsSetNotificationsEnabled(false);
+      localStorage.setItem("pilot-locale", "zh-CN");
+    }, { baseUrl: model.baseUrl, modelId: model.modelId });
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+    await runScene("Allow and deny file writes", () => verifyApprovals(page, window, model, project));
+    await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await runScene("Choose a model and draft and edit a read-only plan", () =>
+      verifyPlanDraft(page, window, model, project),
+    );
+  }, project);
+  await withApp(profile, async (page) => {
+    await runScene("Restore and execute the approved plan", () => verifyPlanExecution(page, model, project));
+  });
+  let trustedSession;
+  await withApp(projectConfigProfile, async (page, window) => {
+    await runScene("Review and expand project trust, skip once, then apply the settings", async () => {
+      trustedSession = await verifyProjectConfiguration(page, window, model, configurableProject);
+    });
+  }, configurableProject);
+  await withApp(projectConfigProfile, async (page, _window, app) => {
+    await runScene("Restore project trust and revoke it", () =>
+      verifyRestoredProjectConfiguration(page, app, model, trustedSession, secondEntryProject),
+    );
+  });
+  await runParallelSessionScene();
+  await runComposerSuggestionScene();
+}
+
 async function runComposerSuggestionScene() {
   const suggestionProfile = join(scratch, "composer-suggestions-profile");
   const suggestionProject = join(scratch, "composer-suggestions-project");
@@ -616,6 +659,7 @@ async function runPullRequestCheckScene() {
 try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
+  else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();

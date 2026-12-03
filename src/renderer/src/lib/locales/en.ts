@@ -681,6 +681,8 @@ export const EN_MESSAGES: Record<string, string> = {
   "尚未配置 provider，请先到设置页添加": "Add a provider in Settings to send a message.",
   模型返回错误: "The model returned an error.",
   选择模型: "Choose a model",
+  当前模型: "Current model",
+  模型与思考强度: "Model and thinking effort",
   "（演示）": "Demo",
   "Faux 测试": "Faux demo",
   "Faux 演示（无需 key）": "Faux demo (no key needed)",
@@ -989,6 +991,8 @@ export const EN_MESSAGES: Record<string, string> = {
   项目配置: "Project configuration",
   "项目配置…": "Project configuration…",
   项目配置详情: "Project configuration details",
+  "涉及 {0} 个 MCP 服务、{1} 条授权规则和 {2} 条验证命令。":
+    "Includes {0} MCP servers, {1} permission rules and {2} verification commands.",
   "查看此项目声明的扩展、MCP 服务、授权规则和验证命令。":
     "Review the extensions, MCP servers, permission rules, and verification commands declared by this project.",
   项目扩展: "Project extensions",

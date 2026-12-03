@@ -50,7 +50,6 @@ export function ComposerModelControls({
   const [preview, setPreview] = useState<ThinkingLevel | null>(null);
   const [saving, setSaving] = useState(false);
   const popup = useRef<HTMLDivElement>(null);
-  const sliderInput = useRef<HTMLInputElement>(null);
   const modelList = useRef<HTMLDivElement>(null);
   const selectedModelRow = useRef<HTMLButtonElement>(null);
   const modelLink = useRef<HTMLButtonElement>(null);
@@ -59,7 +58,7 @@ export function ComposerModelControls({
   const index = levels.indexOf(level);
   const thinkingTitle = t("思考强度", locale);
   const modelTitle = t("选择模型", locale);
-  const summaryTitle = supportsThinking ? thinkingTitle : modelTitle;
+  const summaryTitle = t(supportsThinking ? "模型与思考强度" : "当前模型", locale);
   const modelName = activeModel?.name ?? modelTitle;
   const effort = t(levelLabel(level), locale);
   const choosingModel = menu === "model";
@@ -71,7 +70,7 @@ export function ComposerModelControls({
     // Focus moves with the view inside the already-open popover.
     const frame = requestAnimationFrame(() => {
       if (!choosingModel) {
-        (sliderInput.current ?? modelLink.current)?.focus({ preventScroll: true });
+        modelLink.current?.focus({ preventScroll: true });
         return;
       }
 
@@ -156,9 +155,7 @@ export function ComposerModelControls({
           <Popover.Popup
             ref={popup}
             initialFocus={() =>
-              choosingModel
-                ? (selectedModelRow.current ?? backButton.current)
-                : (sliderInput.current ?? modelLink.current)
+              choosingModel ? (selectedModelRow.current ?? backButton.current) : modelLink.current
             }
             className="flex max-h-[min(20rem,65dvh)] w-72 max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md transition-[opacity,translate] duration-100 outline-none data-ending-style:translate-y-1 data-ending-style:opacity-0 data-starting-style:translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
           >
@@ -170,8 +167,8 @@ export function ComposerModelControls({
                     type="button"
                     size="icon-sm"
                     variant="ghost"
-                    aria-label={t(supportsThinking ? "返回思考强度" : "返回当前模型", locale)}
-                    title={t(supportsThinking ? "返回思考强度" : "返回当前模型", locale)}
+                    aria-label={t("返回当前模型", locale)}
+                    title={t("返回当前模型", locale)}
                     onClick={returnToThinking}
                   >
                     <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
@@ -292,49 +289,53 @@ export function ComposerModelControls({
                 </Toolbar.Root>
               </>
             ) : (
-              <div className="min-h-0 overflow-y-auto p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Popover.Title className="text-xs text-muted-foreground">
-                    {summaryTitle}
-                  </Popover.Title>
-                  {supportsThinking && (
+              <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-3">
+                <Popover.Title className="text-xs text-muted-foreground">
+                  {summaryTitle}
+                </Popover.Title>
+                <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
+                  <div className="min-w-0 flex-1 basis-28">
+                    <p title={activeModel?.id} className="truncate text-sm font-medium">
+                      {modelName}
+                    </p>
+                    {capabilities && (
+                      <p className="text-xs text-muted-foreground">
+                        {t(capabilities.supportsImages ? "支持图像输入" : "仅支持文本输入", locale)}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    ref={modelLink}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      popup.current?.focus({ preventScroll: true });
+                      setMenu("model");
+                    }}
+                  >
+                    {modelTitle}
+                    <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
+                  </Button>
+                </div>
+                {supportsThinking && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border/65 pt-1">
+                    <p className="text-xs text-muted-foreground">
+                      {thinkingTitle} <span className="text-foreground">{effort}</span>
+                    </p>
                     <Button
                       type="button"
                       size="icon-sm"
                       variant="ghost"
+                      className="ms-auto"
                       aria-label={t("恢复默认", locale)}
                       title={t("恢复默认", locale)}
                       disabled={level === defaultLevel || saving}
                       onClick={() => commitLevel(defaultLevel)}
                     >
-                      <RotateCcwIcon aria-hidden="true" className="size-3.5" />
+                      <RotateCcwIcon aria-hidden="true" />
                     </Button>
-                  )}
-                </div>
-                <button
-                  ref={modelLink}
-                  type="button"
-                  aria-label={modelTitle}
-                  aria-description={activeModel?.name}
-                  title={activeModel?.id}
-                  onClick={() => {
-                    popup.current?.focus({ preventScroll: true });
-                    setMenu("model");
-                  }}
-                  className="-mx-1 flex max-w-[calc(100%+0.5rem)] flex-col items-start gap-0.5 rounded-lg px-1.5 py-1 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/55 focus-visible:ring-inset"
-                >
-                  {supportsThinking && (
-                    <span className="text-base leading-5 font-medium">{effort}</span>
-                  )}
-                  <span className="flex max-w-full items-center gap-1 text-xs leading-4 text-muted-foreground">
-                    <span className="truncate">{modelName}</span>
-                    <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0" />
-                  </span>
-                </button>
-                {capabilities && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {t(capabilities.supportsImages ? "支持图像输入" : "仅支持文本输入", locale)}
-                  </p>
+                  </div>
                 )}
                 {supportsThinking && levels.length > 1 && (
                   <Slider.Root
@@ -367,7 +368,6 @@ export function ComposerModelControls({
                           ))}
                         </div>
                         <Slider.Thumb
-                          inputRef={sliderInput}
                           getAriaLabel={() => thinkingTitle}
                           aria-valuetext={t(levelLabel(level), locale)}
                           className="size-4 rounded-full border border-primary/40 bg-popover shadow-sm ring-ring/65 focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-offset-popover"

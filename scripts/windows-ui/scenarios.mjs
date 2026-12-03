@@ -1965,6 +1965,18 @@ export async function verifyPlanDraft(page, window, model, project) {
   await page.keyboard.press("Control+n");
   await page.keyboard.press("Control+l");
   await page.waitForFunction(() => document.activeElement?.matches("[data-composer-editor]"));
+  const modelTrigger = button(page, /^(Current model|Model and thinking effort)$/);
+  await modelTrigger.press("Enter");
+  const chooseModel = button(page, "Choose a model");
+  await chooseModel.and(page.locator(":focus")).waitFor();
+  await chooseModel.press("Enter");
+  const savedModels = page.getByRole("toolbar", { name: "Choose a model", exact: true });
+  await savedModels.getByRole("button", { name: /^Use global default/, pressed: true }).waitFor();
+  await button(page, "Back to current model").press("Enter");
+  await chooseModel.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await modelTrigger.and(page.locator(":focus")).waitFor();
+  await editor(page).focus();
   for (const mode of ["Read-only", "Full access", "Ask first"]) {
     await page.keyboard.press("Shift+Tab");
     await button(page, mode).waitFor();
@@ -1990,6 +2002,7 @@ export async function verifyPlanDraft(page, window, model, project) {
   await assertFits(planCommand);
   await page.keyboard.press("Enter");
   await planningMode.waitFor();
+  await page.locator("[data-run-status]").locator("[data-plan-mode]").waitFor();
   assert.equal((await editor(page).innerText()).replace(/\s+/g, " "), "Keep this draft.");
   await button(page, "Ask first").waitFor();
   for (const mode of ["Read-only", "Full access", "Ask first"]) {
@@ -2037,6 +2050,7 @@ export async function verifyPlanDraft(page, window, model, project) {
   const target = "[data-plan-review]";
   const card = page.locator(target);
   await card.waitFor();
+  assert.equal(await card.getAttribute("data-composer-request"), "true");
   await editor(page).waitFor({ state: "hidden" });
   await page.waitForFunction((selector) => document.activeElement?.matches(selector), target);
   assert.ok(!existsSync(join(project, plannedFile)));
@@ -2078,6 +2092,7 @@ export async function verifyPlanDraft(page, window, model, project) {
 }
 
 export async function verifyPlanExecution(page, model, project) {
+  await page.getByText(planPrompt.slice(0, 24), { exact: true }).first().waitFor();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Search" });
   await button(palette, "Pending").click();
@@ -3092,6 +3107,10 @@ export async function verifyProjectConfiguration(page, window, model, project) {
   const toolDescription = "Read project fixture status";
   await send(page, "Continue without project settings");
   await card.getByText("Trust this project's configuration?", { exact: true }).waitFor();
+  assert.equal(await card.getAttribute("data-composer-request"), "true");
+  const details = button(card, "Project configuration details");
+  await details.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await card.getByText(command, { exact: true }).waitFor({ state: "hidden" });
   await page.keyboard.press("Control+l");
   await card.and(page.locator(":focus")).waitFor();
   await assertFits(card);
@@ -3112,6 +3131,7 @@ export async function verifyProjectConfiguration(page, window, model, project) {
 
   await resize(page, window, wide);
   await send(page, "Use the reviewed project settings");
+  await details.press("Enter");
   await card.getByText(command, { exact: true }).waitFor();
   await button(card, "Trust project configuration").press("Enter");
   const ready = await model.nextCompletion();

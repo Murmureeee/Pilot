@@ -739,11 +739,17 @@ export function Composer({
           )}
         </Alert>
       )}
-      {ownRun && (statusLabel || retry || showStopHint || steerCount > 0) && (
+      {(planning || (ownRun && (statusLabel || retry || showStopHint || steerCount > 0))) && (
         <div
           data-run-status
           className="flex flex-wrap items-center gap-2 px-2 text-xs text-muted-foreground"
         >
+          {planning && (
+            <span role="status" data-plan-mode className="flex items-center gap-1.5">
+              <ClipboardListIcon className="size-3.5" aria-hidden="true" />
+              {t("计划模式", locale)}
+            </span>
+          )}
           {(statusLabel || retry) && (
             <output
               className={cn(
@@ -764,7 +770,7 @@ export function Composer({
             </output>
           )}
           {showStopHint && <span role="status">{t("再按一次 Esc 停止任务。", locale)}</span>}
-          {steerCount > 0 && (
+          {ownRun && steerCount > 0 && (
             <>
               <span>{t("插话排队 {0}", locale, [steerCount])}</span>
               <button
@@ -819,16 +825,6 @@ export function Composer({
         }}
         onDrop={(event) => void dropFiles(event)}
       >
-        {planning && (
-          <p
-            role="status"
-            data-plan-mode
-            className="flex w-full items-center gap-2 px-3 pt-2 text-xs text-muted-foreground"
-          >
-            <ClipboardListIcon className="size-3.5" aria-hidden="true" />
-            {t("计划模式", locale)}
-          </p>
-        )}
         <ImageAttachments
           images={attachments.images}
           className="w-full px-3 pt-2"
@@ -935,7 +931,7 @@ export function Composer({
         />
         <InputGroupAddon
           align="block-end"
-          className="cursor-default items-center justify-between gap-2 p-2 pt-0"
+          className="cursor-default flex-wrap items-center justify-between gap-2 p-2 pt-0"
         >
           <div className="flex shrink-0 items-center gap-1">
             <input
@@ -1114,7 +1110,7 @@ export function Composer({
             </DropdownMenu>
           </div>
 
-          <div className="ms-auto flex min-w-0 items-center gap-2">
+          <div className="ms-auto flex min-w-0 flex-1 basis-28 items-center justify-end gap-2">
             <ContextUsage />
             <ComposerModelControls
               menu={toolbarMenu}
