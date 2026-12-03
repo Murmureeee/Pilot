@@ -2013,6 +2013,7 @@ async function verifyPlanLayout(card, locale) {
 
 export async function verifyPlanDraft(page, window, model, project) {
   await page.keyboard.press("Control+n");
+  await page.locator('[data-session-id][aria-current="page"]').waitFor({ state: "hidden" });
   await page.keyboard.press("Control+l");
   await page.waitForFunction(() => document.activeElement?.matches("[data-composer-editor]"));
   const modelTrigger = button(page, /^(Current model|Model and thinking effort)$/);
