@@ -484,8 +484,7 @@ try {
   else if (process.argv.includes("--pending-actions")) {
     model = await startModelFixture();
     await runParallelSessionScene();
-  }
-  else await runDesktopScenes();
+  } else await runDesktopScenes();
 } finally {
   try {
     await Promise.all([model?.close(), oauthFixture?.close()]);

@@ -2036,6 +2036,11 @@ export async function verifyPlanExecution(page, model, project) {
   assert.equal(await editor(page).innerText(), planningDraft);
   await page.waitForFunction(() => document.activeElement?.matches("[data-composer-editor]"));
   await button(page, "Ask first").waitFor();
+  await page.keyboard.press("Control+k");
+  await button(palette, "All").click();
+  await search.clear();
+  await search.press("Escape");
+  await palette.waitFor({ state: "hidden" });
 }
 
 export async function verifyRestoredSettings(page, model) {
@@ -2546,9 +2551,9 @@ export async function verifyParallelSessions(page, window, app, model, projects,
 
   await chooseFolder(projectC);
   await page.keyboard.press("Control+k");
-  const pendingPalette = page.getByRole("dialog", { name: "搜索" });
+  const pendingPalette = page.getByRole("dialog", { name: /^(搜索|Search)$/ });
   await button(pendingPalette, "待处理").click();
-  const pendingSearch = pendingPalette.getByRole("textbox", { name: "搜索" });
+  const pendingSearch = pendingPalette.getByRole("textbox", { name: /^(搜索|Search)$/ });
   const approvalItem = (id) => pendingPalette.locator(
     '[data-pending-action="approval"][data-pending-session="' + id + '"]',
   );
@@ -2606,7 +2611,13 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   assert.ok(gitA.checkpoint.files.some(({ path }) => path === output));
   await status(b, "approval").waitFor();
 
-  await row(b).click();
+  await page.keyboard.press("Control+k");
+  await pendingSearch.clear();
+  await approvalItem(a).waitFor({ state: "hidden" });
+  await approvalItem(b).waitFor();
+  await pendingSearch.press("Enter");
+  await card.and(page.locator(":focus")).waitFor();
+  assert.equal((await snapshot()).sessionId, b);
   await button(card, "Allow once").press("Enter");
   const toolRequest = await model.nextCompletion();
   sendTool(toolRequest, "parallel-mcp-b", mcpTool.function.name, {});
