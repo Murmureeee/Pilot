@@ -1,5 +1,5 @@
 // @env browser
-import { FolderIcon, FolderOpenIcon } from "lucide-react";
+import { ArrowUpLeftIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 import type { JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -11,16 +11,17 @@ import { selectProjectBinding, useAgentStore } from "@renderer/stores/agent";
 function StarterTasks({ onPick }: { onPick: (prompt: string) => void }): JSX.Element {
   const locale = useLocale();
   return (
-    <ul aria-label={t("起步任务", locale)} className="flex flex-wrap justify-center gap-2">
+    <ul aria-label={t("起步任务", locale)} className="flex flex-wrap justify-center gap-1">
       {STARTER_TASKS.map((task) => (
         <li key={task.label}>
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             title={t(task.prompt, locale)}
             onClick={() => onPick(t(task.prompt, locale))}
-            className="rounded-full font-normal text-muted-foreground"
+            className="font-normal text-muted-foreground"
           >
+            <ArrowUpLeftIcon aria-hidden="true" data-icon="inline-start" />
             {t(task.label, locale)}
           </Button>
         </li>

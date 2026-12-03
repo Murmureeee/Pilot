@@ -1,8 +1,8 @@
 // @env browser
 import {
   EyeOffIcon,
-  HouseIcon,
   LayoutGridIcon,
+  MessageSquareIcon,
   SearchIcon,
   SettingsIcon,
   SquarePenIcon,
@@ -80,38 +80,37 @@ export function AppRail({
           className={RAIL_CONTROL}
           onClick={() => setView("chat")}
           aria-current={view === "chat" ? "page" : undefined}
-          aria-label={t("首页", locale)}
-          title={t("首页", locale)}
+          aria-label={t("聊天", locale)}
+          title={t("聊天", locale)}
         >
-          <HouseIcon strokeWidth={1.7} />
+          <MessageSquareIcon strokeWidth={1.7} aria-hidden="true" />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          className={RAIL_CONTROL}
+          onClick={() => setPaletteOpen(true)}
+          aria-label={t("搜索", locale)}
+          title={t("搜索 (Ctrl+K)", locale)}
+        >
+          <SearchIcon strokeWidth={1.7} aria-hidden="true" />
         </Button>
 
         {collapsed && (
-          <>
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className={RAIL_CONTROL}
-              onClick={() => {
-                setView("chat");
-                void newSession();
-              }}
-              aria-label={t("新聊天", locale)}
-              title={t("新聊天", locale)}
-            >
-              <SquarePenIcon strokeWidth={1.7} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className={RAIL_CONTROL}
-              onClick={() => setPaletteOpen(true)}
-              aria-label={t("搜索", locale)}
-              title={t("搜索 (Ctrl+K)", locale)}
-            >
-              <SearchIcon strokeWidth={1.7} />
-            </Button>
-          </>
+          <Button
+            variant="ghost"
+            size="icon-lg"
+            className={RAIL_CONTROL}
+            onClick={() => {
+              setView("chat");
+              void newSession();
+            }}
+            aria-label={t("新聊天", locale)}
+            title={t("新聊天", locale)}
+          >
+            <SquarePenIcon strokeWidth={1.7} />
+          </Button>
         )}
 
         {marketplaceShortcut && (

@@ -22,7 +22,12 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@renderer/components/ui/context-menu";
-import { SESSION_STATUS_LABELS } from "@renderer/lib/constants";
+import {
+  SESSION_STATUS_LABELS,
+  SIDEBAR_ROW_ACTIONS_CLASS,
+  SIDEBAR_ROW_CLASS,
+  SIDEBAR_ROW_TITLE_CLASS,
+} from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { relativeTime } from "@renderer/lib/relative-time";
 import type { SessionRowStatus } from "@renderer/lib/types";
@@ -39,7 +44,7 @@ function SessionStatusMark({ status }: { status: SessionRowStatus | null }): JSX
   const spinning = status === "running" || status === "stopping";
   return (
     <span
-      className="grid size-3 shrink-0 place-items-center"
+      className="grid size-4 shrink-0 place-items-center"
       data-session-status={status ?? undefined}
       title={status ? t(SESSION_STATUS_LABELS[status], locale) : undefined}
     >
@@ -96,19 +101,11 @@ export function SessionRow({
     <ContextMenu key={session.id}>
       <ContextMenuTrigger
         render={
-          <div
-            className={cn(
-              "group relative flex items-center rounded-lg transition-colors hover:bg-sidebar-accent/65",
-              current && "bg-sidebar-accent",
-            )}
-          >
+          <div className={cn(SIDEBAR_ROW_CLASS, current && "bg-sidebar-accent")}>
             <button
               type="button"
               onClick={() => void useAgentStore.getState().loadSession(session.id)}
-              className={cn(
-                "flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
-                nested ? "pl-7" : "pl-2.5",
-              )}
+              className={cn(SIDEBAR_ROW_TITLE_CLASS, nested && "pl-7")}
               data-session-id={session.id}
               aria-current={current ? "page" : undefined}
               title={
@@ -118,21 +115,21 @@ export function SessionRow({
               }
             >
               <SessionStatusMark status={status} />
+              <span className={cn("min-w-0 truncate", session.unread && "font-medium")}>
+                {session.title}
+              </span>
               {session.pinned && !session.archived && (
                 <PinIcon
-                  className="-mr-0.5 size-3 shrink-0 text-muted-foreground"
+                  className="size-3 shrink-0 text-muted-foreground"
                   aria-label={t("置顶", locale)}
                 />
               )}
-              <span className={cn("min-w-0 flex-1 truncate", session.unread && "font-medium")}>
-                {session.title}
-              </span>
               {/* 只认键盘焦点：鼠标点开会话后焦点留在行上，不该一直把时间换成按钮。 */}
-              <span className="shrink-0 text-xs text-muted-foreground group-hover:hidden group-has-[:focus-visible]:hidden">
+              <span className="ms-auto shrink-0 text-xs text-muted-foreground group-hover:hidden group-has-[:focus-visible]:hidden">
                 {relativeTime(session.updatedAt, locale)}
               </span>
             </button>
-            <div className="mr-1 hidden shrink-0 items-center gap-0.5 group-hover:flex group-has-[:focus-visible]:flex">
+            <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
               {!session.archived && (
                 <button
                   type="button"

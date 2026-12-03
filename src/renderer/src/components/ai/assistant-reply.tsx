@@ -71,6 +71,9 @@ export function AssistantReply({
   const turnHooks = entries.filter(
     ({ part }) => part.type === "tool" && part.toolName === TURN_HOOK_TRACE_TOOL,
   );
+  const failedTurnHooks = turnHooks.filter(
+    ({ part }) => part.type === "tool" && part.state === "error",
+  ).length;
   const segments = replySegments(entries);
   // 最后一组步骤之后的正文是这个回合的回答，复制和来源汇总都以它为准。
   const answer = segments
@@ -166,7 +169,18 @@ export function AssistantReply({
           </Trace>
         );
       })}
-      {turnHooks.length > 0 && <Trace data-reply-turn-hooks>{turnHooks.map(step)}</Trace>}
+      {turnHooks.length > 0 && (
+        <Trace data-reply-turn-hooks>
+          <StepGroup
+            counts={stepCounts(turnHooks.map(({ part }) => part))}
+            failed={failedTurnHooks}
+            autoOpen={live || failedTurnHooks > 0}
+            reveal={turnHooks.some(({ location }) => location === target)}
+          >
+            {turnHooks.map(step)}
+          </StepGroup>
+        </Trace>
+      )}
       {/* 运行期间计划钉在输入坞上方，回合结束后才回到轨迹里。 */}
       {plan?.part.type === "plan" && (!live || plan.location === target) && (
         <div data-transcript-part={plan.location}>

@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { ArrowLeftIcon, SearchIcon, SquareTerminalIcon } from "lucide-react";
+import { ArrowLeftIcon, SquareTerminalIcon } from "lucide-react";
 import { useCallback, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -33,9 +33,8 @@ export function SidebarPanel({
   const locale = useLocale();
   const view = useAgentStore((s) => s.view);
   const setView = useAgentStore((s) => s.setView);
-  const setPaletteOpen = useAgentStore((s) => s.setPaletteOpen);
   const inChat = view === "chat";
-  const headerActionLabel = t(inChat ? "搜索" : "返回对话", locale);
+  const backLabel = t("返回对话", locale);
 
   const startDrag = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>): void => {
@@ -89,16 +88,18 @@ export function SidebarPanel({
           )}
           <span className="truncate">{inChat ? APP_NAME : t("设置", locale)}</span>
         </h2>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent"
-          onClick={inChat ? () => setPaletteOpen(true) : () => setView("chat")}
-          aria-label={headerActionLabel}
-          title={inChat ? t("搜索 (Ctrl+K)", locale) : headerActionLabel}
-        >
-          {inChat ? <SearchIcon strokeWidth={1.7} /> : <ArrowLeftIcon strokeWidth={1.7} />}
-        </Button>
+        {!inChat && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent"
+            onClick={() => setView("chat")}
+            aria-label={backLabel}
+            title={backLabel}
+          >
+            <ArrowLeftIcon strokeWidth={1.7} aria-hidden="true" />
+          </Button>
+        )}
       </div>
 
       {feedback}

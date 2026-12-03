@@ -18,6 +18,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import {
+  SIDEBAR_ROW_ACTIONS_CLASS,
+  SIDEBAR_ROW_CLASS,
+  SIDEBAR_ROW_TITLE_CLASS,
+} from "@renderer/lib/constants";
 import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { ProjectRowAction } from "@renderer/lib/types";
@@ -77,12 +82,7 @@ export function ProjectRow({
 
   return (
     <section aria-label={directory}>
-      <div
-        className={cn(
-          "group flex items-center rounded-lg transition-colors hover:bg-sidebar-accent/65",
-          current && "bg-sidebar-accent",
-        )}
-      >
+      <div className={cn(SIDEBAR_ROW_CLASS, current && "bg-sidebar-accent")}>
         <button
           ref={projectButton}
           type="button"
@@ -92,7 +92,7 @@ export function ProjectRow({
           title={directory}
           disabled={!hasChats && choosing}
           onClick={hasChats ? onToggle : onNewChat}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pr-2 pl-2.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
+          className={SIDEBAR_ROW_TITLE_CLASS}
         >
           <Icon
             aria-hidden="true"
@@ -108,8 +108,7 @@ export function ProjectRow({
             </span>
           )}
         </button>
-        {/* Keep the actions in the tab order when the project row was last focused with the mouse. */}
-        <div className="flex w-0 shrink-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-has-[:focus-visible]:w-auto group-has-[:focus-visible]:overflow-visible group-has-[[data-popup-open]]:w-auto group-has-[[data-popup-open]]:overflow-visible">
+        <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -129,7 +128,6 @@ export function ProjectRow({
                   aria-label={menuLabel}
                   title={menuLabel}
                   aria-busy={pending || undefined}
-                  className="mr-1"
                 />
               }
             >

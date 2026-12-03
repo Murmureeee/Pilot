@@ -643,6 +643,40 @@ async function runDesktopScenes() {
   await runProjectExtensionScene();
 }
 
+async function runNavigationWorkbenchScenes() {
+  model = await startModelFixture();
+  mkdirSync(project);
+  mkdirSync(hooksProject);
+  await withApp(profile, async (page, window) => {
+    await page.evaluate(async ({ baseUrl, modelId }) => {
+      await window.pi.settingsSave({
+        providers: [{ id: "navigation-workbench-model", kind: "openai-compatible",
+          name: "Navigation workbench fixture", baseUrl, modelId, models: [{ id: modelId, name: modelId }] }],
+        activeProviderId: "navigation-workbench-model",
+      });
+      await window.pi.settingsSetNotificationsEnabled(false);
+      localStorage.setItem("pilot-locale", "zh-CN");
+    }, { baseUrl: model.baseUrl, modelId: model.modelId });
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+    await page.waitForFunction(async (directory) => {
+      const { draftWorkingDirectory, sessionId } = await window.pi.getSnapshot();
+      return draftWorkingDirectory === directory && !sessionId;
+    }, project);
+    await runScene("Open the file changes summary and return focus from Review", () =>
+      verifyApprovals(page, window, model, project),
+    );
+    await runScene("Keep search fixed across sidebar states and window sizes", () =>
+      verifyLayouts(page, window),
+    );
+  }, project);
+  await withApp(hooksProfile, async (page, window) => {
+    await runScene("Expand successful after-turn hooks and restore their traces", () =>
+      verifyProjectHooks(page, window, model, hooksProject),
+    );
+  }, hooksProject);
+}
+
 async function runPullRequestCheckScene() {
   const directory = join(scratch, "pr-check-profile");
   const project = join(scratch, "pr-check-project");
@@ -661,6 +695,7 @@ try {
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
   else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
+  else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();

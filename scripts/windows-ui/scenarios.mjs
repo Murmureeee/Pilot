@@ -295,6 +295,16 @@ export async function verifyApprovals(page, window, model, project) {
   assert.equal(await editor(page).innerText(), draft);
   await page.waitForFunction(() => document.activeElement?.matches("[data-composer-editor]"));
   await page.getByText(approvalReply, { exact: true }).waitFor();
+  const changes = page.locator("[data-file-changes]");
+  const summary = changes.locator("[data-slot=trace-collapsible-trigger]");
+  await summary.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await summary.press("Enter");
+  const open = changes.locator("[data-review-file]");
+  await open.press("Enter");
+  const selectedTab = page.getByRole("tab", { name: /^变更/, selected: true });
+  await selectedTab.and(page.locator(":focus")).waitFor();
+  await selectedTab.press("Escape");
+  await open.and(page.locator(":focus")).waitFor();
 }
 
 export async function verifySettings(page) {
@@ -933,7 +943,35 @@ export async function verifyLayouts(page, window) {
   await page.waitForFunction(() => document.activeElement?.id === "sidebar-toggle");
   await page.keyboard.press("Control+l");
   await assertFits(editor(page));
+  const navigation = page.getByRole("navigation", { name: "App navigation", exact: true });
+  const search = button(navigation, "Search");
+  const position = await search.boundingBox();
+  assert.ok(position);
+  const toggle = page.locator("#sidebar-toggle");
+  await toggle.press("Enter");
+  await toggle.and(page.locator('[aria-expanded="true"]')).waitFor();
+  await page.waitForFunction(() => document.querySelector("main")?.inert);
+  const afterToggle = await search.boundingBox();
+  assert.ok(afterToggle);
+  assert.equal(afterToggle.x, position.x);
+  assert.equal(afterToggle.y, position.y);
+  await search.press("Enter");
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
+  await palette.waitFor();
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "hidden" });
+  await search.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Control+l");
   await resize(page, window, wide);
+  const chat = await page.evaluate(async () => (await window.pi.getSnapshot()).sessionId);
+  assert.ok(chat);
+  await openSettings(page, current, current.appearance);
+  const returnToChat = button(navigation, "Chats");
+  await returnToChat.press("Enter");
+  await returnToChat.and(page.locator('[aria-current="page"]')).waitFor();
+  const currentChat = await page.evaluate(async () => (await window.pi.getSnapshot()).sessionId);
+  assert.equal(currentChat, chat);
+  await page.keyboard.press("Control+l");
 }
 
 function sendTool(completion, id, name, args, usage) {
@@ -1091,7 +1129,7 @@ export async function verifyRestoredMemory(page, model, project, sessionId) {
 export async function verifyProjectHooks(page, window, model, project) {
   const beforeCommand = 'Write-Output ("hook before " + $env:PILOT_HOOK_TOOL)';
   const afterCommand = 'Write-Output ("hook after " + $env:PILOT_HOOK_TOOL)';
-  const turnCommand = 'Write-Output "hook turn"';
+  const turnCommand = 'Write-Output ("hook" + " turn")';
   writeFileSync(join(project, "notes.txt"), "Hook desktop fixture.\n");
   await page.evaluate(async ({ baseUrl, modelId }) => {
     await window.pi.settingsSave({
@@ -1159,6 +1197,9 @@ export async function verifyProjectHooks(page, window, model, project) {
     assert.match(title, /Read 1 file/);
     await page.locator("[data-reply-summary]").getByText(/(· 4 steps|Steps taken: 4)$/).waitFor();
     await activity.press("Enter");
+    const hooks = page.locator("[data-reply-turn-hooks] > [data-slot=trace-collapsible] > [data-slot=trace-collapsible-trigger]");
+    await hooks.and(page.locator('[aria-expanded="false"]')).waitFor();
+    await hooks.press("Enter");
     for (const [name, output] of [
       ["Before-tool hook", "hook before read_file"],
       ["After-tool hook", "hook after read_file"],
@@ -1173,7 +1214,15 @@ export async function verifyProjectHooks(page, window, model, project) {
   await openTrace();
   await page.reload();
   await page.getByText("Finished the hook fixture.", { exact: true }).waitFor();
-  await openTrace();
+  const turnHooks = page.locator("[data-reply-turn-hooks]");
+  const hookSummary = turnHooks.locator(":scope > [data-slot=trace-collapsible] > [data-slot=trace-collapsible-trigger]");
+  await hookSummary.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await page.keyboard.press("Control+f");
+  const find = page.locator("[data-chat-find-input]");
+  await find.fill("hook turn");
+  await hookSummary.and(page.locator('[aria-expanded="true"]')).waitFor();
+  await turnHooks.locator("[data-chat-find-current]").getByText("hook turn", { exact: true }).waitFor();
+  await find.press("Escape");
   console.log("Hook configuration contrast " + minimum.toFixed(2) + ":1");
 }
 

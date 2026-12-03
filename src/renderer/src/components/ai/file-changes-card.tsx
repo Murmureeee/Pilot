@@ -3,6 +3,15 @@ import { ChevronDownIcon, FileDiffIcon, Undo2Icon } from "lucide-react";
 import { useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@renderer/components/ui/trace";
 import { summarizeChanges } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { showFileChanges } from "@renderer/stores/review";
@@ -32,78 +41,81 @@ export function FileChangesCard({
   };
 
   return (
-    <section
-      data-file-changes
-      className="min-w-0 overflow-hidden rounded-xl border border-border/80 bg-card"
-    >
-      <div className="flex flex-wrap items-center gap-2.5 bg-muted/45 px-3 py-2.5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-secondary-foreground">
-          <FileDiffIcon aria-hidden="true" className="size-4" />
-        </span>
-        <div className="min-w-0 flex-[1_0_6rem]">
-          <h3 className="text-sm font-medium">{t("变更了 {0} 个文件", locale, [count])}</h3>
-          {stats && <DiffStats stats={stats} />}
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ms-auto"
-          disabled={!sessionId}
-          data-review-overview={replyId}
-          onClick={(event) =>
-            show(event.currentTarget, changes.length === 1 ? changes[0]?.id : undefined)
-          }
-        >
-          {t("查看更改", locale)}
-        </Button>
-      </div>
-      <ul className="divide-y divide-border/65 border-t border-border/65">
-        {visible.map((change) => (
-          <li key={change.id} className="flex min-w-0 items-center gap-2 px-3 py-1.5">
-            <button
-              type="button"
-              title={change.path}
-              data-review-file={change.id}
-              disabled={!sessionId}
-              onClick={(event) => show(event.currentTarget, change.id)}
-              className="min-h-6 min-w-0 flex-1 truncate rounded-sm text-left font-mono text-xs outline-none hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+    <Trace data-file-changes>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <FileDiffIcon />
+            </TraceIcon>
+            <TraceTitle>{t("变更了 {0} 个文件", locale, [count])}</TraceTitle>
+            {stats && <DiffStats stats={stats} />}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="grid gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            disabled={!sessionId}
+            data-review-overview={replyId}
+            onClick={(event) =>
+              show(event.currentTarget, changes.length === 1 ? changes[0]?.id : undefined)
+            }
+          >
+            {t("查看更改", locale)}
+          </Button>
+          <ul className="divide-y divide-border/65">
+            {visible.map((change) => (
+              <li key={change.id} className="flex min-w-0 items-center gap-2 py-1.5">
+                <button
+                  type="button"
+                  title={change.path}
+                  data-review-file={change.id}
+                  disabled={!sessionId}
+                  onClick={(event) => show(event.currentTarget, change.id)}
+                  className="min-h-6 min-w-0 flex-1 truncate rounded-sm text-left font-mono text-xs outline-none hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  {change.path}
+                </button>
+                {change.reverted ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {t("已撤销", locale)}
+                  </span>
+                ) : (
+                  change.stats && <DiffStats stats={change.stats} />
+                )}
+                {!change.reverted && change.stats && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={!sessionId || busy}
+                    aria-label={t("撤销 {0} 的变更", locale, [change.path])}
+                    title={t("撤销", locale)}
+                    onClick={(event) => show(event.currentTarget, change.id, true)}
+                  >
+                    <Undo2Icon aria-hidden="true" />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {changes.length > 3 && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="justify-self-start"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
             >
-              {change.path}
-            </button>
-            {change.reverted ? (
-              <span className="shrink-0 text-xs text-muted-foreground">{t("已撤销", locale)}</span>
-            ) : (
-              change.stats && <DiffStats stats={change.stats} />
-            )}
-            {!change.reverted && change.stats && (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                disabled={!sessionId || busy}
-                aria-label={t("撤销 {0} 的变更", locale, [change.path])}
-                title={t("撤销", locale)}
-                onClick={(event) => show(event.currentTarget, change.id, true)}
-              >
-                <Undo2Icon aria-hidden="true" />
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {changes.length > 3 && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="m-1.5"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded
-            ? t("收起列表", locale)
-            : t("显示其余 {0} 项变更", locale, [changes.length - 3])}
-          <ChevronDownIcon aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
-        </Button>
-      )}
-    </section>
+              {expanded
+                ? t("收起列表", locale)
+                : t("显示其余 {0} 项变更", locale, [changes.length - 3])}
+              <ChevronDownIcon aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
+            </Button>
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   );
 }
