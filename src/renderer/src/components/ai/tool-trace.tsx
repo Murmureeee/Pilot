@@ -25,7 +25,7 @@ import {
 } from "@renderer/components/ui/trace";
 import { PERMISSION_DECISIONS } from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
-import { t, useLocale } from "@renderer/lib/i18n";
+import { displayProviderName, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
 import { parseToolFailure, stackDisplayPath } from "@renderer/lib/tool-trace";
 import type { ToolFailure } from "@renderer/lib/types";
@@ -162,10 +162,20 @@ function FailureDetails({
 
 function SubtaskDetails({ trace }: { trace: SubtaskTrace }): JSX.Element {
   const locale = useLocale();
+  const { usageModel } = trace;
+  const provider = useAgentStore((state) =>
+    state.settings?.providers.find(({ id }) => id === usageModel?.provider),
+  );
+  const providerName = provider ? displayProviderName(provider, locale) : usageModel?.provider;
   const { input, output, cacheRead, cacheWrite } = trace.usage;
   const tokens = input + output + cacheRead + cacheWrite;
   return (
     <div data-subtask-trace className="grid min-w-0 gap-2">
+      {usageModel && (
+        <p data-subtask-model className="text-xs wrap-anywhere text-muted-foreground">
+          {t("使用 {0}（{1}）", locale, [usageModel.model, providerName || usageModel.provider])}
+        </p>
+      )}
       {trace.steps.length > 0 && (
         <Trace role="group" aria-label={t("子任务步骤", locale)}>
           {trace.steps.map(({ id, ...step }, index) => (

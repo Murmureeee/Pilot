@@ -16,6 +16,7 @@ describe("saved usage statistics", () => {
     const store = new SessionStore(temporary.path);
     const original = join(temporary.path, "project");
     const subtask = "subtask-call";
+    const legacySubtask = "legacy-subtask-call";
     const modelUsage = {
       input: 10,
       output: 2,
@@ -25,7 +26,10 @@ describe("saved usage statistics", () => {
       cost: { input: 0.1, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.1 },
     };
     const first: TimedAssistantMessage = {
-      ...fauxAssistantMessage([fauxToolCall("run_subtask", { question: "Read" }, { id: subtask })]),
+      ...fauxAssistantMessage([
+        fauxToolCall("run_subtask", { question: "Read" }, { id: subtask }),
+        fauxToolCall("run_subtask", { question: "Prior research" }, { id: legacySubtask }),
+      ]),
       model: "main-model",
       provider: "first-provider",
       usage: modelUsage,
@@ -53,7 +57,20 @@ describe("saved usage statistics", () => {
           question: "Read",
           status: "success",
           steps: [],
-          usage: { input: 4, output: 1, cacheRead: 0, cacheWrite: 0, costTotal: 0.05 },
+          usageModel: { provider: "child-provider", model: "main-model" },
+          usage: { input: 3, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0.04 },
+        },
+      },
+    };
+    const legacy: ToolResultMessage = {
+      ...result,
+      toolCallId: legacySubtask,
+      details: {
+        pilotSubtask: {
+          question: "Prior research",
+          status: "interrupted",
+          steps: [],
+          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, costTotal: 0.01 },
         },
       },
     };
@@ -72,7 +89,7 @@ describe("saved usage statistics", () => {
       usageModel: { provider: "second-provider", model: "summary-model" },
     };
     const { id } = store.create(join(temporary.path, "new-location"));
-    store.save(id, [first, result, second], undefined, undefined, undefined, [compaction]);
+    store.save(id, [first, result, legacy, second], undefined, undefined, undefined, [compaction]);
     store.fork(id);
 
     const report = await readUsageReport(new SessionStore(temporary.path));
@@ -86,10 +103,13 @@ describe("saved usage statistics", () => {
       [null, 10],
       ["project", 16],
     ]);
-    expect(report.models.map(({ label, usage }) => [label, usage.input])).toEqual([
-      ["main-model", 14],
-      ["other-model", 10],
-      ["summary-model", 2],
+    expect(
+      report.models.map(({ label, description, usage }) => [label, description, usage.input]),
+    ).toEqual([
+      ["main-model", "first-provider", 11],
+      ["main-model", "child-provider", 3],
+      ["other-model", "second-provider", 10],
+      ["summary-model", "second-provider", 2],
     ]);
   });
 

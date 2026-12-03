@@ -136,6 +136,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "模型列表",
     "模型能力",
     "辅助模型",
+    "子代理模型",
     "会话标题",
     "压缩摘要",
     "上下文长度（tokens）",

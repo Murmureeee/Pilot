@@ -1137,6 +1137,7 @@ export const EN_MESSAGES: Record<string, string> = {
   子任务: "Subtask",
   子任务步骤: "Subtask steps",
   "子任务用量 {0} token": "Subtask usage {0} tokens",
+  "使用 {0}（{1}）": "Used {0} ({1})",
   "已停止 {0}": "Stopped {0}",
   "已中断 {0}": "Interrupted {0}",
   "子任务已停止。可在下一轮重新委派。":
@@ -1665,12 +1666,18 @@ export const EN_MESSAGES: Record<string, string> = {
   工作环境: "Working environment",
   模型偏好: "Model preferences",
   辅助模型: "Auxiliary model",
+  子代理模型: "Subagent model",
   会话标题: "Conversation title",
   压缩摘要: "Compaction summary",
   跟随当前模型: "Follow current model",
+  跟随当前会话: "Follow current conversation",
+  "用于执行子代理的项目调研，设置在下一次任务生效。":
+    "Runs project research subtasks. Changes apply to the next run.",
   "用于生成首轮会话标题和上下文压缩摘要。":
     "Generates the title after the first reply and summarizes older conversation during compaction.",
   "辅助模型已不可用。请重新选择。": "The auxiliary model is unavailable. Select another model.",
+  "子代理模型已不可用。请更新配置或选回「跟随当前会话」。":
+    "The subagent model is unavailable. Update its configuration or select Follow current conversation.",
   外部编辑器: "External editor",
   编辑器: "Editor",
   自定义命令: "Custom command",

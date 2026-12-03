@@ -158,6 +158,8 @@ function mergeSettingsInput(current: Settings, input: SettingsInput): Settings {
     activeProviderId: input.activeProviderId,
     auxiliaryModel:
       auxiliaryModel && hasSavedModel(merged, auxiliaryModel) ? auxiliaryModel : undefined,
+    subtaskModel:
+      input.subtaskModel === undefined ? current.subtaskModel : (input.subtaskModel ?? undefined),
     toolRules: current.toolRules,
     approvalMode: input.approvalMode ?? current.approvalMode ?? "standard",
     thinkingLevels,
@@ -212,6 +214,7 @@ export function toPublicSettings(settings: Settings): PublicSettings {
       settings.auxiliaryModel && hasSavedModel(settings.providers, settings.auxiliaryModel)
         ? settings.auxiliaryModel
         : null,
+    subtaskModel: settings.subtaskModel ?? null,
     toolRules: settings.toolRules,
     approvalMode: settings.approvalMode ?? "standard",
     thinkingLevels,
@@ -287,14 +290,15 @@ export function validateSettingsInput(input: SettingsInput): string | undefined 
   ) {
     return "当前提供方需要至少一个模型。";
   }
-  if (
-    input.auxiliaryModel &&
-    !hasSavedModel(
-      input.providers.map((provider) => ({ ...provider, models: getProviderModels(provider) })),
-      input.auxiliaryModel,
-    )
-  ) {
+  const catalog = input.providers.map((provider) => ({
+    ...provider,
+    models: getProviderModels(provider),
+  }));
+  if (input.auxiliaryModel && !hasSavedModel(catalog, input.auxiliaryModel)) {
     return "辅助模型已不可用。请重新选择。";
+  }
+  if (input.subtaskModel && !hasSavedModel(catalog, input.subtaskModel)) {
+    return "子代理模型已不可用。请更新配置或选回「跟随当前会话」。";
   }
   return undefined;
 }

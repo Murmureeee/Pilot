@@ -61,6 +61,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
   const [auxiliaryModel, setAuxiliaryModel] = useState<SessionModelSelection | null>(
     settings.auxiliaryModel,
   );
+  const [subtaskModel, setSubtaskModel] = useState(settings.subtaskModel);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,12 +69,13 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
   const selectedAuxiliary =
     auxiliaryModel && hasSavedModel(drafts, auxiliaryModel) ? auxiliaryModel : null;
   const dirty =
-    JSON.stringify([drafts, activeId, levels, selectedAuxiliary]) !==
+    JSON.stringify([drafts, activeId, levels, selectedAuxiliary, subtaskModel]) !==
     JSON.stringify([
       toDrafts(settings),
       settings.activeProviderId,
       settings.thinkingLevels,
       settings.auxiliaryModel,
+      settings.subtaskModel,
     ]);
 
   const add = (): void => {
@@ -114,6 +116,8 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
         activeProviderId: active?.id ?? "",
         thinkingLevels: levels,
         auxiliaryModel: selectedAuxiliary,
+        subtaskModel:
+          subtaskModel && !hasSavedModel(drafts, subtaskModel) ? undefined : subtaskModel,
       });
       // 以主进程落盘后的结果为准：清空已提交的密钥输入，并同步规范化后的名称与当前提供方。
       const next = useAgentStore.getState().settings;
@@ -122,6 +126,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
         setActiveId(next.activeProviderId);
         setLevels(next.thinkingLevels);
         setAuxiliaryModel(next.auxiliaryModel);
+        setSubtaskModel(next.subtaskModel);
       }
       setSaved(true);
     } catch (cause) {
@@ -198,6 +203,13 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
             providers={drafts}
             selection={selectedAuxiliary}
             onChange={setAuxiliaryModel}
+            disabled={saving}
+          />
+          <AuxiliaryModelSetting
+            providers={drafts}
+            selection={subtaskModel}
+            purpose="subtask"
+            onChange={setSubtaskModel}
             disabled={saving}
           />
           <div className="settings-row gap-x-3">

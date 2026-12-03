@@ -22,6 +22,10 @@ const subtaskDetails = z.object({
         }),
       )
       .max(MAX_SUBTASK_STEPS),
+    usageModel: z
+      .object({ provider: z.string().min(1), model: z.string().min(1) })
+      .optional()
+      .catch(undefined),
     usage: z.object({
       input: z.number().nonnegative(),
       output: z.number().nonnegative(),

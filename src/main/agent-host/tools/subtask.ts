@@ -73,30 +73,35 @@ async function runSubtask(
   question: string,
   tools: AgentTool[],
   signal: AbortSignal,
-  { parent, stream, projectDirectory, report }: SubtaskToolOptions,
+  { parent, stream, subtaskModel, projectDirectory, report }: SubtaskToolOptions,
 ): Promise<AgentToolResult> {
   signal.throwIfAborted();
-  const { model, thinkingLevel } = parent.state;
+  const selected = subtaskModel && "stream" in subtaskModel ? subtaskModel : undefined;
+  const failure = subtaskModel && "error" in subtaskModel ? subtaskModel.error : undefined;
+  const model = selected?.model ?? parent.state.model;
+  const thinkingLevel = selected ? undefined : parent.state.thinkingLevel;
+  const request = selected?.stream ?? stream;
   const project = loadProjectInstructions(projectDirectory);
   const scopes = new ProjectInstructionScopes(projectDirectory);
   const systemPrompt = [SUBTASK_SYSTEM_PROMPT, project.body].filter(Boolean).join("\n\n");
   let requests = 0;
   let calls = 0;
-  let apiKey: string | undefined;
+  let apiKey = selected?.apiKey;
   const redact = (text: string): string => (apiKey ? text.replaceAll(apiKey, "••••") : text);
   let trace: SubtaskTrace = {
     question,
     status: "running",
     steps: [],
+    usageModel: failure ? undefined : { provider: model.provider, model: model.id },
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0 },
   };
   const child = new Agent({
     initialState: { model, thinkingLevel, systemPrompt, tools },
-    getApiKey: parent.getApiKey,
+    getApiKey: selected ? () => selected.apiKey : parent.getApiKey,
     streamFn: (requestModel, context, options) => {
       if (++requests > MAX_SUBTASK_REQUESTS) throw new Error(SUBTASK_REQUESTS_EXHAUSTED);
-      apiKey = options?.apiKey;
-      return stream(requestModel, context, { ...options, maxRetries: 0 });
+      apiKey = options?.apiKey ?? apiKey;
+      return request(requestModel, context, { ...options, maxRetries: 0 });
     },
     transformContext: async (messages) => {
       const scoped = scopes.prompt().text;
@@ -165,6 +170,7 @@ async function runSubtask(
   try {
     report(callId, { trace });
     signal.throwIfAborted();
+    if (failure) throw new Error(failure);
     await child.prompt(question);
     signal.throwIfAborted();
     const reply = child.state.messages.at(-1);

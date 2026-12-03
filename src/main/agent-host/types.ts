@@ -124,6 +124,8 @@ export interface TextModelRequest {
   apiKey?: string;
 }
 
+export type SubtaskModelResolution = TextModelRequest | { error: string };
+
 export interface AgentRunOptions extends Pick<
   HostDeps,
   | "store"
@@ -137,6 +139,7 @@ export interface AgentRunOptions extends Pick<
 > {
   agent: Agent;
   auxiliaryModel?: TextModelRequest;
+  subtaskModel?: SubtaskModelResolution;
   sessionId: string;
   environment: ToolEnvironment;
   tools: AgentTool[];
@@ -253,6 +256,7 @@ export interface SubtaskProgress {
 export interface SubtaskToolOptions {
   parent: Agent;
   stream: StreamFn;
+  subtaskModel?: SubtaskModelResolution;
   tools: AgentTool[];
   projectDirectory?: string;
   signal: AbortSignal;

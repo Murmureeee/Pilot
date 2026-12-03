@@ -723,6 +723,7 @@ export class AgentRun {
           createSubtaskTool({
             parent: agent,
             stream: streamFunction,
+            subtaskModel: this.deps.subtaskModel,
             tools,
             projectDirectory,
             signal,

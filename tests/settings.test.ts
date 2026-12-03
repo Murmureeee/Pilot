@@ -61,6 +61,30 @@ it("persists an auxiliary selection and clears it when its catalog entry is remo
   expect(validateSettingsInput({ ...settings, providers: [primary] })).toContain("辅助模型");
 });
 
+it("persists a subtask selection and preserves its identity if its model is removed", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-subtask-model-"));
+  const defaults = loadSettings(profile.path);
+  expect(toPublicSettings(defaults).subtaskModel).toBeNull();
+  const primary = defaults.providers[0]!;
+  const subtaskModel = { providerId: "utility", modelId: primary.modelId };
+  const providers = [primary, { ...primary, id: subtaskModel.providerId, name: "Utility" }];
+  const settings = { activeProviderId: primary.id, providers };
+  const input = { ...settings, subtaskModel };
+  expect(validateSettingsInput(input)).toBeUndefined();
+  saveSettings(profile.path, await mergeSettingsInput(defaults, input));
+  const current = loadSettings(profile.path);
+  expect(toPublicSettings(current).subtaskModel).toEqual(subtaskModel);
+
+  const withoutUtility = { ...settings, providers: [primary] };
+  expect(validateSettingsInput({ ...withoutUtility, subtaskModel })).toContain(
+    "子代理模型已不可用",
+  );
+  const removedModel = await mergeSettingsInput(current, withoutUtility);
+  expect(toPublicSettings(removedModel).subtaskModel).toEqual(subtaskModel);
+  const follow = await mergeSettingsInput(removedModel, { ...withoutUtility, subtaskModel: null });
+  expect(toPublicSettings(follow).subtaskModel).toBeNull();
+});
+
 it("defaults older settings to VS Code and preserves a saved editor on other settings saves", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-editor-settings-"));
   const settings = loadSettings(profile.path);

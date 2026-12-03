@@ -45,6 +45,7 @@ import type {
   RunBlocker,
   RunRef,
   SessionMeta,
+  SessionModelSelection,
   SessionNavigation,
   SessionSearchResults,
   SessionInstructionSources,
@@ -134,6 +135,7 @@ import {
   APPROVED_PLAN_INSTRUCTIONS,
   PROJECT_INSTRUCTION_PRIORITY,
   SKILL_CATALOG_INSTRUCTIONS,
+  SUBTASK_MODEL_UNAVAILABLE,
 } from "./constants";
 import { compactedContext, contextSize, transcriptUsage } from "./context-compaction";
 import { droppedWorkspaceReferences, prepareMentionPrompt } from "./mentions";
@@ -166,6 +168,7 @@ import type {
   RunningSession,
   SavedGitChanges,
   SessionAgent,
+  SubtaskModelResolution,
   TextModelRequest,
   WorktreeOperationPreview,
 } from "./types";
@@ -821,26 +824,48 @@ export class AgentHost {
     return this.beginRun(agent, { clearDraftFor, compaction: { mode: "manual", focus } });
   }
 
-  private resolveAuxiliaryModel(providerForRun: ProviderConfig): TextModelRequest | undefined {
-    const { providers, auxiliaryModel } = this.deps.getSettings();
+  private resolveSavedTextModel(
+    selection: SessionModelSelection,
+    providers: readonly ProviderConfig[],
+  ): TextModelRequest {
+    const provider = providers.find(({ id }) => id === selection.providerId);
+    if (!provider || !hasSavedModel([provider], selection))
+      throw new Error(SUBTASK_MODEL_UNAVAILABLE);
+    const apiKey = decryptSecret(provider.apiKey);
+    const { model, streamFn } = resolveModel(
+      { ...provider, modelId: selection.modelId },
+      apiKey,
+      this.deps.request,
+    );
+    return { model, stream: streamFn, apiKey };
+  }
+
+  private resolveAuxiliaryModel(
+    { providers, auxiliaryModel }: Settings,
+    providerForRun: ProviderConfig,
+  ): TextModelRequest | undefined {
     if (
       !auxiliaryModel ||
       (auxiliaryModel.providerId === providerForRun.id &&
         auxiliaryModel.modelId === providerForRun.modelId)
     )
       return;
-    const provider = providers.find(({ id }) => id === auxiliaryModel.providerId);
-    if (!provider || !hasSavedModel([provider], auxiliaryModel)) return;
     try {
-      const apiKey = decryptSecret(provider.apiKey);
-      const { model, streamFn } = resolveModel(
-        { ...provider, modelId: auxiliaryModel.modelId },
-        apiKey,
-        this.deps.request,
-      );
-      return { model, stream: streamFn, apiKey };
+      return this.resolveSavedTextModel(auxiliaryModel, providers);
     } catch {
       return undefined;
+    }
+  }
+
+  private resolveSubtaskModel({
+    providers,
+    subtaskModel,
+  }: Settings): SubtaskModelResolution | undefined {
+    if (!subtaskModel) return;
+    try {
+      return this.resolveSavedTextModel(subtaskModel, providers);
+    } catch (cause) {
+      return { error: cause instanceof Error ? cause.message : SUBTASK_MODEL_UNAVAILABLE };
     }
   }
 
@@ -893,7 +918,9 @@ export class AgentHost {
     const session = this.deps.store.getMeta(sessionId);
     const sessionMode = session?.planMode;
     const planning = options.planning ?? Boolean(sessionMode);
-    const auxiliaryModel = this.resolveAuxiliaryModel(provider);
+    const settings = this.deps.getSettings();
+    const auxiliaryModel = this.resolveAuxiliaryModel(settings, provider);
+    const subtaskModel = this.resolveSubtaskModel(settings);
     const needsTitle =
       !session?.titleCustom &&
       !session?.titleGenerated &&
@@ -903,6 +930,7 @@ export class AgentHost {
       ...options,
       agent,
       auxiliaryModel,
+      subtaskModel,
       sessionId,
       environment,
       tools,

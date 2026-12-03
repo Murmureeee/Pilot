@@ -47,7 +47,7 @@ function fixture(profile: string) {
       skillsDir: join(profile, "skills"),
       mcp: new McpManager(() => settings, "0.0.0"),
     });
-  return { project, model, events, reopen, host: reopen() };
+  return { project, model, events, settings, reopen, host: reopen() };
 }
 
 function response(
@@ -86,6 +86,132 @@ function asChild(context: Parameters<StreamFn>[1]): boolean {
     "You are a read-only research subtask",
   );
 }
+
+it("uses the configured provider, credential, and default thinking for the same model id", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtask-provider-"));
+  const { host, project, model, settings, reopen } = fixture(temp.path);
+  const providerId = "child-provider";
+  settings.thinkingLevel = "high";
+  settings.providers[0].modelId = model.id;
+  settings.providers[0].apiKey = "parent-ciphertext";
+  settings.providers.push({
+    id: providerId,
+    kind: "openai-compatible",
+    baseUrl: "https://example.test/v1",
+    name: "Research",
+    modelId: model.id,
+    apiKey: "child-ciphertext",
+  });
+  settings.subtaskModel = { providerId, modelId: model.id };
+  vi.spyOn(secrets, "decryptSecret").mockImplementation((stored) => stored + "-decrypted");
+  const child = vi.fn<StreamFn>((requestModel, context, options) => {
+    expect(asChild(context)).toBe(true);
+    expect(requestModel.provider).toBe(providerId);
+    expect(options?.apiKey).toBe("child-ciphertext-decrypted");
+    expect(options?.reasoning).toBeUndefined();
+    return streamOf(response("Research finding", 3));
+  });
+  const resolve = vi.spyOn(models, "resolveModel").mockImplementation((cfg) => {
+    expect(cfg.modelId).toBe(model.id);
+    if (cfg.id === providerId) {
+      return { model: { ...model, provider: providerId }, streamFn: child };
+    }
+    return {
+      model,
+      streamFn: (_model, context) => {
+        expect(asChild(context)).toBe(false);
+        return (
+          fixtureTitle(context) ??
+          streamOf(
+            context.messages.some(({ role }) => role === "toolResult")
+              ? response("Final reply")
+              : response(
+                  [fauxToolCall(RUN_SUBTASK_TOOL_NAME, { question: "Research" })],
+                  10,
+                  "toolUse",
+                ),
+          )
+        );
+      },
+    };
+  });
+  host.openProject(project);
+  await host.prompt("Ask the researcher");
+  const snapshot = host.getSnapshot();
+  expect(resolve).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: providerId,
+      baseUrl: "https://example.test/v1",
+      modelId: model.id,
+    }),
+    "child-ciphertext-decrypted",
+    undefined,
+  );
+  expect(resolve).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "faux", modelId: model.id }),
+    "parent-ciphertext-decrypted",
+    undefined,
+  );
+  expect(child).toHaveBeenCalledTimes(1);
+  expect(snapshot.usage.input).toBe(23);
+  expect(subtasks(snapshot)).toMatchObject([
+    { subtask: { status: "success", usageModel: { provider: providerId, model: model.id } } },
+  ]);
+  expect(subtasks(reopen().loadSession(snapshot.sessionId!))).toMatchObject([
+    { subtask: { usageModel: { provider: providerId, model: model.id }, usage: { input: 3 } } },
+  ]);
+});
+
+it.each([
+  ["removed provider", undefined, "子代理模型已不可用"],
+  ["missing remote credential", "https://example.test/v1", "OpenAI 端点未配置 API key"],
+])(
+  "reports an unavailable subtask model for %s without switching providers",
+  async (_reason, baseUrl, expected) => {
+    using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtask-provider-error-"));
+    const { host, project, model, settings } = fixture(temp.path);
+    const providerId = "research";
+    settings.subtaskModel = { providerId, modelId: model.id };
+    if (baseUrl)
+      settings.providers.push({
+        id: providerId,
+        kind: "openai-compatible",
+        baseUrl,
+        name: "Research",
+        modelId: model.id,
+      });
+    const resolve = models.resolveModel;
+    vi.spyOn(models, "resolveModel").mockImplementation((provider, key, request) => {
+      if (provider.id === providerId) return resolve(provider, key, request);
+      return {
+        model,
+        streamFn: (_model, context) => {
+          expect(asChild(context)).toBe(false);
+          return (
+            fixtureTitle(context) ??
+            streamOf(
+              context.messages.some(({ role }) => role === "toolResult")
+                ? response("Parent can continue")
+                : response(
+                    [fauxToolCall(RUN_SUBTASK_TOOL_NAME, { question: "Research" })],
+                    10,
+                    "toolUse",
+                  ),
+            )
+          );
+        },
+      };
+    });
+    host.openProject(project);
+    await host.prompt("Ask the researcher");
+    expect(subtasks(host.getSnapshot())).toMatchObject([
+      {
+        error: expect.stringContaining(expected),
+        subtask: { status: "error", usage: { input: 0 } },
+      },
+    ]);
+  },
+);
 
 it("runs two isolated subtasks and persists their steps and usage with the parent task", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtasks-"));

@@ -203,6 +203,10 @@ const storedSettings = z.looseObject({
     .object({ providerId: z.string().min(1), modelId: z.string().min(1) })
     .optional()
     .catch(undefined),
+  subtaskModel: z
+    .object({ providerId: z.string().min(1), modelId: z.string().min(1) })
+    .optional()
+    .catch(undefined),
   toolRules: z
     .array(
       toolRuleSchema.extend({

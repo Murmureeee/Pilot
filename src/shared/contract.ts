@@ -315,6 +315,7 @@ export type SubtaskTrace = {
   question: string;
   status: "running" | "success" | "error" | "stopped" | "interrupted";
   steps: SubtaskStep[];
+  usageModel?: { provider: string; model: string };
   usage: UsageTotals & { costTotal: number };
 };
 
@@ -1123,6 +1124,7 @@ export interface PublicSettings {
   providers: PublicProvider[];
   activeProviderId: string;
   auxiliaryModel: SessionModelSelection | null;
+  subtaskModel: SessionModelSelection | null;
   toolRules?: ToolRule[];
   approvalMode: ApprovalMode;
   thinkingLevel: ThinkingLevel;
@@ -1152,6 +1154,7 @@ export interface SettingsInput {
   activeProviderId: string;
   /** null 跟随会话模型，缺省保留已保存的选择 */
   auxiliaryModel?: SessionModelSelection | null;
+  subtaskModel?: SessionModelSelection | null;
   approvalMode?: ApprovalMode;
   thinkingLevel?: ThinkingLevel;
   thinkingLevels?: ThinkingLevel[];

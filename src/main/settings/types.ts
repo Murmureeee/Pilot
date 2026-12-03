@@ -55,6 +55,7 @@ export interface Settings {
   providers: ProviderConfig[];
   activeProviderId: string;
   auxiliaryModel?: SessionModelSelection;
+  subtaskModel?: SessionModelSelection;
   toolRules?: ToolRule[];
   approvalMode?: ApprovalMode;
   thinkingLevel?: ThinkingLevel;

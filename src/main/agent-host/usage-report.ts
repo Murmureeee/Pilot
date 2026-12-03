@@ -130,7 +130,8 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
             provider: null,
             model: null,
           };
-          record("subtask:" + message.toolCallId, message.timestamp, source, trace.usage);
+          const usageSource = trace.usageModel ? { ...source, ...trace.usageModel } : source;
+          record("subtask:" + message.toolCallId, message.timestamp, usageSource, trace.usage);
         }
       }
     }
