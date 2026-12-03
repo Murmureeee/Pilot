@@ -1768,7 +1768,8 @@ export async function verifyInteractiveTerminal(page, window, app, project) {
   await waitForTerminalOutput(page, powershell, /PILOT-INT/);
   await page.keyboard.press("Control+c");
   await waitForTerminalOutput(page, powershell, /PILOT-INT[\s\S]*PS .*>/);
-  await button(page.locator("[data-terminal-panel]"), "Copy output").press("Enter");
+  await button(page.locator("[data-terminal-panel]"), "More actions").press("Enter");
+  await page.getByRole("menuitem", { name: "Copy output", exact: true }).press("Enter");
   await page.getByText("Output copied", { exact: true }).waitFor();
   const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
   assert.match(copied, new RegExp("PS-DIR=" + basename(project)));
@@ -2288,6 +2289,8 @@ export async function verifySubtasks(page, window, model, project) {
   );
   const notesPath = join(project, "notes.txt");
   writeFileSync(notesPath, notes);
+  mkdirSync(join(project, "references", "nested"), { recursive: true });
+  writeFileSync(join(project, "references", "nested", "readme.txt"), "Directory preview fixture");
   await page.evaluate(async ({ baseUrl, modelId }) => {
     await window.pi.settingsSave({
       providers: [{ id: "subtask-model", kind: "openai-compatible", name: "Subtask fixture",
@@ -2330,7 +2333,7 @@ export async function verifySubtasks(page, window, model, project) {
   assert.equal(parentReply.input.messages.at(-1).content,
     conclusion + '\n\nFile locations observed by the subtask:\n- "notes.txt":2-3');
   assert.ok(!JSON.stringify(parentReply.input.messages).includes(evidence));
-  parentReply.write({ content: answer });
+  parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)" });
   parentReply.finish("stop", tokenUsage(12, 4));
   await page.getByText(answer, { exact: true }).waitFor();
   await waitForIdle(page);
@@ -2408,6 +2411,20 @@ export async function verifySubtasks(page, window, model, project) {
   assert.equal(readFileSync(notesPath, "utf8"), notes);
   const preview = page.locator("[data-workspace-reference-panel]");
   const closeReview = button(page, "Close review panel");
+  const directory = button(page, "Browse reference folder");
+  await directory.press("Enter");
+  const nested = button(preview, "nested");
+  await nested.press("Enter");
+  await preview.getByRole("heading", { name: "nested", exact: true }).waitFor();
+  await button(preview, "readme.txt").press("Enter");
+  await preview.getByText("Directory preview fixture", { exact: true }).waitFor();
+  const back = button(preview, "Back to parent folder");
+  await back.press("Enter");
+  await button(preview, "readme.txt").and(page.locator(":focus")).waitFor();
+  await back.press("Enter");
+  await nested.and(page.locator(":focus")).waitFor();
+  await closeReview.press("Enter");
+  await directory.and(page.locator(":focus")).waitFor();
   const updatedEvidence = "Updated file contents at the cited line.";
   writeFileSync(notesPath, notes.replace(evidence, updatedEvidence));
   try {
@@ -2560,9 +2577,16 @@ export async function verifyGitWorktrees(page, window, model, project) {
     const trigger = gitBranchActions(page, locale);
     if (!(await trigger.isVisible())) await page.keyboard.press("Control+Shift+d");
     await chooseGitBranchAction(page, trigger, locale.lang === "en" ? "Worktrees…" : "工作树…");
+    await dialog.and(page.locator('[data-worktree-step="list"]')).waitFor();
+    return trigger;
+  };
+  const createEntry = (locale = locales[1]) => button(
+    dialog, locale.lang === "en" ? "Create worktree…" : "创建工作树…",
+  );
+  const openCreate = async (locale = locales[1]) => {
+    await createEntry(locale).and(page.locator(":enabled")).press("Enter");
     await dialog.getByRole("combobox", { name: locale.lang === "en" ? "Base branch" : "基准分支" })
       .getByText("main", { exact: true }).waitFor();
-    return trigger;
   };
   let current = locales[0];
   let contrast = Infinity;
@@ -2574,8 +2598,13 @@ export async function verifyGitWorktrees(page, window, model, project) {
         current = locale;
         const trigger = await show(locale);
         await assertFits(dialog);
+        await assertFits(createEntry(locale));
+        assert.equal(await dialog.getByRole("combobox").count(), 0);
+        await openCreate(locale);
         await assertFits(button(dialog, locale.lang === "en" ? "Create worktree" : "创建工作树"));
         contrast = Math.min(contrast, await minimumTextContrast(dialog, "h2, p, label"));
+        await page.keyboard.press("Escape");
+        await createEntry(locale).and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
         await trigger.and(page.locator(":focus")).waitFor();
@@ -2588,6 +2617,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
 
   const create = async (branch) => {
     await show();
+    await openCreate();
     await dialog.getByRole("textbox", { name: "Task branch name", exact: true }).fill(branch);
     await button(dialog, "Create worktree").press("Enter");
     await dialog.waitFor({ state: "hidden" });
@@ -2636,15 +2666,29 @@ export async function verifyGitWorktrees(page, window, model, project) {
 
   execFileSync("git", ["add", "result.txt"], { cwd: second.directory });
   execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Second worktree result"], { cwd: second.directory });
-  await show();
+  const worktreeTrigger = await show();
   const review = (branch) => button(dialog.getByRole("listitem").filter({ hasText: branch }), "Review worktree…");
   await review(second.branch).press("Enter");
-  await dialog.locator("pre").getByText(/\+Second worktree/).waitFor();
-  await button(dialog, "Merge into main").press("Enter");
-  await dialog.getByRole("status").filter({ hasText: "Task branch merged." }).waitFor();
-  assert.equal(readFileSync(join(project, "result.txt"), "utf8"), "Second worktree");
-  await dialog.getByRole("button", { name: "Close", exact: true, disabled: false }).press("Enter");
+  const diff = button(dialog, "Committed diff");
+  await diff.waitFor();
+  assert.equal(await diff.getAttribute("aria-expanded"), "false");
+  await diff.press("Enter");
+  await dialog.locator("[data-slot=code-block]").getByText(/\+Second worktree/).waitFor();
+  await button(dialog, "Back to worktrees").press("Enter");
+  await review(second.branch).and(page.locator(":focus")).waitFor();
+  await review(second.branch).press("Enter");
+  const merge = button(dialog, "Merge into main…");
+  await merge.press("Enter");
+  await dialog.and(page.locator('[data-worktree-step="merge"]')).waitFor();
+  await button(dialog, "Cancel").and(page.locator(":focus")).waitFor();
+  await button(dialog, "Cancel").press("Enter");
+  await merge.and(page.locator(":focus")).waitFor();
+  assert.ok(!existsSync(join(project, "result.txt")));
+  await merge.press("Enter");
+  await button(dialog, "Confirm merge").press("Enter");
   await dialog.waitFor({ state: "hidden" });
+  await worktreeTrigger.and(page.locator(":focus")).waitFor();
+  assert.equal(readFileSync(join(project, "result.txt"), "utf8"), "Second worktree");
   await page.keyboard.press("Escape");
   const row = page.locator('[data-session-id="' + a + '"]');
   await row.hover();
@@ -2661,7 +2705,16 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await waitForProjectDraft(page, project);
   await show();
   await review(first.branch).press("Enter");
+  await button(dialog, "Remaining files (1)").waitFor();
+  assert.equal(await button(dialog, "Remaining files (1)").getAttribute("aria-expanded"), "false");
+  await button(dialog, "Remove worktree…").press("Enter");
+  await dialog.and(page.locator('[data-worktree-step="remove"]')).waitFor();
+  await dialog.getByText(first.directory, { exact: true }).waitFor();
   await dialog.getByText("result.txt", { exact: true }).waitFor();
+  await button(dialog, "Cancel").press("Enter");
+  await button(dialog, "Remove worktree…").and(page.locator(":focus")).waitFor();
+  assert.ok(existsSync(first.directory));
+  await button(dialog, "Remove worktree…").press("Enter");
   await button(dialog, "Discard changes and remove").press("Enter");
   await dialog.getByRole("status").filter({ hasText: "Worktree removed." }).waitFor();
   assert.equal((await snapshot()).sessions.find((item) => item.id === a)?.worktree?.removed, true);
@@ -2676,7 +2729,8 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await waitForProjectDraft(page, project);
   await editor(page).waitFor();
   await show();
-  await button(dialog.getByRole("listitem").filter({ hasText: second.branch }), "Open chat").press("Enter");
+  await review(second.branch).press("Enter");
+  await button(dialog, "Open chat").and(page.locator(":enabled")).press("Enter");
   await page.getByText("Second worktree complete.", { exact: true }).waitFor();
   assert.equal((await snapshot()).sessionId, b);
 }

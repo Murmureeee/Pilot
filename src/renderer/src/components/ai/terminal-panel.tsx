@@ -6,6 +6,7 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   CopyIcon,
+  EllipsisIcon,
   LoaderCircleIcon,
   PlusIcon,
   SquareIcon,
@@ -26,6 +27,7 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { TerminalRecord } from "@shared/contract";
 import { wslShellLabel } from "@shared/wsl-project";
 
+import { ReviewObjectHeader } from "./review-object-header";
 import { TerminalViewport, terminalText } from "./terminal-viewport";
 
 function terminalName(record: TerminalRecord): string {
@@ -195,16 +197,12 @@ export default function TerminalPanel({
   return (
     <section data-terminal-panel className="flex min-h-0 min-w-0 flex-1 flex-col">
       {selected ? (
-        <>
-          <div className="flex shrink-0 items-center gap-1 px-2 pt-2">
+        <ReviewObjectHeader>
+          <div className="flex min-w-0 items-center gap-1">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="min-w-0 flex-1 justify-start rounded-lg"
-                  />
+                  <Button variant="outline" size="sm" className="min-w-0 flex-1 justify-start" />
                 }
                 aria-label={chooser}
                 title={chooser}
@@ -256,38 +254,44 @@ export default function TerminalPanel({
             >
               <PlusIcon aria-hidden="true" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={copyLabel}
-              title={copyLabel}
-              onClick={copy}
-            >
-              <CopyIcon aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={selected.status !== "running"}
-              focusableWhenDisabled
-              aria-label={stopLabel}
-              title={stopLabel}
-              onClick={() =>
-                void window.pi
-                  .sessionStopTerminal(composerId, selected.id)
-                  .catch((error: unknown) => showFeedbackError("无法停止进程。请重试。", error))
-              }
-            >
-              <SquareIcon aria-hidden="true" />
-            </Button>
+            {selected.status === "running" && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={stopLabel}
+                title={stopLabel}
+                onClick={() =>
+                  void window.pi
+                    .sessionStopTerminal(composerId, selected.id)
+                    .catch((error: unknown) => showFeedbackError("无法停止进程。请重试。", error))
+                }
+              >
+                <SquareIcon aria-hidden="true" />
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="ghost" size="icon-sm" />}
+                aria-label={t("更多操作", locale)}
+                title={t("更多操作", locale)}
+              >
+                <EllipsisIcon aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={copy}>
+                  <CopyIcon aria-hidden="true" />
+                  {copyLabel}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-          <div className="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1 truncate" title={selected.workingDirectory}>
               {selected.workingDirectory}
             </span>
             <TerminalStatus record={selected} />
           </div>
-        </>
+        </ReviewObjectHeader>
       ) : (
         <div className="flex shrink-0 flex-col items-start gap-2 px-3 py-4">
           {workingDirectory ? (

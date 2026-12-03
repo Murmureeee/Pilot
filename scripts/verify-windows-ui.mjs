@@ -278,6 +278,25 @@ async function runReviewWorkbenchScenes() {
   await runPullRequestCheckScene();
 }
 
+async function runReviewResourceScenes() {
+  model = await startModelFixture();
+  mkdirSync(commandProject);
+  await withApp(join(scratch, "page-preview-profile"), async (page, _window, app) => {
+    await runScene("Preview a local page and attach its screenshot", () =>
+      verifyPagePreview(page, app),
+    );
+  }, commandProject);
+  await withApp(join(scratch, "terminal-profile"), async (page, window, app) => {
+    await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
+    await page.reload();
+    await runScene("Use terminal controls in PowerShell and Git Bash", () =>
+      verifyInteractiveTerminal(page, window, app, commandProject),
+    );
+  }, commandProject);
+  await runGitWorktreeScene();
+  await runSubtaskScene();
+}
+
 async function runDesktopScenes() {
   mkdirSync(profile);
   mkdirSync(utilityProfile);
@@ -571,6 +590,11 @@ try {
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
+  else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
+  else if (process.argv.includes("--worktrees")) {
+    model = await startModelFixture();
+    await runGitWorktreeScene();
+  }
   else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
   else if (process.argv.includes("--subtasks")) {
     model = await startModelFixture();

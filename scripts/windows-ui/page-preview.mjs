@@ -17,6 +17,7 @@ const chinese = {
   tab: "预览",
   address: "本机开发服务器地址",
   screenshot: "将截图加入草稿",
+  more: "更多操作",
   errors: "将控制台错误加入草稿",
 };
 const english = {
@@ -27,6 +28,7 @@ const english = {
   tab: "Preview",
   address: "Local development server URL",
   screenshot: "Attach screenshot to draft",
+  more: "More actions",
   errors: "Add console errors to draft",
 };
 
@@ -81,7 +83,7 @@ async function verifyLayouts(page, app, address) {
         await input.fill(address);
         await input.press("Enter");
         const screenshot = preview.getByRole("button", { name: words.screenshot });
-        const errors = preview.getByRole("button", { name: words.errors });
+        const actions = preview.getByRole("button", { name: words.more, exact: true });
         await screenshot.waitFor();
         const fit = await preview.evaluate((panel) => {
           const bounds = panel.getBoundingClientRect();
@@ -103,9 +105,11 @@ async function verifyLayouts(page, app, address) {
           fit,
           "Preview controls fit at " + [width, height, zoom, words.lang, theme].join(" "),
         );
-        await errors.and(page.locator(":enabled")).waitFor();
-        await errors.focus();
-        await errors.press("Escape");
+        await actions.and(page.locator(":enabled")).press("Enter");
+        await page.getByRole("menuitem", { name: words.errors, exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await actions.and(page.locator(":focus")).waitFor();
+        await actions.press("Escape");
         await preview.waitFor({ state: "hidden" });
       }
     }
@@ -174,8 +178,11 @@ export async function verifyPagePreview(page, app) {
       isolated: true,
     });
     assert.equal(foreignRequests, 0, "Preview blocked requests outside its origin");
-    const consoleErrors = preview.getByRole("button", { name: "将控制台错误加入草稿" });
-    await page.waitForFunction((button) => !button.disabled, await consoleErrors.elementHandle());
+    const actions = preview.getByRole("button", { name: "更多操作" });
+    await actions.waitFor();
+    await actions.press("Enter");
+    await page.getByRole("menuitem", { name: "将控制台错误加入草稿" }).waitFor();
+    await page.keyboard.press("Escape");
     await screenshot.click();
     const composer = page.locator("[data-composer-editor]");
     await composer.getByText("preview fixture error", { exact: false }).waitFor();

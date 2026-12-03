@@ -1,8 +1,22 @@
 // @env browser
-import { GitForkIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type JSX, type RefObject } from "react";
+import { ArrowLeftIcon, ChevronRightIcon, GitForkIcon, PlusIcon } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type RefObject,
+} from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@renderer/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { GIT_BRANCH_NAME_LIMIT } from "@shared/constants";
@@ -31,9 +46,29 @@ import type {
   GitWorktreeReview,
 } from "@shared/contract";
 
-function WorktreeRemainder({ report }: { report: GitWorktreeRemainder }): JSX.Element {
+import { ResourceRow } from "./resource-row";
+
+function WorktreeRemainder({
+  report,
+  collapseFiles = false,
+}: {
+  report: GitWorktreeRemainder;
+  collapseFiles?: boolean;
+}): JSX.Element {
   const locale = useLocale();
   const { worktree, commits, changes, omittedChanges, unavailable } = report;
+  const files =
+    changes.length > 0 ? (
+      <ul aria-label={t("剩余文件", locale)} className="grid gap-1 rounded-md border px-3 py-2">
+        {changes.map(({ path, status }) => (
+          <li key={path} className="flex min-w-0 gap-2 text-xs">
+            <code className="shrink-0 whitespace-pre text-muted-foreground">{status}</code>
+            <span className="wrap-anywhere">{path}</span>
+          </li>
+        ))}
+        {omittedChanges > 0 && <li>{t("另有 {0} 项文件。", locale, [omittedChanges])}</li>}
+      </ul>
+    ) : null;
   return (
     <div className="grid min-w-0 gap-2">
       <p className="text-xs wrap-anywhere text-muted-foreground">
@@ -45,21 +80,24 @@ function WorktreeRemainder({ report }: { report: GitWorktreeRemainder }): JSX.El
       ) : (
         <>
           <p>{t("{0} 项提交尚未合并到基准分支。", locale, [commits])}</p>
-          {changes.length > 0 ? (
-            <ul
-              aria-label={t("剩余文件", locale)}
-              className="grid gap-1 rounded-md border px-3 py-2"
-            >
-              {changes.map(({ path, status }) => (
-                <li key={path} className="flex min-w-0 gap-2 text-xs">
-                  <code className="shrink-0 whitespace-pre text-muted-foreground">{status}</code>
-                  <span className="wrap-anywhere">{path}</span>
-                </li>
-              ))}
-              {omittedChanges > 0 && <li>{t("另有 {0} 项文件。", locale, [omittedChanges])}</li>}
-            </ul>
+          {collapseFiles && files ? (
+            <Collapsible>
+              <CollapsibleTrigger render={<Button size="sm" variant="ghost" className="group" />}>
+                <ChevronRightIcon
+                  data-icon="inline-start"
+                  className="group-data-panel-open:rotate-90"
+                  aria-hidden="true"
+                />
+                {t("剩余文件（{0}）", locale, [changes.length + omittedChanges])}
+              </CollapsibleTrigger>
+              <CollapsibleContent>{files}</CollapsibleContent>
+            </Collapsible>
           ) : (
-            <p className="text-xs text-muted-foreground">{t("没有剩余的本地文件改动。", locale)}</p>
+            (files ?? (
+              <p className="text-xs text-muted-foreground">
+                {t("没有剩余的本地文件改动。", locale)}
+              </p>
+            ))
           )}
         </>
       )}
@@ -82,14 +120,25 @@ export function GitWorktreeDialog({
   const labelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
   const heading = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const createEntry = useRef<HTMLButtonElement>(null);
+  const branchField = useRef<HTMLInputElement>(null);
+  const cancelConfirmation = useRef<HTMLButtonElement>(null);
+  const mergeAction = useRef<HTMLButtonElement>(null);
+  const removeAction = useRef<HTMLButtonElement>(null);
+  const listScroll = useRef(0);
+  const detailScroll = useRef(0);
+  const restoreList = useRef<{ row?: string }>(undefined);
+  const restoreDetail = useRef<GitWorktreeAction>(undefined);
   const [open, setOpen] = useState(false);
   const openedFromMenu = useRef(0);
   const [pending, setPending] = useState(false);
   const [options, setOptions] = useState<GitWorktreeOptions>();
   const [review, setReview] = useState<GitWorktreeReview>();
   const [selected, setSelected] = useState<string>();
+  const [creating, setCreating] = useState(false);
+  const [confirmation, setConfirmation] = useState<GitWorktreeAction>();
   const [branch, setBranch] = useState("");
   const [base, setBase] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -128,13 +177,45 @@ export function GitWorktreeDialog({
     });
   };
 
+  const backToList = (): void => {
+    restoreList.current = { row: selected };
+    setSelected(undefined);
+    setReview(undefined);
+    setCreating(false);
+    setError("");
+  };
+
+  const backToReview = (): void => {
+    restoreDetail.current = confirmation;
+    setConfirmation(undefined);
+  };
+
+  const confirmAction = (action: GitWorktreeAction): void => {
+    detailScroll.current = body.current?.scrollTop ?? 0;
+    setConfirmation(action);
+  };
+
   const changeOpen = (next: boolean): void => {
     if (pending) return;
+    if (!next && confirmation) {
+      backToReview();
+      return;
+    }
+    if (!next && (creating || selected)) {
+      backToList();
+      return;
+    }
     setOpen(next);
     if (next) {
       setOptions(undefined);
       setSelected(undefined);
       setReview(undefined);
+      setCreating(false);
+      setConfirmation(undefined);
+      listScroll.current = 0;
+      detailScroll.current = 0;
+      restoreList.current = undefined;
+      restoreDetail.current = undefined;
       setFeedback("");
       setBase(null);
       setBranch("");
@@ -148,12 +229,38 @@ export function GitWorktreeDialog({
     changeOpen(true);
   }, [menuActivation, pending]);
 
-  useEffect(() => {
-    if (review) heading.current?.focus({ preventScroll: true });
-  }, [review]);
-  useEffect(() => {
-    if (feedback && !pending) close.current?.focus({ preventScroll: true });
-  }, [feedback, pending]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const previousRow = restoreList.current;
+    if (!creating && !selected) {
+      if (!previousRow) return;
+      restoreList.current = undefined;
+      if (body.current) body.current.scrollTop = listScroll.current;
+      const row = previousRow.row
+        ? body.current?.querySelector<HTMLElement>(
+            '[data-worktree-review="' + CSS.escape(previousRow.row) + '"]',
+          )
+        : undefined;
+      (row ?? createEntry.current)?.focus({ preventScroll: true });
+      return;
+    }
+    const previousAction = restoreDetail.current;
+    if (!confirmation && previousAction) {
+      restoreDetail.current = undefined;
+      if (body.current) body.current.scrollTop = detailScroll.current;
+      (previousAction === "merge" ? mergeAction.current : removeAction.current)?.focus({
+        preventScroll: true,
+      });
+      return;
+    }
+    if (body.current) body.current.scrollTop = 0;
+    const target = confirmation
+      ? cancelConfirmation.current
+      : creating
+        ? branchField.current
+        : heading.current;
+    target?.focus({ preventScroll: true });
+  }, [open, confirmation, creating, selected]);
 
   const baseCommit = options?.branches.find(({ name }) => name === base)?.commit;
   const create = (): void => {
@@ -178,18 +285,55 @@ export function GitWorktreeDialog({
     void perform(async () => {
       await window.pi.sessionApplyGitWorktree(composerId, review.token, action);
       onChanged();
+      setConfirmation(undefined);
       setReview(undefined);
       setSelected(undefined);
+      if (action === "merge") {
+        showFeedback("任务分支已合并。");
+        setOpen(false);
+        return;
+      }
       try {
         await load();
       } finally {
-        setFeedback(action === "merge" ? "任务分支已合并。" : "工作树已移除。");
+        setFeedback("工作树已移除。");
+        requestAnimationFrame(() => {
+          if (body.current) body.current.scrollTop = listScroll.current;
+          (
+            body.current?.querySelector<HTMLElement>("[data-worktree-review]") ??
+            createEntry.current
+          )?.focus({
+            preventScroll: true,
+          });
+        });
       }
     });
   };
+
+  const reviewBlocked = Boolean(error || !review);
+  const selectedWorktree = options?.worktrees.find(({ id }) => id === selected);
+  const confirmingRemoval = confirmation === "remove";
+  const removalLabel =
+    review && (review.changes.length || review.omittedChanges) ? "丢弃改动并移除" : "移除工作树";
+  const confirmationBlock = confirmation === "merge" ? review?.mergeBlock : review?.removeBlock;
+  const title = confirmingRemoval
+    ? t("移除工作树", locale)
+    : confirmation === "merge"
+      ? t("确认合并工作树", locale)
+      : creating
+        ? t("创建工作树", locale)
+        : selected
+          ? (selectedWorktree?.branch ?? t("审查工作树…", locale))
+          : t("并行工作树", locale);
   return (
     <>
-      <Dialog open={open} onOpenChange={changeOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next, details) => {
+          if (!next && (pending || creating || selected)) details.cancel();
+          changeOpen(next);
+        }}
+      >
         {menuActivation === undefined && (
           <DialogTrigger render={<Button ref={trigger} size="xs" variant="outline" />}>
             <GitForkIcon data-icon="inline-start" aria-hidden="true" />
@@ -198,229 +342,304 @@ export function GitWorktreeDialog({
         )}
         <DialogContent
           data-worktree-dialog
+          data-worktree-step={confirmation ?? (creating ? "create" : selected ? "review" : "list")}
           showCloseButton={false}
-          initialFocus={title}
+          initialFocus={close}
           finalFocus={returnFocus ?? trigger}
-          className="flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col gap-3 p-4 sm:max-w-xl"
+          layout="scrollable"
+          className="sm:max-w-xl"
         >
-          <DialogHeader>
-            <DialogTitle ref={title} tabIndex={-1}>
-              {t("并行工作树", locale)}
-            </DialogTitle>
+          <DialogHeader className="pe-0!">
+            {(creating || (selected && !confirmation)) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="w-fit"
+                disabled={pending}
+                onClick={backToList}
+              >
+                <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
+                {t("返回工作树", locale)}
+              </Button>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                ref={heading}
+                tabIndex={-1}
+                className="min-w-0 wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <DialogTitle>{title}</DialogTitle>
+              </div>
+              {!creating && !selected && (
+                <Button
+                  ref={createEntry}
+                  size="sm"
+                  disabled={pending || !options}
+                  onClick={() => {
+                    listScroll.current = body.current?.scrollTop ?? 0;
+                    setFeedback("");
+                    setError("");
+                    setCreating(true);
+                  }}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                  {t("创建工作树…", locale)}
+                </Button>
+              )}
+            </div>
             <DialogDescription className="wrap-anywhere">
-              {options?.projectDirectory}
+              {confirmation
+                ? confirmingRemoval
+                  ? t("移除会删除工作树目录及其中的本地文件。任务分支和聊天记录会保留。", locale)
+                  : t("合并到 {0}", locale, [review?.worktree.baseBranch ?? ""])
+                : options?.projectDirectory}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid min-h-0 min-w-0 gap-3 overflow-y-auto overscroll-contain py-1">
+          <div
+            ref={body}
+            className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-0.5"
+          >
             {feedback && <p role="status">{t(feedback, locale)}</p>}
-            {error && (
-              <p
-                role="alert"
-                className="text-sm wrap-anywhere whitespace-pre-wrap text-destructive"
-              >
-                {localizeError(error, locale)}
-              </p>
-            )}
             {pending && (
               <p role="status" className="text-xs text-muted-foreground">
                 {t("正在处理工作树…", locale)}
               </p>
             )}
-            {selected
-              ? review && (
-                  <>
-                    <div
-                      ref={heading}
-                      tabIndex={-1}
-                      className="min-w-0 ring-ring focus-visible:ring-2"
-                    >
-                      <h3 className="font-medium wrap-anywhere">{review.worktree.branch}</h3>
-                    </div>
-                    <WorktreeRemainder report={review} />
-                    {review.patch && (
-                      <details open className="min-w-0 rounded-md border p-2">
-                        <summary className="cursor-pointer ring-ring focus-visible:ring-2">
-                          {t("已提交差异", locale)}
-                        </summary>
-                        <pre
-                          tabIndex={0}
-                          className="mt-2 max-h-56 overflow-auto rounded bg-muted p-2 text-xs ring-ring focus-visible:ring-2"
-                        >
-                          {review.patch}
-                        </pre>
-                      </details>
-                    )}
-                    {review.patchTruncated && (
-                      <p className="text-xs text-muted-foreground">
-                        {t("差异超过预览上限。可在工作树中查看完整差异。", locale)}
-                      </p>
-                    )}
-                    {review.mergeBlock && (
-                      <p className="text-xs text-muted-foreground">
-                        {t(review.mergeBlock, locale)}
-                      </p>
-                    )}
-                    {review.removeBlock && review.removeBlock !== review.mergeBlock && (
-                      <p role="status" className="text-xs text-muted-foreground">
-                        {t(review.removeBlock, locale)}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {t(
-                        "移除会删除工作树目录及其中的本地文件。任务分支和聊天记录会保留。",
-                        locale,
-                      )}
-                    </p>
-                  </>
-                )
-              : options && (
-                  <>
-                    {options.worktrees.length > 0 && (
-                      <ul
-                        aria-label={t("项目工作树", locale)}
-                        className="divide-y rounded-md border"
-                      >
-                        {options.worktrees.map((worktree) => (
-                          <li
-                            key={worktree.id}
-                            className="flex flex-wrap items-center justify-between gap-2 p-2.5"
-                          >
-                            <div className="min-w-0 wrap-anywhere">
-                              <p>{worktree.branch}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {t("基准分支 {0}", locale, [worktree.baseBranch])}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => openWorktree(worktree.id)}
-                              >
-                                {t("打开聊天", locale)}
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="outline"
-                                disabled={pending}
-                                onClick={() => preview(worktree.id)}
-                              >
-                                {t("审查工作树…", locale)}
-                              </Button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {options.branches.length ? (
-                      <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-                        <div className="grid min-w-0 gap-1">
-                          <label id={labelId}>{t("基准分支", locale)}</label>
-                          <Select value={base} onValueChange={setBase} disabled={pending}>
-                            <SelectTrigger aria-labelledby={labelId} className="w-full min-w-0">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>
-                                {options.branches.map(({ name }) => (
-                                  <SelectItem key={name} value={name}>
-                                    {name}
-                                  </SelectItem>
-                                ))}
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
-                          {baseCommit && (
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {baseCommit.slice(0, 12)}
-                            </span>
-                          )}
-                        </div>
-                        <label className="grid min-w-0 content-start gap-1">
-                          {t("任务分支名称", locale)}
-                          <Input
-                            value={branch}
-                            maxLength={GIT_BRANCH_NAME_LIMIT}
-                            disabled={pending}
-                            onChange={(event) => setBranch(event.target.value)}
-                          />
-                        </label>
-                      </div>
-                    ) : (
-                      <p>{t("请先在原项目创建一次提交。", locale)}</p>
-                    )}
-                  </>
-                )}
-          </div>
-          <DialogFooter className="flex-row flex-wrap justify-end gap-2">
-            <Button
-              ref={close}
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onClick={() => changeOpen(false)}
-            >
-              {t("关闭", locale)}
-            </Button>
-            {selected && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  setSelected(undefined);
-                  setReview(undefined);
-                  setError("");
-                }}
-              >
-                {t("返回工作树", locale)}
-              </Button>
-            )}
             {error && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  if (selected) preview(selected);
-                  else void perform(load);
-                }}
-              >
-                {t("重新预览", locale)}
-              </Button>
-            )}
-            {selected && review && (
-              <>
+              <div className="grid gap-2">
+                <p
+                  role="alert"
+                  className="text-sm wrap-anywhere whitespace-pre-wrap text-destructive"
+                >
+                  {localizeError(error, locale)}
+                </p>
                 <Button
                   size="sm"
-                  variant="destructive"
-                  disabled={pending || Boolean(error || review.removeBlock)}
-                  onClick={() => apply("remove")}
+                  variant="outline"
+                  className="w-fit"
+                  disabled={pending}
+                  onClick={() => {
+                    if (selected) preview(selected);
+                    else void perform(load);
+                  }}
                 >
-                  {t(
-                    review.changes.length || review.omittedChanges
-                      ? "丢弃改动并移除"
-                      : "移除工作树",
-                    locale,
-                  )}
+                  {t("重新预览", locale)}
+                </Button>
+              </div>
+            )}
+            {confirmation && review && (
+              <>
+                <WorktreeRemainder report={review} />
+                {confirmationBlock && (
+                  <p role="status" className="text-sm wrap-anywhere text-muted-foreground">
+                    {t(confirmationBlock, locale)}
+                  </p>
+                )}
+              </>
+            )}
+            {selected && review && !confirmation && (
+              <>
+                <WorktreeRemainder report={review} collapseFiles />
+                {review.patch && (
+                  <Collapsible>
+                    <CollapsibleTrigger
+                      render={<Button size="sm" variant="ghost" className="group" />}
+                    >
+                      <ChevronRightIcon
+                        data-icon="inline-start"
+                        className="group-data-panel-open:rotate-90"
+                        aria-hidden="true"
+                      />
+                      {t("已提交差异", locale)}
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <CodeBlock size="sm">
+                        <CodeBlockContent tabIndex={0} className="max-h-56">
+                          {review.patch}
+                        </CodeBlockContent>
+                      </CodeBlock>
+                      {review.patchTruncated && (
+                        <p className="text-xs text-muted-foreground">
+                          {t("差异超过预览上限。可在工作树中查看完整差异。", locale)}
+                        </p>
+                      )}
+                    </CollapsibleContent>
+                  </Collapsible>
+                )}
+                {review.mergeBlock && (
+                  <p className="text-xs text-muted-foreground">{t(review.mergeBlock, locale)}</p>
+                )}
+                {review.removeBlock && review.removeBlock !== review.mergeBlock && (
+                  <p className="text-xs text-muted-foreground">{t(review.removeBlock, locale)}</p>
+                )}
+              </>
+            )}
+            {creating &&
+              options &&
+              (options.branches.length ? (
+                <form
+                  id={labelId + "-create"}
+                  className="grid min-w-0 gap-3 sm:grid-cols-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!pending && branch.trim()) create();
+                  }}
+                >
+                  <div className="grid min-w-0 content-start gap-1">
+                    <label id={labelId}>{t("基准分支", locale)}</label>
+                    <Select value={base} onValueChange={setBase} disabled={pending}>
+                      <SelectTrigger aria-labelledby={labelId} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {options.branches.map(({ name }) => (
+                            <SelectItem key={name} value={name}>
+                              {name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    {baseCommit && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {baseCommit.slice(0, 12)}
+                      </span>
+                    )}
+                  </div>
+                  <label className="grid min-w-0 content-start gap-1">
+                    {t("任务分支名称", locale)}
+                    <Input
+                      ref={branchField}
+                      value={branch}
+                      maxLength={GIT_BRANCH_NAME_LIMIT}
+                      disabled={pending}
+                      onChange={(event) => setBranch(event.target.value)}
+                    />
+                  </label>
+                </form>
+              ) : (
+                <p>{t("请先在原项目创建一次提交。", locale)}</p>
+              ))}
+            {!creating &&
+              !selected &&
+              options &&
+              (options.worktrees.length > 0 ? (
+                <ul aria-label={t("项目工作树", locale)}>
+                  {options.worktrees.map((worktree) => (
+                    <ResourceRow
+                      key={worktree.id}
+                      icon={<GitForkIcon />}
+                      name={worktree.branch}
+                      description={
+                        <>
+                          <p className="font-mono wrap-anywhere">{worktree.directory}</p>
+                          <p>{t("基准分支 {0}", locale, [worktree.baseBranch])}</p>
+                        </>
+                      }
+                      actions={
+                        <Button
+                          data-worktree-review={worktree.id}
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => {
+                            listScroll.current = body.current?.scrollTop ?? 0;
+                            preview(worktree.id);
+                          }}
+                        >
+                          {t("审查工作树…", locale)}
+                        </Button>
+                      }
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p role="status" className="py-3 text-sm text-muted-foreground">
+                  {t("暂无工作树", locale)}
+                </p>
+              ))}
+          </div>
+          <DialogFooter className="flex-row flex-wrap justify-end">
+            {confirmation && (
+              <>
+                <Button
+                  ref={cancelConfirmation}
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={backToReview}
+                >
+                  {t("取消", locale)}
                 </Button>
                 <Button
                   size="sm"
-                  disabled={pending || Boolean(error || review.mergeBlock)}
-                  onClick={() => apply("merge")}
+                  variant={confirmingRemoval ? "destructive" : "default"}
+                  disabled={pending || reviewBlocked || Boolean(confirmationBlock)}
+                  onClick={() => apply(confirmation)}
                 >
-                  {t("合并到 {0}", locale, [review.worktree.baseBranch])}
+                  {t(confirmingRemoval ? removalLabel : "确认合并", locale)}
                 </Button>
               </>
             )}
-            {!selected && options && (
+            {creating && (
+              <>
+                <Button size="sm" variant="outline" disabled={pending} onClick={backToList}>
+                  {t("取消", locale)}
+                </Button>
+                <Button
+                  form={labelId + "-create"}
+                  type="submit"
+                  size="sm"
+                  disabled={pending || !baseCommit || !branch.trim()}
+                >
+                  {t("创建工作树", locale)}
+                </Button>
+              </>
+            )}
+            {selected && !confirmation && (
+              <>
+                {review && (
+                  <>
+                    <Button
+                      ref={removeAction}
+                      variant="ghost"
+                      size="sm"
+                      disabled={pending || reviewBlocked || Boolean(review.removeBlock)}
+                      onClick={() => confirmAction("remove")}
+                    >
+                      {t("移除工作树…", locale)}
+                    </Button>
+                    <Button
+                      ref={mergeAction}
+                      variant="outline"
+                      size="sm"
+                      disabled={pending || reviewBlocked || Boolean(review.mergeBlock)}
+                      onClick={() => confirmAction("merge")}
+                    >
+                      {t("合并到 {0}…", locale, [review.worktree.baseBranch])}
+                    </Button>
+                  </>
+                )}
+                <Button
+                  size="sm"
+                  disabled={pending || Boolean(review?.unavailable)}
+                  onClick={() => openWorktree(selected)}
+                >
+                  {t("打开聊天", locale)}
+                </Button>
+              </>
+            )}
+            {!selected && !creating && (
               <Button
+                ref={close}
                 size="sm"
-                disabled={pending || !baseCommit || !branch.trim()}
-                onClick={create}
+                variant="outline"
+                disabled={pending}
+                focusableWhenDisabled
+                onClick={() => changeOpen(false)}
               >
-                {t("创建工作树", locale)}
+                {t("关闭", locale)}
               </Button>
             )}
           </DialogFooter>

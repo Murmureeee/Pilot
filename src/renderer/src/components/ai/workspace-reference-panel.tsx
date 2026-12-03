@@ -1,5 +1,11 @@
 // @env browser
-import { ArrowUpRightIcon, ChevronRightIcon, FileTextIcon, FolderIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowUpRightIcon,
+  ChevronRightIcon,
+  FileTextIcon,
+  FolderIcon,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -7,7 +13,22 @@ import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { WorkspaceReferenceLoad, WorkspaceReferenceTab } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
-import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
+
+import { ResourceRow } from "./resource-row";
+import { ReviewObjectHeader } from "./review-object-header";
+
+interface ReferenceTrailEntry {
+  reference: WorkspaceReferenceTab;
+  entryPath: string;
+  scrollTop: number;
+}
+
+interface ReferenceTrail {
+  root: WorkspaceReferenceTab;
+  current: WorkspaceReferenceTab;
+  parents: ReferenceTrailEntry[];
+  restore?: ReferenceTrailEntry;
+}
 
 function FileText({ text, line }: { text: string; line?: number }): JSX.Element {
   const lines = useMemo(() => text.replace(/\r\n?/g, "\n").split("\n"), [text]);
@@ -45,7 +66,7 @@ function FileText({ text, line }: { text: string; line?: number }): JSX.Element 
 
 export function WorkspaceReferencePanel({
   composerId,
-  reference,
+  reference: root,
   active,
 }: {
   composerId: string;
@@ -55,6 +76,10 @@ export function WorkspaceReferencePanel({
   const locale = useLocale();
   const [loaded, setLoaded] = useState<WorkspaceReferenceLoad | null>(null);
   const [retry, setRetry] = useState(0);
+  const [savedTrail, setTrail] = useState<ReferenceTrail>();
+  const trail = savedTrail?.root === root ? savedTrail : undefined;
+  const reference = trail?.current ?? root;
+  const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const lastPreview = useRef<WorkspaceReferenceLoad>(null);
   const { path, line, workingDirectory } = reference;
@@ -85,18 +110,51 @@ export function WorkspaceReferencePanel({
     const viewport = body.current;
     if (!active || !viewport || !current || lastPreview.current === current) return;
     lastPreview.current = current;
-    viewport.scrollTop = 0;
+    viewport.scrollTop = trail?.restore?.scrollTop ?? 0;
     viewport.scrollLeft = 0;
     const target = viewport.querySelector("[data-reference-line]");
     if (target)
       viewport.scrollTop =
         target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 24;
-  }, [active, current]);
+    if (trail?.restore) {
+      const entry = [
+        ...viewport.querySelectorAll<HTMLButtonElement>("[data-reference-entry]"),
+      ].find((button) => button.dataset.referenceEntry === trail.restore?.entryPath);
+      (entry ?? heading.current)?.focus({ preventScroll: true });
+    } else if (trail?.parents.length) {
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [active, current, trail]);
+
+  const parent = trail?.parents.at(-1);
 
   return (
     <div data-workspace-reference-panel className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex shrink-0 items-center gap-2 border-b border-border/65 bg-muted/40 px-3 py-2">
-        <h2 title={path} className="flex min-w-0 flex-1 items-center gap-2 text-[13px] font-medium">
+      <ReviewObjectHeader className="flex flex-wrap items-center gap-2">
+        {parent && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("返回上一级文件夹", locale)}
+            title={t("返回上一级文件夹", locale)}
+            onClick={() =>
+              setTrail({
+                root,
+                current: parent.reference,
+                parents: trail?.parents.slice(0, -1) ?? [],
+                restore: parent,
+              })
+            }
+          >
+            <ArrowLeftIcon aria-hidden="true" />
+          </Button>
+        )}
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          title={path}
+          className="flex min-w-0 flex-1 items-center gap-2 text-[13px] font-medium"
+        >
           <Icon aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="truncate">{title}</span>
         </h2>
@@ -119,7 +177,7 @@ export function WorkspaceReferencePanel({
             {t("在编辑器中打开", locale)}
           </Button>
         )}
-      </header>
+      </ReviewObjectHeader>
       <div
         ref={body}
         tabIndex={preview?.kind === "file" && preview.text ? 0 : undefined}
@@ -156,35 +214,46 @@ export function WorkspaceReferencePanel({
             </p>
           ))}
         {preview?.kind === "directory" && (
-          <ul className="space-y-0.5 p-2">
+          <ul className="px-3">
             {preview.entries.map((entry) => {
               const EntryIcon = entry.kind === "directory" ? FolderIcon : FileTextIcon;
               return (
-                <li key={entry.path}>
-                  <button
-                    type="button"
-                    title={entry.path}
-                    className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50"
-                    onClick={() =>
-                      useWorkspaceReferenceStore.getState().open({
-                        sessionId: reference.sessionId,
-                        workingDirectory,
-                        path: entry.path,
-                        kind: entry.kind,
-                      })
-                    }
-                  >
-                    <EntryIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    <span className="min-w-0 flex-1 truncate">{referenceName(entry.path)}</span>
-                    <ChevronRightIcon
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                  </button>
-                </li>
+                <ResourceRow
+                  key={entry.path}
+                  className="py-1"
+                  icon={<EntryIcon />}
+                  name={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title={entry.path}
+                      className="w-full min-w-0 justify-between px-1.5"
+                      data-reference-entry={entry.path}
+                      onClick={() =>
+                        setTrail({
+                          root,
+                          current: {
+                            sessionId: reference.sessionId,
+                            workingDirectory,
+                            path: entry.path,
+                            kind: entry.kind,
+                          },
+                          parents: [
+                            ...(trail?.parents ?? []),
+                            {
+                              reference,
+                              entryPath: entry.path,
+                              scrollTop: body.current?.scrollTop ?? 0,
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      <span className="truncate">{referenceName(entry.path)}</span>
+                      <ChevronRightIcon aria-hidden="true" className="text-muted-foreground" />
+                    </Button>
+                  }
+                />
               );
             })}
             {preview.entries.length === 0 && !preview.truncated && (

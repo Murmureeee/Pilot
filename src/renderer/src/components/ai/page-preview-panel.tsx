@@ -1,14 +1,22 @@
 // @env browser
 import type { WebviewTag } from "electron";
-import { CameraIcon, RotateCwIcon, TerminalIcon } from "lucide-react";
+import { CameraIcon, EllipsisIcon, RotateCwIcon, TerminalIcon } from "lucide-react";
 import { createElement, useCallback, useRef, useState, type FormEvent, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { IMAGE_ATTACHMENT_LIMIT } from "@shared/constants";
 import { PREVIEW_PARTITION } from "@shared/page-preview";
+
+import { ReviewObjectHeader } from "./review-object-header";
 
 export function PagePreviewPanel({
   composerId,
@@ -158,49 +166,90 @@ export function PagePreviewPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <form className="flex shrink-0 flex-col gap-2 border-b border-border/65 p-3" onSubmit={open}>
-        <label className="text-sm font-medium" htmlFor="page-preview-address">
-          {t("本机开发服务器地址", locale)}
-        </label>
-        <div className="flex items-center gap-1.5">
-          <Input
-            id="page-preview-address"
-            className="min-w-0 flex-1"
-            value={address}
-            onChange={(event) => {
-              setOpenError("");
-              setAddress(event.target.value);
-            }}
-            placeholder="http://localhost:5173"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={2048}
-            aria-invalid={Boolean(openError)}
-            aria-describedby={openError ? "page-preview-address-error" : undefined}
-          />
-          <Button type="submit" disabled={opening || !address.trim()}>
-            {t("打开页面", locale)}
-          </Button>
-          {opened && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={t("重新加载页面", locale)}
-              title={t("重新加载页面", locale)}
-              disabled={loading || opening}
-              onClick={() => view.current?.reload()}
-            >
-              <RotateCwIcon aria-hidden="true" />
+      <ReviewObjectHeader>
+        <form className="grid min-w-0 gap-2" onSubmit={open}>
+          <label
+            className={opened ? "sr-only" : "text-sm font-medium"}
+            htmlFor="page-preview-address"
+          >
+            {t("本机开发服务器地址", locale)}
+          </label>
+          <div className="flex items-center gap-1.5">
+            <Input
+              id="page-preview-address"
+              className="min-w-0 flex-1"
+              value={address}
+              onChange={(event) => {
+                setOpenError("");
+                setAddress(event.target.value);
+              }}
+              placeholder="http://localhost:5173"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={2048}
+              aria-invalid={Boolean(openError)}
+              aria-describedby={openError ? "page-preview-address-error" : undefined}
+            />
+            <Button type="submit" disabled={opening || !address.trim()}>
+              {t("打开页面", locale)}
             </Button>
+            {opened && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t("重新加载页面", locale)}
+                title={t("重新加载页面", locale)}
+                disabled={loading || opening}
+                onClick={() => view.current?.reload()}
+              >
+                <RotateCwIcon aria-hidden="true" />
+              </Button>
+            )}
+          </div>
+          {openError && (
+            <p id="page-preview-address-error" role="alert" className="text-xs text-destructive">
+              {localizeError(openError, locale)}
+            </p>
           )}
-        </div>
-        {openError && (
-          <p id="page-preview-address-error" role="alert" className="text-xs text-destructive">
-            {localizeError(openError, locale)}
+        </form>
+        {loaded && !loadError && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={sending || !canEdit}
+              onClick={() => void append(true)}
+            >
+              <CameraIcon aria-hidden="true" data-icon="inline-start" />
+              {t("将截图加入草稿", locale)}
+            </Button>
+            {messages && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button variant="ghost" size="icon-sm" />}
+                  aria-label={t("更多操作", locale)}
+                  title={t("更多操作", locale)}
+                  disabled={sending || !canEdit}
+                >
+                  <EllipsisIcon aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => void append(false)}>
+                    <TerminalIcon aria-hidden="true" />
+                    {t("将控制台错误加入草稿", locale)}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        )}
+        {reportError && (
+          <p role="alert" className="text-xs text-destructive">
+            {localizeError(reportError, locale)}
           </p>
         )}
-      </form>
+      </ReviewObjectHeader>
       {!opened && (
         <p className="px-3 py-4 text-xs text-muted-foreground">
           {t("在终端启动开发服务器，再输入地址打开页面。", locale)}
@@ -225,35 +274,6 @@ export function PagePreviewPanel({
           "aria-label": t("开发页面预览", locale),
           hidden: Boolean(loadError),
         })}
-      {loaded && !loadError && (
-        <div className="flex shrink-0 flex-col gap-2 border-t border-border/65 p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={sending || !canEdit}
-              onClick={() => void append(true)}
-            >
-              <CameraIcon aria-hidden="true" data-icon="inline-start" />
-              {t("将截图加入草稿", locale)}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={sending || !canEdit || !messages}
-              onClick={() => void append(false)}
-            >
-              <TerminalIcon aria-hidden="true" data-icon="inline-start" />
-              {t("将控制台错误加入草稿", locale)}
-            </Button>
-          </div>
-          {reportError && (
-            <p role="alert" className="text-xs text-destructive">
-              {localizeError(reportError, locale)}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }

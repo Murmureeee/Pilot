@@ -1,5 +1,13 @@
 // @env browser
 export const EN_MESSAGES: Record<string, string> = {
+  返回上一级文件夹: "Back to parent folder",
+  "剩余文件（{0}）": "Remaining files ({0})",
+  确认合并工作树: "Confirm worktree merge",
+  "创建工作树…": "Create worktree…",
+  暂无工作树: "No worktrees yet",
+  确认合并: "Confirm merge",
+  "移除工作树…": "Remove worktree…",
+  "合并到 {0}…": "Merge into {0}…",
   分支操作: "Branch actions",
   返回实时变更: "Back to live changes",
   "将 {0} 纳入提交": "Include {0} in commit",
