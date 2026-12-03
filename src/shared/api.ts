@@ -153,6 +153,7 @@ export interface PiApi {
     reference: WorkspaceReferenceRequest,
   ): Promise<WorkspaceReferencePreview>;
   agentAbort(run: RunRef): Promise<void>;
+  stopSubtask(run: RunRef, callId: string): Promise<boolean>;
   /** 清空排队中的插话（steer + followUp） */
   clearQueue(run: RunRef): Promise<void>;
   sessionNew(): Promise<Snapshot>;

@@ -72,6 +72,7 @@ import {
   MEMORY_TOOL_INSTRUCTIONS,
   PLAN_MODE_INSTRUCTIONS,
   PROJECT_INSTRUCTIONS_RETRY,
+  SUBTASK_CANCELLED,
   SUBTASK_INTERRUPTED,
 } from "./constants";
 import {
@@ -145,6 +146,7 @@ export class AgentRun {
   private suppliedScopes: ReadonlySet<string> = new Set();
   private readonly previousActions: ReadonlySet<string>;
   private readonly finishedTools = new Map<string, ApprovedToolResult>();
+  private readonly subtaskControllers = new Map<string, AbortController>();
   private readonly previewedFiles = new Map<string, FileApprovalBaseline>();
   private readonly commandObservations: GitCommandObservation[] = [];
   private readonly listedSkills: ReadonlyMap<string, SkillMeta>;
@@ -301,6 +303,14 @@ export class AgentRun {
     this.permissions.abortAll();
     this.finishProjectTrust();
     this.sendStatus("stopping");
+  }
+
+  stopSubtask(callId: string): boolean {
+    const controller = this.subtaskControllers.get(callId);
+    if (!controller || controller.signal.aborted || this.currentState.status === "stopping")
+      return false;
+    controller.abort(SUBTASK_CANCELLED);
+    return true;
   }
 
   async stopAndWait(): Promise<void> {
@@ -721,6 +731,7 @@ export class AgentRun {
       if (!this.scheduled && directory) {
         localTools.push(
           createSubtaskTool({
+            active: this.subtaskControllers,
             parent: agent,
             stream: streamFunction,
             subtaskModel: this.deps.subtaskModel,

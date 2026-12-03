@@ -29,7 +29,10 @@ import type { Snapshot, UiAgentEvent } from "../src/shared/contract";
 import { fixtureTitle } from "./model-fixture";
 
 vi.mock("electron", () => ({ safeStorage: {} }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function fixture(profile: string) {
   const project = join(realpathSync(profile), "project");
@@ -212,6 +215,16 @@ it.each([
     ]);
   },
 );
+
+function heldChild(signal: AbortSignal): AssistantMessageEventStream {
+  const stream = createAssistantMessageEventStream();
+  signal.addEventListener(
+    "abort",
+    () => stream.end(fauxAssistantMessage("", { stopReason: "aborted" })),
+    { once: true },
+  );
+  return stream;
+}
 
 it("runs two isolated subtasks and persists their steps and usage with the parent task", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtasks-"));
@@ -460,6 +473,220 @@ it("bounds a child loop and returns an actionable tool error to the parent", asy
   expect(subtasks(host.getSnapshot())).toMatchObject([
     { state: "error", error: SUBTASK_REQUESTS_EXHAUSTED, subtask: { status: "error" } },
   ]);
+});
+
+it("stops just the selected child and preserves completed steps and usage across reopen", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtask-one-stop-"));
+  const { host, project, model, reopen } = fixture(temp.path);
+  writeFileSync(join(project, "evidence.txt"), "Partial evidence");
+  const bothHeld = Promise.withResolvers<void>();
+  const held = new Map<string, { signal: AbortSignal; stream: AssistantMessageEventStream }>();
+  let parentResults: ToolResultMessage[] = [];
+  vi.spyOn(models, "resolveModel").mockReturnValue({
+    model,
+    streamFn: (_model, context, options) => {
+      const title = fixtureTitle(context);
+      if (title) return title;
+      if (asChild(context)) {
+        const question = context.messages.findLast((message) => message.role === "user");
+        const name = question ? messageText(question) : "";
+        if (!context.messages.some((message) => message.role === "toolResult")) {
+          return streamOf(
+            response(
+              [fauxToolCall("read_file", { path: "evidence.txt" }, { id: name + "-read" })],
+              15,
+              "toolUse",
+            ),
+          );
+        }
+        const signal = options!.signal!;
+        const stream = heldChild(signal);
+        held.set(name, { signal, stream });
+        if (held.size === 2) bothHeld.resolve();
+        return stream;
+      }
+      const results = context.messages.filter((message) => message.role === "toolResult");
+      if (results.length) {
+        parentResults = results;
+        return streamOf(response("The parent continued.", 17));
+      }
+      return streamOf(
+        response(
+          ["target", "sibling"].map((name) =>
+            fauxToolCall(RUN_SUBTASK_TOOL_NAME, { question: name }, { id: name }),
+          ),
+          10,
+          "toolUse",
+        ),
+      );
+    },
+  });
+  const draft = host.openProject(project);
+  const run = host.prompt("Research two independent questions");
+  try {
+    await bothHeld.promise;
+    const ref = host.getSnapshot().activeRuns[0]!;
+    const target = held.get("target")!;
+    const sibling = held.get("sibling")!;
+    expect(host.stopSubtask({ ...ref, runId: "obsolete" }, "target")).toBe(false);
+    expect(host.stopSubtask({ ...ref, sessionId: "elsewhere" }, "target")).toBe(false);
+    expect(host.stopSubtask(ref, "missing")).toBe(false);
+    expect(target.signal.aborted).toBe(false);
+    expect(host.stopSubtask(ref, "target")).toBe(true);
+    expect(host.stopSubtask(ref, "target")).toBe(false);
+    expect(target.signal.aborted).toBe(true);
+    expect(sibling.signal.aborted).toBe(false);
+    expect(host.hasActiveRun()).toBe(true);
+
+    sibling.stream.end(response("Sibling finding", 19));
+    await run;
+    expect(host.stopSubtask(ref, "sibling")).toBe(false);
+    expect(parentResults).toMatchObject([
+      { toolCallId: "target", isError: true },
+      { toolCallId: "sibling", isError: false, content: [{ text: "Sibling finding" }] },
+    ]);
+    const finished = host.getSnapshot();
+    expect(finished.usage.input).toBe(76);
+    const saved = reopen().loadSession(draft.composerId);
+    expect(saved.usage).toEqual(finished.usage);
+    expect(subtasks(saved)).toMatchObject([
+      {
+        callId: "target",
+        subtask: {
+          status: "stopped",
+          startedAt: expect.any(Number),
+          endedAt: expect.any(Number),
+          usage: { input: 15 },
+          steps: [
+            {
+              id: "target-read",
+              state: "success",
+              output: expect.stringContaining("Partial evidence"),
+            },
+          ],
+        },
+      },
+      { callId: "sibling", subtask: { status: "success", usage: { input: 34 } } },
+    ]);
+  } finally {
+    if (host.hasActiveRun()) await host.stopForExit();
+  }
+});
+
+it("times out a held child at two minutes and lets the parent delegate again", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtask-timeout-"));
+  const { host, project, model, reopen } = fixture(temp.path);
+  const waiting = Promise.withResolvers<AbortSignal>();
+  let timedOutResult: ToolResultMessage | undefined;
+  vi.spyOn(models, "resolveModel").mockReturnValue({
+    model,
+    streamFn: (_model, context, options) => {
+      const title = fixtureTitle(context);
+      if (title) return title;
+      const { messages } = context;
+      if (asChild(context)) {
+        const last = messages.at(-1);
+        if (last?.role === "user" && messageText(last) === "Deadline test") {
+          const signal = options!.signal!;
+          const stream = heldChild(signal);
+          waiting.resolve(signal);
+          return stream;
+        }
+        return streamOf(response("Another child completed.", 12));
+      }
+      const last = messages.at(-1);
+      if (last?.role === "toolResult") {
+        if (last.toolCallId !== "deadline") return streamOf(response("Parent continued."));
+        timedOutResult = last;
+        return streamOf(
+          response(
+            [fauxToolCall(RUN_SUBTASK_TOOL_NAME, { question: "Follow-up" }, { id: "follow-up" })],
+            10,
+            "toolUse",
+          ),
+        );
+      }
+      return streamOf(
+        response(
+          [fauxToolCall(RUN_SUBTASK_TOOL_NAME, { question: "Deadline test" }, { id: "deadline" })],
+          10,
+          "toolUse",
+        ),
+      );
+    },
+  });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const draft = host.openProject(project);
+  const run = host.prompt("Determine whether the child has a deadline");
+  try {
+    const signal = await waiting.promise;
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal.aborted).toBe(true);
+    await run;
+    expect(timedOutResult).toMatchObject({
+      toolCallId: "deadline",
+      isError: true,
+      content: [{ text: expect.stringContaining("超时") }],
+    });
+    expect(subtasks(reopen().loadSession(draft.composerId))).toMatchObject([
+      {
+        callId: "deadline",
+        subtask: {
+          status: "timed_out",
+          startedAt: expect.any(Number),
+          endedAt: expect.any(Number),
+        },
+      },
+      { callId: "follow-up", subtask: { status: "success" } },
+    ]);
+  } finally {
+    if (host.hasActiveRun()) await host.stopForExit();
+  }
+});
+
+it("bounds sequential delegations to six per parent run and resets on the next turn", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-subtask-run-budget-"));
+  const { host, project, model } = fixture(temp.path);
+  let childRequests = 0;
+  let rejected: ToolResultMessage | undefined;
+  vi.spyOn(models, "resolveModel").mockReturnValue({
+    model,
+    streamFn: (_model, context) => {
+      const title = fixtureTitle(context);
+      if (title) return title;
+      if (asChild(context)) {
+        childRequests++;
+        return streamOf(response("A child completed."));
+      }
+      const { messages } = context;
+      const last = messages.at(-1);
+      if (last?.role === "toolResult" && last.toolCallId === "delegation-7") {
+        rejected = last;
+        return streamOf(response("First run finished."));
+      }
+      if (last?.role === "toolResult" && last.toolCallId === "new-turn")
+        return streamOf(response("Second run finished."));
+      const callId =
+        last?.role === "user" && messageText(last) === "Start another turn"
+          ? "new-turn"
+          : "delegation-" +
+            (messages.filter((message) => message.role === "toolResult").length + 1);
+      const tool = fauxToolCall(RUN_SUBTASK_TOOL_NAME, { question: callId }, { id: callId });
+      return streamOf(response([tool], 10, "toolUse"));
+    },
+  });
+  host.openProject(project);
+  await host.prompt("Run a sequence of delegated questions");
+  expect(childRequests).toBe(6);
+  expect(rejected).toMatchObject({ toolCallId: "delegation-7", isError: true });
+  await host.prompt("Start another turn");
+  expect(childRequests).toBe(7);
+  expect(subtasks(host.getSnapshot()).at(-1)).toMatchObject({
+    callId: "new-turn",
+    subtask: { status: "success" },
+  });
 });
 
 it("redacts model credentials from a subtask error before reporting or saving it", async () => {

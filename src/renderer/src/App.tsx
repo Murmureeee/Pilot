@@ -547,6 +547,13 @@ export default function App(): JSX.Element {
                   />
                   {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
                   <ChatView
+                    onRetrySubtask={(question) => {
+                      if (composerId)
+                        editComposer({
+                          composerId,
+                          prompt: t("请重新委派以下只读调研问题：\n{0}", locale, [question]),
+                        });
+                    }}
                     workingDirectory={workingDirectory}
                     projectDirectory={projectDirectory}
                     shortcutRef={composerShortcuts}

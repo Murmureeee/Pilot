@@ -979,6 +979,10 @@ export class AgentHost {
     this.selectedRun(ref)?.stop();
   }
 
+  stopSubtask(ref: RunRef, callId: string): boolean {
+    return this.selectedRun(ref)?.stopSubtask(callId) ?? false;
+  }
+
   async stopForExit(): Promise<void> {
     const results = await Promise.allSettled(
       [...this.runs.values()].map(({ run }) => run.stopForExit()),

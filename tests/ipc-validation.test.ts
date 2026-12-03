@@ -73,6 +73,7 @@ const valid: Record<IpcChannel, unknown[]> = {
     { path: "src/报告.md", workingDirectory: "E:/projects/Pilot" },
   ],
   [IPC.agentAbort]: [run],
+  [IPC.agentStopSubtask]: [run, "subtask-call"],
   [IPC.agentResume]: [run],
   [IPC.agentCompact]: [sessionId],
   [IPC.agentClearQueue]: [run],

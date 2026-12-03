@@ -255,6 +255,7 @@ const inputs = {
   ]),
   [IPC.agentPreviewWorkspaceReference]: z.tuple([workspaceReference]),
   [IPC.agentAbort]: z.tuple([runRef]),
+  [IPC.agentStopSubtask]: z.tuple([runRef, z.string().trim().min(1).max(512)]),
   [IPC.agentResume]: z.tuple([runRef, z.boolean().optional()]),
   [IPC.agentCompact]: z.tuple([id, z.string().optional()]),
   [IPC.agentClearQueue]: z.tuple([runRef]),

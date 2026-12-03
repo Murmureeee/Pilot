@@ -8,7 +8,9 @@ import { MAX_SUBTASK_STEPS } from "./constants";
 const subtaskDetails = z.object({
   pilotSubtask: z.object({
     question: z.string(),
-    status: z.enum(["running", "success", "error", "stopped", "interrupted"]),
+    status: z.enum(["running", "success", "error", "stopped", "interrupted", "timed_out"]),
+    startedAt: z.number().nonnegative().optional(),
+    endedAt: z.number().nonnegative().optional(),
     steps: z
       .array(
         z.object({
@@ -48,6 +50,7 @@ export function finishSubtaskTrace(
   return {
     ...trace,
     status,
+    endedAt: trace.startedAt === undefined ? undefined : Date.now(),
     steps: trace.steps.map((step) =>
       step.state === "running" ? { ...step, state: "error", output: reason } : step,
     ),

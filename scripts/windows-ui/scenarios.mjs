@@ -2326,6 +2326,99 @@ export async function verifySubtasks(page, window, model, project) {
   assert.equal(readFileSync(join(project, "notes.txt"), "utf8"), evidence + "\n");
 }
 
+export async function verifySubtaskControls(page, model, project) {
+  const target = "Read the target evidence.";
+  const sibling = "Consider the sibling question.";
+  const remoteEvidence = "Recorded evidence for the stopped child.";
+  const conclusion = "The sibling completed independently.";
+  const answer = "The parent finished after the partial results.";
+  const openChild = (query, status) => page.locator(`[data-subtask-status="${status}"]`)
+    .filter({ hasText: query }).locator("xpath=ancestor::*[@data-slot='trace-collapsible'][1]");
+  const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
+  const lastUserText = ({ input }) => JSON.stringify(input.messages.findLast(({ role }) => role === "user")?.content);
+  writeFileSync(join(project, "evidence.txt"), remoteEvidence);
+  await page.evaluate(async ({ baseUrl, modelId }) => {
+    localStorage.setItem("pilot-locale", "en");
+    await window.pi.settingsSave({
+      providers: [{ id: "subtask-control-fixture", kind: "openai-compatible", name: "Subtask control fixture",
+        baseUrl, modelId, models: [{ id: modelId, name: "Subtask control test model" }] }],
+      activeProviderId: "subtask-control-fixture",
+    });
+    await window.pi.settingsSetNotificationsEnabled(false);
+  }, { baseUrl: model.baseUrl, modelId: model.modelId });
+  await page.reload();
+  await waitForProjectDraft(page, project);
+  await send(page, "Use two independent workers.");
+  const parent = await model.nextCompletion();
+  parent.write({ tool_calls: [target, sibling].map((question, index) => ({
+    index, id: "control-child-" + index, type: "function",
+    function: { name: "run_subtask", arguments: JSON.stringify({ question }) },
+  })) });
+  parent.finish("tool_calls");
+  const first = await model.nextCompletion();
+  const second = await model.nextCompletion();
+  const targetRequest = lastUserText(first)?.includes(target) ? first : second;
+  const siblingRequest = targetRequest === first ? second : first;
+  assert.ok(lastUserText(targetRequest)?.includes(target));
+  assert.ok(lastUserText(siblingRequest)?.includes(sibling));
+
+  sendTool(targetRequest, "control-child-read", "read_file", { path: "evidence.txt" }, {
+    prompt_tokens: 13, completion_tokens: 4, total_tokens: 17,
+  });
+  const held = await model.nextCompletion();
+  assert.match(held.input.messages.at(-1).content, /Recorded evidence/);
+  const targetRunning = openChild(target, "running");
+  const siblingRunning = openChild(sibling, "running");
+  await siblingRunning.locator("[data-stop-subtask]").waitFor();
+  await targetRunning.getByText("Subtask usage 17 tokens", { exact: true }).waitFor();
+  await targetRunning.locator("[data-stop-subtask]").press("Enter");
+  await held.waitForClose();
+  const stopped = openChild(target, "stopped");
+  await stopped.waitFor();
+  await siblingRunning.waitFor();
+  assert.equal((await snapshot()).activeRuns.length, 1);
+
+  siblingRequest.write({ content: conclusion });
+  siblingRequest.finish();
+  const reply = await model.nextCompletion();
+  const results = reply.input.messages.filter(({ role }) => role === "tool");
+  assert.equal(results.length, 2);
+  assert.ok(results.some(({ content }) => content === conclusion));
+  assert.ok(!JSON.stringify(results).includes(remoteEvidence));
+  reply.write({ content: answer });
+  reply.finish();
+  await page.getByText(answer, { exact: true }).waitFor();
+  await button(page, "Send").waitFor();
+  const finished = await snapshot();
+
+  await page.reload();
+  await button(page, "Delegated 2 subtasks").press("Enter");
+  await stopped.waitFor();
+  await stopped.getByText("Read file evidence.txt").waitFor();
+  assert.deepEqual((await snapshot()).usage, finished.usage);
+  assert.equal(await stopped.locator("[data-stop-subtask]").count(), 0);
+  assert.equal(await stopped.locator("[data-retry-subtask]").count(), 0);
+
+  const failedQuestion = "Check one more question.";
+  await send(page, "Run one more subtask.");
+  sendTool(await model.nextCompletion(), "control-child-empty", "run_subtask", { question: failedQuestion });
+  const failedChild = await model.nextCompletion();
+  failedChild.finish();
+  const failedReply = await model.nextCompletion();
+  failedReply.write({ content: "The subtask returned no findings." });
+  failedReply.finish();
+  await button(page, "Send").waitFor();
+  const failed = openChild(failedQuestion, "error");
+  const draft = "Keep these draft words.";
+  await editor(page).fill(draft);
+  await failed.locator("[data-retry-subtask]").press("Enter");
+  await page.waitForFunction(([existing, question]) => {
+    const field = document.querySelector("[data-composer-editor]");
+    return document.activeElement === field && field.innerText.startsWith(existing) && field.innerText.includes(question);
+  }, [draft, failedQuestion]);
+  assert.equal((await snapshot()).activeRuns.length, 0);
+}
+
 export async function verifyGitWorktrees(page, window, model, project) {
   const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
   await page.evaluate(async ({ baseUrl, modelId }) => {

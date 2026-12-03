@@ -254,6 +254,7 @@ export interface SubtaskProgress {
 }
 
 export interface SubtaskToolOptions {
+  active: Map<string, AbortController>;
   parent: Agent;
   stream: StreamFn;
   subtaskModel?: SubtaskModelResolution;

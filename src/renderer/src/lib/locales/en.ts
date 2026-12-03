@@ -1135,6 +1135,18 @@ export const EN_MESSAGES: Record<string, string> = {
   读取文件: "Read file",
   写入文件: "Write file",
   子任务: "Subtask",
+  停止子任务: "Stop subtask",
+  "正在停止子任务…": "Stopping subtask…",
+  "超时 {0}": "Timed out {0}",
+  "子任务耗时 {0}": "Subtask duration {0}",
+  将调研问题加入草稿: "Add research question to draft",
+  "请重新委派以下只读调研问题：\n{0}": "Delegate this read-only research question again:\n{0}",
+  "用户已停止此子任务。请使用已取得的结果继续。":
+    "The user stopped this subtask. Continue with the available results.",
+  "子任务已超时。请缩小调研范围后重试。":
+    "The subtask timed out. Narrow the question and try again.",
+  "本次任务已达到子任务委派上限。请使用已取得的结果继续。":
+    "This run reached its delegation limit. Continue with the available results.",
   子任务步骤: "Subtask steps",
   "子任务用量 {0} token": "Subtask usage {0} tokens",
   "使用 {0}（{1}）": "Used {0} ({1})",

@@ -45,6 +45,7 @@ export const IPC = {
   agentResolveDroppedPaths: "agent:resolve-dropped-paths",
   agentPreviewWorkspaceReference: "agent:preview-workspace-reference",
   agentAbort: "agent:abort",
+  agentStopSubtask: "agent:stop-subtask",
   agentClearQueue: "agent:clear-queue",
   agentGetSnapshot: "agent:get-snapshot",
   sessionNew: "session:new",
@@ -313,7 +314,9 @@ export type SubtaskStep = {
 
 export type SubtaskTrace = {
   question: string;
-  status: "running" | "success" | "error" | "stopped" | "interrupted";
+  status: "running" | "success" | "error" | "stopped" | "interrupted" | "timed_out";
+  startedAt?: number;
+  endedAt?: number;
   steps: SubtaskStep[];
   usageModel?: { provider: string; model: string };
   usage: UsageTotals & { costTotal: number };

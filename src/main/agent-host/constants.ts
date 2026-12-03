@@ -71,6 +71,11 @@ export const SESSION_TITLE_MAX_TOKENS = 64;
 export const SESSION_TITLE_TIMEOUT = 12_000;
 
 export const MAX_CONCURRENT_SUBTASKS = 2;
+export const MAX_SUBTASKS_PER_RUN = 6;
+export const SUBTASK_TIMEOUT_MS = 120_000;
+export const SUBTASK_TIMEOUT = "子任务已超时。请缩小调研范围后重试。";
+export const SUBTASK_CANCELLED = "用户已停止此子任务。请使用已取得的结果继续。";
+export const SUBTASK_RUN_LIMIT = "本次任务已达到子任务委派上限。请使用已取得的结果继续。";
 export const MAX_SUBTASK_REQUESTS = 6;
 export const MAX_SUBTASK_STEPS = 24;
 export const SUBTASK_QUESTION_LIMIT = 2_000;

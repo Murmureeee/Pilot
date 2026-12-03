@@ -40,6 +40,7 @@ export function AssistantReply({
   hasActiveRun,
   hasLaterMessages,
   findLocation,
+  onRetrySubtask,
 }: {
   messages: UiMessage[];
   sessionId: string | null;
@@ -50,6 +51,7 @@ export function AssistantReply({
   hasActiveRun: boolean;
   hasLaterMessages: boolean;
   findLocation?: TranscriptLocation;
+  onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
   const target = findLocation && transcriptPartKey(findLocation.messageId, findLocation.partIndex);
@@ -107,6 +109,7 @@ export function AssistantReply({
           <ToolTrace
             part={part}
             replyId={replyId}
+            onRetrySubtask={onRetrySubtask}
             searchField={location === target ? findLocation?.field : undefined}
           />
         )}
@@ -133,6 +136,16 @@ export function AssistantReply({
         }
         const parts = segment.entries.map(({ part }) => part);
         const calls = parts.flatMap((part) => (part.type === "tool" ? [part] : []));
+        const failures = calls.filter(
+          ({ state, subtask }) =>
+            state === "error" && subtask?.status !== "stopped" && subtask?.status !== "interrupted",
+        );
+        const needsSubtaskReview = calls.some(
+          ({ subtask }) =>
+            subtask?.status === "error" ||
+            subtask?.status === "timed_out" ||
+            subtask?.status === "interrupted",
+        );
         const steps = segment.entries.map(step);
         return (
           <Trace key={segment.entries[0].key} data-reply-activity>
@@ -140,9 +153,9 @@ export function AssistantReply({
             {calls.length > 1 ? (
               <StepGroup
                 counts={stepCounts(parts)}
-                failed={calls.filter((call) => call.state === "error").length}
+                failed={failures.length}
                 // 后面还没有正文时，这组步骤就是当前进度或最终结果，保持展开。
-                autoOpen={index === segments.length - 1}
+                autoOpen={index === segments.length - 1 || needsSubtaskReview}
                 reveal={segment.entries.some(({ location }) => location === target)}
               >
                 {steps}

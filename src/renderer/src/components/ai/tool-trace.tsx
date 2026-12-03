@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type JSX } from "react";
 
+import { Button } from "@renderer/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block";
 import {
   Trace,
@@ -25,11 +26,11 @@ import {
 } from "@renderer/components/ui/trace";
 import { PERMISSION_DECISIONS } from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
-import { displayProviderName, t, useLocale } from "@renderer/lib/i18n";
+import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
 import { parseToolFailure, stackDisplayPath } from "@renderer/lib/tool-trace";
 import type { ToolFailure } from "@renderer/lib/types";
-import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
+import { selectCurrentRun, selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { showFileChanges } from "@renderer/stores/review";
 import { HOOK_TRACE_TOOL, RUN_SUBTASK_TOOL_NAME, TURN_HOOK_TRACE_TOOL } from "@shared/constants";
 import type { FileChangeSummary, SubtaskTrace, TranscriptLocation, UiPart } from "@shared/contract";
@@ -160,20 +161,63 @@ function FailureDetails({
   );
 }
 
-function SubtaskDetails({ trace }: { trace: SubtaskTrace }): JSX.Element {
+function SubtaskDetails({
+  trace,
+  callId,
+  onRetrySubtask,
+}: {
+  trace: SubtaskTrace;
+  callId: string;
+  onRetrySubtask?(question: string): void;
+}): JSX.Element {
   const locale = useLocale();
   const { usageModel } = trace;
   const provider = useAgentStore((state) =>
     state.settings?.providers.find(({ id }) => id === usageModel?.provider),
   );
   const providerName = provider ? displayProviderName(provider, locale) : usageModel?.provider;
+  const run = useAgentStore((state) =>
+    trace.status === "running" ? selectCurrentRun(state) : undefined,
+  );
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState("");
   const { input, output, cacheRead, cacheWrite } = trace.usage;
   const tokens = input + output + cacheRead + cacheWrite;
+  const retryable = ["error", "interrupted", "timed_out"].includes(trace.status);
+  const stop = async (): Promise<void> => {
+    if (!run || stopping) return;
+    setStopping(true);
+    setStopError("");
+    try {
+      if (!(await window.pi.stopSubtask({ sessionId: run.sessionId, runId: run.runId }, callId)))
+        setStopping(false);
+    } catch (error) {
+      setStopping(false);
+      setStopError(localizeError(String(error), locale));
+    }
+  };
   return (
     <div data-subtask-trace className="grid min-w-0 gap-2">
       {usageModel && (
         <p data-subtask-model className="text-xs wrap-anywhere text-muted-foreground">
           {t("使用 {0}（{1}）", locale, [usageModel.model, providerName || usageModel.provider])}
+        </p>
+      )}
+      {run && (
+        <Button
+          data-stop-subtask
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          disabled={stopping || run.status === "stopping"}
+          onClick={() => void stop()}
+        >
+          {t(stopping ? "正在停止子任务…" : "停止子任务", locale)}
+        </Button>
+      )}
+      {run && stopError && (
+        <p role="alert" className="text-xs text-destructive">
+          {stopError}
         </p>
       )}
       {trace.steps.length > 0 && (
@@ -195,6 +239,24 @@ function SubtaskDetails({ trace }: { trace: SubtaskTrace }): JSX.Element {
         <p data-subtask-usage className="text-xs text-muted-foreground">
           {t("子任务用量 {0} token", locale, [tokens])}
         </p>
+      )}
+      {trace.startedAt !== undefined && trace.endedAt !== undefined && (
+        <p className="text-xs text-muted-foreground">
+          {t("子任务耗时 {0}", locale, [
+            formatDuration(Math.max(0, trace.endedAt - trace.startedAt), locale),
+          ])}
+        </p>
+      )}
+      {retryable && onRetrySubtask && (
+        <Button
+          data-retry-subtask
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          onClick={() => onRetrySubtask(trace.question)}
+        >
+          {t("将调研问题加入草稿", locale)}
+        </Button>
       )}
     </div>
   );
@@ -239,10 +301,12 @@ export function ToolTrace({
   part,
   searchField,
   replyId,
+  onRetrySubtask,
 }: {
   part: Extract<UiPart, { type: "tool" }>;
   searchField?: TranscriptLocation["field"];
   replyId?: string;
+  onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
   const [open, setOpen] = useState<boolean | null>(null);
@@ -266,18 +330,21 @@ export function ToolTrace({
   const target = shell && input.preview ? input.preview : action;
   const stopped = part.subtask?.status === "stopped";
   const interrupted = part.subtask?.status === "interrupted";
+  const timedOut = part.subtask?.status === "timed_out";
   const title =
     stopped || interrupted
       ? t(stopped ? "已停止 {0}" : "已中断 {0}", locale, [target])
-      : failure
-        ? t("失败 {0}", locale, [subtask || hook ? target : t(failure.summary, locale)])
-        : part.state === "pending"
-          ? t("等待执行 {0}", locale, [target])
-          : part.state === "running"
-            ? t("正在执行 {0}", locale, [target])
-            : shell && input.preview
-              ? t("运行了 {0}", locale, [input.preview])
-              : action;
+      : timedOut
+        ? t("超时 {0}", locale, [target])
+        : failure
+          ? t("失败 {0}", locale, [subtask || hook ? target : t(failure.summary, locale)])
+          : part.state === "pending"
+            ? t("等待执行 {0}", locale, [target])
+            : part.state === "running"
+              ? t("正在执行 {0}", locale, [target])
+              : shell && input.preview
+                ? t("运行了 {0}", locale, [input.preview])
+                : action;
   const ToolIcon = Object.hasOwn(TOOL_ICONS, part.toolName)
     ? TOOL_ICONS[part.toolName as keyof typeof TOOL_ICONS]
     : PlugIcon;
@@ -327,7 +394,11 @@ export function ToolTrace({
     input.details && (failure || input.details !== input.preview || input.details.includes("\n"));
   // 命令运行时跟着输出展开，成功后收起；失败始终展开。用户手动开合过就以用户为准。
   const autoOpen = Boolean(
-    failure || part.subtask?.status === "running" || (shell && output && part.state === "running"),
+    failure ||
+    timedOut ||
+    interrupted ||
+    part.subtask?.status === "running" ||
+    (shell && output && part.state === "running"),
   );
   return (
     <TraceCollapsible open={Boolean(searchField) || (open ?? autoOpen)} onOpenChange={setOpen}>
@@ -369,7 +440,13 @@ export function ToolTrace({
               {t("在常规设置中修正该项目的钩子，再重试。", locale)}
             </p>
           )}
-          {part.subtask && <SubtaskDetails trace={part.subtask} />}
+          {part.subtask && (
+            <SubtaskDetails
+              trace={part.subtask}
+              callId={part.callId}
+              onRetrySubtask={onRetrySubtask}
+            />
+          )}
           {!part.subtask && (failure || output) && showArguments && (
             <ToolDetails
               title={t(shell || hook ? "命令" : "参数", locale)}

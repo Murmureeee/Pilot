@@ -9,18 +9,23 @@ import type { SubtaskStep, SubtaskTrace } from "@shared/contract";
 import { RUN_SUBTASK_TOOL_NAME } from "../../../shared/constants";
 import {
   MAX_CONCURRENT_SUBTASKS,
+  MAX_SUBTASKS_PER_RUN,
   MAX_SUBTASK_REQUESTS,
   MAX_SUBTASK_STEPS,
   SUBTASK_CONCLUSION_LIMIT,
+  SUBTASK_CANCELLED,
   SUBTASK_CONCURRENCY_EXHAUSTED,
   SUBTASK_EMPTY_CONCLUSION,
   SUBTASK_EMPTY_QUESTION,
   SUBTASK_MODEL_FAILURE,
   SUBTASK_QUESTION_LIMIT,
   SUBTASK_REQUESTS_EXHAUSTED,
+  SUBTASK_RUN_LIMIT,
   SUBTASK_STEP_OUTPUT_LIMIT,
   SUBTASK_STOPPED,
   SUBTASK_SYSTEM_PROMPT,
+  SUBTASK_TIMEOUT,
+  SUBTASK_TIMEOUT_MS,
 } from "../constants";
 import { accumulateUsage, assistantUsage } from "../context-compaction";
 import { loadProjectInstructions, ProjectInstructionScopes } from "../project-instructions";
@@ -42,7 +47,7 @@ export function createSubtaskTool(options: SubtaskToolOptions): AgentTool<typeof
   const tools = options.tools.filter(
     ({ name }) => name === "read_file" || name === "glob" || name === "grep",
   );
-  let active = 0;
+  let started = 0;
   return {
     name: RUN_SUBTASK_TOOL_NAME,
     label: TOOL_LABELS[RUN_SUBTASK_TOOL_NAME],
@@ -51,18 +56,31 @@ export function createSubtaskTool(options: SubtaskToolOptions): AgentTool<typeof
       "Use it to investigate complex or independent questions. Include the relevant paths and task context.",
       "It uses local project read and search tools and returns a concise conclusion with evidence.",
       "You can start at most two subtasks concurrently.",
+      "If the user stops a subtask, continue with the available results rather than delegating the same question again.",
     ].join(" "),
     parameters,
     execute: async (callId, input, toolSignal): Promise<AgentToolResult> => {
       const question = input.question.trim();
       if (!question) throw new Error(SUBTASK_EMPTY_QUESTION);
-      if (active >= MAX_CONCURRENT_SUBTASKS) throw new Error(SUBTASK_CONCURRENCY_EXHAUSTED);
-      const signal = toolSignal ? AbortSignal.any([options.signal, toolSignal]) : options.signal;
-      active++;
+      options.signal.throwIfAborted();
+      toolSignal?.throwIfAborted();
+      if (options.active.size >= MAX_CONCURRENT_SUBTASKS || options.active.has(callId))
+        throw new Error(SUBTASK_CONCURRENCY_EXHAUSTED);
+      if (started >= MAX_SUBTASKS_PER_RUN) throw new Error(SUBTASK_RUN_LIMIT);
+      const controller = new AbortController();
+      const signal = AbortSignal.any([
+        controller.signal,
+        options.signal,
+        ...(toolSignal ? [toolSignal] : []),
+      ]);
+      const timeout = setTimeout(() => controller.abort(SUBTASK_TIMEOUT), SUBTASK_TIMEOUT_MS);
+      options.active.set(callId, controller);
+      started++;
       try {
         return await runSubtask(callId, question, tools, signal, options);
       } finally {
-        active--;
+        clearTimeout(timeout);
+        options.active.delete(callId);
       }
     },
   };
@@ -91,6 +109,7 @@ async function runSubtask(
   let trace: SubtaskTrace = {
     question,
     status: "running",
+    startedAt: Date.now(),
     steps: [],
     usageModel: failure ? undefined : { provider: model.provider, model: model.id },
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0 },
@@ -189,14 +208,21 @@ async function runSubtask(
     if (!text) throw new Error(SUBTASK_EMPTY_CONCLUSION);
     conclusion = truncate(redact(text), SUBTASK_CONCLUSION_LIMIT);
   } catch (error) {
+    const timedOut = signal.aborted && signal.reason === SUBTASK_TIMEOUT;
     const text = signal.aborted
-      ? SUBTASK_STOPPED
+      ? timedOut || signal.reason === SUBTASK_CANCELLED
+        ? String(signal.reason)
+        : SUBTASK_STOPPED
       : truncate(
           redact(error instanceof Error ? error.message : String(error)),
           SUBTASK_STEP_OUTPUT_LIMIT,
         );
     report(callId, {
-      trace: finishSubtaskTrace(trace, signal.aborted ? "stopped" : "error", text),
+      trace: finishSubtaskTrace(
+        trace,
+        timedOut ? "timed_out" : signal.aborted ? "stopped" : "error",
+        text,
+      ),
       text,
     });
     throw new Error(text, { cause: error });

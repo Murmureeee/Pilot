@@ -13,6 +13,11 @@ describe("IPC contract", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it("addresses subtask stop separately from parent abort", () => {
+    expect(IPC.agentStopSubtask).toBe("agent:stop-subtask");
+    expect(IPC.agentAbort).toBe("agent:abort");
+  });
+
   it("separates scheduled task maintenance from execution", () => {
     expect(IPC.scheduledTasksList).toBe("settings:scheduled-tasks-list");
     expect(IPC.scheduledTasksSave).toBe("settings:scheduled-tasks-save");

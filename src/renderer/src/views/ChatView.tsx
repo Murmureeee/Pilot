@@ -73,12 +73,14 @@ export function ChatView({
   shortcutRef,
   showStopHint,
   commands,
+  onRetrySubtask,
 }: {
   workingDirectory: string | null;
   projectDirectory: string | null;
   shortcutRef: Ref<ComposerShortcuts>;
   showStopHint: boolean;
   commands: readonly WorkbenchCommand[];
+  onRetrySubtask(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
   const messages = useAgentStore((s) => s.messages);
@@ -323,6 +325,7 @@ export function ChatView({
                               </>
                             ) : (
                               <AssistantReply
+                                onRetrySubtask={dockBlocked ? undefined : onRetrySubtask}
                                 messages={row.messages}
                                 sessionId={sessionId}
                                 composerId={composerId}

@@ -66,6 +66,7 @@ import {
   verifyStreamingReply,
   verifyStorageUpgradeNotice,
   verifySubtasks,
+  verifySubtaskControls,
   verifyUnsentDraft,
   verifyVersionedStorage,
   verifyWebTools,
@@ -188,6 +189,18 @@ async function runParallelSessionScene() {
       verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
     );
   }, parallelProjects[0]);
+}
+
+async function runSubtaskControlScene() {
+  const profile = join(scratch, "subtask-control-profile");
+  const project = join(scratch, "subtask-control-project");
+  mkdirSync(profile);
+  mkdirSync(project);
+  await withApp(profile, async (page) => {
+    await runScene("Stop one subtask, finish its sibling, and reuse the saved question", () =>
+      verifySubtaskControls(page, model, project),
+    );
+  }, project);
 }
 
 async function runProjectExtensionScene() {
@@ -513,6 +526,10 @@ try {
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
+  else if (process.argv.includes("--subtask-controls")) {
+    model = await startModelFixture();
+    await runSubtaskControlScene();
+  }
   else if (process.argv.includes("--pending-actions")) {
     model = await startModelFixture();
     await runParallelSessionScene();

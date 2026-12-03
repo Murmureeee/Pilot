@@ -69,6 +69,7 @@ const api: PiApi = {
   previewWorkspaceReference: (reference) =>
     ipcRenderer.invoke(IPC.agentPreviewWorkspaceReference, reference),
   agentAbort: (run) => ipcRenderer.invoke(IPC.agentAbort, run),
+  stopSubtask: (run, callId) => ipcRenderer.invoke(IPC.agentStopSubtask, run, callId),
   clearQueue: (run) => ipcRenderer.invoke(IPC.agentClearQueue, run),
   sessionNew: () => ipcRenderer.invoke(IPC.sessionNew),
   sessionSaveDraft: (composerId, draft) =>
