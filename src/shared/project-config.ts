@@ -1,8 +1,18 @@
 // @env all
 import type { AfterTurnVerification, ToolRule, VerificationKind } from "./contract";
+import type { GitPluginSource } from "./imports";
 import type { McpOAuthInfo, McpTransportConfig } from "./mcp";
 
 export const PROJECT_CONFIG_FILE = ".pilot/config.json";
+
+export type ProjectExtensionSource = Omit<GitPluginSource, "ref" | "sha"> & { sha: string };
+
+export interface ProjectExtensionInfo {
+  id: string;
+  source: ProjectExtensionSource;
+  status: "missing" | "installed" | "version-mismatch";
+  installedRevision?: string;
+}
 
 export type ProjectConfigIssueReason =
   | "unreadable"
@@ -48,6 +58,7 @@ export type ProjectTrustDecision = "trust" | "skip";
 export type ProjectTrustState = "not-needed" | "trusted" | "changed" | "untrusted";
 
 export interface ProjectConfigInfo extends ProjectConfigSummary {
+  extensions: ProjectExtensionInfo[];
   trust: ProjectTrustState;
   hasSavedTrust: boolean;
   revision: string;

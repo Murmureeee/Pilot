@@ -2664,6 +2664,78 @@ async function openProjectConfiguration(page, locale) {
   return { trigger, dialog };
 }
 
+export async function verifyProjectExtensions(page, window, project, repository) {
+  const git = (args) => execFileSync("git", args, { cwd: repository, encoding: "utf8" }).trim();
+  const commit = (text) => {
+    writeFileSync(join(repository, "skills", "project-review", "SKILL.md"),
+      "---\nname: project-review\ndescription: Review the project.\n---\n" + text);
+    git(["add", "."]);
+    git(["-c", "user.name=Pilot UI", "-c", "user.email=pilot@example.test", "commit", "-qm", text]);
+    return git(["rev-parse", "HEAD"]);
+  };
+  mkdirSync(repository);
+  git(["init", "-q", "--template="]);
+  mkdirSync(join(repository, "skills", "project-review"), { recursive: true });
+  mkdirSync(join(project, ".pilot"));
+  const original = commit("Original review");
+  const updated = commit("Updated review");
+  const location = pathToFileURL(repository).href;
+  const declare = (sha) => {
+    writeFileSync(join(project, ".pilot", "config.json"), JSON.stringify({
+      extensions: [{ repository: location, skill: "project-review", sha }],
+    }));
+  };
+  declare(original);
+  await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await waitForProjectDraft(page, project);
+  await resize(page, window, narrow);
+
+  const trigger = button(page, "More actions");
+  await trigger.press("Enter");
+  await page.getByRole("menuitem", { name: "Project configuration…", exact: true }).press("Enter");
+  const config = page.getByRole("dialog", { name: "Project configuration", exact: true });
+  const row = (status) => config.locator('[data-project-extension="' + status + '"]');
+  const missing = row("missing");
+  await missing.getByText("Declared commit " + original, { exact: true }).waitFor();
+  await missing.getByText(location, { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pi.importedPlugins()), []);
+
+  const preview = page.getByRole("dialog", { name: "Install skill", exact: true });
+  const previewMissing = button(missing, "Preview extension…");
+  await previewMissing.press("Enter");
+  await preview.getByRole("heading", { name: "project-review", exact: true }).and(page.locator(":focus")).waitFor();
+  await preview.getByText("skills/project-review", { exact: true }).waitFor();
+  await assertFits(preview);
+  await assertFits(button(preview, "Confirm installation"));
+  await page.keyboard.press("Escape");
+  await preview.waitFor({ state: "hidden" });
+  await previewMissing.and(page.locator(":focus")).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pi.importedPlugins()), []);
+
+  await previewMissing.press("Enter");
+  await button(preview, "Confirm installation").press("Enter");
+  await row("installed").getByText("Declared commit " + original, { exact: true }).waitFor();
+  const [first] = await page.evaluate(() => window.pi.importedPlugins());
+  assert.equal(first.revision, original);
+  assert.equal(first.enabled, "none");
+
+  declare(updated);
+  await button(config, "Refresh project configuration").press("Enter");
+  const mismatch = row("version-mismatch");
+  await mismatch.getByText("Installed commit " + original, { exact: true }).waitFor();
+  await mismatch.getByText("Declared commit " + updated, { exact: true }).waitFor();
+  await button(mismatch, "Preview extension…").press("Enter");
+  await preview.locator("summary").filter({ hasText: "SKILL.md" }).waitFor();
+  await button(preview, "Install update").press("Enter");
+  await row("installed").getByText("Declared commit " + updated, { exact: true }).waitFor();
+  const installed = await page.evaluate(() => window.pi.importedPlugins());
+  assert.deepEqual(installed.map(({ id, revision, enabled }) => ({ id, revision, enabled })), [
+    { id: first.id, revision: updated, enabled: "none" },
+  ]);
+}
+
 export async function verifyProjectConfiguration(page, window, model, project) {
   const marker = join(project, "mcp-start.txt");
   const log = join(project, "verification.log");

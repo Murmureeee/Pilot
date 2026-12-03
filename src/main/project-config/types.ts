@@ -2,6 +2,7 @@
 import type { VerificationKind } from "@shared/contract";
 import type {
   ProjectConfigIssue,
+  ProjectExtensionSource,
   ProjectMcpServerSummary,
   ProjectTrustRequest,
 } from "@shared/project-config";
@@ -21,6 +22,7 @@ export interface ProjectConfig {
   directory: string;
   files: string[];
   servers: ProjectMcpServer[];
+  extensions: ProjectExtensionSource[];
   rules: ProjectRuleEntry[];
   verification: Partial<Record<VerificationKind, string>>;
   afterTurn?: VerificationKind;

@@ -161,6 +161,10 @@ const api: PiApi = {
   sessionInstructionSources: (composerId) =>
     ipcRenderer.invoke(IPC.sessionInstructionSources, composerId),
   sessionProjectConfig: (composerId) => ipcRenderer.invoke(IPC.sessionProjectConfig, composerId),
+  sessionPreviewProjectExtension: (composerId, extensionId) =>
+    ipcRenderer.invoke(IPC.sessionPreviewProjectExtension, composerId, extensionId),
+  sessionInstallProjectExtension: (composerId, extensionId, token) =>
+    ipcRenderer.invoke(IPC.sessionInstallProjectExtension, composerId, extensionId, token),
   sessionSetProjectTrust: (composerId, directory, revision) =>
     ipcRenderer.invoke(IPC.sessionSetProjectTrust, composerId, directory, revision),
   sessionPreviewMemory: (composerId, directory, scope, text) =>

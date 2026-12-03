@@ -146,6 +146,8 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionPersona]: [sessionId, null],
   [IPC.sessionInstructionSources]: [sessionId],
   [IPC.sessionProjectConfig]: [sessionId],
+  [IPC.sessionPreviewProjectExtension]: [sessionId, pluginId],
+  [IPC.sessionInstallProjectExtension]: [sessionId, pluginId, pluginId],
   [IPC.sessionSetProjectTrust]: [sessionId, "E:/project", "a".repeat(64)],
   [IPC.sessionPreviewMemory]: [sessionId, "E:/project", "project", "Use pnpm."],
   [IPC.sessionSaveMemory]: [sessionId, run.runId],

@@ -98,6 +98,8 @@ export const IPC = {
   sessionPersona: "session:persona",
   sessionInstructionSources: "session:instruction-sources",
   sessionProjectConfig: "session:project-config",
+  sessionPreviewProjectExtension: "session:preview-project-extension",
+  sessionInstallProjectExtension: "session:install-project-extension",
   sessionSetProjectTrust: "session:set-project-trust",
   sessionPreviewMemory: "session:preview-memory",
   sessionSaveMemory: "session:save-memory",

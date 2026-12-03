@@ -47,6 +47,7 @@ import {
   verifyPlanExecution,
   verifyPluginPackages,
   verifyProjectConfiguration,
+  verifyProjectExtensions,
   verifyProjectInstructions,
   verifyProjectEntry,
   verifyProjectHooks,
@@ -187,6 +188,19 @@ async function runParallelSessionScene() {
       verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
     );
   }, parallelProjects[0]);
+}
+
+async function runProjectExtensionScene() {
+  const extensionProfile = join(scratch, "project-extension-profile");
+  const extensionProject = join(scratch, "project-extension-project");
+  const extensionRepository = join(scratch, "project extension source");
+  mkdirSync(extensionProfile);
+  mkdirSync(extensionProject);
+  await withApp(extensionProfile, async (page, window) => {
+    await runScene("Review and install pinned project extensions with no side effects on cancel", () =>
+      verifyProjectExtensions(page, window, extensionProject, extensionRepository),
+    );
+  }, extensionProject);
 }
 
 async function runDesktopScenes() {
@@ -478,6 +492,7 @@ async function runDesktopScenes() {
   });
   await runComposerSuggestionScene();
   await runPullRequestCheckScene();
+  await runProjectExtensionScene();
 }
 
 async function runPullRequestCheckScene() {
@@ -497,6 +512,7 @@ try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
+  else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
   else if (process.argv.includes("--pending-actions")) {
     model = await startModelFixture();
     await runParallelSessionScene();

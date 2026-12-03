@@ -17,8 +17,10 @@ import type {
   PluginPackagePreview,
   PluginPackageSource,
 } from "@shared/imports";
+import type { ProjectExtensionSource } from "@shared/project-config";
 
 import { parseSkillMarkdown } from "../agent-host/skills";
+import { projectExtensionMatches } from "../project-config/extensions";
 import { encryptSecret } from "../settings/secrets";
 import type { ImportedPlugin, McpServerConfig, Settings } from "../settings/types";
 import { copyImportedDirectory, fingerprint, within } from "./files";
@@ -182,6 +184,7 @@ function prepare(
   settings: Settings,
   locations: ImportLocations,
   replacing?: string,
+  projectSource?: ProjectExtensionSource,
 ): {
   manifest: PackageManifest;
   servers: PackageServer[];
@@ -201,10 +204,27 @@ function prepare(
     { ...locations, workspace: undefined },
     source.kind === "git" ? source.skill : undefined,
   );
-  const id = packageId(source);
-  if (replacing && replacing !== id) throw new Error(PACKAGE_CHANGED);
-  const previous = settings.importedPlugins?.find((entry) => entry.id === id);
-  if (replacing && !previous?.managed) throw new Error(PACKAGE_NOT_FOUND);
+  const sourceId = packageId(source);
+  let previous: ImportedPlugin | undefined;
+  if (replacing) {
+    previous = settings.importedPlugins?.find(({ id }) => id === replacing);
+    if (!previous?.managed) throw new Error(PACKAGE_NOT_FOUND);
+    if (packageId(previous.managed.source) !== sourceId) throw new Error(PACKAGE_CHANGED);
+  } else if (projectSource) {
+    const matches = projectExtensionMatches(settings, projectSource);
+    previous = matches.find(({ managed }) => managed?.revision === revision);
+    if (!previous && matches.length > 1)
+      throw new Error("发现多个同来源版本。请在插件设置中保留一个版本后重试。");
+    previous ??= matches[0];
+  } else {
+    previous = settings.importedPlugins?.find(
+      ({ managed }) => managed && packageId(managed.source) === sourceId,
+    );
+  }
+  const occupied = settings.importedPlugins?.some(({ id }) => id === sourceId);
+  const id = previous?.id ?? (occupied ? fingerprint("next-package", sourceId) : sourceId);
+  if (!previous && settings.importedPlugins?.some((entry) => entry.id === id))
+    throw new Error(PACKAGE_CHANGED);
   const contentId = fingerprint(id, revision ?? "", JSON.stringify(manifest.files));
   const {
     servers,
@@ -254,6 +274,7 @@ export function previewPluginPackage(
   source: PluginPackageSource | string,
   settings: Settings,
   locations: ImportLocations,
+  projectSource?: ProjectExtensionSource,
 ): Promise<PluginPackagePreview> {
   return withPluginSource(
     sourceFor(settings, source),
@@ -265,6 +286,7 @@ export function previewPluginPackage(
         settings,
         locations,
         typeof source === "string" ? source : undefined,
+        projectSource,
       ).preview,
   );
 }
@@ -360,10 +382,19 @@ export async function installPluginPackage(
   readSettings: () => Settings,
   saveSettings: (settings: Settings) => void,
   withServersClosed: WithPluginServersClosed,
+  projectSource?: ProjectExtensionSource,
 ): Promise<void> {
   return withPluginSource(sourceFor(readSettings(), source), async (root, origin, revision) => {
     const replacing = typeof source === "string" ? source : undefined;
-    const reviewed = prepare(root, origin, revision, readSettings(), locations, replacing);
+    const reviewed = prepare(
+      root,
+      origin,
+      revision,
+      readSettings(),
+      locations,
+      replacing,
+      projectSource,
+    );
     if (token !== reviewed.preview.token || reviewed.preview.current)
       throw new Error(PACKAGE_CHANGED);
     const { manifest, servers, preview, id, contentId } = reviewed;
@@ -386,7 +417,10 @@ export async function installPluginPackage(
     const commit = (): void => {
       const current = readSettings();
       const previous = current.importedPlugins?.find((entry) => entry.id === id);
-      if (prepare(root, origin, revision, current, locations, replacing).preview.token !== token)
+      if (
+        prepare(root, origin, revision, current, locations, replacing, projectSource).preview
+          .token !== token
+      )
         throw new Error(PACKAGE_CHANGED);
       const target = assets(locations, contentId);
       const skillIds = manifest.skillPaths.map((path) => {

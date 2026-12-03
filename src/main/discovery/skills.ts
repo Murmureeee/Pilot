@@ -121,6 +121,7 @@ function skillKey(name: string): string {
 async function matchingSkills(
   repository: Awaited<ReturnType<typeof openPluginGit>>,
   name: string,
+  exact: boolean,
 ): Promise<Map<string, string>> {
   const { revision, read } = repository;
   const keyword = name.match(/[\p{L}\p{N}]+/u)?.[0] ?? name;
@@ -148,7 +149,7 @@ async function matchingSkills(
     const path = entry.slice(revision.length + 1);
     const markdown = await read(["show", entry]);
     const declared = parseSkillMarkdown("", markdown).name;
-    if (skillKey(declared) === key) matches.set(path, declared);
+    if (exact ? declared === name : skillKey(declared) === key) matches.set(path, declared);
   }
   return matches;
 }
@@ -162,12 +163,20 @@ export async function resolveSkillMarketplaceSource(
   const prefix = repository.toLowerCase() + "/";
   const skill = id.toLowerCase().startsWith(prefix) ? id.slice(prefix.length) : "";
   if (!location || !isLabel(skill, 200)) throw new Error(SKILL_SOURCE_UNAVAILABLE);
-  const origin = { kind: "git", location } as const;
+  return resolveGitSkillSource({ kind: "git", location }, skill);
+}
+
+export async function resolveGitSkillSource(
+  origin: GitPluginSource,
+  skill: string,
+  exact = false,
+): Promise<GitPluginSource> {
+  if (origin.path) return { ...origin, skill };
   let matches: Map<string, string>;
   try {
     matches = await withPluginTemporaryDirectory(async (temp) => {
       const checkout = await openPluginGit(temp, origin, true);
-      return matchingSkills(checkout, skill);
+      return matchingSkills(checkout, skill, exact);
     });
   } catch (cause) {
     throw new Error(SKILL_SOURCE_UNAVAILABLE, { cause });

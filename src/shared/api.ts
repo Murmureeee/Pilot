@@ -255,6 +255,15 @@ export interface PiApi {
   sessionPersona(id: string, persona: string | null): Promise<void>;
   sessionInstructionSources(composerId: string): Promise<SessionInstructionSources>;
   sessionProjectConfig(composerId: string): Promise<ProjectConfigInfo | null>;
+  sessionPreviewProjectExtension(
+    composerId: string,
+    extensionId: string,
+  ): Promise<PluginPackagePreview>;
+  sessionInstallProjectExtension(
+    composerId: string,
+    extensionId: string,
+    token: string,
+  ): Promise<ImportedPluginInfo[]>;
   sessionSetProjectTrust(
     composerId: string,
     directory: string,

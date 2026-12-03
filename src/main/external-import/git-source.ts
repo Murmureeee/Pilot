@@ -39,6 +39,20 @@ export function normalizeGitLocation(input: string): string {
   throw new Error(PACKAGE_UNREADABLE);
 }
 
+export function gitRepositoryKey(location: string): string {
+  const scp = /^git@github\.com:(.+)$/i.exec(location);
+  const url = URL.parse(location);
+  const githubPath =
+    scp?.[1] ||
+    (url?.host === "github.com" &&
+    (url.protocol === "http:" ||
+      url.protocol === "https:" ||
+      (url.protocol === "ssh:" && url.username === "git"))
+      ? url.pathname.slice(1)
+      : "");
+  return githubRepository(githubPath.replace(/\/$/, ""))?.toLowerCase() ?? location;
+}
+
 export async function withPluginTemporaryDirectory<T>(
   visit: (directory: string) => T | Promise<T>,
 ): Promise<T> {

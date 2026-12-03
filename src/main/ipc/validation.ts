@@ -371,6 +371,8 @@ const inputs = {
   [IPC.sessionPersona]: z.tuple([z.uuid(), z.string().nullable()]),
   [IPC.sessionInstructionSources]: session,
   [IPC.sessionProjectConfig]: session,
+  [IPC.sessionPreviewProjectExtension]: z.tuple([z.uuid(), importId]),
+  [IPC.sessionInstallProjectExtension]: z.tuple([z.uuid(), importId, importId]),
   [IPC.sessionSetProjectTrust]: z.tuple([z.uuid(), mentionId, z.hash("sha256").nullable()]),
   [IPC.sessionPreviewMemory]: z.tuple([
     z.uuid(),

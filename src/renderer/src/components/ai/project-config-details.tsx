@@ -22,6 +22,7 @@ import { selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
 import { VERIFICATION_KINDS } from "@shared/contract";
 import type {
   ProjectConfigInfo,
+  ProjectExtensionInfo,
   ProjectConfigIssueReason,
   ProjectConfigSummary,
   ProjectTrustState,
@@ -29,6 +30,7 @@ import type {
 
 import { PROJECT_CONFIG_FILE } from "../../../../shared/project-config";
 import { McpOAuthControl } from "./mcp-oauth-control";
+import { PluginPackageDialog } from "./plugin-package-dialog";
 
 const TRUST_LABELS: Record<ProjectTrustState, string> = {
   "not-needed": "没有需要信任的项目配置",
@@ -209,6 +211,77 @@ function useProjectConfig(composerId: string | null): {
   return { config: config?.directory === directory ? config : null, error, refresh };
 }
 
+const EXTENSION_STATUS: Record<ProjectExtensionInfo["status"], string> = {
+  missing: "缺少扩展",
+  installed: "已安装声明版本",
+  "version-mismatch": "已安装版本与声明不符",
+};
+
+function ProjectExtensions({
+  composerId,
+  extensions,
+  onInstalled,
+}: {
+  composerId: string;
+  extensions: ProjectExtensionInfo[];
+  onInstalled(): void;
+}): JSX.Element {
+  const locale = useLocale();
+  return (
+    <section className="grid min-w-0 gap-1">
+      <h3 className="text-sm font-medium">{t("项目扩展", locale)}</h3>
+      <ProjectConfigSource />
+      <p className="text-xs text-muted-foreground">
+        {t("确认安装后，扩展会出现在本机插件设置中，默认停用。", locale)}
+      </p>
+      <ul className="divide-y divide-border">
+        {extensions.map(({ id, source, status, installedRevision }) => (
+          <li
+            key={id}
+            className="flex min-w-0 flex-wrap items-start gap-2 py-2"
+            data-project-extension={status}
+          >
+            <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
+              <p className="text-sm wrap-anywhere">
+                {source.skill ??
+                  source.path ??
+                  source.location.replace(/\/$/, "").split(/[/:]/).at(-1)}
+              </p>
+              <p className="text-xs wrap-anywhere text-muted-foreground">{source.location}</p>
+              {source.skill && source.path && (
+                <p className="text-xs wrap-anywhere text-muted-foreground">{source.path}</p>
+              )}
+              <p
+                className={
+                  status === "version-mismatch"
+                    ? PERMISSION_ATTENTION_TEXT + " text-xs"
+                    : "text-xs text-muted-foreground"
+                }
+              >
+                {t(EXTENSION_STATUS[status], locale)}
+              </p>
+              <p className="text-xs wrap-anywhere text-muted-foreground">
+                {t("声明提交 {0}", locale, [source.sha])}
+              </p>
+              {status === "version-mismatch" && installedRevision && (
+                <p className="text-xs wrap-anywhere text-muted-foreground">
+                  {t("已安装提交 {0}", locale, [installedRevision])}
+                </p>
+              )}
+            </div>
+            <PluginPackageDialog
+              locale={locale}
+              projectExtension={{ composerId, id, skill: Boolean(source.skill) }}
+              disabled={false}
+              onInstalled={onInstalled}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ProjectConfigDialogBody({
   composerId,
   finalFocus,
@@ -247,7 +320,7 @@ function ProjectConfigDialogBody({
       <DialogHeader>
         <DialogTitle>{t("项目配置", locale)}</DialogTitle>
         <DialogDescription>
-          {t("查看此项目声明的 MCP 服务、授权规则和验证命令。", locale)}
+          {t("查看此项目声明的扩展、MCP 服务、授权规则和验证命令。", locale)}
         </DialogDescription>
       </DialogHeader>
       <div
@@ -274,6 +347,13 @@ function ProjectConfigDialogBody({
               )}
             </div>
             <ProjectConfigEntries config={config} />
+            {config.extensions.length > 0 && (
+              <ProjectExtensions
+                composerId={composerId}
+                extensions={config.extensions}
+                onInstalled={refresh}
+              />
+            )}
             {needsTrust && (
               <p className="text-xs text-muted-foreground">
                 {t(

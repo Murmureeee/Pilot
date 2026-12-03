@@ -57,6 +57,11 @@ describe("IPC contract", () => {
     }
   });
 
+  it("separates previewing a project extension from confirming its installation", () => {
+    expect(IPC.sessionPreviewProjectExtension).toBe("session:preview-project-extension");
+    expect(IPC.sessionInstallProjectExtension).toBe("session:install-project-extension");
+  });
+
   it("keeps terminal updates separate from invoke routes and agent events", () => {
     expect(TERMINAL_EVENT_CHANNEL).toBe("session:terminal-event");
     expect([...Object.values(IPC), AGENT_EVENT_CHANNEL]).not.toContain(TERMINAL_EVENT_CHANNEL);

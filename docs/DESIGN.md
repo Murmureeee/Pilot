@@ -94,6 +94,8 @@
 
 在项目根目录的 `.pilot/config.json` 中声明 `mcpServers`、`permissions.allow` 和 `verification`。同名服务优先读取 Pilot 配置，也可从 Claude Code 的 `.mcp.json` 读取 stdio 和 Streamable HTTP 服务。默认逐次确认 MCP 工具调用，Pilot 配置可以用 `"policy": "inherit"` 沿用会话权限。信任前即使打开 MCP 设置也只展示声明。服务在受信任的执行回合启动，任务结束时关闭项目连接。
 
+同一文件的 `extensions` 数组可声明项目使用的 Git 插件与技能。每项填写 `repository` 和完整 40 位 Git 提交 `sha`，插件可用 `path` 指定仓库内目录，技能填写 `skill`，可用 `path` 直接指定含 `SKILL.md` 的目录。省略技能路径时，预览在固定提交中查找唯一匹配的技能。项目配置对话框按仓库、目录和技能核对本机管理的扩展，显示缺少扩展、已安装声明版本或已安装版本与声明不符。用户从该行打开现有安装预览，核对组件后确认安装。更新会替换同来源的唯一已安装版本。安装与更新默认停用，组件可在本机插件设置中启用。项目声明和项目信任操作只读取扩展状态，下载由预览按钮触发。[项目扩展预览](../src/renderer/src/components/ai/project-config-details.tsx)
+
 ```json
 {
   "permissions": {

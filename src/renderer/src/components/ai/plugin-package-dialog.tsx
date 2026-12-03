@@ -162,6 +162,7 @@ export function PluginPackageDialog({
   pluginId,
   source,
   resolveSkillSource,
+  projectExtension,
   disabled,
   onInstalled,
 }: {
@@ -169,6 +170,7 @@ export function PluginPackageDialog({
   pluginId?: string;
   source?: PluginPackageSource;
   resolveSkillSource?(): Promise<PluginPackageSource>;
+  projectExtension?: { composerId: string; id: string; skill: boolean };
   disabled: boolean;
   onInstalled(items: ImportedPluginInfo[], updated: boolean): void;
 }): JSX.Element {
@@ -199,7 +201,12 @@ export function PluginPackageDialog({
     try {
       const resolved = typeof source === "function" ? await source() : source;
       if (request.current !== ticket) return;
-      const result = await window.pi.previewPluginPackage(resolved);
+      const result = projectExtension
+        ? await window.pi.sessionPreviewProjectExtension(
+            projectExtension.composerId,
+            projectExtension.id,
+          )
+        : await window.pi.previewPluginPackage(resolved);
       if (request.current === ticket) setPreview(result);
     } catch (reason) {
       if (request.current === ticket) reportError(reason);
@@ -227,10 +234,13 @@ export function PluginPackageDialog({
     setBusy("apply");
     setError("");
     try {
-      const result = await window.pi.installPluginPackage(
-        pluginId ?? preview.source,
-        preview.token,
-      );
+      const result = projectExtension
+        ? await window.pi.sessionInstallProjectExtension(
+            projectExtension.composerId,
+            projectExtension.id,
+            preview.token,
+          )
+        : await window.pi.installPluginPackage(pluginId ?? preview.source, preview.token);
       onInstalled(result, Boolean(preview.previous));
       setOpen(false);
     } catch (reason) {
@@ -242,7 +252,8 @@ export function PluginPackageDialog({
 
   const empty =
     preview && !preview.skills.length && !preview.templates.length && !preview.servers.length;
-  const suppliedSource = pluginId ?? source ?? resolveSkillSource;
+  const suppliedSource = pluginId ?? source ?? resolveSkillSource ?? projectExtension?.id;
+  const skill = Boolean(resolveSkillSource || projectExtension?.skill);
   const retrySource = suppliedSource ?? preview?.source;
   return (
     <Dialog
@@ -260,7 +271,16 @@ export function PluginPackageDialog({
       <DialogTrigger
         render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
       >
-        {t(pluginId ? "检查更新" : suppliedSource ? "预览安装" : "安装插件…", locale)}
+        {t(
+          projectExtension
+            ? "预览扩展…"
+            : pluginId
+              ? "检查更新"
+              : suppliedSource
+                ? "预览安装"
+                : "安装插件…",
+          locale,
+        )}
       </DialogTrigger>
       <DialogContent
         className="max-h-[calc(100dvh-1rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-4 sm:max-w-xl"
@@ -270,11 +290,11 @@ export function PluginPackageDialog({
       >
         <DialogHeader className="pr-8">
           <DialogTitle>
-            {t(pluginId ? "检查插件更新" : resolveSkillSource ? "安装技能" : "安装插件", locale)}
+            {t(pluginId ? "检查插件更新" : skill ? "安装技能" : "安装插件", locale)}
           </DialogTitle>
           <DialogDescription>
             {t(
-              resolveSkillSource
+              skill
                 ? "核对技能来源和文件。安装后可以在插件设置中启用。"
                 : "核对要安装的组件和 MCP 命令。安装或更新后，插件处于停用状态。",
               locale,
@@ -334,7 +354,7 @@ export function PluginPackageDialog({
           )}
           {busy === "preview" && (
             <p className="py-2 text-xs text-muted-foreground" role="status">
-              {t(resolveSkillSource ? "正在读取技能…" : "正在读取插件…", locale)}
+              {t(skill ? "正在读取技能…" : "正在读取插件…", locale)}
             </p>
           )}
           {preview && <Inventory preview={preview} locale={locale} heading={previewHeading} />}

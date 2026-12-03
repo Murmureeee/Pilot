@@ -15,6 +15,7 @@ import type {
   ProjectConfigInfo,
   ProjectConfigIssue,
   ProjectConfigSummary,
+  ProjectExtensionSource,
   ProjectTrustState,
 } from "@shared/project-config";
 
@@ -30,12 +31,18 @@ import { createToolPathResolver } from "../workspace/paths";
 import { getCommandShell } from "../workspace/shell";
 import {
   PROJECT_CONFIG_SIZE_LIMIT,
+  PROJECT_EXTENSION_LIMIT,
   PROJECT_FILE_RULE_TOOLS,
   PROJECT_MCP_FILE,
   PROJECT_RULE_LIMIT,
   PROJECT_SERVER_LIMIT,
   PROJECT_SERVER_NAME_LIMIT,
 } from "./constants";
+import {
+  parseProjectExtension,
+  projectExtensionKey,
+  summarizeProjectExtensions,
+} from "./extensions";
 import type { ProjectConfig, ProjectMcpServer, ProjectRuleEntry } from "./types";
 
 const ruleSchema = z.strictObject({
@@ -51,7 +58,7 @@ const verificationSchema = z.strictObject({
   build: verificationCommandSchema.optional(),
   afterTurn: z.enum(VERIFICATION_KINDS).optional(),
 });
-const KNOWN_KEYS = new Set(["$schema", "mcpServers", "permissions", "verification"]);
+const KNOWN_KEYS = new Set(["$schema", "extensions", "mcpServers", "permissions", "verification"]);
 const revisionKey = randomBytes(32);
 
 function relativeRulePath(path: string): string | undefined {
@@ -165,6 +172,8 @@ export function loadProjectConfig(directory: string): ProjectConfig {
   if (claude) addServers(PROJECT_MCP_FILE, claude.mcpServers ?? {}, false);
 
   const rules: ProjectRuleEntry[] = [];
+  const extensions = new Map<string, ProjectExtensionSource>();
+  const extensionKeys = new Set<string>();
   let verification: Partial<Record<VerificationKind, string>> = {};
   let afterTurn: VerificationKind | undefined;
   const pilot = read(PROJECT_CONFIG_FILE);
@@ -172,6 +181,26 @@ export function loadProjectConfig(directory: string): ProjectConfig {
     if (Object.keys(pilot).some((key) => !KNOWN_KEYS.has(key)))
       issues.push({ file: PROJECT_CONFIG_FILE, reason: "invalid-field" });
     addServers(PROJECT_CONFIG_FILE, pilot.mcpServers, true);
+    if (pilot.extensions !== undefined) {
+      if (!Array.isArray(pilot.extensions) || pilot.extensions.length > PROJECT_EXTENSION_LIMIT)
+        issues.push({ file: PROJECT_CONFIG_FILE, reason: "invalid-field", name: "extensions" });
+      else
+        for (const [index, value] of pilot.extensions.entries()) {
+          const extension = parseProjectExtension(value);
+          const key = extension && projectExtensionKey(extension);
+          if (!key || extensionKeys.has(key)) {
+            if (key) extensions.delete(key);
+            issues.push({
+              file: PROJECT_CONFIG_FILE,
+              reason: "invalid-field",
+              name: `extensions[${index}]`,
+            });
+          } else if (extension) {
+            extensionKeys.add(key);
+            extensions.set(key, extension);
+          }
+        }
+    }
     if (pilot.permissions !== undefined) {
       const permissions = permissionsSchema.safeParse(pilot.permissions);
       if (!permissions.success) issues.push({ file: PROJECT_CONFIG_FILE, reason: "invalid-field" });
@@ -215,6 +244,7 @@ export function loadProjectConfig(directory: string): ProjectConfig {
     directory,
     files,
     servers: serverList,
+    extensions: [...extensions.values()],
     rules,
     verification,
     afterTurn,
@@ -297,6 +327,7 @@ export function projectConfigInfo(
 ): ProjectConfigInfo {
   return {
     ...summarizeProjectConfig(config, getCommandShell(settings.commandShell, directory)),
+    extensions: summarizeProjectExtensions(settings, config.extensions),
     trust: projectTrustState(settings, config),
     hasSavedTrust: Boolean(settings.projectTrust?.[directory]),
     revision: revisionOf(config),

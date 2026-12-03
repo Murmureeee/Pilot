@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -23,6 +24,7 @@ import {
   listPluginMarketplaces,
   rememberMarketplace,
 } from "../src/main/discovery/marketplace";
+import { resolveGitSkillSource } from "../src/main/discovery/skills";
 import {
   prepareExternalImport,
   importedPlugins,
@@ -55,6 +57,7 @@ import type {
   ImportReport,
   PluginPackageSource,
 } from "../src/shared/imports";
+import type { ProjectExtensionSource } from "../src/shared/project-config";
 
 vi.mock("electron", () => ({
   safeStorage: {
@@ -720,6 +723,50 @@ describe("plugin package installation", () => {
 });
 
 describe("Claude Code plugin marketplaces", () => {
+  it("installs a pinned project skill and updates the same installation at another commit", async () => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "pi-project-extension-"));
+    const paths = locations(fixture.path);
+    const root = join(fixture.path, "source");
+    execFileSync("git", ["init", "-q", "--template=", root]);
+    write(join(root, "skills", "review", "SKILL.md"), "---\nname: review\n---\nOriginal.");
+    const oldSha = gitCommit(root, "Add skill");
+    write(join(root, "skills", "review", "SKILL.md"), "---\nname: review\n---\nUpdated.");
+    const nextSha = gitCommit(root, "Update skill");
+    let settings = empty;
+    const read = (): Settings => settings;
+    const save = (next: Settings): void => {
+      settings = next;
+    };
+    const close: WithPluginServersClosed = async (_ids, change) => change();
+    const declaration = (sha: string): ProjectExtensionSource => ({
+      kind: "git",
+      location: pathToFileURL(realpathSync(root)).href,
+      skill: "review",
+      sha,
+    });
+    const initial = declaration(oldSha);
+    const oldSource = await resolveGitSkillSource(initial, "review");
+    expect(oldSource).toMatchObject({ path: "skills/review", sha: oldSha });
+    const oldPreview = await previewPluginPackage(oldSource, settings, paths, initial);
+    await installPluginPackage(oldSource, oldPreview.token, paths, read, save, close, initial);
+    const id = settings.importedPlugins?.[0].id;
+    const next = declaration(nextSha);
+    const source = await resolveGitSkillSource(next, "review");
+    const preview = await previewPluginPackage(source, settings, paths, next);
+    expect(preview).toMatchObject({
+      revision: nextSha,
+      previous: { revision: oldSha, changes: [{ path: "SKILL.md", kind: "modified" }] },
+    });
+    await expect(
+      installPluginPackage(source, oldPreview.token, paths, read, save, close, next),
+    ).rejects.toThrow(/重新预览/);
+    await installPluginPackage(source, preview.token, paths, read, save, close, next);
+    expect(settings.importedPlugins).toMatchObject([
+      { id, managed: { revision: nextSha, enabled: false } },
+    ]);
+    expect((await previewPluginPackage(id!, settings, paths)).current).toBe(true);
+  }, 25_000);
+
   it("reads a Git catalog and installs its sibling plugin directories independently", async () => {
     using fixture = mkdtempDisposableSync(join(tmpdir(), "pi-marketplace-"));
     const paths = locations(fixture.path);

@@ -31,6 +31,74 @@ function ensureDir(path: string): void {
 }
 
 describe("loadProjectConfig", () => {
+  it("reports pinned extension status by repository and scope without requiring trust", () => {
+    const dir = makeTempDir();
+    try {
+      const pilotDir = join(dir, ".pilot");
+      ensureDir(pilotDir);
+      const sha = "a".repeat(40);
+      const previous = "b".repeat(40);
+      writeFileSync(
+        join(pilotDir, "config.json"),
+        JSON.stringify({
+          extensions: [
+            { repository: "Example/Repo", path: "plugins/one", sha },
+            {
+              repository: "https://github.com/example/repo",
+              path: "plugins/two",
+              sha,
+              skill: "review",
+            },
+            { repository: "https://github.com/other/repo", skill: "review", sha },
+            { repository: "Example/Repo", sha: "main" },
+            { repository: "Example/Repo", path: "../elsewhere", sha },
+          ],
+        }),
+      );
+      const managed = (
+        id: string,
+        location: string,
+        path: string,
+        revision: string,
+        skill?: string,
+      ) => ({
+        id,
+        source: "pi" as const,
+        name: "review",
+        partial: false,
+        skillIds: [],
+        serverIds: [],
+        managed: {
+          source: { kind: "git" as const, location, path, skill },
+          revision,
+          contentId: id,
+          files: [],
+          templates: [],
+          enabled: false,
+        },
+      });
+      const settings: Settings = {
+        providers: [],
+        activeProviderId: "",
+        importedPlugins: [
+          managed("one", "git@github.com:example/REPO.git", "plugins/one", previous),
+          managed("two", "https://github.com/Example/Repo.git", "plugins/two", sha, "review"),
+          managed("three", "https://github.com/example/repo.git", "plugins/three", sha, "review"),
+        ],
+      };
+      const config = projectConfigInfo(settings, dir);
+      expect(config.trust).toBe("not-needed");
+      expect(config.extensions).toMatchObject([
+        { status: "version-mismatch", installedRevision: previous },
+        { status: "installed", installedRevision: sha, source: { skill: "review" } },
+        { status: "missing", source: { skill: "review" } },
+      ]);
+      expect(config.issues.map(({ name }) => name)).toEqual(["extensions[3]", "extensions[4]"]);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
   it("loads MCP servers from .mcp.json", () => {
     const dir = makeTempDir();
     try {

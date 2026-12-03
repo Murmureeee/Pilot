@@ -966,8 +966,21 @@ export const EN_MESSAGES: Record<string, string> = {
   项目配置: "Project configuration",
   "项目配置…": "Project configuration…",
   项目配置详情: "Project configuration details",
-  "查看此项目声明的 MCP 服务、授权规则和验证命令。":
-    "Review the MCP servers, permission rules, and verification commands declared by this project.",
+  "查看此项目声明的扩展、MCP 服务、授权规则和验证命令。":
+    "Review the extensions, MCP servers, permission rules, and verification commands declared by this project.",
+  项目扩展: "Project extensions",
+  缺少扩展: "Missing",
+  已安装声明版本: "Declared version installed",
+  已安装版本与声明不符: "Installed version differs",
+  "声明提交 {0}": "Declared commit {0}",
+  "已安装提交 {0}": "Installed commit {0}",
+  "预览扩展…": "Preview extension…",
+  "确认安装后，扩展会出现在本机插件设置中，默认停用。":
+    "Installed extensions appear in your local Plugins settings and start disabled.",
+  "项目扩展声明已更改。请刷新项目配置后重新预览。":
+    "The project extension declaration changed. Refresh the project configuration and preview it again.",
+  "发现多个同来源版本。请在插件设置中保留一个版本后重试。":
+    "Multiple versions are installed from this source. Keep one version in Plugins settings and try again.",
   "正在读取项目配置…": "Loading project configuration…",
   "项目已切换。请重新打开项目配置。": "The project changed. Reopen its configuration.",
   "项目配置已更改。请刷新并重新核对。":

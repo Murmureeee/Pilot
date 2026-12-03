@@ -2,6 +2,7 @@
 import { app, dialog } from "electron";
 
 import type { McpOAuthRef } from "@shared/mcp";
+import type { ProjectExtensionSource } from "@shared/project-config";
 
 import { IPC } from "../../shared/contract";
 import { NATIVE_DIALOG_TITLES } from "../constants";
@@ -17,7 +18,11 @@ import {
   removeMcpRegistrySource,
   searchMcpRegistry,
 } from "../discovery/registry";
-import { resolveSkillMarketplaceSource, searchSkillsMarketplace } from "../discovery/skills";
+import {
+  resolveGitSkillSource,
+  resolveSkillMarketplaceSource,
+  searchSkillsMarketplace,
+} from "../discovery/skills";
 import {
   importedPlugins,
   prepareExternalImport,
@@ -36,6 +41,7 @@ import {
   uninstallPluginPackage,
 } from "../external-import/packages";
 import { loadProjectConfig, projectMcpServers, projectTrustState } from "../project-config";
+import { projectExtensionId } from "../project-config/extensions";
 import { saveMcpServer } from "../settings/mcp";
 import type { McpServerConfig } from "../settings/types";
 import { handle } from "./transport";
@@ -121,6 +127,65 @@ export function registerIntegrationRoutes(
       ctx.getSettings,
       ctx.saveSettings,
       withServersClosed,
+    );
+    ctx.host.publishSnapshot();
+    return importedPlugins(ctx.getSettings(), ctx.skillsDir);
+  });
+  const projectExtension = (
+    composerId: string,
+    extensionId: string,
+    directory: string | undefined,
+  ): ProjectExtensionSource => {
+    ctx.host.checkComposerId(composerId);
+    const current = ctx.host.getProjectDirectory();
+    const extension =
+      directory && directory === current
+        ? loadProjectConfig(directory).extensions.find(
+            (source) => projectExtensionId(source) === extensionId,
+          )
+        : undefined;
+    if (!extension) throw new Error("项目扩展声明已更改。请刷新项目配置后重新预览。");
+    return extension;
+  };
+  const resolveProjectExtension = (
+    declaration: ProjectExtensionSource,
+  ): Promise<ProjectExtensionSource> =>
+    declaration.skill && !declaration.path
+      ? resolveGitSkillSource(declaration, declaration.skill, true).then((source) => ({
+          ...source,
+          sha: declaration.sha,
+        }))
+      : Promise.resolve(declaration);
+  handle(IPC.sessionPreviewProjectExtension, async (_event, composerId, extensionId) => {
+    const directory = ctx.host.getProjectDirectory();
+    const declaration = projectExtension(composerId, extensionId, directory);
+    const source = await resolveProjectExtension(declaration);
+    const preview = await previewPluginPackage(
+      source,
+      ctx.getSettings(),
+      importLocations(null),
+      declaration,
+    );
+    projectExtension(composerId, extensionId, directory);
+    return preview;
+  });
+  handle(IPC.sessionInstallProjectExtension, async (_event, composerId, extensionId, token) => {
+    idle();
+    const directory = ctx.host.getProjectDirectory();
+    const declaration = projectExtension(composerId, extensionId, directory);
+    const source = await resolveProjectExtension(declaration);
+    await installPluginPackage(
+      source,
+      token,
+      importLocations(null),
+      () => {
+        idle();
+        projectExtension(composerId, extensionId, directory);
+        return ctx.getSettings();
+      },
+      ctx.saveSettings,
+      withServersClosed,
+      declaration,
     );
     ctx.host.publishSnapshot();
     return importedPlugins(ctx.getSettings(), ctx.skillsDir);
