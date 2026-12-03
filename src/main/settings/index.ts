@@ -133,6 +133,15 @@ export async function prepareSettingsChange(
   const credential = change.kind === "save-provider" ? change.provider.apiKey : undefined;
   const apiKey = credential ? await encryptSecret(credential) : undefined;
   return (current) => {
+    if (change.kind === "activate-provider") {
+      const provider = current.providers.find(({ id }) => id === change.providerId);
+      if (
+        !provider?.modelId ||
+        !getProviderModels(provider).some(({ id }) => id === provider.modelId)
+      )
+        throw new Error("当前提供方需要至少一个模型。");
+      return { ...current, activeProviderId: provider.id };
+    }
     let providers = current.providers.map(({ apiKey: _storedKey, ...provider }) => provider);
     let activeProviderId = current.activeProviderId;
     if (change.kind === "save-provider") {

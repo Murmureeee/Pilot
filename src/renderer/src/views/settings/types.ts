@@ -1,6 +1,4 @@
 // @env browser
-import type { RefObject } from "react";
-
 import type {
   ModelCapabilities,
   ModelCatalogEntry,
@@ -42,7 +40,6 @@ export interface ModelCatalogDialogProps {
 }
 
 export interface ProviderEditorProps {
-  heading: RefObject<HTMLHeadingElement | null>;
   draft: DraftProvider;
   active: boolean;
   toInput(draft: DraftProvider): ProviderInput;

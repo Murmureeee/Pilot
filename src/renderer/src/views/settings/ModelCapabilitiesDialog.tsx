@@ -1,5 +1,5 @@
 // @env browser
-import { SlidersHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useId, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -12,6 +12,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import { Input } from "@renderer/components/ui/input";
 import {
   Select,
@@ -22,8 +31,9 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { t, useLocale } from "@renderer/lib/i18n";
-import { OPENAI_RESPONSES_MIN_TOKENS } from "@shared/constants";
-import type { ModelCapabilities, ProviderKind } from "@shared/contract";
+import { levelLabel } from "@renderer/lib/thinking-level";
+import { OPENAI_RESPONSES_MIN_TOKENS, THINKING_LEVELS } from "@shared/constants";
+import type { ModelCapabilities, ProviderKind, ThinkingLevel } from "@shared/contract";
 import { modelTokenLimit } from "@shared/model-capabilities";
 
 import { SettingsItem } from "./SettingsGroup";
@@ -97,6 +107,17 @@ function CapabilityForm({
   const [output, setOutput] = useState(model.overrides?.maxTokens?.toString() ?? "");
   const [images, setImages] = useState(model.overrides?.supportsImages);
   const [thinking, setThinking] = useState(model.overrides?.supportsThinking);
+  const [levels, setLevels] = useState(model.overrides?.thinkingLevels);
+  const detectedLevels = model.thinkingLevels ?? model.automatic?.thinkingLevels;
+  const contextSource = model.contextWindowSource ?? model.automatic?.contextWindowSource;
+  const contextHint =
+    contextSource === "provider"
+      ? "上下文长度由提供方返回。"
+      : contextSource === "catalog"
+        ? "上下文长度来自已知模型目录。"
+        : contextSource === "estimated"
+          ? "提供方未报告上下文长度，当前值为估算。"
+          : undefined;
   const contextWindow = modelTokenLimit(Number(context));
   const maxTokens = modelTokenLimit(Number(output));
   const invalidContext = context !== "" && contextWindow === undefined;
@@ -111,6 +132,7 @@ function CapabilityForm({
       ...(maxTokens === undefined ? {} : { maxTokens }),
       ...(images === undefined ? {} : { supportsImages: images }),
       ...(thinking === undefined ? {} : { supportsThinking: thinking }),
+      ...(levels === undefined ? {} : { thinkingLevels: levels }),
     };
     onApply(Object.keys(overrides).length ? overrides : undefined);
   };
@@ -127,7 +149,11 @@ function CapabilityForm({
         {t("留空或选自动时使用目录数据或默认值。应用后，在提供方页面保存更改。", locale)}
       </p>
       <div className="settings-list">
-        <SettingsItem label={t("上下文长度（tokens）", locale)} htmlFor={uid + "-context"}>
+        <SettingsItem
+          label={t("上下文长度（tokens）", locale)}
+          description={!context && contextHint ? t(contextHint, locale) : undefined}
+          htmlFor={uid + "-context"}
+        >
           <Input
             id={uid + "-context"}
             type="number"
@@ -174,6 +200,16 @@ function CapabilityForm({
             onChange={setThinking}
           />
         </SettingsItem>
+        {thinking !== false && (
+          <SettingsItem label={t("模型思考档位", locale)} htmlFor={uid + "-level-overrides"}>
+            <ThinkingLevelOverrides
+              id={uid + "-level-overrides"}
+              levels={levels}
+              detected={detectedLevels}
+              onChange={setLevels}
+            />
+          </SettingsItem>
+        )}
       </div>
       {invalid && (
         <p role="alert" className="text-xs text-destructive">
@@ -194,6 +230,56 @@ function CapabilityForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function ThinkingLevelOverrides({
+  id,
+  levels,
+  detected,
+  onChange,
+}: {
+  id: string;
+  levels?: ThinkingLevel[];
+  detected?: ThinkingLevel[];
+  onChange(levels?: ThinkingLevel[]): void;
+}): JSX.Element {
+  const locale = useLocale();
+  const selected = levels ?? detected ?? THINKING_LEVELS;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button id={id} variant="outline" className="w-36 justify-between">
+          {levels === undefined ? t("自动", locale) : t("已选 {0} 档", locale, [levels.length])}
+          <ChevronDownIcon data-icon="inline-end" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => onChange(undefined)}>
+            {t("自动", locale)}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {THINKING_LEVELS.map((level) => (
+            <DropdownMenuCheckboxItem
+              key={level}
+              checked={selected.includes(level)}
+              disabled={selected.length === 1 && selected.includes(level)}
+              closeOnClick={false}
+              onCheckedChange={(checked) =>
+                onChange(
+                  THINKING_LEVELS.filter((option) =>
+                    option === level ? checked : selected.includes(option),
+                  ),
+                )
+              }
+            >
+              {t(levelLabel(level), locale)}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

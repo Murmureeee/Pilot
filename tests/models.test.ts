@@ -2,6 +2,11 @@ import type { TranscriptContext } from "@earendil-works/pi-ai";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  automaticModelCapabilities,
+  capabilitiesFromModel,
+  selectModelThinkingLevel,
+} from "../src/main/agent-host/model-capabilities";
+import {
   listModels,
   resolveModel,
   resolveProviderRef,
@@ -9,6 +14,7 @@ import {
 } from "../src/main/agent-host/models";
 import type { ProviderConfig } from "../src/main/settings/types";
 import { LOCAL_OPENAI_PRESETS } from "../src/shared/providers";
+import { effectiveModelThinkingLevels } from "../src/shared/thinking";
 
 const fauxCfg: ProviderConfig = {
   id: "f",
@@ -72,6 +78,71 @@ describe("model catalog (FR-5.2)", () => {
     const list = await listModels(fauxCfg, undefined);
     expect(list).toHaveLength(1);
     expect(list[0].id).toBe("faux-default");
+  });
+
+  it("resolves provider context and reasoning metadata through a real request body", async () => {
+    const cfg = { ...responsesCfg, modelId: "org/custom-reasoning" };
+    const list = await listModels(
+      cfg,
+      "fixture-key",
+      vi.fn(async () =>
+        Response.json({
+          data: [
+            {
+              id: cfg.modelId,
+              context_window_tokens: "262144",
+              max_input_tokens: 131_072,
+              limits: { output: 32_768 },
+              supported_reasoning_efforts: ["high", { effort: "ultra" }, "unknown"],
+            },
+          ],
+        }),
+      ),
+    );
+    const modelEntry = list[0];
+    expect(modelEntry).toMatchObject({
+      contextWindow: 262_144,
+      maxTokens: 32_768,
+      supportsThinking: true,
+      thinkingLevels: ["high", "max"],
+    });
+    const { model, streamFn } = resolveModel({ ...cfg, models: list }, "fixture-key");
+    expect(capabilitiesFromModel(model)).toMatchObject({
+      contextWindow: 262_144,
+      contextWindowSource: "provider",
+      thinkingLevels: ["high", "max"],
+    });
+    expect(selectModelThinkingLevel(model, ["low", "max"], "low")).toBe("max");
+    expect(effectiveModelThinkingLevels(capabilitiesFromModel(model), ["low"])).toEqual([]);
+    expect(selectModelThinkingLevel(model, ["low"], "low")).toBe("high");
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ error: { message: "Fixture end" } }, { status: 400 }),
+    );
+    const context = {
+      messages: [{ role: "user", content: "ping", timestamp: 0 }],
+    } as TranscriptContext;
+    const stream = await streamFn(model, context, { fetch, reasoning: "max", maxRetries: 0 });
+    await stream.result();
+    const request = new Request(...fetch.mock.calls[0]);
+    expect(await request.json()).toMatchObject({ reasoning: { effort: "ultra" } });
+  });
+
+  it("labels ID-only models by catalog provenance and does not mistake an input limit for a window", async () => {
+    const request = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ data: [{ id: "vendor/custom", max_input_tokens: 16_000 }] }),
+    );
+    const [entry] = await listModels(responsesCfg, "fixture-key", request);
+    expect(entry.contextWindow).toBeUndefined();
+    expect(automaticModelCapabilities(responsesCfg, entry)).toMatchObject({
+      contextWindowSource: "estimated",
+      supportsThinking: false,
+    });
+    const known = automaticModelCapabilities(responsesCfg, {
+      id: "vendor/gpt-6.1-terra",
+      name: "GPT-6.1 Terra",
+    });
+    expect(known).toMatchObject({ contextWindowSource: "catalog", supportsThinking: true });
+    expect(known.thinkingLevels).toContain("max");
   });
 
   it("lists anthropic models from the pi-ai catalog (offline)", async () => {

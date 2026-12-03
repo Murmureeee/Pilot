@@ -1,9 +1,11 @@
 // @env node
+import { THINKING_LEVELS } from "../../shared/constants";
 import type {
   ModelCapabilities,
   ModelCatalogEntry,
   ModelPricing,
   ProviderFields,
+  ThinkingLevel,
 } from "../../shared/contract";
 import { modelTokenLimit } from "../../shared/model-capabilities";
 import type { Settings } from "./types";
@@ -11,13 +13,22 @@ import type { Settings } from "./types";
 function capabilityFields(entry?: Partial<ModelCapabilities> | null): Partial<ModelCapabilities> {
   const contextWindow = modelTokenLimit(entry?.contextWindow);
   const maxTokens = modelTokenLimit(entry?.maxTokens);
+  const contextWindowSource = entry?.contextWindowSource;
+  const thinkingLevels = entry?.thinkingLevels;
   return {
     ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(contextWindow !== undefined &&
+      (contextWindowSource === "provider" || contextWindowSource === "catalog") && {
+        contextWindowSource,
+      }),
     ...(maxTokens === undefined ? {} : { maxTokens }),
     ...(typeof entry?.supportsImages === "boolean" ? { supportsImages: entry.supportsImages } : {}),
     ...(typeof entry?.supportsThinking === "boolean"
       ? { supportsThinking: entry.supportsThinking }
       : {}),
+    ...(Array.isArray(thinkingLevels) && {
+      thinkingLevels: THINKING_LEVELS.filter((level) => thinkingLevels.includes(level)),
+    }),
   };
 }
 
@@ -40,11 +51,19 @@ export function normalizeModelCatalog(input: unknown): ModelCatalogEntry[] {
     const name = typeof entry?.name === "string" ? entry.name.trim() : "";
     const overrides = capabilityFields(entry?.overrides);
     const cost = pricingFields(entry?.cost);
+    const thinkingEffortMap: Partial<Record<ThinkingLevel, string>> = {};
+    for (const level of THINKING_LEVELS) {
+      const wire = entry?.thinkingEffortMap?.[level];
+      if (typeof wire === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(wire)) {
+        thinkingEffortMap[level] = wire;
+      }
+    }
     models.set(id, {
       id,
       name: name || id,
       ...capabilityFields(entry),
       ...(Object.keys(cost).length ? { cost } : {}),
+      ...(Object.keys(thinkingEffortMap).length ? { thinkingEffortMap } : {}),
       ...(Object.keys(overrides).length ? { overrides } : {}),
     });
   }

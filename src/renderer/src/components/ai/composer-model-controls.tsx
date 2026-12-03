@@ -20,7 +20,7 @@ import { THINKING_LEVELS } from "@shared/constants";
 import type { SessionModelSelection, ThinkingLevel } from "@shared/contract";
 import { effectiveModelCapabilities } from "@shared/model-capabilities";
 import { hasSavedModel, resolveSessionModel } from "@shared/providers";
-import { selectThinkingLevel } from "@shared/thinking";
+import { effectiveModelThinkingLevels, selectThinkingLevel } from "@shared/thinking";
 
 export function ComposerModelControls({
   menu,
@@ -33,18 +33,19 @@ export function ComposerModelControls({
   const setThinkingLevel = useAgentStore((state) => state.setThinkingLevel);
   const sessionModel = useAgentStore((state) => selectComposerSettings(state).model);
   const selection = settings ? resolveSessionModel(settings, sessionModel) : undefined;
-  const providers = settings?.providers.filter(({ models }) => models.length > 0) ?? [];
-  const provider = providers.find(({ id }) => id === selection?.providerId);
+  const provider = settings?.providers.find(({ id }) => id === settings.activeProviderId);
+  const providerName = provider ? displayProviderName(provider, locale) : undefined;
   const activeModel = provider?.models.find(({ id }) => id === selection?.modelId);
+  const defaultModel = provider?.models.find(({ id }) => id === provider.modelId);
+  const usingDefault = !sessionModel || !provider || !hasSavedModel([provider], sessionModel);
   const capabilities =
     activeModel && effectiveModelCapabilities(activeModel.automatic, activeModel.overrides);
-  const supportsThinking = capabilities?.supportsThinking ?? false;
-  const defaultProvider = providers.find(({ id }) => id === settings?.activeProviderId);
-  const defaultModel = defaultProvider?.models.find(({ id }) => id === defaultProvider.modelId);
-  const usingDefault = !sessionModel || !hasSavedModel(providers, sessionModel);
-  const levels = settings?.thinkingLevels ?? THINKING_LEVELS;
+  const levels = capabilities
+    ? effectiveModelThinkingLevels(capabilities, settings?.thinkingLevels ?? THINKING_LEVELS)
+    : [];
+  const supportsThinking = levels.length > 0;
   const defaultLevel = selectThinkingLevel(levels);
-  const savedLevel = settings?.thinkingLevel ?? defaultLevel;
+  const savedLevel = selectThinkingLevel(levels, settings?.thinkingLevel);
   const [preview, setPreview] = useState<ThinkingLevel | null>(null);
   const [saving, setSaving] = useState(false);
   const popupTitle = useId();
@@ -60,6 +61,9 @@ export function ComposerModelControls({
   const summaryTitle = t(supportsThinking ? "模型与思考强度" : "当前模型", locale);
   const modelName = activeModel?.name ?? modelTitle;
   const effort = t(levelLabel(level), locale);
+  const modelDescription = [modelName, providerName, supportsThinking ? effort : undefined]
+    .filter(Boolean)
+    .join(", ");
   const choosingModel = menu === "model";
   const popupOpen = choosingModel || menu === "thinking";
 
@@ -140,12 +144,15 @@ export function ComposerModelControls({
       <Popover.Trigger
         type="button"
         aria-label={summaryTitle}
-        aria-description={supportsThinking ? modelName + " " + effort : modelName}
-        title={summaryTitle}
+        aria-description={modelDescription}
+        title={modelDescription}
         disabled={!settings}
         className="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-full bg-secondary/75 px-3 text-xs text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/55 focus-visible:ring-inset disabled:opacity-60 data-[state=open]:bg-accent"
       >
-        <span className="truncate">{modelName}</span>
+        <span className="truncate">
+          {modelName}
+          {providerName && <span className="text-muted-foreground"> · {providerName}</span>}
+        </span>
         {supportsThinking && <span className="shrink-0 text-muted-foreground">{effort}</span>}
         <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
@@ -174,9 +181,16 @@ export function ComposerModelControls({
                 >
                   <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
                 </Button>
-                <h2 id={popupTitle} className="text-xs text-muted-foreground">
-                  {modelTitle}
-                </h2>
+                <div className="min-w-0">
+                  <h2 id={popupTitle} className="text-xs font-medium">
+                    {modelTitle}
+                  </h2>
+                  {providerName && (
+                    <p title={providerName} className="truncate text-xs text-muted-foreground">
+                      {providerName}
+                    </p>
+                  )}
+                </div>
               </div>
               <Toolbar.Root
                 ref={modelList}
@@ -185,94 +199,80 @@ export function ComposerModelControls({
                 aria-busy={saving}
                 className="min-h-0 [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain p-1"
               >
-                <Toolbar.Button
-                  ref={usingDefault ? selectedModelRow : undefined}
-                  type="button"
-                  aria-pressed={usingDefault}
-                  disabled={saving}
-                  onClick={() => void commitModel(null)}
-                  className={COMPOSER_MODEL_OPTION_CLASS}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-[13px] leading-5">
-                      {t("跟随全局默认", locale)}
+                {defaultModel && (
+                  <Toolbar.Button
+                    ref={usingDefault ? selectedModelRow : undefined}
+                    type="button"
+                    aria-pressed={usingDefault}
+                    disabled={saving}
+                    onClick={() => void commitModel(null)}
+                    className={COMPOSER_MODEL_OPTION_CLASS}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate text-[13px] leading-5">
+                        {t("跟随全局默认", locale)}
+                      </span>
+                      <span className="truncate text-xs leading-4 text-muted-foreground">
+                        {defaultModel.name}
+                      </span>
+                      <span className="text-xs leading-4 text-muted-foreground">
+                        {t(
+                          effectiveModelCapabilities(defaultModel.automatic, defaultModel.overrides)
+                            .supportsImages
+                            ? "支持图像输入"
+                            : "仅支持文本输入",
+                          locale,
+                        )}
+                      </span>
                     </span>
-                    {defaultModel && (
-                      <>
-                        <span className="truncate text-xs leading-4 text-muted-foreground">
-                          {defaultModel.name}
+                    {usingDefault && (
+                      <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    )}
+                  </Toolbar.Button>
+                )}
+                {provider?.models.map((model) => {
+                  const current = !usingDefault && model.id === selection?.modelId;
+                  return (
+                    <Toolbar.Button
+                      key={model.id}
+                      ref={current ? selectedModelRow : undefined}
+                      type="button"
+                      aria-pressed={current}
+                      disabled={saving}
+                      onClick={() =>
+                        void commitModel({ providerId: provider.id, modelId: model.id })
+                      }
+                      className={COMPOSER_MODEL_OPTION_CLASS}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span title={model.name} className="truncate text-[13px] leading-5">
+                          {model.name}
                         </span>
+                        {model.name !== model.id && (
+                          <span
+                            title={model.id}
+                            className="truncate text-xs leading-4 text-muted-foreground"
+                          >
+                            {model.id}
+                          </span>
+                        )}
                         <span className="text-xs leading-4 text-muted-foreground">
                           {t(
-                            effectiveModelCapabilities(
-                              defaultModel.automatic,
-                              defaultModel.overrides,
-                            ).supportsImages
+                            effectiveModelCapabilities(model.automatic, model.overrides)
+                              .supportsImages
                               ? "支持图像输入"
                               : "仅支持文本输入",
                             locale,
                           )}
                         </span>
-                      </>
-                    )}
-                  </span>
-                  {usingDefault && (
-                    <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  )}
-                </Toolbar.Button>
-                {providers.map((entry) => (
-                  <div key={entry.id} role="group" aria-label={displayProviderName(entry, locale)}>
-                    <div className="truncate px-2.5 pt-2 pb-0.5 text-xs text-muted-foreground">
-                      {displayProviderName(entry, locale)}
-                    </div>
-                    {entry.models.map((model) => {
-                      const current =
-                        !usingDefault &&
-                        entry.id === selection?.providerId &&
-                        model.id === selection.modelId;
-                      return (
-                        <Toolbar.Button
-                          key={model.id}
-                          ref={current ? selectedModelRow : undefined}
-                          type="button"
-                          aria-pressed={current}
-                          disabled={saving}
-                          onClick={() =>
-                            void commitModel({ providerId: entry.id, modelId: model.id })
-                          }
-                          className={COMPOSER_MODEL_OPTION_CLASS}
-                        >
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <span title={model.name} className="truncate text-[13px] leading-5">
-                              {model.name}
-                            </span>
-                            {model.name !== model.id && (
-                              <span
-                                title={model.id}
-                                className="truncate text-xs leading-4 text-muted-foreground"
-                              >
-                                {model.id}
-                              </span>
-                            )}
-                            <span className="text-xs leading-4 text-muted-foreground">
-                              {t(
-                                effectiveModelCapabilities(model.automatic, model.overrides)
-                                  .supportsImages
-                                  ? "支持图像输入"
-                                  : "仅支持文本输入",
-                                locale,
-                              )}
-                            </span>
-                          </span>
-                          {current && (
-                            <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                          )}
-                        </Toolbar.Button>
-                      );
-                    })}
-                  </div>
-                ))}
-                {providers.length === 0 && (
+                      </span>
+                      {current && (
+                        <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                      )}
+                    </Toolbar.Button>
+                  );
+                })}
+                {!provider?.models.length && (
                   <p className="px-2.5 py-2 text-xs text-muted-foreground">
                     {t("暂无已保存的模型", locale)}
                   </p>
@@ -281,53 +281,55 @@ export function ComposerModelControls({
             </>
           ) : (
             <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-3">
-              <h2 id={popupTitle} className="text-xs text-muted-foreground">
+              <h2 id={popupTitle} className="sr-only">
                 {summaryTitle}
               </h2>
-              <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
-                <div className="min-w-0 flex-1 basis-28">
-                  <p title={activeModel?.id} className="truncate text-sm font-medium">
-                    {modelName}
+              {supportsThinking && (
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                  <p className="col-start-2 text-sm font-medium">
+                    <span className="sr-only">{thinkingTitle} </span>
+                    {effort}
                   </p>
-                  {capabilities && (
-                    <p className="text-xs text-muted-foreground">
-                      {t(capabilities.supportsImages ? "支持图像输入" : "仅支持文本输入", locale)}
-                    </p>
+                  {levels.length > 1 && (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="justify-self-end"
+                      aria-label={t("恢复默认", locale)}
+                      title={t("恢复默认", locale)}
+                      disabled={level === defaultLevel || saving}
+                      onClick={() => commitLevel(defaultLevel)}
+                    >
+                      <RotateCcwIcon aria-hidden="true" />
+                    </Button>
                   )}
                 </div>
-                <Button
-                  ref={modelLink}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    popup.current?.focus({ preventScroll: true });
-                    setMenu("model");
-                  }}
-                >
-                  {modelTitle}
-                  <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
-                </Button>
-              </div>
-              {supportsThinking && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-border/65 pt-1">
-                  <p className="text-xs text-muted-foreground">
-                    {thinkingTitle} <span className="text-foreground">{effort}</span>
-                  </p>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className="ms-auto"
-                    aria-label={t("恢复默认", locale)}
-                    title={t("恢复默认", locale)}
-                    disabled={level === defaultLevel || saving}
-                    onClick={() => commitLevel(defaultLevel)}
-                  >
-                    <RotateCcwIcon aria-hidden="true" />
-                  </Button>
-                </div>
               )}
+              <Button
+                ref={modelLink}
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={modelTitle}
+                aria-description={modelDescription}
+                title={modelTitle}
+                className="h-auto min-w-0 justify-between gap-2 py-1.5 text-left"
+                onClick={() => {
+                  popup.current?.focus({ preventScroll: true });
+                  setMenu("model");
+                }}
+              >
+                <span className="grid min-w-0 gap-0.5">
+                  <span className="truncate">{modelName}</span>
+                  {providerName && (
+                    <span className="truncate text-xs font-normal text-muted-foreground">
+                      {providerName}
+                    </span>
+                  )}
+                </span>
+                <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
+              </Button>
               {supportsThinking && levels.length > 1 && (
                 <Slider.Root
                   value={[index]}

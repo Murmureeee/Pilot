@@ -1,9 +1,9 @@
 // @env browser
-import { ArrowLeftIcon, BotIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type JSX } from "react";
+import { BotIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { useRef, useState, type JSX } from "react";
 
 import { ListEmpty } from "@renderer/components/ai/list-empty";
-import { ResourceRow } from "@renderer/components/ai/resource-row";
+import { InstalledExtensionList, ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -57,19 +57,14 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
   const saveSettings = useAgentStore((state) => state.saveSettings);
   const [tab, setTab] = useState("providers");
   const [editing, setEditing] = useState<ProviderEditorState | null>(null);
-  const [confirm, setConfirm] = useState<"back" | "preferences" | "remove" | null>(null);
+  const [confirm, setConfirm] = useState<"back" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
-  const preferencesTab = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLButtonElement>(null);
   const confirmCancel = useRef<HTMLButtonElement>(null);
-  const scrollPosition = useRef(0);
-  const needsFocus = useRef(false);
   const editingId = editing?.draft.id;
   const dirty = Boolean(
     editing &&
@@ -77,24 +72,6 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
       editing.makeDefault ||
       JSON.stringify(editing.draft) !== JSON.stringify(editing.baseline)),
   );
-
-  useLayoutEffect(() => {
-    if (!needsFocus.current) return;
-    needsFocus.current = false;
-    const scroller = tabs.current?.closest(".settings-scroll");
-    if (editingId) {
-      scroller?.scrollTo({ top: 0 });
-      heading.current?.focus({ preventScroll: true });
-    } else if (tab === "providers") {
-      scroller?.scrollTo({ top: scrollPosition.current });
-      (returnTo.current?.isConnected ? returnTo.current : addButton.current)?.focus({
-        preventScroll: true,
-      });
-    } else {
-      scroller?.scrollTo({ top: 0 });
-      preferencesTab.current?.focus({ preventScroll: true });
-    }
-  }, [editingId, tab]);
 
   const open = (
     provider: PublicSettings["providers"][number] | undefined,
@@ -111,25 +88,34 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
       hasKey: false,
       apiKeyInput: "",
     };
-    scrollPosition.current = list.current?.closest(".settings-scroll")?.scrollTop ?? 0;
     returnTo.current = trigger;
-    needsFocus.current = true;
     setEditing({ baseline, draft, makeDefault: false });
     setSaved(false);
     setError(null);
   };
 
-  const leave = (next: "back" | "preferences"): void => {
-    needsFocus.current = true;
+  const leave = (): void => {
     setConfirm(null);
     setEditing(null);
     setError(null);
-    if (next === "preferences") setTab("preferences");
   };
 
-  const requestLeave = (next: "back" | "preferences"): void => {
-    if (dirty) setConfirm(next);
-    else leave(next);
+  const requestLeave = (): void => {
+    if (dirty) setConfirm("back");
+    else leave();
+  };
+
+  const activate = async (providerId: string): Promise<void> => {
+    if (busy || providerId === settings.activeProviderId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveSettings({ kind: "activate-provider", providerId });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const save = async (): Promise<void> => {
@@ -163,7 +149,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
     setError(null);
     try {
       await saveSettings({ kind: "remove-provider", providerId: editingId });
-      leave("back");
+      leave();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -173,98 +159,129 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
 
   return (
     <>
-      <Tabs
-        ref={tabs}
-        value={tab}
-        onValueChange={(next, details) => {
-          if (next === "preferences" && editing) {
-            details.cancel();
-            requestLeave("preferences");
-          } else if (next === "providers" || next === "preferences") setTab(next);
-        }}
-        className="grid min-w-0 gap-5"
-      >
+      <Tabs value={tab} onValueChange={setTab} className="grid min-w-0 gap-5">
         <TabsList aria-label={t("模型与提供方", locale)}>
           <TabsTrigger value="providers" disabled={busy}>
             {t("提供方管理", locale)}
           </TabsTrigger>
-          <TabsTrigger ref={preferencesTab} value="preferences" disabled={busy}>
+          <TabsTrigger value="preferences" disabled={busy}>
             {t("模型偏好", locale)}
           </TabsTrigger>
         </TabsList>
         <TabsPanel value="providers" className="min-w-0">
-          <div ref={list} hidden={Boolean(editing)}>
-            <div className="grid min-w-0 gap-3">
-              <div className="flex justify-end">
-                <Button
-                  ref={addButton}
-                  size="sm"
-                  onClick={(event) => open(undefined, event.currentTarget)}
-                >
-                  <PlusIcon data-icon="inline-start" /> {t("添加提供方", locale)}
-                </Button>
-              </div>
-              {settings.providers.length === 0 ? (
-                <ListEmpty
-                  title={t("尚未配置 Provider", locale)}
-                  description={t("添加提供方后可配置模型。", locale)}
-                />
-              ) : (
-                <ul className="settings-list">
-                  {settings.providers.map((provider) => (
+          <div className="grid min-w-0 gap-3">
+            <div className="flex justify-end">
+              <Button
+                ref={addButton}
+                size="sm"
+                onClick={(event) => open(undefined, event.currentTarget)}
+              >
+                <PlusIcon data-icon="inline-start" /> {t("添加提供方", locale)}
+              </Button>
+            </div>
+            {settings.providers.length === 0 ? (
+              <ListEmpty
+                title={t("尚未配置 Provider", locale)}
+                description={t("添加提供方后可配置模型。", locale)}
+              />
+            ) : (
+              <InstalledExtensionList>
+                {settings.providers.map((provider) => {
+                  const active = provider.id === settings.activeProviderId;
+                  const host = provider.baseUrl && URL.parse(provider.baseUrl)?.host;
+                  return (
                     <ResourceRow
                       key={provider.id}
+                      variant="installed"
                       data-provider-row={provider.id}
                       icon={<BotIcon />}
                       name={displayProviderName(provider, locale) || provider.id}
-                      description={t(PROVIDER_KIND_LABELS[provider.kind], locale)}
-                      status={
-                        provider.id === settings.activeProviderId ? (
-                          <span className="inline-flex items-center gap-1">
-                            <CheckIcon className="size-3.5" aria-hidden="true" />
-                            {t("当前提供方", locale)}
-                          </span>
-                        ) : !provider.models.length ? (
-                          t("尚未配置模型", locale)
-                        ) : undefined
+                      description={
+                        <span className="flex flex-wrap gap-x-2">
+                          <span>{t(PROVIDER_KIND_LABELS[provider.kind], locale)}</span>
+                          {host && <bdi>{host}</bdi>}
+                        </span>
                       }
+                      detail={t("共有 {0} 个模型", locale, [provider.models.length])}
                       actions={
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(event) => open(provider, event.currentTarget)}
-                        >
-                          {t("编辑…", locale)}
-                        </Button>
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-disabled={active || undefined}
+                            disabled={busy || !provider.models.length}
+                            focusableWhenDisabled
+                            onClick={() => void activate(provider.id)}
+                          >
+                            {active && <CheckIcon data-icon="inline-start" aria-hidden="true" />}
+                            {t(active ? "当前提供方" : "设为当前提供方", locale)}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={(event) => open(provider, event.currentTarget)}
+                          >
+                            {t("编辑…", locale)}
+                          </Button>
+                        </>
                       }
                     />
-                  ))}
-                </ul>
-              )}
-            </div>
+                  );
+                })}
+              </InstalledExtensionList>
+            )}
+            {error && !editing && (
+              <p role="alert" className="text-sm wrap-anywhere text-destructive">
+                {localizeError(error, locale)}
+              </p>
+            )}
           </div>
-          {editing && (
-            <section className="grid min-w-0 gap-4" data-provider-editor>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-fit"
-                disabled={busy}
-                onClick={() => requestLeave("back")}
-              >
-                <ArrowLeftIcon data-icon="inline-start" /> {t("返回提供方列表", locale)}
-              </Button>
+        </TabsPanel>
+        <TabsPanel value="preferences" keepMounted className="min-w-0">
+          <ModelPreferences settings={settings} />
+        </TabsPanel>
+      </Tabs>
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(nextOpen, details) => {
+          if (nextOpen) return;
+          details.cancel();
+          if (!busy) requestLeave();
+        }}
+      >
+        {editing && (
+          <DialogContent
+            closeLabel={t("关闭", locale)}
+            layout="scrollable"
+            className="sm:max-w-2xl"
+            data-provider-editor
+            initialFocus={heading}
+            finalFocus={() =>
+              returnTo.current?.isConnected ? returnTo.current : addButton.current
+            }
+          >
+            <DialogHeader>
+              <DialogTitle ref={heading} tabIndex={-1} className="wrap-anywhere outline-none">
+                {displayProviderName(editing.draft, locale) || t("新提供方", locale)}
+              </DialogTitle>
+              <DialogDescription className="sr-only">{t("连接设置", locale)}</DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-1">
               <fieldset disabled={busy} className="min-w-0">
                 <ProviderEditor
                   key={editing.draft.id}
-                  heading={heading}
                   draft={editing.draft}
                   active={editing.makeDefault || editingId === settings.activeProviderId}
                   toInput={toProviderInput}
                   onChange={(patch) =>
-                    setEditing({ ...editing, draft: { ...editing.draft, ...patch } })
+                    setEditing((current) =>
+                      current ? { ...current, draft: { ...current.draft, ...patch } } : current,
+                    )
                   }
-                  onActivate={() => setEditing({ ...editing, makeDefault: true })}
+                  onActivate={() =>
+                    setEditing((current) => (current ? { ...current, makeDefault: true } : current))
+                  }
                   onRemove={
                     editing.baseline
                       ? () => {
@@ -275,28 +292,32 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                   }
                 />
               </fieldset>
-              {error && confirm !== "remove" && (
-                <p role="alert" className="text-sm wrap-anywhere text-destructive">
-                  {localizeError(error, locale)}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center justify-end gap-2">
+            </div>
+            <DialogFooter className="gap-3">
+              <div className="me-auto grid min-w-0 gap-1">
+                {error && confirm !== "remove" && (
+                  <p role="alert" className="text-sm wrap-anywhere text-destructive">
+                    {localizeError(error, locale)}
+                  </p>
+                )}
                 {(dirty || saved) && (
                   <output className="text-xs text-muted-foreground">
                     {t(dirty ? "有未保存的改动" : "已保存", locale)}
                   </output>
                 )}
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button size="sm" variant="ghost" disabled={busy} onClick={requestLeave}>
+                  {t("返回提供方列表", locale)}
+                </Button>
                 <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>
                   {t(busy ? "保存中…" : "保存", locale)}
                 </Button>
               </div>
-            </section>
-          )}
-        </TabsPanel>
-        <TabsPanel value="preferences" keepMounted className="min-w-0">
-          <ModelPreferences settings={settings} />
-        </TabsPanel>
-      </Tabs>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
       <Dialog
         open={confirm !== null}
         onOpenChange={(nextOpen, details) => {
@@ -344,7 +365,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                 disabled={busy}
                 onClick={() => {
                   if (confirm === "remove") void remove();
-                  else leave(confirm);
+                  else leave();
                 }}
               >
                 {t(confirm === "remove" ? "删除" : "放弃改动", locale)}

@@ -48,8 +48,8 @@ export function resolveSessionModel(
   },
   selection?: SessionModelSelection,
 ): SessionModelSelection | undefined {
-  if (selection && hasSavedModel(settings.providers, selection)) return selection;
   const provider = settings.providers.find(({ id }) => id === settings.activeProviderId);
+  if (provider && selection && hasSavedModel([provider], selection)) return selection;
   if (provider?.modelId) return { providerId: provider.id, modelId: provider.modelId };
   return undefined;
 }

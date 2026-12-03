@@ -692,6 +692,8 @@ it("restores project drafts and their settings before creating a chat on the fir
   const modelB = { providerId: "beta", modelId: "model-b" };
   const a = host.getSnapshot().composerId;
   host.saveSessionDraft(a, draftA);
+  expect(() => host.updateSessionSettings(a, { model: modelA })).toThrow(/当前提供方/);
+  settings.activeProviderId = "alpha";
   host.updateSessionSettings(a, { model: modelA, approvalMode: "read-only" });
   expect(await host.bindProject(a, root)).toMatchObject({
     composerId: a,
@@ -704,11 +706,13 @@ it("restores project drafts and their settings before creating a chat on the fir
   const b = host.openProject(next).composerId;
   expect(b).not.toBe(a);
   expect(() => host.saveSessionDraft(a, ["stale"])).toThrow("会话已切换");
+  settings.activeProviderId = "beta";
   host.updateSessionSettings(b, { model: modelB, approvalMode: "full-access" });
   host.saveSessionDraft(b, draftB);
   expect(host.verificationScope(b, next)).toMatchObject({ sessionId: b, workingDirectory: next });
   expect(() => host.prompt("Stale project", b, root)).toThrow("工作目录已变更");
   expect(host.getSnapshot().sessions).toEqual([]);
+  settings.activeProviderId = "default";
 
   for (const current of [host, createHost()]) {
     const alpha = current.openProject(root);
@@ -734,6 +738,7 @@ it("restores project drafts and their settings before creating a chat on the fir
   const resolve = vi.spyOn(models, "resolveModel");
   try {
     restarted.openProject(root);
+    settings.activeProviderId = "alpha";
     await restarted.prompt("A 演示", a);
     const file = join(root, "pilot-demo.txt");
     expect(existsSync(file)).toBe(false);
@@ -745,6 +750,7 @@ it("restores project drafts and their settings before creating a chat on the fir
 
     restarted.openProject(next);
     expect(restarted.getSnapshot().composerDraft).toEqual(draftB);
+    settings.activeProviderId = "beta";
     await restarted.prompt("B 演示", b);
     expect(existsSync(join(next, "pilot-demo.txt"))).toBe(true);
     expect(restarted.getSnapshot().sessionId).toBe(b);
@@ -790,9 +796,8 @@ it("uses the global defaults for older chats and after clearing session settings
       approvalMode: "read-only",
     });
     settings.activeProviderId = "alternate";
-    settings.providers = [alternate];
     settings.approvalMode = "full-access";
-    await host.prompt("Use the default model when the previous provider was removed: 演示");
+    await host.prompt("Use the active provider even when the previous model still exists: 演示");
     expect(existsSync(file)).toBe(false);
     host.updateSessionSettings(old.id, { model: null, approvalMode: null });
     await host.prompt("Use both defaults: 演示");

@@ -60,12 +60,7 @@ import type { ProjectTrustDecision } from "@shared/project-config";
 import type { UsageReport } from "@shared/usage";
 
 import { compactFocus } from "../../shared/compact-command";
-import {
-  APP_NAME,
-  DEFAULT_THINKING_LEVEL,
-  MAX_CONCURRENT_RUNS,
-  PLAN_PROPOSAL_MAX_LENGTH,
-} from "../../shared/constants";
+import { APP_NAME, MAX_CONCURRENT_RUNS, PLAN_PROPOSAL_MAX_LENGTH } from "../../shared/constants";
 import { imagesFromMessageParts } from "../../shared/image-attachments";
 import { draftFromMessageParts, promptFromDraft, visibleMessageText } from "../../shared/mentions";
 import { applyMessageEvent } from "../../shared/message-events";
@@ -145,6 +140,7 @@ import {
   prepareMessageRollback,
   recoverMessageRollbackFiles,
 } from "./message-rollback";
+import { selectModelThinkingLevel } from "./model-capabilities";
 import { resolveModel } from "./models";
 import { ProjectInstructionScopes, loadProjectInstructions } from "./project-instructions";
 import { failedRunOf, interruptedRunOf } from "./recovery";
@@ -483,7 +479,11 @@ export class AgentHost {
       cached.environment.commandShell === toolEnvironment.commandShell
     ) {
       cached.instructions = instructions;
-      cached.agent.state.thinkingLevel = settings.thinkingLevel ?? DEFAULT_THINKING_LEVEL;
+      cached.agent.state.thinkingLevel = selectModelThinkingLevel(
+        cached.agent.state.model,
+        settings.thinkingLevels,
+        settings.thinkingLevel,
+      );
       return cached;
     }
 
@@ -504,7 +504,11 @@ export class AgentHost {
         model,
         tools,
         messages,
-        thinkingLevel: settings.thinkingLevel ?? DEFAULT_THINKING_LEVEL,
+        thinkingLevel: selectModelThinkingLevel(
+          model,
+          settings.thinkingLevels,
+          settings.thinkingLevel,
+        ),
       },
       streamFn,
       getApiKey: () => apiKey,
@@ -603,8 +607,11 @@ export class AgentHost {
 
   updateSessionSettings(id: string, input: SessionSettingsInput): void {
     this.checkComposerId(id);
-    if (input.model && !hasSavedModel(this.deps.getSettings().providers, input.model)) {
-      throw new Error("请从已保存的模型中选择。");
+    if (input.model) {
+      const settings = this.deps.getSettings();
+      const chosen = resolveSessionModel(settings, input.model);
+      if (chosen?.providerId !== input.model.providerId || chosen.modelId !== input.model.modelId)
+        throw new Error("请从当前提供方已保存的模型中选择。");
     }
     const changes: SessionSettings = {};
     if (input.model !== undefined) changes.model = input.model ?? undefined;

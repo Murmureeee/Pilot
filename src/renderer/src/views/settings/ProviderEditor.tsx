@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
-import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { ProviderKind, ProviderTestResult } from "@shared/contract";
 import { isLocalOpenAiProvider, isOpenAiProvider } from "@shared/providers";
 
@@ -24,7 +24,6 @@ import { ModelCatalogDialog } from "./ModelCatalogDialog";
 import type { DraftModel, DraftProvider, ModelCatalogState, ProviderEditorProps } from "./types";
 
 export function ProviderEditor({
-  heading,
   draft,
   active,
   toInput,
@@ -102,18 +101,18 @@ export function ProviderEditor({
   };
 
   return (
-    <section className="settings-card" aria-labelledby={uid + "-heading"}>
-      <div className="settings-row gap-x-3">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          id={uid + "-heading"}
-          className="min-w-0 flex-1 text-base font-semibold wrap-anywhere"
-        >
-          {displayProviderName(draft, locale) || t("新提供方", locale)}
-        </h2>
-        <div className="flex items-center gap-1.5">
-          {!active && (
+    <section className="grid min-w-0 gap-4" aria-labelledby={uid + "-connection-heading"}>
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 id={uid + "-connection-heading"} className="min-w-0 flex-1 text-sm font-medium">
+            {t("连接设置", locale)}
+          </h3>
+          {active ? (
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              {t("当前提供方", locale)}
+            </span>
+          ) : (
             <Button variant="outline" size="sm" disabled={!draft.modelId} onClick={onActivate}>
               {t("设为当前提供方", locale)}
             </Button>
@@ -131,9 +130,6 @@ export function ProviderEditor({
             </Button>
           )}
         </div>
-      </div>
-      <div className="grid gap-3.5 p-4">
-        <h3 className="text-sm font-medium">{t("连接设置", locale)}</h3>
         <div className="settings-fields">
           <label className="grid gap-1.5 text-xs text-muted-foreground">
             {t("名称", locale)}
@@ -198,7 +194,7 @@ export function ProviderEditor({
           </label>
         )}
       </div>
-      <div className="grid gap-3 border-t border-border/70 p-4">
+      <div className="grid gap-3 border-t border-border/70 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t("模型列表", locale)}</h3>
           <Button
@@ -211,6 +207,9 @@ export function ProviderEditor({
             {t(openAi ? "读取模型列表" : "浏览模型", locale)}
           </Button>
         </div>
+        <p className="text-xs text-muted-foreground">
+          {t("仅已保存的模型会出现在当前提供方的对话模型列表中。", locale)}
+        </p>
         {draft.models.length > 0 ? (
           <div className="max-h-56 [scrollbar-width:thin] overflow-y-auto overscroll-contain rounded-xl border p-1">
             {draft.models.map((model) => {

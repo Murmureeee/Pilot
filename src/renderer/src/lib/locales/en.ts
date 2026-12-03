@@ -622,6 +622,16 @@ export const EN_MESSAGES: Record<string, string> = {
   "模型未返回上下文摘要。请重试或更换模型。":
     "The model returned no summary. Try again or switch models.",
   "已用 {0} / {1} tokens": "{0} of {1} tokens used",
+  "上下文上限为估算值。": "The context limit is estimated.",
+  "上下文长度由提供方返回。": "Context length was reported by the provider.",
+  "上下文长度来自已知模型目录。": "Context length comes from the known model catalog.",
+  "提供方未报告上下文长度，当前值为估算。":
+    "The provider did not report context length. The current value is estimated.",
+  模型思考档位: "Model thinking levels",
+  "共有 {0} 个模型": "{0} models",
+  "编辑…": "Edit…",
+  "仅已保存的模型会出现在当前提供方的对话模型列表中。":
+    "The chat model list shows the saved models for the active provider.",
   "已用 {0} tokens，上限未知": "{0} tokens used, context limit unknown",
   请求失败: "Request failed",
   "正在重试模型请求（{0}/{1}）": "Retrying model request ({0}/{1})",

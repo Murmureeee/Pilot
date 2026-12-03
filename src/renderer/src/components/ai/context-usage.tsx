@@ -22,17 +22,19 @@ export function ContextUsage(): JSX.Element {
   const usage = useAgentStore((state) => state.usage);
   const sessionId = useAgentStore((state) => state.sessionId);
   const composerId = useAgentStore((state) => state.composerId);
-  const running = useAgentStore((state) => selectCurrentRun(state) !== null);
+  const run = useAgentStore(selectCurrentRun);
+  const running = run !== null;
   const compact = useAgentStore((state) => state.compactContext);
-  const modelCapacity = useAgentStore((state) => {
-    const run = selectCurrentRun(state);
-    if (run) return run.modelCapabilities?.contextWindow ?? state.contextWindow;
-    const model =
-      state.settings && selectedCatalogModel(state.settings, selectComposerSettings(state).model);
-    return model
-      ? effectiveModelCapabilities(model.automatic, model.overrides).contextWindow
-      : null;
-  });
+  const snapshotCapacity = useAgentStore((state) => state.contextWindow);
+  const selectedModel = useAgentStore((state) =>
+    state.settings
+      ? selectedCatalogModel(state.settings, selectComposerSettings(state).model)
+      : undefined,
+  );
+  const capabilities = run
+    ? run.modelCapabilities
+    : selectedModel && effectiveModelCapabilities(selectedModel.automatic, selectedModel.overrides);
+  const modelCapacity = capabilities?.contextWindow ?? (run ? snapshotCapacity : null);
   const capacity = modelTokenLimit(modelCapacity);
   const language = LOCALE_DETAILS[locale].htmlLang;
   const ratio = capacity === undefined ? 0 : Math.min(1, tokens / capacity);
@@ -140,6 +142,9 @@ export function ContextUsage(): JSX.Element {
             </>
           )}
           <p className="text-xs tabular-nums">{details}</p>
+          {capabilities?.contextWindowSource === "estimated" && (
+            <p className="text-xs text-muted-foreground">{t("上下文上限为估算值。", locale)}</p>
+          )}
           <p className="text-xs text-muted-foreground tabular-nums">
             {t("会话累计 {0} tokens，{1}", locale, [
               number.format(usage.input + usage.output + usage.cacheRead + usage.cacheWrite),

@@ -124,6 +124,7 @@ const modelCapabilities = z.strictObject({
   maxTokens: z.number().int().positive().optional(),
   supportsImages: z.boolean().optional(),
   supportsThinking: z.boolean().optional(),
+  thinkingLevels: z.array(z.enum(THINKING_LEVELS)).max(THINKING_LEVELS.length).optional(),
 });
 const provider = z.strictObject({
   id,
@@ -136,6 +137,10 @@ const provider = z.strictObject({
       modelCapabilities.extend({
         id: nonBlank,
         name: z.string(),
+        contextWindowSource: z.enum(["provider", "catalog"]).optional(),
+        thinkingEffortMap: z
+          .partialRecord(z.enum(THINKING_LEVELS), z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/))
+          .optional(),
         overrides: modelCapabilities.optional(),
         cost: z
           .strictObject({
@@ -209,6 +214,7 @@ const settingsChange = z.discriminatedUnion("kind", [
     makeDefault: z.boolean().optional(),
   }),
   z.strictObject({ kind: z.literal("remove-provider"), providerId: id }),
+  z.strictObject({ kind: z.literal("activate-provider"), providerId: id }),
 ]);
 
 const importKind = z.enum(["skill", "plugin", "mcp"]);

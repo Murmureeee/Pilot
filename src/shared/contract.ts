@@ -1058,9 +1058,11 @@ export interface SkillMeta {
 
 export interface ModelCapabilities {
   contextWindow: number;
+  contextWindowSource?: "provider" | "catalog" | "estimated" | "override";
   maxTokens: number;
   supportsImages: boolean;
   supportsThinking: boolean;
+  thinkingLevels?: ThinkingLevel[];
 }
 
 /** USD per million tokens. */
@@ -1076,6 +1078,7 @@ export interface ModelCatalogEntry extends Partial<ModelCapabilities> {
   name: string;
   cost?: Partial<ModelPricing>;
   overrides?: Partial<ModelCapabilities>;
+  thinkingEffortMap?: Partial<Record<ThinkingLevel, string>>;
 }
 
 export interface PublicModelCatalogEntry extends ModelCatalogEntry {
@@ -1182,6 +1185,7 @@ export interface SettingsInput {
 export type SettingsChange =
   | { kind: "preferences"; values: Omit<SettingsInput, "providers" | "activeProviderId"> }
   | { kind: "save-provider"; provider: ProviderInput; makeDefault?: boolean }
+  | { kind: "activate-provider"; providerId: string }
   | { kind: "remove-provider"; providerId: string };
 
 export interface Snapshot {
