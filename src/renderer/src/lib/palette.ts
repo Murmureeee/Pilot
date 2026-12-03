@@ -1,10 +1,16 @@
 // @env browser
 // 命令面板条目模型与过滤（纯函数，NFR-6 测试覆盖）。
-import type { SessionSearchHit, SessionSearchResults } from "@shared/contract";
+import type {
+  ActiveRun,
+  SessionMeta,
+  SessionSearchHit,
+  SessionSearchResults,
+} from "@shared/contract";
 
-import type { SettingsSection, WorkbenchCommand } from "./types";
+import type { AgentUiState } from "../adapters/agent-events";
+import type { PendingActionTarget, SettingsSection, WorkbenchCommand } from "./types";
 
-export type PaletteTab = "all" | "action" | "project" | "chat" | "settings";
+export type PaletteTab = "all" | "action" | "project" | "chat" | "pending" | "settings";
 
 export interface PaletteEntry {
   kind: Exclude<PaletteTab, "all">;
@@ -16,6 +22,7 @@ export interface PaletteEntry {
   section?: SettingsSection;
   hit?: SessionSearchHit;
   findQuery?: string;
+  pending?: PendingActionTarget;
 }
 
 export interface PaletteSearch {
@@ -29,8 +36,73 @@ export const PALETTE_TABS: { value: PaletteTab; label: string }[] = [
   { value: "action", label: "操作" },
   { value: "project", label: "项目" },
   { value: "chat", label: "聊天" },
+  { value: "pending", label: "待处理" },
   { value: "settings", label: "设置" },
 ];
+
+function pendingActionForSession(
+  session: SessionMeta,
+  run?: ActiveRun,
+): PendingActionTarget | undefined {
+  if (session.archived) return undefined;
+  if (run?.status === "waiting_approval")
+    return {
+      kind: run.approvalKind === "project_trust" ? "trust" : "approval",
+      sessionId: session.id,
+      id: run.runId,
+    };
+  if (run || session.lastRunResult === "failed" || session.lastRunResult === "interrupted")
+    return undefined;
+  const proposal = session.planMode?.proposal;
+  if (proposal) return { kind: "plan", sessionId: session.id, id: proposal.id };
+}
+
+export function listPendingActions(
+  sessions: readonly SessionMeta[],
+  activeRuns: readonly ActiveRun[],
+): { session: SessionMeta; target: PendingActionTarget }[] {
+  const runs = new Map(activeRuns.map((run) => [run.sessionId, run]));
+  return sessions
+    .flatMap((session) => {
+      const target = pendingActionForSession(session, runs.get(session.id));
+      return target ? [{ session, target }] : [];
+    })
+    .sort(
+      (a, b) =>
+        Number(a.target.kind === "plan") - Number(b.target.kind === "plan") ||
+        b.session.updatedAt - a.session.updatedAt,
+    );
+}
+
+export function pendingActionFocusSelector(
+  state: Pick<
+    AgentUiState,
+    | "sessionId"
+    | "sessions"
+    | "activeRuns"
+    | "status"
+    | "pendingPermissions"
+    | "pendingProjectTrust"
+    | "failedRun"
+    | "interruptedRun"
+  >,
+  target: PendingActionTarget,
+): string | undefined {
+  if (state.sessionId !== target.sessionId) return undefined;
+  const session = state.sessions.find(({ id }) => id === target.sessionId);
+  const run = state.activeRuns.find(({ sessionId }) => sessionId === target.sessionId);
+  const current = session && pendingActionForSession(session, run);
+  if (current?.id !== target.id || current.kind !== target.kind) return undefined;
+  if (target.kind === "plan") {
+    return state.status === "idle" && !state.failedRun && !state.interruptedRun
+      ? "[data-plan-review]"
+      : undefined;
+  }
+  if (state.status !== "waiting_approval") return undefined;
+  if (target.kind === "trust")
+    return state.pendingProjectTrust ? "[data-project-trust-card]" : undefined;
+  return state.pendingPermissions.length ? "[data-permission-card]" : undefined;
+}
 
 export function filterEntries(
   entries: PaletteEntry[],

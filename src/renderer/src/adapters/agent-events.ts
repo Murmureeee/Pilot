@@ -98,12 +98,18 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
       };
     }
     if (event.type === "status") {
+      const { approvalKind: _approvalKind, ...run } = active;
+      const approvalKind = event.status === "waiting_approval" ? event.approvalKind : undefined;
       return {
         ...state,
         activeRuns:
           event.status === "idle"
             ? state.activeRuns.toSpliced(index, 1)
-            : state.activeRuns.with(index, { ...active, status: event.status }),
+            : state.activeRuns.with(index, {
+                ...run,
+                status: event.status,
+                ...(approvalKind && { approvalKind }),
+              }),
         workspaceRunIds:
           event.status === "idle" && state.workspaceRunIds.includes(active.runId)
             ? state.workspaceRunIds.filter((id) => id !== active.runId)

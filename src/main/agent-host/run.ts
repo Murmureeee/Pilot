@@ -413,9 +413,12 @@ export class AgentRun {
   }
 
   private sendStatus(status: ActiveRun["status"]): void {
-    if (this.state.status === status) return;
-    this.currentState = { ...this.state, status };
-    this.send({ type: "status", status });
+    const { approvalKind: previousApprovalKind, ...run } = this.state;
+    const approvalKind =
+      status === "waiting_approval" && this.projectTrust ? "project_trust" : undefined;
+    if (run.status === status && previousApprovalKind === approvalKind) return;
+    this.currentState = { ...run, status, ...(approvalKind && { approvalKind }) };
+    this.send({ type: "status", status, ...(approvalKind && { approvalKind }) });
   }
 
   private reportModelRetry(retry: ModelRetryProgress | null): void {

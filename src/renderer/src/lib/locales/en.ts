@@ -729,6 +729,12 @@ export const EN_MESSAGES: Record<string, string> = {
   设置分区: "Settings sections",
   搜索结果: "Search results",
   "搜索操作、项目、会话和设置…": "Search actions, projects, chats, and settings…",
+  "搜索待处理会话…": "Search chats with pending requests…",
+  等待确认项目信任: "Project trust awaiting confirmation",
+  没有待处理请求: "No pending requests",
+  "无法打开待处理请求。": "Could not open the pending request.",
+  "该请求已结束。请重新打开「待处理」。": "This request has ended. Open Pending again.",
+  "聊天已不可用。请重新打开「待处理」。": "This chat is unavailable. Open Pending again.",
   "在当前项目打开空白聊天，保留已有会话。":
     "Start a blank chat in this project and keep existing chats.",
   "选择一个本地文件夹。": "Choose a local folder.",

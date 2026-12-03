@@ -1991,14 +1991,16 @@ export async function verifyPlanDraft(page, window, model, project) {
 
 export async function verifyPlanExecution(page, model, project) {
   await page.keyboard.press("Control+k");
-  const search = page.getByRole("dialog", { name: "Search" }).getByRole("textbox", { name: "Search" });
+  const palette = page.getByRole("dialog", { name: "Search" });
+  await button(palette, "Pending").click();
+  const search = palette.getByRole("textbox", { name: "Search" });
   await search.fill(planPrompt.slice(0, 20));
+  await palette.locator('[data-pending-action="plan"]').waitFor();
   await search.press("Enter");
   const card = page.locator("[data-plan-review]");
   await card.getByText("Write the revised fixture note.", { exact: true }).waitFor();
   await card.getByText("Confirm to execute this plan in Ask first mode.", { exact: true }).waitFor();
   assert.ok(!existsSync(join(project, plannedFile)));
-  await page.keyboard.press("Control+l");
   await page.waitForFunction(() => document.activeElement?.matches("[data-plan-review]"));
   const execute = button(card, "Confirm and execute");
   const focusStops = [];
@@ -2541,6 +2543,24 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   assert.equal(live.sessionId, b);
   assert.equal(live.activeRuns.length, 2);
   assert.equal(live.pendingPermissions[0].callId, "parallel-write-b");
+
+  await chooseFolder(projectC);
+  await page.keyboard.press("Control+k");
+  const pendingPalette = page.getByRole("dialog", { name: "搜索" });
+  await button(pendingPalette, "待处理").click();
+  const pendingSearch = pendingPalette.getByRole("textbox", { name: "搜索" });
+  const approvalItem = (id) => pendingPalette.locator(
+    '[data-pending-action="approval"][data-pending-session="' + id + '"]',
+  );
+  await approvalItem(a).getByText("等待审批 · Parallel project A", { exact: true }).waitFor();
+  await approvalItem(b).getByText("等待审批 · Parallel project B", { exact: true }).waitFor();
+  await pendingSearch.fill("Parallel project A");
+  await approvalItem(b).waitFor({ state: "hidden" });
+  await pendingSearch.press("Enter");
+  await card.and(page.locator(":focus")).waitFor();
+  live = await snapshot();
+  assert.equal(live.sessionId, a);
+  assert.equal(live.pendingPermissions[0].callId, "parallel-write-a");
 
   await chooseFolder(projectC);
   const before = (await snapshot()).sessions.length;

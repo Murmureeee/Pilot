@@ -58,6 +58,29 @@ describe("agent-events adapter", () => {
     ).toBeNull();
   });
 
+  it("tracks a background run's project trust separately from the selected chat", () => {
+    const background = { ...initialRunUiState(), sessionId: "another" };
+    const request = {
+      type: "status",
+      status: "waiting_approval",
+      approvalKind: "project_trust",
+    } as const;
+    const waiting = applyRunEvent(background, request);
+    expect(waiting.activeRuns[0]).toMatchObject({
+      status: "waiting_approval",
+      approvalKind: "project_trust",
+    });
+    expect(waiting.status).toBe(background.status);
+    expect(waiting.pendingProjectTrust).toBeNull();
+    expect(waiting.pendingPermissions).toEqual([]);
+    expect(
+      applyRunEvent(waiting, { type: "status", status: "streaming" }).activeRuns[0],
+    ).not.toHaveProperty("approvalKind");
+    expect(
+      applyRunEvent(waiting, { type: "status", status: "waiting_approval" }).activeRuns[0],
+    ).not.toHaveProperty("approvalKind");
+  });
+
   it("replaces progress for the matching subtask and keeps background runs and usage separate", () => {
     const start = applyRunEvent(initialRunUiState(), {
       type: "assistant_start",

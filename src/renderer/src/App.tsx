@@ -24,12 +24,14 @@ import {
   REVIEW_THREE_COLUMN_WIDTH,
   REVIEW_TWO_COLUMN_WIDTH,
 } from "@renderer/lib/constants";
+import { showFeedbackError } from "@renderer/lib/feedback";
 import {
   changesForReply,
   latestFileChangesReply,
   summarizeChanges,
 } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
+import { pendingActionFocusSelector } from "@renderer/lib/palette";
 import {
   loadMarketplaceShortcut,
   loadReviewWidth,
@@ -210,6 +212,19 @@ export default function App(): JSX.Element {
     if (!composerAction || !conversationVisible) return;
     const frame = requestAnimationFrame(() => {
       setComposerAction(null);
+      if ("pending" in composerAction) {
+        const state = useAgentStore.getState();
+        if (state.sessionId !== composerAction.pending.sessionId) return;
+        const selector = pendingActionFocusSelector(state, composerAction.pending);
+        const target = selector && document.querySelector<HTMLElement>("main " + selector);
+        if (target) {
+          target.focus();
+        } else {
+          document.querySelector<HTMLElement>("main")?.focus();
+          showFeedbackError("无法打开待处理请求。", "该请求已结束。请重新打开「待处理」。");
+        }
+        return;
+      }
       if (
         "composerId" in composerAction &&
         useAgentStore.getState().composerId !== composerAction.composerId
@@ -627,7 +642,11 @@ export default function App(): JSX.Element {
       </div>
 
       <BackupRestoreResult />
-      <CommandPalette commands={commands} onOpenChatFind={openChatFind} />
+      <CommandPalette
+        commands={commands}
+        onOpenChatFind={openChatFind}
+        onFocusPendingAction={(pending) => editComposer({ pending })}
+      />
       {worktreeArchiveSession && (
         <WorktreeArchiveDialog key={worktreeArchiveSession} sessionId={worktreeArchiveSession} />
       )}

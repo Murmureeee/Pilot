@@ -103,8 +103,15 @@ export interface ComposerShortcuts {
   appendDraft(draft: ComposerDraft): boolean;
 }
 
+export interface PendingActionTarget {
+  kind: "approval" | "trust" | "plan";
+  sessionId: string;
+  id: string;
+}
+
 export type ComposerAction =
   | { shortcut: Exclude<ComposerShortcut, "stop-run" | "find-chat"> }
+  | { pending: PendingActionTarget }
   | { menu: ComposerToolbarMenu; composerId: string }
   | { prompt: string; composerId: string }
   | {

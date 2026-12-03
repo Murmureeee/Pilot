@@ -451,6 +451,7 @@ export type RunBlocker = { kind: "workspace"; run: RunRef } | { kind: "capacity"
 export interface ActiveRun extends RunRef {
   planning?: true;
   status: Exclude<AgentStatus, "idle">;
+  approvalKind?: "project_trust";
   workingDirectory: string | null;
   retry?: ModelRetryProgress;
   modelCapabilities?: ModelCapabilities;
@@ -541,6 +542,7 @@ export type AgentRunEvent =
   | {
       type: "status";
       status: AgentStatus;
+      approvalKind?: ActiveRun["approvalKind"];
       result?: Exclude<SessionRunResult, "interrupted">;
       interruptedRun?: InterruptedRun;
       failedRun?: FailedRun;

@@ -1,6 +1,7 @@
 // @env browser
 import { cn } from "cn";
 import {
+  CircleAlertIcon,
   CheckIcon,
   FolderIcon,
   MessageSquareIcon,
@@ -23,6 +24,7 @@ import {
 import { openWorkbenchSettings } from "@renderer/hooks/use-workbench-commands";
 import {
   PERMISSION_ATTENTION_TEXT,
+  SESSION_STATUS_LABELS,
   SETTINGS_SECTION_DESCRIPTIONS,
   SETTINGS_SECTION_KEYWORDS,
   SETTINGS_SECTION_LABELS,
@@ -31,13 +33,14 @@ import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import {
   filterEntries,
+  listPendingActions,
   PALETTE_TABS,
   type PaletteEntry,
   type PaletteSearch,
   type PaletteTab,
 } from "@renderer/lib/palette";
 import { relativeTime } from "@renderer/lib/relative-time";
-import type { SettingsSection, WorkbenchCommand } from "@renderer/lib/types";
+import type { PendingActionTarget, SettingsSection, WorkbenchCommand } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { useAgentStore } from "@renderer/stores/agent";
 import { CONVERSATION_QUERY_LENGTH } from "@shared/constants";
@@ -47,12 +50,14 @@ const entryIcons = {
   action: ZapIcon,
   project: FolderIcon,
   chat: MessageSquareIcon,
+  pending: CircleAlertIcon,
   settings: SettingsIcon,
 };
 const groupLabels = {
   action: "快捷操作",
   project: "项目",
   chat: "聊天",
+  pending: "待处理",
   settings: "设置分区",
   match: "会话内容",
 };
@@ -60,9 +65,11 @@ const groupLabels = {
 export function CommandPalette({
   commands,
   onOpenChatFind,
+  onFocusPendingAction,
 }: {
   commands: readonly WorkbenchCommand[];
   onOpenChatFind(query: string, location: TranscriptLocation): void;
+  onFocusPendingAction(target: PendingActionTarget): void;
 }): JSX.Element {
   const locale = useLocale();
   const open = useAgentStore((s) => s.paletteOpen);
@@ -71,6 +78,7 @@ export function CommandPalette({
   const recentProjects = useAgentStore((s) => s.recentProjects);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<PaletteTab>("all");
+  const activeRuns = useAgentStore((s) => (tab === "pending" ? s.activeRuns : null));
   const [selected, setSelected] = useState(0);
   const [scope, setScope] = useState("all");
   const [search, setSearch] = useState<PaletteSearch | null>(null);
@@ -119,6 +127,25 @@ export function CommandPalette({
   }, [open, term, searchChats, directory, searchKey, sessions]);
 
   const filtered = useMemo(() => {
+    if (tab === "pending") {
+      const entries = listPendingActions(sessions, activeRuns ?? []).map(({ session, target }) => {
+        const status = t(
+          target.kind === "trust" ? "等待确认项目信任" : SESSION_STATUS_LABELS[target.kind],
+          locale,
+        );
+        const directory = session.workingDirectory;
+        const project = directory ? referenceName(directory) : t("未关联项目", locale);
+        return {
+          kind: "pending",
+          id: session.id,
+          label: session.title,
+          detail: t("{0} · {1}", locale, [status, project]),
+          terms: [status, project, ...(directory ? [directory] : [])],
+          pending: target,
+        } satisfies PaletteEntry;
+      });
+      return filterEntries(entries, query, tab);
+    }
     const actions = commands
       .filter((command) => command.palette !== false)
       .map((command): PaletteEntry => {
@@ -190,7 +217,18 @@ export function CommandPalette({
       });
     }
     return entries;
-  }, [locale, sessions, projects, commands, directory, query, tab, term, currentSearch]);
+  }, [
+    locale,
+    sessions,
+    activeRuns,
+    projects,
+    commands,
+    directory,
+    query,
+    tab,
+    term,
+    currentSearch,
+  ]);
 
   const activeIndex = Math.max(0, Math.min(selected, filtered.length - 1));
   const activeId = filtered[activeIndex]?.id;
@@ -204,7 +242,25 @@ export function CommandPalette({
 
   const runEntry = async (entry: PaletteEntry): Promise<void> => {
     const store = useAgentStore.getState();
-    if (entry.kind === "chat") {
+    if (entry.pending) {
+      const target = entry.pending;
+      const present = listPendingActions(store.sessions, store.activeRuns).some(
+        ({ target: current }) =>
+          current.sessionId === target.sessionId &&
+          current.kind === target.kind &&
+          current.id === target.id,
+      );
+      if (!present) {
+        showFeedbackError("无法打开待处理请求。", "该请求已结束。请重新打开「待处理」。");
+        return;
+      }
+      store.setView("chat");
+      if (!(await store.loadSession(target.sessionId))) {
+        showFeedbackError("无法打开待处理请求。", "聊天已不可用。请重新打开「待处理」。");
+        return;
+      }
+      if (useAgentStore.getState().sessionId === target.sessionId) onFocusPendingAction(target);
+    } else if (entry.kind === "chat") {
       const sessionId = entry.hit?.sessionId ?? entry.id;
       store.setView("chat");
       await store.loadSession(sessionId);
@@ -273,14 +329,24 @@ export function CommandPalette({
             aria-label={t("搜索", locale)}
             aria-controls={resultsId}
             aria-activedescendant={activeId ? resultsId + "-" + activeIndex : undefined}
-            placeholder={t("搜索操作、项目、会话和设置…", locale)}
+            placeholder={t(
+              tab === "pending" ? "搜索待处理会话…" : "搜索操作、项目、会话和设置…",
+              locale,
+            )}
             className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
         <div ref={listRef} className="max-h-80 min-h-0 overflow-y-auto py-1">
           {filtered.length === 0 && !currentSearch?.error && (
             <p role="status" className="px-4 py-6 text-center text-sm text-muted-foreground">
-              {t(searching ? "正在搜索会话…" : "没有匹配的结果", locale)}
+              {t(
+                searching
+                  ? "正在搜索会话…"
+                  : tab === "pending" && !term
+                    ? "没有待处理请求"
+                    : "没有匹配的结果",
+                locale,
+              )}
             </p>
           )}
           <div id={resultsId} role="listbox" aria-label={t("搜索结果", locale)}>
@@ -289,7 +355,8 @@ export function CommandPalette({
               const showHeader = kind !== lastKind;
               lastKind = kind;
               const Icon = entry.command?.icon ?? entryIcons[entry.kind];
-              const tone = entry.command?.attention ? PERMISSION_ATTENTION_TEXT : undefined;
+              const tone =
+                entry.pending || entry.command?.attention ? PERMISSION_ATTENTION_TEXT : undefined;
               const shortcut =
                 entry.command?.shortcut ?? (entry.command?.slash && "/" + entry.command.slash);
               return (
@@ -308,6 +375,8 @@ export function CommandPalette({
                     aria-description={t(groupLabels[kind], locale)}
                     data-index={index}
                     data-session-search-hit={entry.hit?.sessionId}
+                    data-pending-action={entry.pending?.kind}
+                    data-pending-session={entry.pending?.sessionId}
                     onMouseEnter={() => setSelected(index)}
                     onClick={() => selectEntry(entry)}
                     className={cn(

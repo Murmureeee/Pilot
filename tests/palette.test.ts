@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { filterEntries, type PaletteEntry } from "../src/renderer/src/lib/palette";
+import { initialAgentUiState } from "../src/renderer/src/adapters/agent-events";
+import {
+  filterEntries,
+  listPendingActions,
+  pendingActionFocusSelector,
+  type PaletteEntry,
+} from "../src/renderer/src/lib/palette";
 import { relativeTime } from "../src/renderer/src/lib/relative-time";
+import type { ActiveRun, PlanMode, SessionMeta } from "../src/shared/contract";
 
 const ENTRIES: PaletteEntry[] = [
   { kind: "action", id: "new-chat", label: "新聊天", detail: "Ctrl+N" },
@@ -49,6 +56,95 @@ describe("filterEntries", () => {
       "persona",
     ]);
     expect(filterEntries(entries, "/clear", "chat")).toEqual([]);
+  });
+});
+
+describe("pending palette actions", () => {
+  const planMode: PlanMode = {
+    executionMode: "standard",
+    proposal: { id: "saved-plan", markdown: "A plan", workingDirectory: "E:/plan" },
+  };
+  const approval: ActiveRun = {
+    sessionId: "approval",
+    runId: "approval-run",
+    workingDirectory: "E:/approval",
+    status: "waiting_approval",
+  };
+  const trust: ActiveRun = {
+    sessionId: "trust",
+    runId: "trust-run",
+    workingDirectory: "E:/trust",
+    status: "waiting_approval",
+    approvalKind: "project_trust",
+  };
+
+  const chat = (id: string, updatedAt: number): SessionMeta => ({
+    id,
+    title: id,
+    createdAt: 1,
+    updatedAt,
+  });
+
+  it("lists urgent actions across projects before saved plans and skips unavailable plans", () => {
+    const sessions: SessionMeta[] = [
+      { ...chat("plan", 100), planMode },
+      chat(approval.sessionId, 10),
+      chat(trust.sessionId, 20),
+      { ...chat("archived", 5), planMode, archived: true },
+      { ...chat("interrupted", 4), planMode, lastRunResult: "interrupted" },
+      { ...chat("failed", 3), planMode, lastRunResult: "failed" },
+      { ...chat("planning", 2), planMode },
+    ];
+    expect(
+      listPendingActions(sessions, [
+        approval,
+        trust,
+        { ...approval, sessionId: "planning", status: "streaming" },
+      ]).map(({ target }) => target),
+    ).toEqual([
+      { kind: "trust", sessionId: "trust", id: "trust-run" },
+      { kind: "approval", sessionId: "approval", id: "approval-run" },
+      { kind: "plan", sessionId: "plan", id: "saved-plan" },
+    ]);
+    expect(filterEntries([{ kind: "pending", id: "1", label: "待处理" }], "", "chat")).toEqual([]);
+  });
+
+  it("focuses the current waiting card and rejects stale runs or completed approvals", () => {
+    const selected = {
+      ...initialAgentUiState(),
+      sessionId: "approval",
+      sessions: [chat("approval", 1)],
+      activeRuns: [approval],
+      status: "waiting_approval" as const,
+      pendingPermissions: [
+        {
+          type: "permission_request" as const,
+          requestId: "permission",
+          callId: "call",
+          toolName: "bash",
+          label: "Run command",
+          inputSummary: "pnpm test",
+          danger: false,
+        },
+      ],
+    };
+    const target = { kind: "approval", sessionId: "approval", id: "approval-run" } as const;
+    expect(pendingActionFocusSelector(selected, target)).toBe("[data-permission-card]");
+    expect(
+      pendingActionFocusSelector({ ...selected, sessionId: "different" }, target),
+    ).toBeUndefined();
+    expect(
+      pendingActionFocusSelector({ ...selected, pendingPermissions: [] }, target),
+    ).toBeUndefined();
+    expect(pendingActionFocusSelector(selected, { ...target, id: "stale" })).toBeUndefined();
+  });
+
+  it("focuses a restored plan only at the version listed in the palette", () => {
+    const session = { ...chat("plan", 1), planMode };
+    const state = { ...initialAgentUiState(), sessionId: session.id, sessions: [session] };
+    const target = { kind: "plan", sessionId: session.id, id: "saved-plan" } as const;
+    expect(pendingActionFocusSelector(state, target)).toBe("[data-plan-review]");
+    expect(pendingActionFocusSelector(state, { ...target, id: "older-plan" })).toBeUndefined();
   });
 });
 

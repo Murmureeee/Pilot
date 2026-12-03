@@ -172,6 +172,22 @@ async function runComposerSuggestionScene() {
   }, suggestionProject);
 }
 
+async function runParallelSessionScene() {
+  for (const directory of parallelProjects) {
+    mkdirSync(directory);
+    execFileSync("git", ["init", "-q", "--template="], { cwd: directory });
+    execFileSync("git", [
+      "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
+      "-c", "commit.gpgSign=false", "commit", "--allow-empty", "-qm", "Fixture baseline",
+    ], { cwd: directory });
+  }
+  await withApp(parallelProfile, async (page, window, app) => {
+    await runScene("Find and focus pending approvals, then settle parallel tasks independently", () =>
+      verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
+    );
+  }, parallelProjects[0]);
+}
+
 async function runDesktopScenes() {
   mkdirSync(profile);
   mkdirSync(utilityProfile);
@@ -246,19 +262,7 @@ async function runDesktopScenes() {
       verifyGitWorktrees(page, window, model, worktreeProject),
     );
   }, worktreeProject);
-  for (const directory of parallelProjects) {
-    mkdirSync(directory);
-    execFileSync("git", ["init", "-q", "--template="], { cwd: directory });
-    execFileSync("git", [
-      "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
-      "-c", "commit.gpgSign=false", "commit", "--allow-empty", "-qm", "Fixture baseline",
-    ], { cwd: directory });
-  }
-  await withApp(parallelProfile, async (page, window, app) => {
-    await runScene("Run, approve, stop and review tasks independently in separate projects", () =>
-      verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
-    );
-  }, parallelProjects[0]);
+  await runParallelSessionScene();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
       verifyFirstRun(page, window, app, model, project),
@@ -477,6 +481,10 @@ async function runDesktopScenes() {
 try {
   if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
+  else if (process.argv.includes("--pending-actions")) {
+    model = await startModelFixture();
+    await runParallelSessionScene();
+  }
   else await runDesktopScenes();
 } finally {
   try {
