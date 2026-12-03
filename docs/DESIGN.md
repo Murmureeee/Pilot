@@ -259,6 +259,7 @@
 - **插件管理。** 平铺行显示名称、来源、版本、组件数量和启停状态。安装和更新后默认停用，由用户启用组件。提示词模板启用后出现在 `/` 菜单，MCP 工具调用遵循权限设置。卸载前确认插件名称和移除范围，取消时焦点回到卸载按钮，卸载成功时聚焦已安装列表标题。[插件设置](../src/renderer/src/components/ai/external-import-settings.tsx)
 - **扩展市场。** 左侧应用导航默认显示市场图标，和「设置 → 集成 → 扩展市场」打开同一个设置页面。市场分为插件、技能和 MCP 三个页签。右键图标可隐藏快捷入口，焦点回到设置图标。设置页保留「在左侧导航栏显示扩展市场」开关，本机偏好重启后继续生效。技能和 MCP 设置各自的发现按钮跳到对应页签。[应用导航](../src/renderer/src/views/sidebar/AppRail.tsx) · [扩展市场](../src/renderer/src/views/settings/MarketplaceView.tsx)
 - **发现插件。** 内置 Claude Code 官方市场，也可填写 Git 地址添加来源，选择来源后浏览或刷新，用名称、作者和说明筛选。平铺条目显示来源、作者、版本和可用操作。预览安装显示组件与启动命令，确认后安装。在「插件」分区启停、更新或卸载已安装条目。[插件市场](../src/renderer/src/views/settings/PluginMarketplace.tsx)
+- **管理已安装扩展。** 市场通过扩展的 Git 来源和范围或 MCP 连接来源匹配本机条目，显示已启用、部分启用或已停用。点击「管理」会打开对应的插件或 MCP 设置并聚焦该条目。市场安装的技能在插件设置中管理。[扩展市场](../src/renderer/src/views/settings/MarketplaceView.tsx)
 - **发现技能。** 从 skills.sh 按名称搜索，显示来源与安装次数。预览读取所选技能的 `SKILL.md` 及附带文件，确认后安装该技能，在「插件」分区启用或更新。[技能市场](../src/renderer/src/views/settings/SkillsMarketplace.tsx)
 - **发现 MCP 服务。** 内置官方 MCP Registry，也可填写其他兼容 Registry 的服务目录地址，例如 `https://example.com/v0.1/servers`。来源通过目录查询后保存，可选择来源和分页查看最新版本、发布者与连接方式。现有配置对话框预填 HTTP 地址或本地启动命令，以及参数和必填字段。核对并保存后，服务默认停用，权限策略为确认模式。[MCP Registry](../src/renderer/src/views/settings/McpRegistryDiscovery.tsx)
 - **MCP 登录。** 支持 OAuth 的远程 Streamable HTTP 服务在设置行内显示登录入口。服务要求登录时用橙色文字说明。已登录的服务可重新登录或退出。信任项目后，项目声明的远程服务也提供登录入口。登录对话框显示服务名称、来源和等待状态，用户到系统浏览器授权。按 `Esc` 或选择「取消登录」可关闭本次回调，成功或取消后焦点回到服务行。授权失败时显示原因和重新登录动作。[登录界面](../src/renderer/src/components/ai/mcp-oauth-control.tsx)

@@ -14,14 +14,26 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { localizeError, t } from "@renderer/lib/i18n";
+import { installedMarketplacePlugin, MARKETPLACE_PLUGIN_STATE } from "@renderer/lib/marketplace";
 import type { Locale } from "@shared/contract";
 import type { PluginMarketplace as Catalog, PluginMarketplaceSource } from "@shared/discovery";
+import type { ImportedPluginInfo } from "@shared/imports";
 
 function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-export function PluginMarketplace({ locale }: { locale: Locale }): JSX.Element {
+export function PluginMarketplace({
+  locale,
+  installed,
+  onInstalled,
+  onManage,
+}: {
+  locale: Locale;
+  installed: readonly ImportedPluginInfo[];
+  onInstalled(items: ImportedPluginInfo[]): void;
+  onManage(id: string): void;
+}): JSX.Element {
   const [sources, setSources] = useState<PluginMarketplaceSource[]>([]);
   const [selected, setSelected] = useState("");
   const [address, setAddress] = useState("");
@@ -199,56 +211,75 @@ export function PluginMarketplace({ locale }: { locale: Locale }): JSX.Element {
                 description={t("修改筛选词或换一个市场。", locale)}
               />
             )}
-            {entries?.map((entry) => (
-              <article
-                key={entry.key}
-                className="settings-row items-start"
-                data-marketplace-entry={entry.key}
-              >
-                <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
-                  <h3 className="text-sm font-medium wrap-anywhere">{entry.name}</h3>
-                  {entry.description && (
+            {entries?.map((entry) => {
+              const plugin = entry.source && installedMarketplacePlugin(installed, entry.source);
+              return (
+                <article
+                  key={entry.key}
+                  className="settings-row items-start"
+                  data-marketplace-entry={entry.key}
+                >
+                  <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
+                    <h3 className="text-sm font-medium wrap-anywhere">{entry.name}</h3>
+                    {entry.description && (
+                      <p className="text-xs wrap-anywhere text-muted-foreground">
+                        {entry.description}
+                      </p>
+                    )}
                     <p className="text-xs wrap-anywhere text-muted-foreground">
-                      {entry.description}
+                      {t("作者 {0}", locale, [entry.author])}
+                      {" · "}
+                      {t("版本 {0}", locale, [
+                        entry.version ??
+                          entry.source?.ref ??
+                          entry.source?.sha?.slice(0, 12) ??
+                          t("未声明版本", locale),
+                      ])}
+                    </p>
+                    <p className="text-xs wrap-anywhere text-muted-foreground">
+                      {entry.source?.location ?? t(entry.sourceType, locale)}
+                    </p>
+                    {entry.source?.path && (
+                      <p className="text-xs wrap-anywhere text-muted-foreground">
+                        {entry.source.path}
+                      </p>
+                    )}
+                    {plugin && (
+                      <p className="text-xs text-muted-foreground">
+                        {t(MARKETPLACE_PLUGIN_STATE[plugin.enabled], locale)}
+                      </p>
+                    )}
+                  </div>
+                  {entry.source ? (
+                    <div className="flex flex-wrap gap-2">
+                      {plugin && (
+                        <Button variant="outline" size="sm" onClick={() => onManage(plugin.id)}>
+                          {t("管理", locale)}
+                        </Button>
+                      )}
+                      <PluginPackageDialog
+                        locale={locale}
+                        pluginId={plugin?.id}
+                        source={entry.source}
+                        disabled={busy}
+                        onInstalled={(items, updated) => {
+                          onInstalled(items);
+                          setNotice(
+                            updated
+                              ? "插件已更新，当前处于停用状态。"
+                              : "插件已安装，当前处于停用状态。",
+                          );
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t("此来源暂不可安装。", locale)}
                     </p>
                   )}
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {t("作者 {0}", locale, [entry.author])}
-                    {" · "}
-                    {t("版本 {0}", locale, [
-                      entry.version ??
-                        entry.source?.ref ??
-                        entry.source?.sha?.slice(0, 12) ??
-                        t("未声明版本", locale),
-                    ])}
-                  </p>
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {entry.source?.location ?? t(entry.sourceType, locale)}
-                  </p>
-                  {entry.source?.path && (
-                    <p className="text-xs wrap-anywhere text-muted-foreground">
-                      {entry.source.path}
-                    </p>
-                  )}
-                </div>
-                {entry.source ? (
-                  <PluginPackageDialog
-                    locale={locale}
-                    source={entry.source}
-                    disabled={busy}
-                    onInstalled={(_items, updated) => {
-                      setNotice(
-                        updated
-                          ? "插件已更新，当前处于停用状态。"
-                          : "插件已安装，当前处于停用状态。",
-                      );
-                    }}
-                  />
-                ) : (
-                  <p className="text-xs text-muted-foreground">{t("此来源暂不可安装。", locale)}</p>
-                )}
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </div>
       )}

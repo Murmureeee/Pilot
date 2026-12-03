@@ -3956,8 +3956,11 @@ export async function verifyDiscovery(page, window, app, root) {
   await preview.getByText("Catalog notes skill", { exact: true }).waitFor();
   await button(preview, "Confirm installation").press("Enter");
   await preview.waitFor({ state: "hidden" });
-  await button(plugin, "Preview installation").and(page.locator(":focus")).waitFor();
+  await plugin.getByText("Off", { exact: true }).waitFor();
+  await button(plugin, "Manage").press("Enter");
+  await page.locator("[data-installed-plugin]:focus").filter({ hasText: "catalog-notes" }).waitFor();
 
+  await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "Skills");
   const skillQuery = page.locator("#skill-marketplace-query");
   await skillQuery.fill(standaloneSkill);
@@ -3983,7 +3986,13 @@ export async function verifyDiscovery(page, window, app, root) {
   assert.ok(installedDirectory);
   const reference = readFileSync(join(installedDirectory, "reference.md"), "utf8");
   assert.equal(reference.replaceAll("\r\n", "\n"), "Fixture skill reference.\n");
+  await skillResult.getByText("Off", { exact: true }).waitFor();
+  await button(skillResult, "Manage").press("Enter");
+  await page.locator("[data-installed-plugin]:focus").filter({ hasText: standaloneSkill }).waitFor();
+  await button(page.locator("[data-installed-plugin]:focus"), "Enable components").press("Enter");
+  await button(page.locator("[data-installed-plugin]").filter({ hasText: standaloneSkill }), "Disable components").waitFor();
 
+  await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "MCP");
   const registry = page.locator('[data-discovery="mcp"]');
   const query = registry.getByRole("searchbox", { name: "Search MCP servers by name" });
@@ -4013,6 +4022,15 @@ export async function verifyDiscovery(page, window, app, root) {
   await button(edit, "Save").press("Enter");
   await edit.waitFor({ state: "hidden" });
   await registry.getByText("MCP configuration saved. Enable it from the server list.").waitFor();
+  await http.getByText("Off", { exact: true }).waitFor();
+  await button(http, "Manage").press("Enter");
+  await page.locator("[data-managed-mcp]:focus").filter({ hasText: "HTTP discovery fixture" }).waitFor();
+  await openSettings(page, en, "Extensions Marketplace");
+  await selectMarketplaceTab(page, "MCP");
+  await registry.locator("#mcp-registry-source").and(page.locator(":enabled")).waitFor();
+  await query.fill("fixture");
+  await query.press("Enter");
+  await http.getByText("Off", { exact: true }).waitFor();
   const stdio = registry.locator('[data-registry-entry="io.github.Fixture/stdio"]');
   await stdio.getByText('npx "--yes" "@fixture/discovery@2.0.0"', { exact: true }).waitFor();
   await button(stdio, "Use configuration").press("Enter");
@@ -4050,7 +4068,7 @@ export async function verifyDiscovery(page, window, app, root) {
   for (const name of ["Catalog notes skill", standaloneSkill]) {
     const skill = page.getByRole("switch", { name });
     await skill.waitFor();
-    assert.equal(await skill.getAttribute("aria-checked"), "false");
+    assert.equal(await skill.getAttribute("aria-checked"), String(name === standaloneSkill));
   }
   const shortcut = page.locator("[data-marketplace-shortcut]");
   await shortcut.click({ button: "right" });

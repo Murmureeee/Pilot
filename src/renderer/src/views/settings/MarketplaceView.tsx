@@ -1,11 +1,12 @@
 // @env browser
 import { Tabs } from "@base-ui/react/tabs";
-import type { JSX } from "react";
+import { useEffect, useState, type JSX } from "react";
 
 import { McpSettings } from "@renderer/components/ai/mcp-settings";
-import { t } from "@renderer/lib/i18n";
-import type { MarketplaceTab } from "@renderer/lib/types";
+import { localizeError, t } from "@renderer/lib/i18n";
+import type { ExtensionManagementTarget, MarketplaceTab } from "@renderer/lib/types";
 import type { Locale } from "@shared/contract";
+import type { ImportedPluginInfo } from "@shared/imports";
 
 import { PluginMarketplace } from "./PluginMarketplace";
 import { SkillsMarketplace } from "./SkillsMarketplace";
@@ -17,11 +18,30 @@ export function MarketplaceView({
   locale,
   tab,
   onTabChange,
+  onManage,
 }: {
   locale: Locale;
   tab: MarketplaceTab;
   onTabChange(tab: MarketplaceTab): void;
+  onManage(target: ExtensionManagementTarget): void;
 }): JSX.Element {
+  const [plugins, setPlugins] = useState<ImportedPluginInfo[]>([]);
+  const [inventoryError, setInventoryError] = useState("");
+  useEffect(() => {
+    let live = true;
+    void window.pi.importedPlugins().then(
+      (items) => {
+        if (live) setPlugins(items);
+      },
+      (error: unknown) => {
+        if (live) setInventoryError(String(error));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const managePlugin = (id: string): void => onManage({ section: "imports", id });
   return (
     <Tabs.Root
       value={tab}
@@ -42,14 +62,35 @@ export function MarketplaceView({
           MCP
         </Tabs.Tab>
       </Tabs.List>
+      {tab !== "mcp" && inventoryError && (
+        <p role="alert" className="text-xs text-destructive">
+          {localizeError(inventoryError, locale)}
+        </p>
+      )}
       <Tabs.Panel value="plugins" className="min-w-0">
-        <PluginMarketplace locale={locale} />
+        <PluginMarketplace
+          locale={locale}
+          installed={plugins}
+          onInstalled={setPlugins}
+          onManage={managePlugin}
+        />
       </Tabs.Panel>
       <Tabs.Panel value="skills" className="min-w-0">
-        <SkillsMarketplace locale={locale} />
+        <SkillsMarketplace
+          locale={locale}
+          installed={plugins}
+          onInstalled={setPlugins}
+          onManage={managePlugin}
+        />
       </Tabs.Panel>
       <Tabs.Panel value="mcp" className="min-w-0">
-        <McpSettings marketplace locale={locale} composerId={null} workingDirectory={null} />
+        <McpSettings
+          marketplace
+          locale={locale}
+          composerId={null}
+          workingDirectory={null}
+          onManage={(id) => onManage({ section: "mcp", id })}
+        />
       </Tabs.Panel>
     </Tabs.Root>
   );

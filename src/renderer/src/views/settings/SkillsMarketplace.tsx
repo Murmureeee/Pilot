@@ -6,11 +6,23 @@ import { PluginPackageDialog } from "@renderer/components/ai/plugin-package-dial
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t } from "@renderer/lib/i18n";
+import { installedMarketplaceSkill, MARKETPLACE_PLUGIN_STATE } from "@renderer/lib/marketplace";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { Locale } from "@shared/contract";
 import type { SkillMarketplaceEntry } from "@shared/discovery";
+import type { ImportedPluginInfo } from "@shared/imports";
 
-export function SkillsMarketplace({ locale }: { locale: Locale }): JSX.Element {
+export function SkillsMarketplace({
+  locale,
+  installed,
+  onInstalled,
+  onManage,
+}: {
+  locale: Locale;
+  installed: readonly ImportedPluginInfo[];
+  onInstalled(items: ImportedPluginInfo[]): void;
+  onManage(id: string): void;
+}): JSX.Element {
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<SkillMarketplaceEntry[]>();
   const [busy, setBusy] = useState(false);
@@ -79,27 +91,47 @@ export function SkillsMarketplace({ locale }: { locale: Locale }): JSX.Element {
               description={t("换一个名称再搜索。", locale)}
             />
           )}
-          {entries.map(({ id, name, source, installs }) => (
-            <article
-              key={source + "/" + id}
-              className="settings-row items-start"
-              data-skill-marketplace-entry={id}
-            >
-              <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
-                <h3 className="text-sm font-medium wrap-anywhere">{name}</h3>
-                <p className="text-xs wrap-anywhere text-muted-foreground">{source}</p>
-                <p className="text-xs text-muted-foreground">
-                  {t("安装次数 {0}", locale, [number.format(installs)])}
-                </p>
-              </div>
-              <PluginPackageDialog
-                locale={locale}
-                disabled={busy}
-                resolveSkillSource={() => window.pi.resolveMarketplaceSkill(source, id)}
-                onInstalled={() => setNotice("技能已安装，可在插件设置中启用。")}
-              />
-            </article>
-          ))}
+          {entries.map((entry) => {
+            const { id, name, source, installs } = entry;
+            const skill = installedMarketplaceSkill(installed, entry);
+            return (
+              <article
+                key={source + "/" + id}
+                className="settings-row items-start"
+                data-skill-marketplace-entry={id}
+              >
+                <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
+                  <h3 className="text-sm font-medium wrap-anywhere">{name}</h3>
+                  <p className="text-xs wrap-anywhere text-muted-foreground">{source}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("安装次数 {0}", locale, [number.format(installs)])}
+                  </p>
+                  {skill && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(MARKETPLACE_PLUGIN_STATE[skill.enabled], locale)}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {skill && (
+                    <Button variant="outline" size="sm" onClick={() => onManage(skill.id)}>
+                      {t("管理", locale)}
+                    </Button>
+                  )}
+                  <PluginPackageDialog
+                    locale={locale}
+                    pluginId={skill?.id}
+                    disabled={busy}
+                    resolveSkillSource={() => window.pi.resolveMarketplaceSkill(source, id)}
+                    onInstalled={(items) => {
+                      onInstalled(items);
+                      setNotice("技能已安装，可在插件设置中启用。");
+                    }}
+                  />
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

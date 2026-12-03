@@ -23,6 +23,7 @@ export interface ProviderConfig extends ProviderFields {
 }
 
 export interface McpServerConfig extends McpServerFields {
+  registryKey?: string;
   transport: McpTransportConfig;
   encryptedEnv?: string;
   encryptedHeaders?: string;

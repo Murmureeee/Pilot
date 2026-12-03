@@ -188,6 +188,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.settingsRemovePluginMarketplace]: ["https://example.test/market.git"],
   [IPC.settingsSearchMcpRegistry]: ["filesystem"],
   [IPC.settingsMcpRegistrySources]: [],
+  [IPC.settingsMarketplaceMcpServers]: [],
   [IPC.settingsAddMcpRegistrySource]: ["https://example.test/v0.1/servers"],
   [IPC.settingsRemoveMcpRegistrySource]: ["https://example.test/v0.1/servers"],
   [IPC.settingsSearchMarketplaceSkills]: ["review"],

@@ -133,6 +133,7 @@ export const IPC = {
   settingsRemovePluginMarketplace: "settings:remove-plugin-marketplace",
   settingsSearchMcpRegistry: "settings:search-mcp-registry",
   settingsMcpRegistrySources: "settings:mcp-registry-sources",
+  settingsMarketplaceMcpServers: "settings:marketplace-mcp-servers",
   settingsAddMcpRegistrySource: "settings:add-mcp-registry-source",
   settingsRemoveMcpRegistrySource: "settings:remove-mcp-registry-source",
   settingsSearchMarketplaceSkills: "settings:search-marketplace-skills",

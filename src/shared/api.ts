@@ -80,6 +80,7 @@ import type {
 } from "./contract";
 import type { DesktopBackgroundSetting, DesktopBackgroundState } from "./desktop-background";
 import type {
+  MarketplaceMcpServer,
   McpRegistryPage,
   McpRegistrySource,
   PluginMarketplace,
@@ -344,6 +345,7 @@ export interface PiApi {
   pluginMarketplaces(): Promise<PluginMarketplaceSource[]>;
   browsePluginMarketplace(location: string, remember: boolean): Promise<PluginMarketplace>;
   removePluginMarketplace(location: string): Promise<PluginMarketplaceSource[]>;
+  marketplaceMcpServers(): Promise<MarketplaceMcpServer[]>;
   mcpRegistrySources(): Promise<McpRegistrySource[]>;
   addMcpRegistrySource(location: string): Promise<McpRegistrySource[]>;
   removeMcpRegistrySource(location: string): Promise<McpRegistrySource[]>;

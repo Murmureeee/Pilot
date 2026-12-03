@@ -1,6 +1,6 @@
 // @env all
 import type { GitPluginSource } from "./imports";
-import type { McpTransportConfig } from "./mcp";
+import type { McpServerInfo, McpTransportConfig } from "./mcp";
 
 export const MCP_REGISTRY_SERVERS_URL = "https://registry.modelcontextprotocol.io/v0.1/servers";
 export const MCP_REGISTRY_MIN_QUERY = 3;
@@ -38,10 +38,16 @@ export interface PluginMarketplace extends PluginMarketplaceSource {
 }
 
 export interface McpRegistryConnection {
+  key: string;
   transport: McpTransportConfig;
   values: [string, string][];
   required: string[];
 }
+
+export type MarketplaceMcpServer = Pick<
+  McpServerInfo,
+  "id" | "enabled" | "transport" | "registryKey"
+>;
 
 export interface McpRegistryEntry {
   id: string;

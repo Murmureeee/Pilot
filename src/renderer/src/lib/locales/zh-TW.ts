@@ -1,5 +1,6 @@
 // @env browser
 export const ZH_TW_MESSAGES: Record<string, string> = {
+  管理: "管理",
   扩展市场: "擴充功能市集",
   隐藏扩展市场: "隱藏擴充功能市集",
   在左侧导航栏显示扩展市场: "在左側導覽列顯示擴充功能市集",

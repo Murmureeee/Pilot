@@ -10,6 +10,7 @@ import {
 import { Switch } from "@renderer/components/ui/switch";
 import { SETTINGS_SECTION_DESCRIPTIONS, SETTINGS_SECTION_LABELS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
+import type { ExtensionManagementTarget } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { AppInfo } from "@shared/contract";
 
@@ -42,11 +43,14 @@ export function SettingsView({
   const marketplaceTab = useAgentStore((s) => s.marketplaceTab);
   const openMarketplace = useAgentStore((s) => s.openMarketplace);
   const setMarketplaceTab = useAgentStore((s) => s.setMarketplaceTab);
+  const setSection = useAgentStore((s) => s.setSettingsSection);
   const composerId = useAgentStore((s) => s.composerId);
   const scroller = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousSection = useRef(section);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [managementTarget, setManagementTarget] = useState<ExtensionManagementTarget>();
+  if (managementTarget && managementTarget.section !== section) setManagementTarget(undefined);
   const workingDirectory = settings?.workingDirectory ?? null;
 
   useEffect(() => {
@@ -132,7 +136,15 @@ export function SettingsView({
                 />
               </SettingsItem>
             </div>
-            <MarketplaceView locale={locale} tab={marketplaceTab} onTabChange={setMarketplaceTab} />
+            <MarketplaceView
+              locale={locale}
+              tab={marketplaceTab}
+              onTabChange={setMarketplaceTab}
+              onManage={(target) => {
+                setManagementTarget(target);
+                setSection(target.section);
+              }}
+            />
           </div>
         )}
 
@@ -151,12 +163,17 @@ export function SettingsView({
             locale={locale}
             workingDirectory={workingDirectory}
             onDiscover={() => openMarketplace("mcp")}
+            focusId={managementTarget?.section === "mcp" ? managementTarget.id : undefined}
           />
         )}
 
         {section === "imports" && (
           <div className="min-w-0">
-            <ExternalImportSettings locale={locale} workingDirectory={workingDirectory} />
+            <ExternalImportSettings
+              locale={locale}
+              workingDirectory={workingDirectory}
+              focusId={managementTarget?.section === "imports" ? managementTarget.id : undefined}
+            />
           </div>
         )}
       </div>

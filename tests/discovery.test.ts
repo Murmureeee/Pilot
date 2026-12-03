@@ -162,11 +162,13 @@ describe("MCP Registry discovery", () => {
         repository: "https://github.com/Fixture/example",
         connections: [
           {
+            key: expect.stringMatching(/^[a-f0-9]{64}$/),
             transport: { type: "http", url: "https://{tenant}.example.test/mcp" },
             values: [["Authorization", "Bearer {key}"]],
             required: ["Authorization"],
           },
           {
+            key: expect.stringMatching(/^[a-f0-9]{64}$/),
             transport: {
               type: "stdio",
               command: "npx",
@@ -176,6 +178,7 @@ describe("MCP Registry discovery", () => {
             required: ["API_KEY"],
           },
           {
+            key: expect.stringMatching(/^[a-f0-9]{64}$/),
             transport: { type: "stdio", command: "uvx", args: ["fixture-py==1.2.3"] },
             values: [],
             required: [],

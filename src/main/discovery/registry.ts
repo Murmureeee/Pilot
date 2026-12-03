@@ -1,4 +1,6 @@
 // @env node
+import { createHash } from "node:crypto";
+
 import {
   MCP_REGISTRY_SERVERS_URL,
   type McpRegistryConnection,
@@ -140,7 +142,7 @@ function argumentsOf(value: unknown): string[] {
   });
 }
 
-function httpConnection(remote: ConfigObject): McpRegistryConnection | undefined {
+function httpConnection(remote: ConfigObject): Omit<McpRegistryConnection, "key"> | undefined {
   const template = text(remote.url);
   if (remote.type !== "streamable-http" || !template || /[\r\n\0]/.exec(template)) return;
   const url = fill(template, remote.variables);
@@ -155,7 +157,7 @@ function httpConnection(remote: ConfigObject): McpRegistryConnection | undefined
   return { transport: { type: "http", url }, ...keyValues(remote.headers, headerName) };
 }
 
-function packageConnection(item: ConfigObject): McpRegistryConnection | undefined {
+function packageConnection(item: ConfigObject): Omit<McpRegistryConnection, "key"> | undefined {
   if (
     !["npm", "pypi"].includes(String(item.registryType)) ||
     object(item.transport).type !== "stdio" ||
@@ -199,7 +201,7 @@ function sourceUrl(value: unknown): string | undefined {
     : undefined;
 }
 
-function registryPage(raw: unknown): McpRegistryPage {
+function registryPage(raw: unknown, location: string): McpRegistryPage {
   const result = object(raw);
   if (!Array.isArray(result.servers)) throw new Error(REGISTRY_INVALID);
   const entries: McpRegistryEntry[] = [];
@@ -215,7 +217,12 @@ function registryPage(raw: unknown): McpRegistryPage {
     const connections = [
       ...records(server.remotes).flatMap((remote) => httpConnection(remote) ?? []),
       ...records(server.packages).flatMap((item) => packageConnection(item) ?? []),
-    ];
+    ].map((connection) => ({
+      ...connection,
+      key: createHash("sha256")
+        .update(JSON.stringify([location, id, connection.transport]))
+        .digest("hex"),
+    }));
     entries.push({
       id,
       name: text(server.title) ?? id,
@@ -277,7 +284,7 @@ export async function searchMcpRegistry(
       await response.body?.cancel();
       throw new Error(REGISTRY_UNAVAILABLE);
     }
-    return registryPage(await readResponse(response));
+    return registryPage(await readResponse(response), location);
   } catch (cause) {
     if (cause instanceof Error && cause.message === REGISTRY_INVALID) throw cause;
     throw new Error(REGISTRY_UNAVAILABLE, { cause });

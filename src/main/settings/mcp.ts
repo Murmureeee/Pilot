@@ -32,6 +32,7 @@ export async function saveMcpServer(
         : undefined;
   const saved: McpServerConfig = {
     ...config,
+    registryKey: previous?.registryKey ?? config.registryKey,
     name: config.name.trim(),
     transport: connection,
     encryptedImport,

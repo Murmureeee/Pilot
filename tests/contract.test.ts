@@ -129,6 +129,7 @@ describe("IPC contract", () => {
     expect(IPC.settingsRemovePluginMarketplace).toBe("settings:remove-plugin-marketplace");
     expect(IPC.settingsSearchMcpRegistry).toBe("settings:search-mcp-registry");
     expect(IPC.settingsMcpRegistrySources).toBe("settings:mcp-registry-sources");
+    expect(IPC.settingsMarketplaceMcpServers).toBe("settings:marketplace-mcp-servers");
     expect(IPC.settingsAddMcpRegistrySource).toBe("settings:add-mcp-registry-source");
     expect(IPC.settingsRemoveMcpRegistrySource).toBe("settings:remove-mcp-registry-source");
     expect(IPC.settingsSearchMarketplaceSkills).toBe("settings:search-marketplace-skills");

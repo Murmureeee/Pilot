@@ -38,7 +38,11 @@ import { Textarea } from "@renderer/components/ui/textarea";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { McpRegistryDiscovery } from "@renderer/views/settings/McpRegistryDiscovery";
 import type { Locale } from "@shared/contract";
-import type { McpRegistryConnection, McpRegistryEntry } from "@shared/discovery";
+import type {
+  MarketplaceMcpServer,
+  McpRegistryConnection,
+  McpRegistryEntry,
+} from "@shared/discovery";
 import type { ImportReport } from "@shared/imports";
 import type { McpServerInfo, McpServerInput, McpTransportConfig } from "@shared/mcp";
 
@@ -77,15 +81,20 @@ export function McpSettings({
   workingDirectory,
   marketplace = false,
   onDiscover,
+  onManage,
+  focusId,
 }: {
   composerId: string | null;
   locale: Locale;
   workingDirectory: string | null;
   marketplace?: boolean;
   onDiscover?(): void;
+  onManage?(id: string): void;
+  focusId?: string;
 }): JSX.Element {
   const [report, setReport] = useState<ImportReport | null>(null);
   const [servers, setServers] = useState<McpServerInfo[]>([]);
+  const [marketplaceServers, setMarketplaceServers] = useState<MarketplaceMcpServer[]>([]);
   const [draft, setDraft] = useState<McpDraft | null>(null);
   const [args, setArgs] = useState("");
   const [env, setEnv] = useState("");
@@ -94,8 +103,10 @@ export function McpSettings({
   const [error, setError] = useState<string | null>(null);
   const [remove, setRemove] = useState<McpServerInfo | null>(null);
   const [registry, setRegistry] = useState<RegistryDraft>();
-  const [registrySaved, setRegistrySaved] = useState(false);
+  const [registrySaved, setRegistrySaved] = useState<string>();
   const registryTrigger = useRef<HTMLButtonElement>(null);
+  const managementRow = useRef<HTMLElement>(null);
+  const hasFocusRow = servers.some((server) => server.id === focusId);
 
   const errorText = (err: unknown): string =>
     localizeError(err instanceof Error ? err.message : String(err), locale);
@@ -121,6 +132,26 @@ export function McpSettings({
       live = false;
     };
   }, [marketplace]);
+
+  useEffect(() => {
+    if (!marketplace) return;
+    let live = true;
+    void window.pi.marketplaceMcpServers().then(
+      (items) => {
+        if (live) setMarketplaceServers(items);
+      },
+      (err: unknown) => {
+        if (live) setError(String(err));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [marketplace]);
+
+  useEffect(() => {
+    if (hasFocusRow) managementRow.current?.focus();
+  }, [focusId, hasFocusRow]);
 
   const run = async (operation: () => Promise<McpServerInfo[]>): Promise<void> => {
     setBusy(true);
@@ -169,7 +200,7 @@ export function McpSettings({
     const defaults = values.length ? JSON.stringify(Object.fromEntries(values), null, 2) : "";
     registryTrigger.current = trigger;
     setError(null);
-    setRegistrySaved(false);
+    setRegistrySaved(undefined);
     setRegistry({ type: transport.type, required });
     setArgs(transport.type === "stdio" ? transport.args.join("\n") : "");
     setEnv(transport.type === "stdio" ? defaults : "");
@@ -179,6 +210,7 @@ export function McpSettings({
       name: entry.name,
       enabled: false,
       policy: "confirm",
+      registryKey: connection.key,
       transport,
       imported: false,
     });
@@ -247,7 +279,10 @@ export function McpSettings({
               }
             : null,
       });
-      if (registry) setRegistrySaved(true);
+      if (registry) {
+        setRegistrySaved(input.id);
+        setMarketplaceServers(saved);
+      }
       setDraft(null);
       setEnv("");
       setHeaders("");
@@ -269,6 +304,8 @@ export function McpSettings({
         <McpRegistryDiscovery
           locale={locale}
           saved={registrySaved}
+          installed={marketplaceServers}
+          onManage={onManage}
           onSelect={useRegistryConnection}
         />
       ) : (
@@ -307,7 +344,14 @@ export function McpSettings({
               />
             )}
             {servers.map((server) => (
-              <section key={server.id} className="settings-row flex-nowrap items-start gap-x-3">
+              <section
+                key={server.id}
+                data-managed-mcp={server.id}
+                ref={server.id === focusId ? managementRow : undefined}
+                tabIndex={server.id === focusId ? -1 : undefined}
+                aria-label={server.name}
+                className="settings-row flex-nowrap items-start gap-x-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >
                 <div className="min-w-0 flex-1">
                   <h2 className="text-sm font-medium wrap-anywhere">{server.name}</h2>
                   <p className="truncate text-xs leading-5 text-muted-foreground">

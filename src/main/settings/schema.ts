@@ -103,6 +103,7 @@ const mcpServer = z.looseObject({
   name: z.string(),
   enabled: z.boolean(),
   policy: z.enum(["inherit", "confirm"]),
+  registryKey: z.hash("sha256").optional().catch(undefined),
   transport: z.discriminatedUnion("type", [
     z.looseObject({ type: z.literal("stdio"), command: z.string(), args: z.array(z.string()) }),
     z.looseObject({ type: z.literal("http"), url: z.string() }),

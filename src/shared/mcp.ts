@@ -11,6 +11,7 @@ export interface McpServerFields {
 }
 
 export interface McpServerInput extends McpServerFields {
+  registryKey?: string;
   transport?: McpTransportConfig;
   env?: [string, string][];
   headers?: [string, string][];
@@ -38,6 +39,7 @@ export interface McpOAuthRef {
 }
 
 export interface McpServerInfo extends McpServerFields {
+  registryKey?: string;
   transport: McpTransportConfig;
   hasEnv: boolean;
   imported: boolean;

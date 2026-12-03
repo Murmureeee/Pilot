@@ -158,6 +158,14 @@ export function registerIntegrationRoutes(
     return listPluginMarketplaces(ctx.getSettings());
   });
   handle(IPC.settingsMcpRegistrySources, () => listMcpRegistrySources(ctx.getSettings()));
+  handle(IPC.settingsMarketplaceMcpServers, () =>
+    (ctx.getSettings().mcpServers ?? []).map(({ id, enabled, registryKey, transport }) => ({
+      id,
+      enabled,
+      registryKey,
+      transport,
+    })),
+  );
   handle(IPC.settingsAddMcpRegistrySource, async (_event, location) => {
     const current = ctx.getSettings();
     const pending = addMcpRegistrySource(current, location);

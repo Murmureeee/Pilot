@@ -342,6 +342,7 @@ export class McpManager {
           name,
           transport,
           enabled,
+          registryKey: config.registryKey,
           policy,
           imported: Boolean(encryptedImport),
           oauth: this.oauthInfo(config),

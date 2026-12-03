@@ -1,5 +1,6 @@
 // @env browser
 export const EN_MESSAGES: Record<string, string> = {
+  管理: "Manage",
   扩展市场: "Extensions Marketplace",
   隐藏扩展市场: "Hide Extensions Marketplace",
   在左侧导航栏显示扩展市场: "Show Extensions Marketplace in the left navigation",

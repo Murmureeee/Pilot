@@ -177,6 +177,7 @@ export type SettingsSection =
   | "imports";
 
 export type MarketplaceTab = "plugins" | "skills" | "mcp";
+export type ExtensionManagementTarget = { section: "imports" | "mcp"; id: string };
 
 export type SendKey = "enter" | "mod-enter";
 

@@ -247,6 +247,7 @@ const api: PiApi = {
   removePluginMarketplace: (location) =>
     ipcRenderer.invoke(IPC.settingsRemovePluginMarketplace, location),
   mcpRegistrySources: () => ipcRenderer.invoke(IPC.settingsMcpRegistrySources),
+  marketplaceMcpServers: () => ipcRenderer.invoke(IPC.settingsMarketplaceMcpServers),
   addMcpRegistrySource: (location) =>
     ipcRenderer.invoke(IPC.settingsAddMcpRegistrySource, location),
   removeMcpRegistrySource: (location) =>

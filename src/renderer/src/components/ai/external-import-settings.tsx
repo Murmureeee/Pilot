@@ -26,9 +26,11 @@ import type { ExternalImportKind, ImportedPluginInfo, ImportReport } from "@shar
 export function ExternalImportSettings({
   locale,
   workingDirectory,
+  focusId,
 }: {
   locale: Locale;
   workingDirectory: string | null;
+  focusId?: string;
 }): JSX.Element {
   const [plugins, setPlugins] = useState<ImportedPluginInfo[]>([]);
   const [report, setReport] = useState<ImportReport | null>(null);
@@ -39,6 +41,8 @@ export function ExternalImportSettings({
   const [removeError, setRemoveError] = useState("");
   const removalButton = useRef<HTMLButtonElement>(null);
   const installedHeading = useRef<HTMLHeadingElement>(null);
+  const managementRow = useRef<HTMLDivElement>(null);
+  const hasFocusRow = plugins.some((plugin) => plugin.id === focusId);
 
   useEffect(() => {
     let live = true;
@@ -60,6 +64,10 @@ export function ExternalImportSettings({
       live = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (hasFocusRow) managementRow.current?.focus();
+  }, [focusId, hasFocusRow]);
 
   const toggle = async (id: string, enabled: boolean): Promise<void> => {
     setError(null);
@@ -165,7 +173,15 @@ export function ExternalImportSettings({
         )}
         <div className="settings-list">
           {plugins.map((plugin) => (
-            <div key={plugin.id} className="settings-row" data-installed-plugin={plugin.id}>
+            <div
+              key={plugin.id}
+              role="group"
+              aria-label={plugin.name}
+              ref={plugin.id === focusId ? managementRow : undefined}
+              tabIndex={plugin.id === focusId ? -1 : undefined}
+              className="settings-row focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              data-installed-plugin={plugin.id}
+            >
               <div className="min-w-0 flex-1 basis-44">
                 <p className="text-sm font-medium wrap-anywhere">{plugin.name}</p>
                 <p className="mt-0.5 text-xs leading-5 text-muted-foreground">

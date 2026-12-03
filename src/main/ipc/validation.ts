@@ -153,6 +153,7 @@ const provider = z.strictObject({
 const providerRef = z.tuple([z.union([id, provider])]);
 const mcpServer = z.strictObject({
   id: z.uuid(),
+  registryKey: z.hash("sha256").optional(),
   name: nonBlank,
   enabled: z.boolean(),
   policy: z.enum(["inherit", "confirm"]),
@@ -431,6 +432,7 @@ const inputs = {
   [IPC.settingsBrowsePluginMarketplace]: z.tuple([pluginLocationSchema, z.boolean()]),
   [IPC.settingsRemovePluginMarketplace]: z.tuple([pluginLocationSchema]),
   [IPC.settingsMcpRegistrySources]: none,
+  [IPC.settingsMarketplaceMcpServers]: none,
   [IPC.settingsAddMcpRegistrySource]: z.tuple([registryAddress]),
   [IPC.settingsRemoveMcpRegistrySource]: z.tuple([registryAddress]),
   [IPC.settingsSearchMarketplaceSkills]: z.tuple([marketplaceText(200)]),

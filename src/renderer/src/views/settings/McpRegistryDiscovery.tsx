@@ -13,9 +13,11 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { localizeError, t } from "@renderer/lib/i18n";
+import { installedMarketplaceMcp } from "@renderer/lib/marketplace";
 import type { Locale } from "@shared/contract";
 import {
   MCP_REGISTRY_MIN_QUERY,
+  type MarketplaceMcpServer,
   type McpRegistryConnection,
   type McpRegistryEntry,
   type McpRegistrySource,
@@ -25,9 +27,13 @@ export function McpRegistryDiscovery({
   locale,
   saved,
   onSelect,
+  installed,
+  onManage,
 }: {
   locale: Locale;
-  saved: boolean;
+  saved?: string;
+  installed: readonly MarketplaceMcpServer[];
+  onManage?(id: string): void;
   onSelect(
     entry: McpRegistryEntry,
     connection: McpRegistryConnection,
@@ -267,9 +273,16 @@ export function McpRegistryDiscovery({
         </p>
       )}
       {saved && (
-        <output className="text-xs text-muted-foreground">
-          {t("已保存 MCP 配置。可返回服务列表启用。", locale)}
-        </output>
+        <div className="flex flex-wrap items-center gap-2">
+          <output className="text-xs text-muted-foreground">
+            {t("已保存 MCP 配置。可返回服务列表启用。", locale)}
+          </output>
+          {onManage && (
+            <Button size="sm" variant="outline" onClick={() => onManage(saved)}>
+              {t("管理", locale)}
+            </Button>
+          )}
+        </div>
       )}
       {entries && (
         <div className="settings-list" aria-busy={busy}>
@@ -301,6 +314,7 @@ export function McpRegistryDiscovery({
                 )}
               </div>
               {entry.connections.map((connection, index) => {
+                const server = installedMarketplaceMcp(installed, connection);
                 const { transport } = connection;
                 const label = transport.type === "http" ? "Streamable HTTP" : "stdio";
                 const launch =
@@ -314,13 +328,21 @@ export function McpRegistryDiscovery({
                     <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
                       <p className="text-xs text-muted-foreground">{label}</p>
                       <code className="text-xs wrap-anywhere">{launch}</code>
+                      {server && (
+                        <p className="text-xs text-muted-foreground">
+                          {t(server.enabled ? "已启用" : "已停用", locale)}
+                        </p>
+                      )}
                     </div>
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={(event) => onSelect(entry, connection, event.currentTarget)}
+                      onClick={(event) => {
+                        if (server && onManage) onManage(server.id);
+                        else onSelect(entry, connection, event.currentTarget);
+                      }}
                     >
-                      {t("填入配置", locale)}
+                      {t(server && onManage ? "管理" : "填入配置", locale)}
                     </Button>
                   </div>
                 );
