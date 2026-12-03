@@ -24,7 +24,7 @@
 - **Pick up where you left off.** Reopen a conversation to recover drafts, tool traces, and check results or resume an interrupted task. Run tasks in parallel across workspaces and isolate changes in Git worktrees.
 - **Control agent access.** Choose a per-chat approval mode. Review commands, paths, or file diffs when approving a tool request. Dangerous commands require approval each time.
 - **See what ran.** Use the interactive terminal with local shells or WSL projects on Windows. Preview a local development server and attach screenshots and console errors to your draft.
-- **Extend your workflow.** Configure project hooks, read-only scheduled tasks, skills, plugins, and MCP servers. View saved token usage and cost by day, project, or model.
+- **Extend your workflow.** Configure project hooks, read-only scheduled tasks, skills, and MCP servers. View saved token usage and cost by day, project, or model.
 - **Choose your models and language.** Try the built-in demo or connect Anthropic, OpenAI Responses, OpenAI-compatible endpoints, Ollama, or LM Studio. The interface supports Simplified Chinese, Traditional Chinese, and English.
 
 ## Download
@@ -45,7 +45,7 @@ Use **App menu → Check for updates…** to check manually. On Linux v0.5.0 or 
 2. **Open a project.** Pick a folder in the sidebar and describe the task in a new chat. Type `@` to reference project files.
 3. **Review the result.** Use `/plan` to draft a plan first, or start the task directly. Then open the review panel to inspect changes, run checks, and read the output.
 
-Preview and import compatible skills, MCP configurations, and plugin components from Codex or Claude Code under **Settings → Plugins**.
+Browse and preview skills and MCP servers under **Settings → Extensions Marketplace**. Import compatible content from Codex or Claude Code in **Skills** or **MCP Servers** settings.
 
 ## Run from source
 

@@ -153,7 +153,7 @@ let verificationSession;
 async function runMarketplaceScenes() {
   mkdirSync(discoveryProfile);
   await withApp(discoveryProfile, async (page, window, app) => {
-    await runScene("Open the Extensions Marketplace and preview and confirm plugin, skill, and MCP changes", () =>
+    await runScene("Browse the Extensions Marketplace and preview, install, and manage skills and MCP", () =>
       verifyDiscovery(page, window, app, discoveryMarket),
     );
   });
@@ -302,9 +302,9 @@ async function runSettingsWorkbenchScenes() {
 }
 
 async function runInstalledPluginScenes() {
-  await withApp(pluginProfile, async (page, window, app) => {
-    await runScene("Review and install a plugin, use it with the agent, and confirm a fresh update", () =>
-      verifyPluginPackages(page, window, app, model, pluginFixture),
+  await withApp(pluginProfile, async (page) => {
+    await runScene("Use a plugin through the Agent and verify the package update through the preload bridge", () =>
+      verifyPluginPackages(page, model, pluginFixture),
     );
   });
   await withApp(pluginProfile, async (page) => {

@@ -72,7 +72,6 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsSection, string> = {
   marketplace: "扩展市场",
   skills: "技能",
   mcp: "MCP 服务",
-  imports: "插件",
 };
 
 export const SETTINGS_SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
@@ -87,10 +86,9 @@ export const SETTINGS_SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   usage: "按天、项目和模型查看已保存的 token 和费用。",
   data: "本地存储、数据备份和诊断日志。",
   about: "版本信息、应用更新和反馈渠道。",
-  marketplace: "浏览和预览可安装的插件、技能和 MCP 服务。",
+  marketplace: "发现可安装的技能和 MCP 服务。",
   skills: "查看本机和当前项目的技能。已启用的技能会在任务需要时读取。",
   mcp: "连接外部工具服务。可手动添加，也可从 Codex 或 Claude Code 导入，工具调用遵循权限设置。",
-  imports: "预览、安装和管理插件，或从 Codex 和 Claude Code 导入现有组件。",
 };
 
 export const EXTERNAL_EDITOR_LABELS: Record<ExternalEditor["kind"], string> = {
@@ -175,7 +173,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "脱敏诊断",
   ],
   about: ["版本", "软件更新", "检查更新", "自动下载更新", "更新记录", "反馈问题"],
-  marketplace: ["插件市场", "skills.sh", "MCP Registry", "管理来源"],
+  marketplace: ["skills.sh", "MCP Registry", "管理来源"],
   skills: ["导入技能目录", "打开技能目录", "查看技能", "项目技能", "删除技能", "发现技能"],
   mcp: [
     "添加 MCP 服务",
@@ -186,16 +184,6 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "项目 MCP 服务",
     "MCP 登录",
     "OAuth 客户端 ID",
-  ],
-  imports: [
-    "Codex",
-    "Claude Code",
-    "插件组件",
-    "Pi Packages",
-    "Git",
-    "ZIP",
-    "安装插件",
-    "检查更新",
   ],
 };
 

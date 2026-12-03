@@ -27,12 +27,14 @@ export const EN_MESSAGES: Record<string, string> = {
   "已配置 {0}/{1} 个连接": "{0} of {1} connections configured",
   选择连接方式: "Choose a connection",
   返回连接方式: "Back to connections",
-  "浏览和预览可安装的插件、技能和 MCP 服务。":
-    "Browse plugins, skills, and MCP servers before installing.",
+  "发现可安装的技能和 MCP 服务。": "Discover skills and MCP servers.",
+  "正在读取已安装技能…": "Loading installed skills…",
+  清除搜索: "Clear search",
   发现技能: "Discover skills",
   安装技能: "Install skill",
-  "核对技能来源和文件。安装后可以在插件设置中启用。":
-    "Review the skill source and files. You can enable it in Plugins settings after installation.",
+  "核对技能来源和文件。安装后可以在技能设置中启用。":
+    "Review the skill source and files. You can enable it in Skills settings after installation.",
+  "技能已安装，可在技能设置中启用。": "Skill installed. You can enable it in Skills settings.",
   "正在读取技能…": "Loading skill…",
   "搜索 skills.sh": "Search skills.sh",
   "正在搜索 skills.sh…": "Searching skills.sh…",
@@ -1003,21 +1005,22 @@ export const EN_MESSAGES: Record<string, string> = {
   项目配置详情: "Project configuration details",
   "涉及 {0} 个 MCP 服务、{1} 条授权规则和 {2} 条验证命令。":
     "Includes {0} MCP servers, {1} permission rules and {2} verification commands.",
-  "查看此项目声明的扩展、MCP 服务、授权规则和验证命令。":
-    "Review the extensions, MCP servers, permission rules, and verification commands declared by this project.",
-  项目扩展: "Project extensions",
+  "查看此项目声明的技能、MCP 服务、授权规则和验证命令。":
+    "Review the skills, MCP servers, permission rules, and verification commands declared by this project.",
+  项目声明的技能: "Skills declared by this project",
   缺少扩展: "Missing",
   已安装声明版本: "Declared version installed",
   已安装版本与声明不符: "Installed version differs",
   "声明提交 {0}": "Declared commit {0}",
   "已安装提交 {0}": "Installed commit {0}",
   "预览扩展…": "Preview extension…",
-  "确认安装后，扩展会出现在本机插件设置中，默认停用。":
-    "Installed extensions appear in your local Plugins settings and start disabled.",
+  "确认安装后，可在设置的技能列表中启用。": "Enable installed skills in Skills settings.",
   "项目扩展声明已更改。请刷新项目配置后重新预览。":
     "The project extension declaration changed. Refresh the project configuration and preview it again.",
   "发现多个同来源版本。请在插件设置中保留一个版本后重试。":
     "Multiple versions are installed from this source. Keep one version in Plugins settings and try again.",
+  "发现多个同来源版本。请在技能设置中保留一个版本后重试。":
+    "Multiple versions are installed from this source. Keep one version in Skills settings and try again.",
   "正在读取项目配置…": "Loading project configuration…",
   "项目已切换。请重新打开项目配置。": "The project changed. Reopen its configuration.",
   "项目配置已更改。请刷新并重新核对。":

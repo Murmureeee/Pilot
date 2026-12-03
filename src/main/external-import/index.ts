@@ -24,6 +24,14 @@ export function importedPlugins(settings: Settings, skillsDir: string): Imported
     const members = serverIds.flatMap((id) => servers.get(id) ?? []);
     const templates = managed?.templates.length ?? 0;
     if (!managed && skills.length === 0 && members.length === 0) return [];
+    const standaloneSkillId =
+      managed &&
+      plugin.source === "skill" &&
+      skillIds.length === 1 &&
+      serverIds.length === 0 &&
+      templates === 0
+        ? skills[0]
+        : undefined;
     const enabled =
       skills.filter((id) => enabledSkills.has(id)).length +
       members.filter((server) => server.enabled).length +
@@ -32,6 +40,7 @@ export function importedPlugins(settings: Settings, skillsDir: string): Imported
       {
         ...plugin,
         skills: skills.length,
+        ...(standaloneSkillId ? { standaloneSkillId } : {}),
         servers: members.length,
         ...(managed
           ? { templates, packageSource: managed.source, revision: managed.revision }

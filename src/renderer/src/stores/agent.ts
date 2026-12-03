@@ -273,7 +273,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   projectError: null,
   view: "chat",
   settingsSection: "general",
-  marketplaceTab: "plugins",
+  marketplaceTab: "skills",
   initialized: false,
   paletteOpen: false,
   chatFind: null,

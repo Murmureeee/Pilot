@@ -136,7 +136,7 @@ export function SkillsMarketplace({
                     onManage={onManage}
                     onInstalled={(items) => {
                       onInstalled(items);
-                      setNotice("技能已安装，可在插件设置中启用。");
+                      setNotice("技能已安装，可在技能设置中启用。");
                     }}
                   />
                 }

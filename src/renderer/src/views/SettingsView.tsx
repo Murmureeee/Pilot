@@ -1,8 +1,7 @@
 // @env browser
 import { cn } from "cn";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 
-import { ExternalImportSettings } from "@renderer/components/ai/external-import-settings";
 import { McpSettings } from "@renderer/components/ai/mcp-settings";
 import {
   SettingsRecoveryNotice,
@@ -56,8 +55,9 @@ export function SettingsView({
     void window.pi.getAppInfo().then(setAppInfo);
   }, []);
 
-  useEffect(() => {
-    if (previousSection.current !== section) scroller.current?.scrollTo(0, 0);
+  useLayoutEffect(() => {
+    const sectionChanged = previousSection.current !== section;
+    if (sectionChanged) scroller.current?.scrollTo(0, 0);
     previousSection.current = section;
     if (section === "marketplace") heading.current?.focus({ preventScroll: true });
   }, [section]);
@@ -148,6 +148,7 @@ export function SettingsView({
             composerId={composerId}
             workingDirectory={workingDirectory}
             onDiscover={() => openMarketplace("skills")}
+            focusId={managementTarget?.section === "skills" ? managementTarget.id : undefined}
           />
         )}
 
@@ -159,16 +160,6 @@ export function SettingsView({
             onDiscover={() => openMarketplace("mcp")}
             focusId={managementTarget?.section === "mcp" ? managementTarget.id : undefined}
           />
-        )}
-
-        {section === "imports" && (
-          <div className="min-w-0">
-            <ExternalImportSettings
-              locale={locale}
-              workingDirectory={workingDirectory}
-              focusId={managementTarget?.section === "imports" ? managementTarget.id : undefined}
-            />
-          </div>
         )}
       </div>
     </div>

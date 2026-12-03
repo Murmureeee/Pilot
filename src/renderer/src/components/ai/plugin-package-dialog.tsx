@@ -330,7 +330,7 @@ export function PluginPackageDialog({
           <DialogDescription>
             {t(
               skill
-                ? "核对技能来源和文件。安装后可以在插件设置中启用。"
+                ? "核对技能来源和文件。安装后可以在技能设置中启用。"
                 : "核对要安装的组件和 MCP 命令。安装或更新后，插件处于停用状态。",
               locale,
             )}

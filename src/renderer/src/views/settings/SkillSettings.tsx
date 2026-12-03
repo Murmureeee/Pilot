@@ -1,6 +1,6 @@
 // @env browser
 import { CompassIcon, FileTextIcon, FolderOpenIcon, PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 
 import {
   ExternalImportDialog,
@@ -12,7 +12,7 @@ import { Button } from "@renderer/components/ui/button";
 import { Switch } from "@renderer/components/ui/switch";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { SkillMeta } from "@shared/contract";
-import type { ImportReport } from "@shared/imports";
+import type { ImportedPluginInfo, ImportReport } from "@shared/imports";
 
 import { SkillDetailsDialog } from "./SkillDetailsDialog";
 
@@ -23,14 +23,18 @@ function messageOf(cause: unknown): string {
 export function SkillSettings({
   composerId,
   workingDirectory,
+  focusId,
   onDiscover,
 }: {
   composerId: string;
   workingDirectory: string | null;
+  focusId?: string;
   onDiscover(): void;
 }): JSX.Element {
   const locale = useLocale();
   const [skills, setSkills] = useState<SkillMeta[] | null>(null);
+  const [installations, setInstallations] = useState<ImportedPluginInfo[]>();
+  const [installationsError, setInstallationsError] = useState<string>();
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -38,6 +42,16 @@ export function SkillSettings({
   const [open, setOpen] = useState(false);
   const importButton = useRef<HTMLButtonElement>(null);
   const detailButton = useRef<HTMLButtonElement>(null);
+  const managementRow = useRef<HTMLLIElement>(null);
+  const installationsRequest = useRef({ ticket: 0 });
+  const focusedSkill = installations?.find((entry) => entry.id === focusId)?.standaloneSkillId;
+  const hasFocusRow = skills?.some((skill) => skill.id === focusedSkill) ?? false;
+  const installationBySkill = new Map(
+    installations?.flatMap((entry) =>
+      entry.standaloneSkillId ? [[entry.standaloneSkillId, entry] as const] : [],
+    ),
+  );
+  const selectedInstallation = target ? installationBySkill.get(target.id) : undefined;
 
   const run = async (action: () => Promise<SkillMeta[] | null>): Promise<void> => {
     setError(null);
@@ -67,6 +81,33 @@ export function SkillSettings({
     };
   }, [composerId]);
 
+  const loadInstallations = useCallback((): void => {
+    const state = installationsRequest.current;
+    const request = ++state.ticket;
+    void window.pi.importedPlugins().then(
+      (packages) => {
+        if (state.ticket !== request) return;
+        setInstallations(packages);
+        setInstallationsError(undefined);
+      },
+      (cause: unknown) => {
+        if (state.ticket === request) setInstallationsError(messageOf(cause));
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    const state = installationsRequest.current;
+    loadInstallations();
+    return () => {
+      state.ticket++;
+    };
+  }, [loadInstallations]);
+
+  useEffect(() => {
+    if (focusedSkill && hasFocusRow) managementRow.current?.focus();
+  }, [focusedSkill, hasFocusRow]);
+
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -85,6 +126,9 @@ export function SkillSettings({
           workingDirectory={workingDirectory}
           onImported={(next) => {
             setReport(next);
+            installationsRequest.current.ticket++;
+            setInstallations(next.installedPlugins);
+            setInstallationsError(undefined);
             void run(() => window.pi.skillsList(composerId));
           }}
         />
@@ -109,6 +153,16 @@ export function SkillSettings({
           {localizeError(error, locale)}
         </p>
       )}
+      {installationsError && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm wrap-anywhere text-destructive">
+            {localizeError(installationsError, locale)}
+          </p>
+          <Button size="sm" variant="outline" onClick={loadInstallations}>
+            {t("重试", locale)}
+          </Button>
+        </div>
+      )}
       <ExternalImportResult report={report} locale={locale} />
       {skills === null && !error && (
         <output className="py-4 text-sm text-muted-foreground">{t("正在读取技能…", locale)}</output>
@@ -125,6 +179,10 @@ export function SkillSettings({
             <ResourceRow
               key={skill.id}
               variant="installed"
+              ref={skill.id === focusedSkill ? managementRow : undefined}
+              tabIndex={skill.id === focusedSkill ? -1 : undefined}
+              data-managed-skill={installationBySkill.get(skill.id)?.id}
+              className="focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               icon={<FileTextIcon />}
               name={<bdi>{skill.name}</bdi>}
               description={
@@ -185,6 +243,18 @@ export function SkillSettings({
           onClose={() => setOpen(false)}
           finalFocus={() =>
             detailButton.current?.isConnected ? detailButton.current : importButton.current
+          }
+          canDelete={target.source !== "installed" || installations !== undefined}
+          removeInstalled={
+            selectedInstallation &&
+            (async (): Promise<SkillMeta[]> => {
+              const next = await window.pi.uninstallPlugin(selectedInstallation.id);
+              setInstallations(next);
+              return window.pi.skillsList(composerId).catch((cause: unknown) => {
+                setError(messageOf(cause));
+                return skills?.filter((skill) => skill.id !== target.id) ?? [];
+              });
+            })
           }
           onDeleted={(next) => {
             setSkills(next);

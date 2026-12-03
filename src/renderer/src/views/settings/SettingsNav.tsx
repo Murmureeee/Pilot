@@ -6,7 +6,7 @@ import {
   BotIcon,
   CalendarClockIcon,
   ChartNoAxesColumnIcon,
-  DownloadIcon,
+  CheckIcon,
   HardDriveIcon,
   InfoIcon,
   KeyboardIcon,
@@ -17,10 +17,13 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   UserRoundIcon,
+  XIcon,
 } from "lucide-react";
-import { useState, type JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 
+import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { openWorkbenchSettings } from "@renderer/hooks/use-workbench-commands";
 import {
   SETTINGS_SECTION_DESCRIPTIONS,
   SETTINGS_SECTION_KEYWORDS,
@@ -52,7 +55,6 @@ const SETTINGS_NAV: {
       { id: "marketplace", icon: LayoutGridIcon },
       { id: "skills", icon: BlocksIcon },
       { id: "mcp", icon: PlugIcon },
-      { id: "imports", icon: DownloadIcon },
     ],
   },
   {
@@ -73,7 +75,7 @@ const SETTINGS_NAV: {
 export function SettingsNav(): JSX.Element {
   const locale = useLocale();
   const section = useAgentStore((s) => s.settingsSection);
-  const setSection = useAgentStore((s) => s.setSettingsSection);
+  const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
   const groups = SETTINGS_NAV.map((group) => ({
@@ -83,7 +85,10 @@ export function SettingsNav(): JSX.Element {
         SETTINGS_SECTION_LABELS[id],
         SETTINGS_SECTION_DESCRIPTIONS[id],
         ...SETTINGS_SECTION_KEYWORDS[id],
-      ].some((text) => t(text, locale).toLowerCase().includes(search)),
+      ].some(
+        (text) =>
+          text.toLowerCase().includes(search) || t(text, locale).toLowerCase().includes(search),
+      ),
     ),
   })).filter((group) => group.items.length > 0);
 
@@ -95,6 +100,7 @@ export function SettingsNav(): JSX.Element {
           className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-sidebar-foreground/60"
         />
         <Input
+          ref={input}
           type="search"
           aria-label={t("搜索设置", locale)}
           placeholder={t("搜索设置", locale)}
@@ -102,14 +108,33 @@ export function SettingsNav(): JSX.Element {
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             const first = groups[0]?.items[0];
-            if (event.key === "Enter" && search && first) setSection(first.id);
+            if (event.key === "Enter" && !event.nativeEvent.isComposing && search && first) {
+              openWorkbenchSettings(first.id);
+            }
           }}
-          className="h-8 pl-8 text-[13px]"
+          className="h-8 pr-8 pl-8 text-[13px] [&::-webkit-search-cancel-button]:hidden"
         />
+        {query && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="absolute top-1/2 right-1 -translate-y-1/2"
+            aria-label={t("清除搜索", locale)}
+            title={t("清除搜索", locale)}
+            onClick={() => {
+              setQuery("");
+              input.current?.focus();
+            }}
+          >
+            <XIcon aria-hidden="true" />
+          </Button>
+        )}
       </div>
       <div className="flex flex-col gap-3.5">
         {groups.length === 0 && (
-          <p className="px-2.5 text-xs text-sidebar-foreground/70">{t("没有匹配的设置", locale)}</p>
+          <output className="block px-2.5 text-xs text-sidebar-foreground/70">
+            {t("没有匹配的设置", locale)}
+          </output>
         )}
         {groups.map((group) => (
           <section key={group.label} className="grid gap-1.5">
@@ -121,7 +146,7 @@ export function SettingsNav(): JSX.Element {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setSection(id)}
+                    onClick={() => openWorkbenchSettings(id)}
                     aria-current={selected ? "page" : undefined}
                     className={cn(
                       "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors outline-none hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
@@ -136,6 +161,7 @@ export function SettingsNav(): JSX.Element {
                     <span className="min-w-0 flex-1 truncate">
                       {t(SETTINGS_SECTION_LABELS[id], locale)}
                     </span>
+                    {selected && <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />}
                   </button>
                 );
               })}

@@ -253,10 +253,10 @@ function ProjectExtensions({
   const locale = useLocale();
   return (
     <section className="grid min-w-0 gap-1">
-      <h3 className="text-sm font-medium">{t("项目扩展", locale)}</h3>
+      <h3 className="text-sm font-medium">{t("项目声明的技能", locale)}</h3>
       <ProjectConfigSource />
       <p className="text-xs text-muted-foreground">
-        {t("确认安装后，扩展会出现在本机插件设置中，默认停用。", locale)}
+        {t("确认安装后，可在设置的技能列表中启用。", locale)}
       </p>
       <ul className="divide-y divide-border">
         {extensions.map(({ id, source, status, installedRevision }) => (
@@ -333,6 +333,7 @@ function ProjectConfigDialogBody({
     }
   };
   const needsTrust = config?.trust === "changed" || config?.trust === "untrusted";
+  const declaredSkills = config?.extensions.filter(({ source }) => source.skill) ?? [];
   return (
     <DialogContent
       showCloseButton={false}
@@ -344,7 +345,7 @@ function ProjectConfigDialogBody({
       <DialogHeader>
         <DialogTitle>{t("项目配置", locale)}</DialogTitle>
         <DialogDescription>
-          {t("查看此项目声明的扩展、MCP 服务、授权规则和验证命令。", locale)}
+          {t("查看此项目声明的技能、MCP 服务、授权规则和验证命令。", locale)}
         </DialogDescription>
       </DialogHeader>
       <div
@@ -371,10 +372,10 @@ function ProjectConfigDialogBody({
               )}
             </div>
             <ProjectConfigEntries config={config} />
-            {config.extensions.length > 0 && (
+            {declaredSkills.length > 0 && (
               <ProjectExtensions
                 composerId={composerId}
-                extensions={config.extensions}
+                extensions={declaredSkills}
                 onInstalled={refresh}
               />
             )}

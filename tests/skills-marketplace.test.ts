@@ -1,6 +1,6 @@
 // @env node
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -11,6 +11,7 @@ import {
   searchSkillsMarketplace,
 } from "../src/main/discovery/skills";
 import * as gitSource from "../src/main/external-import/git-source";
+import { importedPlugins } from "../src/main/external-import/index";
 import { resolveImportLocations } from "../src/main/external-import/locations";
 import { installPluginPackage, previewPluginPackage } from "../src/main/external-import/packages";
 import type { Settings } from "../src/main/settings/types";
@@ -195,6 +196,27 @@ describe("skills.sh discovery", () => {
           expect(existsSync(join(installed, "scripts/resource.js"))).toBe(true);
           expect(existsSync(join(installed, "skills/other/SKILL.md"))).toBe(false);
           expect(existsSync(join(installed, ".mcp.json"))).toBe(false);
+          expect(importedPlugins(settings, locations.skillsDir)[0]?.standaloneSkillId).toBe(
+            plugin!.skillIds[0],
+          );
+          rmSync(installed, { recursive: true });
+          plugin!.skillIds = [];
+          expect(
+            importedPlugins(settings, locations.skillsDir)[0]?.standaloneSkillId,
+          ).toBeUndefined();
+          const repair = await previewPluginPackage(preview.source, settings, locations);
+          expect(repair).toMatchObject({ current: false, revision: preview.revision });
+          await installPluginPackage(
+            repair.source,
+            repair.token,
+            locations,
+            () => settings,
+            (next) => {
+              settings = next;
+            },
+            async (_ids, change) => change(),
+          );
+          expect(existsSync(join(installed, "SKILL.md"))).toBe(true);
           writeFileSync(join(repository, "SKILL.md"), "---\nname: root-skill\n---\nUpdated\n");
           commit();
           const update = await previewPluginPackage(plugin!.id, settings, locations);

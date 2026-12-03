@@ -214,7 +214,11 @@ function prepare(
     const matches = projectExtensionMatches(settings, projectSource);
     previous = matches.find(({ managed }) => managed?.revision === revision);
     if (!previous && matches.length > 1)
-      throw new Error("发现多个同来源版本。请在插件设置中保留一个版本后重试。");
+      throw new Error(
+        projectSource.skill
+          ? "发现多个同来源版本。请在技能设置中保留一个版本后重试。"
+          : "发现多个同来源版本。请在插件设置中保留一个版本后重试。",
+      );
     previous ??= matches[0];
   } else {
     previous = settings.importedPlugins?.find(
@@ -231,7 +235,13 @@ function prepare(
     preview: commands,
     unsupported,
   } = planServers(manifest, id, contentId, locations);
-  const current = previous?.managed?.contentId === contentId;
+  const current =
+    previous?.managed?.contentId === contentId &&
+    (source.kind !== "git" ||
+      !source.skill ||
+      previous.skillIds.some((skillId) =>
+        existsSync(join(locations.skillsDir, skillId, "SKILL.md")),
+      ));
   return {
     id,
     manifest,
@@ -417,11 +427,16 @@ export async function installPluginPackage(
     const commit = (): void => {
       const current = readSettings();
       const previous = current.importedPlugins?.find((entry) => entry.id === id);
-      if (
-        prepare(root, origin, revision, current, locations, replacing, projectSource).preview
-          .token !== token
-      )
-        throw new Error(PACKAGE_CHANGED);
+      const validation = prepare(
+        root,
+        origin,
+        revision,
+        current,
+        locations,
+        replacing,
+        projectSource,
+      ).preview;
+      if (validation.token !== token || validation.current) throw new Error(PACKAGE_CHANGED);
       const target = assets(locations, contentId);
       const skillIds = manifest.skillPaths.map((path) => {
         const name =
@@ -455,28 +470,36 @@ export async function installPluginPackage(
         },
       ];
       next.mcpServers = [...(next.mcpServers ?? []), ...connections];
-      const created: string[] = [];
-      try {
-        copyImportedDirectory(manifest.root, target, manifest.configFiles);
-        created.push(target);
-        for (const [index, path] of manifest.skillPaths.entries()) {
-          const destination = join(locations.skillsDir, skillIds[index]);
-          copyImportedDirectory(path, destination, manifest.configFiles);
-          created.push(destination);
+      const retiring = previous ? retiredPaths(previous, next, locations, false) : [];
+      const repairing = previous?.managed?.contentId === contentId;
+      const repairPaths = repairing
+        ? skillIds.flatMap((skillId) => ownedDirectory(locations.skillsDir, skillId) ?? [])
+        : [];
+      const install = (): void => {
+        const created: string[] = [];
+        try {
+          copyImportedDirectory(manifest.root, target, manifest.configFiles);
+          created.push(target);
+          for (const [index, path] of manifest.skillPaths.entries()) {
+            const destination = join(locations.skillsDir, skillIds[index]);
+            copyImportedDirectory(path, destination, manifest.configFiles);
+            created.push(destination);
+          }
+          const workingData = data(locations, id);
+          if (!existsSync(workingData)) {
+            mkdirSync(workingData, { recursive: true });
+            created.push(workingData);
+          }
+          writeWithRetirement(repairing ? [] : retiring, () => saveSettings(next));
+        } catch (error) {
+          for (const path of created.reverse())
+            rmSync(path, { recursive: true, force: true, maxRetries: 3 });
+          throw error;
         }
-        const workingData = data(locations, id);
-        if (!existsSync(workingData)) {
-          mkdirSync(workingData, { recursive: true });
-          created.push(workingData);
-        }
-        writeWithRetirement(previous ? retiredPaths(previous, next, locations, false) : [], () =>
-          saveSettings(next),
-        );
-      } catch (error) {
-        for (const path of created.reverse())
-          rmSync(path, { recursive: true, force: true, maxRetries: 3 });
-        throw error;
-      }
+      };
+      // Older versions could delete the skill without removing its package record and files.
+      if (repairing) writeWithRetirement([...retiring, ...repairPaths], install);
+      else install();
     };
     if (reviewed.previous) await withServersClosed(reviewed.previous.serverIds, commit);
     else commit();

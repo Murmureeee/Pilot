@@ -187,11 +187,10 @@ export type SettingsSection =
   | "about"
   | "marketplace"
   | "skills"
-  | "mcp"
-  | "imports";
+  | "mcp";
 
-export type MarketplaceTab = "plugins" | "skills" | "mcp";
-export type ExtensionManagementTarget = { section: "imports" | "mcp"; id: string };
+export type MarketplaceTab = "skills" | "mcp";
+export type ExtensionManagementTarget = { section: MarketplaceTab; id: string };
 
 export type SendKey = "enter" | "mod-enter";
 
