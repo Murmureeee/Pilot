@@ -85,6 +85,22 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
 - 实现通用能力前先查已有包是否覆盖，然后按实际能力在 npm、上游项目或可信 registry 查找可复用实现。比较维护和版本兼容性、许可证、依赖体积，以及在 Electron 主进程或渲染进程和目标平台的适用性。已有包可参考用于 Markdown 的 Streamdown、代码高亮的 Shiki、终端的 xterm.js 和校验的 Zod。[项目依赖](./package.json)
 - 需要新包时，按仓库的 pnpm 与 Electron 流程更新依赖和锁文件，在交付里说明用它解决的需求。Pilot 特有的布局、事件、权限与工作区行为留在本地组合层。已有方案仍需少量适配时，把适配写在现有调用边界。
 
+### 项目推荐技能
+
+先选覆盖当前任务的技能，遇到独立的设计、实现或验证需求时再补用对应技能。技能未安装时，按仓库规范和现有脚本完成任务。界面决策遵循项目设计规范。[设计基调](./docs/DESIGN.md#设计基调)
+
+| 任务 | 推荐技能 | 职责 |
+| --- | --- | --- |
+| 组件选型、引入和适配 | `shadcn` | 查本地组件和官方 registry，按 `components.json` 选择底座，复核源码和调用点 |
+| 新页面或大改版的视觉方向 | `frontend-design` | 在 Pilot 的设计基调内比较布局、密度和视觉层级 |
+| 具体的交互或可访问性问题 | `ui-ux-pro-max` | 按问题查焦点、键盘、窄窗等指引，形成可验证的检查项 |
+| 专项界面审查 | `web-design-guidelines` | 审查可访问性与界面实现，按 Pilot 的自检项复核结果 |
+| 排查故障或性能回退 | `diagnosing-bugs` | 复现问题，定位原因并复核修复 |
+| 编写或调整自动化测试 | `vitest`、`e2e-testing-patterns` | 分别处理 Vitest 单元与集成测试、Electron 端到端场景 |
+| 维护依赖和锁文件 | `pnpm` | 按仓库的 Electron 流程处理依赖和锁文件 |
+
+以 Radix 为默认底座的 `ui-styling` 留给采用该底座的项目。Vue、品牌和演示稿技能按对应项目或交付物启用。
+
 ## UI 设计规范（牢记，写代码前过一遍）
 
 [`docs/DESIGN.md`](./docs/DESIGN.md) 是 Pilot 界面开发与验收的唯一规范。从[开发入口](./docs/DESIGN.md#开发入口)
