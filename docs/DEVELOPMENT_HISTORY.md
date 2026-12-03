@@ -4,6 +4,10 @@
 
 ## 近期交付
 
+### 2026-12-03
+
+- **Pilot v0.8.0 发布。** 交付统一扩展市场、跨项目待处理搜索、子代理模型配置与单项控制、PR 检查和六批界面重构。发布 Windows x64 安装包、Linux x64 AppImage 和 Debian `.deb`。本地八步验证通过，714 项 Vitest 通过，3 项真实 WSL 用例另在隔离 Ubuntu 发行版补验通过。GitHub Actions 通过 59 个 Windows 桌面场景，并验证了新装、公开 HTTPS 更新、卸载和重装后的数据保留。公开下载的两种 Linux 包通过 SHA-512 校验，安装和升级在 Ubuntu runner 验收。用两个公开 Windows 安装包内的应用依次打开同一隔离数据目录，验证 `v0.7.0` 到 `v0.8.0` 的会话续跑、草稿、模型偏好、已启用技能和 MCP 授权保留。打包版使用 SmolVLM-500M 验证图像输入与重启回看。Windows 打包版冷启动中位数为 681.4 毫秒，流式文字渲染延迟 P95 为 35.4 毫秒。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47061992173) · [公开更新验收](https://github.com/Murmureeee/Pilot/actions/runs/47064532540) · [发布提交 e6bf0ec](https://github.com/Murmureeee/Pilot/commit/e6bf0ec)
+
 ### 2026-11-28
 
 - **对话流分组与运行状态。** 助手回合里模型写的文字全部按正文、按时间顺序显示。两段正文之间的思考和工具步骤归为一组，两个以上的工具步骤折成一行数量标题，例如「读取 3 个文件 · 搜索 1 次」，有失败时标题后用红色写出失败步数。末尾的组在运行期间保持展开，正文接上后收起。编辑和写入步骤在行内显示增删行数，点击在审查面板打开差异。主列的绿色转圈和输入坞上方的 token、费用读数已移除。等待模型时对话流末尾显示灰色的「正在思考…」和已用时间，输入坞状态行只在审批、重试、压缩、停止和插话排队时出现。流式光标改用正文色，绿色留给侧栏运行标记和成功结果。Trace 组件引用的 `shimmer` 扫光样式此前没有定义，运行中的标题一直是静止的，这次补上并在减少动态效果时保持静止。八步验证通过，67 个 Vitest 文件共 683 项，Electron 冒烟返回 `ok: true`，开发版出现 `[renderer] [app] mounted` 且无未捕获异常，56 个 Windows 桌面场景通过。另用隔离配置和本地模型夹具截图复核了等待、分组运行、审批、流式输出和完成五个状态，完成状态另核对了暗色主题、英文和 720 × 480。测试进程和临时目录已清理。[对话流设计](./DESIGN.md#27-对话流) · [状态模型](./DESIGN.md#3-状态模型) · [提交 a73950d](https://github.com/Murmureeee/Pilot/commit/a73950d)
