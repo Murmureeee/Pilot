@@ -503,6 +503,7 @@ export const EN_MESSAGES: Record<string, string> = {
   已复制聊天全文: "Chat transcript copied",
   "无法复制聊天。请重试。": "Could not copy the chat. Try again.",
   "无法更新归档状态。请重试。": "Could not change the archive status. Try again.",
+  "无法更新置顶状态。请重试。": "Could not change the pin status. Try again.",
   已从最近项目移除: "Removed from recent projects",
   关闭提示: "Dismiss feedback",
   通知: "Notifications",
@@ -512,6 +513,7 @@ export const EN_MESSAGES: Record<string, string> = {
   "离开当前对话时提示待审批、完成和失败。Windows 同时提供任务栏提醒。":
     "Get notified about approvals, completions, and failures while away from a chat. Windows also shows taskbar alerts.",
   还没有聊天: "No chats yet",
+  暂无聊天: "No chats",
   "打开项目或发送第一条消息后，聊天会出现在这里。":
     "Chats appear here after you open a project or send your first message.",
   未读: "Unread",
@@ -883,11 +885,10 @@ export const EN_MESSAGES: Record<string, string> = {
   "打开项目…": "Open project…",
   "关联项目…": "Link project…",
   最近项目: "Recent projects",
-  其他项目: "Other projects",
   "{0} 的项目操作": "Project actions for {0}",
   在文件管理器中打开: "Open in file manager",
   从最近项目移除: "Remove from recent projects",
-  "聊天保留在「其他项目」中。": "Chats stay under Other projects.",
+  "项目和聊天仍可在侧栏访问。": "The project and its chats remain in the sidebar.",
   "找不到该项目。": "This project could not be found.",
   "无法在文件管理器中打开该项目。": "Could not open this project in the file manager.",
   未关联项目: "No linked project",

@@ -12,7 +12,7 @@ import {
   ScrollTextIcon,
   Trash2Icon,
 } from "lucide-react";
-import type { JSX } from "react";
+import { useRef, type JSX, type PointerEvent } from "react";
 
 import {
   ContextMenu,
@@ -29,14 +29,58 @@ import {
   SIDEBAR_ROW_TITLE_CLASS,
 } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
-import { relativeTime } from "@renderer/lib/relative-time";
 import type { SessionRowStatus } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
-import { LOCALE_DETAILS } from "@shared/constants";
 import type { SessionMeta } from "@shared/contract";
 
-/** 状态位始终占位，标题才能在有无状态的行之间对齐。 */
-function SessionStatusMark({ status }: { status: SessionRowStatus | null }): JSX.Element {
+function SessionTitle({ title, unread }: { title: string; unread?: boolean }): JSX.Element {
+  const animation = useRef<Animation>(null);
+  const text = useRef<HTMLSpanElement>(null);
+
+  const startScroll = (event: PointerEvent<HTMLSpanElement>): void => {
+    if (event.pointerType !== "mouse" || !text.current) return;
+    const viewport = event.currentTarget;
+    const overflow = text.current.scrollWidth - viewport.clientWidth;
+    if (overflow <= 1) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      viewport.title = title;
+      return;
+    }
+    viewport.dataset.scrolling = "";
+    animation.current?.cancel();
+    animation.current = text.current.animate(
+      [{ transform: "translateX(0)" }, { transform: `translateX(-${overflow}px)` }],
+      { delay: 260, duration: Math.max(450, Math.min(6000, overflow * 23)), fill: "both" },
+    );
+  };
+
+  return (
+    <span
+      data-session-title-viewport
+      className="group/title min-w-0 flex-1 overflow-hidden"
+      onPointerEnter={startScroll}
+      onPointerLeave={(event) => {
+        animation.current?.cancel();
+        animation.current = null;
+        delete event.currentTarget.dataset.scrolling;
+        event.currentTarget.removeAttribute("title");
+      }}
+    >
+      <span
+        ref={text}
+        data-session-title-text
+        className={cn(
+          "block truncate group-data-scrolling/title:w-max group-data-scrolling/title:overflow-visible",
+          unread && "font-medium",
+        )}
+      >
+        {title}
+      </span>
+    </span>
+  );
+}
+
+function SessionStatusMark({ status }: { status: SessionRowStatus }): JSX.Element {
   const locale = useLocale();
   const spinning = status === "running" || status === "stopping";
   return (
@@ -82,6 +126,7 @@ export function SessionRow({
   current,
   status,
   nested,
+  onPin,
   onRename,
   onPersona,
   onDelete,
@@ -90,6 +135,7 @@ export function SessionRow({
   current: boolean;
   status: SessionRowStatus | null;
   nested: boolean;
+  onPin(session: SessionMeta): void;
   onRename(session: SessionMeta): void;
   onPersona(session: SessionMeta): void;
   onDelete(session: SessionMeta): void;
@@ -107,29 +153,16 @@ export function SessionRow({
               className={cn(SIDEBAR_ROW_TITLE_CLASS, nested && "pl-7")}
               data-session-id={session.id}
               aria-current={current ? "page" : undefined}
-              title={
-                session.title +
-                "\n" +
-                new Date(session.updatedAt).toLocaleString(LOCALE_DETAILS[locale].htmlLang)
-              }
             >
-              <SessionStatusMark status={status} />
-              <span className={cn("min-w-0 truncate", session.unread && "font-medium")}>
-                {session.title}
-              </span>
-              {/* 只认键盘焦点：鼠标点开会话后焦点留在行上，不该一直把时间换成按钮。 */}
-              <span className="ms-auto shrink-0 text-xs text-muted-foreground group-hover:hidden group-has-[:focus-visible]:hidden">
-                {relativeTime(session.updatedAt, locale)}
-              </span>
+              {status && <SessionStatusMark status={status} />}
+              <SessionTitle title={session.title} unread={session.unread} />
             </button>
-            <div className={cn(SIDEBAR_ROW_ACTIONS_CLASS, pinned && "w-auto overflow-visible")}>
+            <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
               {!session.archived && (
                 <IconButton
                   size="icon-xs"
                   label={t(pinned ? "取消置顶" : "置顶聊天", locale)}
-                  onClick={() =>
-                    void useAgentStore.getState().setSessionPinned(session.id, !pinned)
-                  }
+                  onClick={() => onPin(session)}
                   className="text-muted-foreground"
                 >
                   <PinIcon aria-hidden="true" className={pinned ? "fill-current" : undefined} />
@@ -141,10 +174,7 @@ export function SessionRow({
                 onClick={() =>
                   void useAgentStore.getState().setSessionArchived(session.id, !session.archived)
                 }
-                className={cn(
-                  "text-muted-foreground",
-                  pinned && "invisible group-hover:visible group-has-[:focus-visible]:visible",
-                )}
+                className="text-muted-foreground"
               >
                 {session.archived ? (
                   <ArchiveRestoreIcon aria-hidden="true" />
@@ -161,11 +191,7 @@ export function SessionRow({
           <PencilIcon className="size-4" /> {t("重命名", locale)}
         </ContextMenuItem>
         {!session.archived && (
-          <ContextMenuItem
-            onClick={() =>
-              void useAgentStore.getState().setSessionPinned(session.id, !session.pinned)
-            }
-          >
+          <ContextMenuItem onClick={() => onPin(session)}>
             <PinIcon className="size-4" />{" "}
             {session.pinned ? t("取消置顶", locale) : t("置顶", locale)}
           </ContextMenuItem>

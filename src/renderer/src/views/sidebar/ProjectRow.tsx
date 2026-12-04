@@ -138,7 +138,7 @@ export function ProjectRow({
                       <span>{t("从最近项目移除", locale)}</span>
                       {hasChats && (
                         <span className="text-xs text-muted-foreground">
-                          {t("聊天保留在「其他项目」中。", locale)}
+                          {t("项目和聊天仍可在侧栏访问。", locale)}
                         </span>
                       )}
                     </span>

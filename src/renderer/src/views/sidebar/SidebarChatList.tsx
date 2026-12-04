@@ -1,6 +1,6 @@
 // @env browser
 import { FolderOpenIcon, SquarePenIcon } from "lucide-react";
-import { useMemo, useRef, useState, type JSX } from "react";
+import { useEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { SessionDeleteDialog } from "@renderer/components/ai/session-delete-dialog";
 import {
@@ -8,6 +8,7 @@ import {
   SessionRenameDialog,
 } from "@renderer/components/ai/session-edit-dialogs";
 import { Button } from "@renderer/components/ui/button";
+import { showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { loadCollapsedProjects, saveCollapsedProjects } from "@renderer/lib/preferences";
 import { projectParents, sessionRowStatus } from "@renderer/lib/sidebar";
@@ -38,38 +39,59 @@ export function SidebarChatList(): JSX.Element {
   const nav = useRef<HTMLElement>(null);
   const openProject = useRef<HTMLButtonElement>(null);
 
-  const { active, archived, otherProjects, parents } = useMemo(() => {
+  const { active, archived, pinned, projects, parents, recent } = useMemo(() => {
     const regular = sessions.filter((session) => !session.archived);
     const sessionsByProject = Map.groupBy(
-      regular.toSorted((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))),
+      regular,
       (session) => session.worktree?.projectDirectory ?? session.workingDirectory ?? null,
     );
-    const recent = new Set(recentProjects);
-    const remainingProjects = [
-      ...new Set(
-        regular.flatMap(({ workingDirectory, worktree }) => {
-          const directory = worktree?.projectDirectory ?? workingDirectory;
-          return directory && !recent.has(directory) ? [directory] : [];
-        }),
-      ),
-    ];
+    const recentDirectories = new Set(recentProjects);
+    const projectDirectories = [
+      ...new Set([...recentDirectories, ...sessionsByProject.keys()]),
+    ].filter((directory) => directory !== null);
     return {
       active: sessionsByProject,
       archived: Map.groupBy(
         sessions.filter((session) => session.archived),
         (session) => session.worktree?.projectDirectory ?? session.workingDirectory ?? null,
       ),
-      otherProjects: remainingProjects,
-      parents: projectParents([...recentProjects, ...remainingProjects]),
+      pinned: regular.filter((session) => session.pinned),
+      projects: projectDirectories,
+      parents: projectParents(projectDirectories),
+      recent: recentDirectories,
     };
   }, [recentProjects, sessions]);
 
-  const toggleProject = (directory: string): void => {
-    const next = collapsed.includes(directory)
-      ? collapsed.filter((item) => item !== directory)
-      : [...collapsed, directory];
-    setCollapsed(next);
-    saveCollapsedProjects(next);
+  useEffect(() => saveCollapsedProjects(collapsed), [collapsed]);
+
+  const toggleProject = (directory: string): void =>
+    setCollapsed((current) =>
+      current.includes(directory)
+        ? current.filter((item) => item !== directory)
+        : [...current, directory],
+    );
+
+  const pinSession = async (session: SessionMeta): Promise<void> => {
+    try {
+      await useAgentStore.getState().setSessionPinned(session.id, !session.pinned);
+    } catch (cause) {
+      showFeedbackError("无法更新置顶状态。请重试。", cause);
+      return;
+    }
+    const directory = session.worktree?.projectDirectory ?? session.workingDirectory;
+    if (session.pinned && directory)
+      setCollapsed((current) =>
+        current.includes(directory) ? current.filter((item) => item !== directory) : current,
+      );
+    requestAnimationFrame(() => {
+      const list = nav.current;
+      if (!list || list.closest("[inert]")) return;
+      if (document.activeElement !== document.body && !list.contains(document.activeElement))
+        return;
+      list
+        .querySelector<HTMLButtonElement>('[data-session-id="' + CSS.escape(session.id) + '"]')
+        ?.focus();
+    });
   };
 
   const focusRemovedProject = (directory: string): void => {
@@ -93,46 +115,17 @@ export function SidebarChatList(): JSX.Element {
         failedRun,
       )}
       nested={nested}
+      onPin={(chat) => void pinSession(chat)}
       onRename={setRenameTarget}
       onDelete={setDeleteTarget}
       onPersona={setPersonaTarget}
     />
   );
 
-  const renderProjects = (
-    label: string,
-    directories: string[],
-    recent: boolean,
-  ): JSX.Element | null => {
-    if (!directories.length) return null;
-    return (
-      <section aria-label={label} className="flex flex-col gap-1 pb-3">
-        <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{label}</h3>
-        {directories.map((directory) => {
-          const chats = active.get(directory);
-          return (
-            <ProjectRow
-              key={directory}
-              directory={directory}
-              parent={parents.get(directory)}
-              recent={recent}
-              current={!sessionId && projectDirectory === directory}
-              expanded={Boolean(chats) && !collapsed.includes(directory)}
-              hasChats={Boolean(chats)}
-              choosing={choosingProject}
-              onToggle={() => toggleProject(directory)}
-              onNewChat={() => void useAgentStore.getState().selectProject({ directory })}
-              onRemoved={() => focusRemovedProject(directory)}
-            >
-              {chats?.map((chat) => renderSession(chat, true))}
-            </ProjectRow>
-          );
-        })}
-      </section>
-    );
-  };
-
-  const unlinked = active.get(null);
+  const unlinked = active.get(null)?.filter((session) => !session.pinned) ?? [];
+  const pinnedLabel = t("置顶", locale);
+  const projectsLabel = t("项目", locale);
+  const recentLabel = t("最近", locale);
 
   return (
     <>
@@ -159,13 +152,47 @@ export function SidebarChatList(): JSX.Element {
         aria-label={t("聊天", locale)}
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
       >
-        {renderProjects(t("最近项目", locale), recentProjects, true)}
-        {renderProjects(t("其他项目", locale), otherProjects, false)}
-        {unlinked && (
-          <section className="pb-3" aria-label={t("未关联项目", locale)}>
-            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">
-              {t("未关联项目", locale)}
-            </h3>
+        {pinned.length > 0 && (
+          <section className="pb-3" aria-label={pinnedLabel}>
+            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{pinnedLabel}</h3>
+            {pinned.map((chat) => renderSession(chat))}
+          </section>
+        )}
+        {projects.length > 0 && (
+          <section aria-label={projectsLabel} className="flex flex-col gap-1 pb-3">
+            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{projectsLabel}</h3>
+            {projects.map((directory) => {
+              const projectChats = active.get(directory);
+              const chats = projectChats?.filter((session) => !session.pinned) ?? [];
+              return (
+                <ProjectRow
+                  key={directory}
+                  directory={directory}
+                  parent={parents.get(directory)}
+                  recent={recent.has(directory)}
+                  current={!sessionId && projectDirectory === directory}
+                  expanded={Boolean(projectChats) && !collapsed.includes(directory)}
+                  hasChats={Boolean(projectChats)}
+                  choosing={choosingProject}
+                  onToggle={() => toggleProject(directory)}
+                  onNewChat={() => void useAgentStore.getState().selectProject({ directory })}
+                  onRemoved={() => focusRemovedProject(directory)}
+                >
+                  {chats.length > 0 ? (
+                    chats.map((chat) => renderSession(chat, true))
+                  ) : (
+                    <p className="py-1 ps-7 text-xs text-muted-foreground">
+                      {t("暂无聊天", locale)}
+                    </p>
+                  )}
+                </ProjectRow>
+              );
+            })}
+          </section>
+        )}
+        {unlinked.length > 0 && (
+          <section className="pb-3" aria-label={recentLabel}>
+            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{recentLabel}</h3>
             {unlinked.map((chat) => renderSession(chat))}
           </section>
         )}

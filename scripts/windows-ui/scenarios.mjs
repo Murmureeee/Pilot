@@ -3086,6 +3086,28 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   const gitB = await page.evaluate((id) => window.pi.sessionGitChanges(id), b);
   assert.ok(gitB.checkpoint.files.some(({ path }) => path === output));
   assert.ok(!existsSync(join(projectC, output)));
+
+  const sidebar = page.getByRole("navigation", { name: "Chats", exact: true });
+  const projectsSection = sidebar.getByRole("region", { name: "Projects", exact: true });
+  const projectSection = projectsSection.getByRole("region", { name: projectB, exact: true });
+  const pinned = sidebar.getByRole("region", { name: "Pinned", exact: true });
+  await pinned.waitFor({ state: "hidden" });
+  await row(b).press("Tab");
+  const pin = button(projectSection, "Pin chat");
+  await pin.and(page.locator(":focus")).waitFor();
+  await pin.press("Enter");
+  await pinned.locator('[data-session-id="' + b + '"]').and(page.locator(":focus")).waitFor();
+  await projectSection.getByText("No chats", { exact: true }).waitFor();
+  assert.equal(await row(b).count(), 1);
+  await projectSection.locator("[data-project-directory]").press("Enter");
+  await row(b).press("Tab");
+  const unpin = button(pinned, "Unpin");
+  await unpin.and(page.locator(":focus")).waitFor();
+  await unpin.press("Enter");
+  await projectSection.locator('[data-session-id="' + b + '"]').and(page.locator(":focus")).waitFor();
+  await pinned.waitFor({ state: "hidden" });
+  assert.equal((await snapshot()).sessionId, b);
+
   for (const directory of projects) {
     const pid = Number(readFileSync(join(scratch, basename(directory) + ".pid"), "utf8"));
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
