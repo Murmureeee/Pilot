@@ -175,7 +175,8 @@ export function TopBar({
                   <DropdownMenuGroup>
                     <Item label={sidebarLabel} shortcut="Ctrl+Shift+S" onRun={onToggleSidebar} />
                     <Item
-                      label={t(reviewOpen ? "关闭审查面板" : "打开审查面板", locale)}
+                      label={t(reviewOpen ? "隐藏标签页" : "显示标签页", locale)}
+                      shortcut={REVIEW_SHORTCUTS.toggle.keys}
                       disabled={!canReview}
                       onRun={() => activateReview(undefined, menuTrigger.current ?? undefined)}
                     />

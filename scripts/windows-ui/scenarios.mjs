@@ -42,6 +42,8 @@ const locales = [
     tabs: ["变更", "文件", "验证", "终端"],
     subagents: "子代理",
     reviewOpenMenu: "更多打开方式",
+    showTabs: "显示标签页",
+    hideTabs: "隐藏标签页",
     back: "返回对话",
     plan: "等待确认计划",
     editPlan: "编辑计划",
@@ -63,6 +65,8 @@ const locales = [
     tabs: ["Changes", "Files", "Verify", "Terminal"],
     subagents: "Subagents",
     reviewOpenMenu: "More ways to open",
+    showTabs: "Show tabs",
+    hideTabs: "Hide tabs",
     back: "Back to chat",
     plan: "Plan awaiting confirmation",
     editPlan: "Edit plan",
@@ -894,10 +898,15 @@ export async function verifyStorageUpgradeNotice(page, window, app, profile, fix
 }
 
 async function verifyReviewLayout(page, locale, overlay) {
-  const trigger = page.locator("#review-trigger");
+  const toggle = page.locator("#review-trigger");
+  const trigger = toggle.and(button(page, locale.showTabs));
+  await trigger.hover();
+  const tooltip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: locale.showTabs });
+  await tooltip.locator("kbd").filter({ hasText: /^Ctrl\+Shift\+B$/ }).waitFor();
   await trigger.click();
   const review = page.locator("[data-review-layout]");
   await review.waitFor();
+  assert.equal(await toggle.getAttribute("aria-label"), locale.hideTabs);
   assert.equal(await review.getAttribute("data-review-layout"), overlay ? "overlay" : "split");
   assert.equal(await page.locator("main").evaluate((node) => node.inert), overlay);
   const [changes, files, validation, terminal] = locale.tabs;
@@ -2572,7 +2581,7 @@ export async function verifySubtasks(page, window, model, project) {
   await trace.getByText(evidence, { exact: false }).waitFor();
   assert.equal(readFileSync(notesPath, "utf8"), notes);
   const preview = page.locator("[data-workspace-reference-panel]");
-  const closeReview = button(page, "Close review panel");
+  const closeReview = button(page.locator("[data-review-layout]"), "Hide tabs");
   const directory = button(page, "Browse reference folder");
   await directory.press("Enter");
   const nested = button(preview, "nested");

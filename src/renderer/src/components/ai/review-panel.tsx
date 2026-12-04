@@ -13,7 +13,14 @@ import {
   TerminalIcon,
   XIcon,
 } from "lucide-react";
-import { useLayoutEffect, useRef, type JSX, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -110,16 +117,18 @@ function ResizeHandle({
   range,
   onResize,
   onSave,
+  onResizing,
 }: {
   width: number;
   range: ReviewResizeRange;
   onResize(width: number): void;
   onSave(width: number): void;
+  onResizing(resizing: boolean): void;
 }): JSX.Element {
   const locale = useLocale();
   const drag = useRef<{ pointerId: number; x: number; width: number; changed?: number }>(null);
   const clamp = (value: number): number => Math.max(range.min, Math.min(range.max, value));
-  const label = t("调整审查面板宽度", locale);
+  const label = t("调整标签页区宽度", locale);
   return (
     <div
       role="separator"
@@ -152,6 +161,7 @@ function ResizeHandle({
         event.preventDefault();
         drag.current = { pointerId: event.pointerId, x: event.clientX, width };
         event.currentTarget.setPointerCapture(event.pointerId);
+        onResizing(true);
       }}
       onPointerMove={(event) => {
         const start = drag.current;
@@ -165,6 +175,7 @@ function ResizeHandle({
         const start = drag.current;
         if (start?.pointerId !== event.pointerId) return;
         drag.current = null;
+        onResizing(false);
         if (start.changed !== undefined) onSave(start.changed);
       }}
     />
@@ -175,6 +186,7 @@ export function ReviewPanel({
   open,
   overlay,
   inert,
+  resizingSidebar,
   width,
   range,
   onResize,
@@ -192,6 +204,7 @@ export function ReviewPanel({
   open: boolean;
   overlay: boolean;
   inert: boolean;
+  resizingSidebar: boolean;
   width: number;
   range: ReviewResizeRange;
   onResize(width: number): void;
@@ -215,7 +228,8 @@ export function ReviewPanel({
   const closeTab = useReviewStore((state) => state.closeTab);
   const tabList = useRef<HTMLDivElement>(null);
   const focusedRequest = useRef(0);
-  const closeLabel = t("关闭审查面板", locale);
+  const [resizing, setResizing] = useState(false);
+  const closeLabel = t("隐藏标签页", locale);
   const backLabel = t("返回对话", locale);
   const showStatus =
     verificationStatus &&
@@ -258,16 +272,16 @@ export function ReviewPanel({
   return (
     <aside
       id={REVIEW_PANEL_ID}
-      hidden={!open}
-      inert={inert}
-      aria-label={t("审查面板", locale)}
+      inert={!open || inert}
+      aria-label={t("标签页", locale)}
+      data-open={open}
+      data-resizing={resizing || resizingSidebar ? "" : undefined}
       data-review-layout={overlay ? "overlay" : "split"}
       className={cn(
-        "flex min-h-0 min-w-0 shrink-0 flex-col bg-background",
-        overlay ? "absolute inset-0 z-10" : "relative border-s border-border",
-        open && "motion-safe:animate-in motion-safe:slide-in-from-right-2",
+        "workbench-pane min-h-0 min-w-0 shrink-0 bg-background",
+        overlay ? "workbench-tabs-overlay absolute inset-0 z-10" : "workbench-tabs-split relative",
       )}
-      style={overlay ? undefined : { width }}
+      style={{ "--tabs-width": width + "px" } as CSSProperties}
       onKeyDown={(event) => {
         if (
           event.key !== "Escape" ||
@@ -280,118 +294,132 @@ export function ReviewPanel({
         closeReview();
       }}
     >
-      {!overlay && <ResizeHandle width={width} range={range} onResize={onResize} onSave={onSave} />}
-      <Tabs
-        activationMode="automatic"
-        value={tab}
-        onValueChange={(value) => {
-          const selected = REVIEW_TABS.find((item) => item.value === value);
-          if (selected) selectTab(selected.value);
-        }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/65 px-2">
-          {overlay && (
+      {!overlay && (
+        <ResizeHandle
+          width={width}
+          range={range}
+          onResize={onResize}
+          onSave={onSave}
+          onResizing={setResizing}
+        />
+      )}
+      <div className="absolute inset-0 overflow-hidden">
+        <Tabs
+          activationMode="automatic"
+          value={tab}
+          onValueChange={(value) => {
+            const selected = REVIEW_TABS.find((item) => item.value === value);
+            if (selected) selectTab(selected.value);
+          }}
+          className={cn(
+            "absolute inset-y-0 right-0 flex min-h-0 flex-col",
+            !overlay && "border-s border-border",
+          )}
+          style={{ width: overlay ? "100%" : width }}
+        >
+          <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/65 px-2">
+            {overlay && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={backLabel}
+                title={backLabel}
+                onClick={closeReview}
+              >
+                <ArrowLeftIcon aria-hidden="true" />
+              </Button>
+            )}
+            <TabsList
+              ref={tabList}
+              aria-label={t("标签页", locale)}
+              className="flex-1 [scrollbar-width:none] border-b-0"
+            >
+              {tabs.map((value) => {
+                const label = t(REVIEW_TABS.find((item) => item.value === value)!.label, locale);
+                const Icon = REVIEW_ICONS[value];
+                const active = value === tab;
+                const dismiss = t("关闭标签页 {0}", locale, [label]);
+                return (
+                  <div
+                    key={value}
+                    className={cn(
+                      "group flex h-7 shrink-0 items-center rounded-md ps-1 pe-0.5",
+                      active ? "bg-muted" : "hover:bg-muted/60",
+                    )}
+                  >
+                    <TabsTrigger
+                      value={value}
+                      data-review-tab={value}
+                      className="h-7 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
+                      onKeyDown={(event) => {
+                        if (event.key === "Delete") {
+                          event.preventDefault();
+                          closeTab(value);
+                        }
+                      }}
+                    >
+                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{label}</span>
+                      {value === "changes" && count !== undefined && <ChangeCount count={count} />}
+                      {value === "verification" && showStatus && (
+                        <VerificationMark status={verificationStatus} />
+                      )}
+                    </TabsTrigger>
+                    {!(value === "start" && tabs.length === 1) && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={dismiss}
+                        title={dismiss}
+                        data-review-close-tab={value}
+                        tabIndex={active ? 0 : -1}
+                        className={cn(
+                          "text-muted-foreground",
+                          !active &&
+                            "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                        )}
+                        onClick={() => closeTab(value)}
+                      >
+                        <XIcon aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </TabsList>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={backLabel}
-              title={backLabel}
+              aria-label={t("新标签页", locale)}
+              title={t("新标签页", locale)}
+              data-review-new-tab
+              onClick={() => openTab("start")}
+            >
+              <PlusIcon aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={closeLabel}
+              title={closeLabel}
               onClick={closeReview}
             >
-              <ArrowLeftIcon aria-hidden="true" />
+              <PanelRightCloseIcon aria-hidden="true" />
             </Button>
-          )}
-          <TabsList
-            ref={tabList}
-            aria-label={t("审查面板", locale)}
-            className="flex-1 [scrollbar-width:none] border-b-0"
-          >
-            {tabs.map((value) => {
-              const label = t(REVIEW_TABS.find((item) => item.value === value)!.label, locale);
-              const Icon = REVIEW_ICONS[value];
-              const active = value === tab;
-              const dismiss = t("关闭标签页 {0}", locale, [label]);
-              return (
-                <div
-                  key={value}
-                  className={cn(
-                    "group flex h-7 shrink-0 items-center rounded-md ps-1 pe-0.5",
-                    active ? "bg-muted" : "hover:bg-muted/60",
-                  )}
-                >
-                  <TabsTrigger
-                    value={value}
-                    data-review-tab={value}
-                    className="h-7 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
-                    onKeyDown={(event) => {
-                      if (event.key === "Delete") {
-                        event.preventDefault();
-                        closeTab(value);
-                      }
-                    }}
-                  >
-                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{label}</span>
-                    {value === "changes" && count !== undefined && <ChangeCount count={count} />}
-                    {value === "verification" && showStatus && (
-                      <VerificationMark status={verificationStatus} />
-                    )}
-                  </TabsTrigger>
-                  {!(value === "start" && tabs.length === 1) && (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={dismiss}
-                      title={dismiss}
-                      data-review-close-tab={value}
-                      tabIndex={active ? 0 : -1}
-                      className={cn(
-                        "text-muted-foreground",
-                        !active &&
-                          "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
-                      )}
-                      onClick={() => closeTab(value)}
-                    >
-                      <XIcon aria-hidden="true" />
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </TabsList>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("新标签页", locale)}
-            title={t("新标签页", locale)}
-            data-review-new-tab
-            onClick={() => openTab("start")}
-          >
-            <PlusIcon aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={closeLabel}
-            title={closeLabel}
-            onClick={closeReview}
-          >
-            <PanelRightCloseIcon aria-hidden="true" />
-          </Button>
-        </header>
-        {feedback}
-        {tabs.map((value) => (
-          <TabsPanel
-            key={value}
-            value={value}
-            keepMounted
-            className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          >
-            {contents[value]}
-          </TabsPanel>
-        ))}
-      </Tabs>
+          </header>
+          {feedback}
+          {tabs.map((value) => (
+            <TabsPanel
+              key={value}
+              value={value}
+              keepMounted
+              className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              {contents[value]}
+            </TabsPanel>
+          ))}
+        </Tabs>
+      </div>
     </aside>
   );
 }

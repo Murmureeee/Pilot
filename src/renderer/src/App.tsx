@@ -503,19 +503,29 @@ export default function App(): JSX.Element {
           onHideMarketplace={() => changeMarketplaceShortcut(false)}
         />
         <ProjectDropTarget>
-          {sidebarOverlay && (
+          {compactSidebar && (
             <button
               type="button"
               tabIndex={-1}
+              inert={!sidebarOverlay}
+              data-open={sidebarOverlay}
               aria-label={t("隐藏侧边栏", locale)}
-              className="absolute inset-0 z-20 bg-foreground/20"
+              className="workbench-sidebar-backdrop absolute inset-0 z-20 bg-foreground/20"
               onClick={() => setOpenSidebarScope(null)}
             />
           )}
-          <div className={cn(sidebarOverlay ? "absolute inset-y-0 left-0 z-20" : "contents")}>
+          <div
+            data-resizing={dragging ? "" : undefined}
+            className={cn(
+              "workbench-sidebar-slot relative max-w-[max(220px,calc(100vw-400px))] shrink-0",
+              compactSidebar ? "pointer-events-none z-20" : "overflow-hidden",
+            )}
+            style={{ width: compactSidebar || sidebarCollapsed ? 0 : layout.sidebarWidth }}
+          >
             <SidebarPanel
               width={layout.sidebarWidth}
-              animateWidth={!dragging && !compactSidebar && !reviewOpen}
+              overlay={compactSidebar}
+              resizing={dragging}
               onResize={setSidebarWidth}
               onDragStart={() => setDragging(true)}
               onDragEnd={(width) => {
@@ -546,8 +556,6 @@ export default function App(): JSX.Element {
                     projectDirectory={projectDirectory}
                     reviewOpen={reviewOpen}
                     canReview={canReview}
-                    changeCount={changeCount}
-                    verificationStatus={verificationStatus}
                   />
                   {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
                   <ChatView
@@ -582,6 +590,7 @@ export default function App(): JSX.Element {
                 open={reviewOpen}
                 overlay={layout.overlay}
                 inert={sidebarOverlay}
+                resizingSidebar={dragging}
                 width={layout.reviewWidth}
                 range={layout.range}
                 onResize={setReviewWidth}

@@ -6,6 +6,63 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.workbench-pane[data-open="false"],
+.workbench-sidebar-backdrop[data-open="false"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.workbench-tabs-split {
+  width: var(--tabs-width);
+}
+
+.workbench-tabs-split[data-open="false"] {
+  width: 0;
+}
+
+.workbench-tabs-overlay[data-open="false"] {
+  translate: 100% 0;
+}
+
+.workbench-sidebar-overlay[data-open="false"] {
+  translate: -100% 0;
+}
+
+.workbench-sidebar-backdrop[data-open="false"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workbench-sidebar-slot:not([data-resizing]) {
+    transition: width 200ms ease-out;
+  }
+
+  .workbench-pane:not([data-resizing]),
+  .workbench-sidebar-backdrop {
+    transition:
+      width 200ms ease-out,
+      translate 200ms ease-out,
+      opacity 200ms ease-out,
+      visibility 0s;
+  }
+
+  .workbench-pane[data-open="false"]:not([data-resizing]),
+  .workbench-sidebar-backdrop[data-open="false"] {
+    /* Be focusable on the first opening frame while leaving the exit visible. */
+    transition-delay: 0s, 0s, 0s, 200ms;
+  }
+
+  @starting-style {
+    .workbench-tabs-split[data-open="true"] {
+      width: 0;
+    }
+
+    .workbench-tabs-overlay[data-open="true"] {
+      translate: 100% 0;
+    }
+  }
+}
+
 /* Trace 的运行态标题引用 shimmer，但组件带进来时没有附带样式定义，这里补上：
    一道正文色的高光从左到右扫过灰色文字。减少动态效果时保持静止的灰色文字。 */
 @utility shimmer {
