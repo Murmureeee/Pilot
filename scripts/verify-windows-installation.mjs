@@ -233,8 +233,16 @@ async function saveAcceptanceProfile(evaluate, profile, prefix) {
   writeFileSync(skillFile, skillBody);
   await evaluate(async (value, id, storagePrefix) => {
     const settings = await window.pi.settingsGet();
+    // Released builds use strict write schemas and return derived fields in their provider catalogs.
+    const providers = settings.providers.map(({ id, kind, name, baseUrl, modelId }) => ({
+      id,
+      kind,
+      name,
+      baseUrl,
+      modelId,
+    }));
     await window.pi.settingsSave({
-      providers: settings.providers.map(({ hasKey, ...provider }) => provider),
+      providers,
       activeProviderId: settings.activeProviderId,
       approvalMode: "read-only",
       persona: value,
