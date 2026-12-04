@@ -4994,6 +4994,7 @@ async function pasteImage(page, name, data) {
 async function dropLocalFiles(page, files, target = editor(page), onOver) {
   const inspector = await page.context().newCDPSession(page);
   try {
+    await target.click({ trial: true });
     const rect = await target.boundingBox();
     assert.ok(rect);
     const point = { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
@@ -5118,7 +5119,8 @@ export async function verifyProjectEntry(page, window, app, fixture) {
   await waitForDirectory(secondProject);
 
   let current = locales[1];
-  const target = page.locator("main header").first();
+  const target = page.locator("[data-project-drop-target] main header").first();
+  const hint = page.locator("[data-project-drop-hint]");
   for (const [size, zoom] of [[wide, 1], [narrow, 1], [narrow, 1.5]]) {
     await resize(page, window, size, zoom);
     for (const locale of locales) {
@@ -5126,19 +5128,19 @@ export async function verifyProjectEntry(page, window, app, fixture) {
         await selectAppearance(page, current, locale, theme);
         current = locale;
         await dropLocalFiles(page, [secondProject], target, async () => {
-          const hint = page.getByText(locale === locales[1] ? "Drop a folder to open a project" : "拖入文件夹以打开项目", { exact: true });
-          await assertFits(hint);
+          const label = locale === locales[1] ? "Drop a folder to open a project" : "拖入文件夹以打开项目";
+          await assertFits(hint.and(page.getByText(label, { exact: true })));
         });
-        await page.locator("[data-project-drop-hint]").waitFor({ state: "hidden" });
+        await hint.waitFor({ state: "hidden" });
         await waitForDirectory(secondProject);
         await editor(page).and(page.locator(":focus")).waitFor();
       }
     }
   }
-  await dropLocalFiles(page, [plainFile], target);
+  await dropLocalFiles(page, [plainFile], target, () => hint.waitFor());
   await page.locator("[data-feedback-bar]").getByText("Could not open the project. Drop a folder or use Open project.", { exact: true }).waitFor();
   await waitForDirectory(secondProject);
-  await dropLocalFiles(page, [firstProject], target);
+  await dropLocalFiles(page, [firstProject], target, () => hint.waitFor());
   const restored = await waitForDirectory(firstProject);
   assert.equal(restored.composerId, first.composerId);
   assert.equal(restored.composerDraft.join(""), draft);
