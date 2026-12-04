@@ -27,7 +27,7 @@ import { ShortcutSettings } from "./settings/ShortcutSettings";
 import { SkillSettings } from "./settings/SkillSettings";
 import { UsageSettings } from "./settings/UsageSettings";
 
-export default function SettingsView({
+export function SettingsView({
   marketplaceShortcut,
   onMarketplaceShortcutChange,
 }: {
@@ -38,7 +38,6 @@ export default function SettingsView({
   const sessionStorageUpgrade = useAgentStore((s) => s.sessionStorageUpgrade);
   const locale = useLocale();
   const section = useAgentStore((s) => s.settingsSection);
-  const focusRequested = useAgentStore((s) => s.settingsFocusRequested);
   const marketplaceTab = useAgentStore((s) => s.marketplaceTab);
   const openMarketplace = useAgentStore((s) => s.openMarketplace);
   const setMarketplaceTab = useAgentStore((s) => s.setMarketplaceTab);
@@ -62,13 +61,6 @@ export default function SettingsView({
     previousSection.current = section;
     if (section === "marketplace") heading.current?.focus({ preventScroll: true });
   }, [section]);
-
-  useLayoutEffect(() => {
-    if (!focusRequested) return;
-    // The settings chunk may mount after the command that requested focus.
-    heading.current?.focus();
-    useAgentStore.getState().clearSettingsFocus();
-  }, [focusRequested]);
 
   return (
     <div

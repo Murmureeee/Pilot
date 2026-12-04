@@ -62,7 +62,6 @@ interface AgentStore extends AgentUiState {
   view: View;
   /** 设置页当前分区（侧栏导航与设置内容共用） */
   settingsSection: SettingsSection;
-  settingsFocusRequested: boolean;
   marketplaceTab: MarketplaceTab;
   initialized: boolean;
   paletteOpen: boolean;
@@ -71,8 +70,6 @@ interface AgentStore extends AgentUiState {
   setPaletteOpen(open: boolean): void;
   setChatFind(find: ChatFind | null): void;
   setSettingsSection(section: SettingsSection): void;
-  openSettings(section?: SettingsSection): void;
-  clearSettingsFocus(): void;
   openMarketplace(tab?: MarketplaceTab): void;
   setMarketplaceTab(tab: MarketplaceTab): void;
   /** 保存全局人设/自定义指令（"" = 清空） */
@@ -300,7 +297,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   projectError: null,
   view: "chat",
   settingsSection: "general",
-  settingsFocusRequested: false,
   marketplaceTab: "skills",
   initialized: false,
   paletteOpen: false,
@@ -311,13 +307,6 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   setChatFind: (chatFind) => set({ chatFind }),
   setSettingsSection: (section) => set({ settingsSection: section }),
-  openSettings: (section) =>
-    set((state) => ({
-      view: "settings",
-      settingsSection: section ?? state.settingsSection,
-      settingsFocusRequested: true,
-    })),
-  clearSettingsFocus: () => set({ settingsFocusRequested: false }),
   openMarketplace: (tab) =>
     set((state) => ({
       view: "settings",
@@ -362,12 +351,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             nav,
             projectError: null,
             ...(navigation === "reveal"
-              ? {
-                  view: "chat",
-                  settingsFocusRequested: false,
-                  paletteOpen: false,
-                  revealRequest: state.revealRequest + 1,
-                }
+              ? { view: "chat", paletteOpen: false, revealRequest: state.revealRequest + 1 }
               : {}),
           };
         }
@@ -396,7 +380,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     await window.pi.getSnapshot();
   },
 
-  setView: (view) => set({ view, settingsFocusRequested: false }),
+  setView: (view) => set({ view }),
 
   prompt: async (input, workingDirectory, composerId) => {
     const { composerDraft, draftImages } = get();
@@ -470,13 +454,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         ? await window.pi.sessionUseRecentProject(directory, sessionId)
         : await window.pi.sessionSelectProject(currentLocale(), sessionId, target);
       if (!snapshot) return;
-      get().setView("chat");
+      set({ view: "chat" });
     } catch (error) {
-      set({
-        view: "chat",
-        settingsFocusRequested: false,
-        projectError: error instanceof Error ? error.message : String(error),
-      });
+      set({ view: "chat", projectError: error instanceof Error ? error.message : String(error) });
     } finally {
       set({ choosingProject: false });
     }

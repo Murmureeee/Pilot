@@ -66,13 +66,13 @@ import { useFileChangesStore } from "@renderer/stores/file-changes";
 import { activateReview, closeReview, useReviewStore } from "@renderer/stores/review";
 import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
 import { ChatView } from "@renderer/views/ChatView";
+import { SettingsView } from "@renderer/views/SettingsView";
 import { SidebarPanel } from "@renderer/views/Sidebar";
 import { AppRail } from "@renderer/views/sidebar/AppRail";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
 
 const TerminalPanel = lazy(() => import("@renderer/components/ai/terminal-panel"));
-const SettingsView = lazy(() => import("@renderer/views/SettingsView"));
 
 export default function App(): JSX.Element {
   const view = useAgentStore((s) => s.view);
@@ -582,18 +582,10 @@ export default function App(): JSX.Element {
               ) : (
                 <>
                   {!sidebarOverlay && <FeedbackBar />}
-                  <Suspense
-                    fallback={
-                      <output className="workspace-column block py-8 text-sm text-muted-foreground">
-                        {t("加载中…", locale)}
-                      </output>
-                    }
-                  >
-                    <SettingsView
-                      marketplaceShortcut={marketplaceShortcut}
-                      onMarketplaceShortcutChange={changeMarketplaceShortcut}
-                    />
-                  </Suspense>
+                  <SettingsView
+                    marketplaceShortcut={marketplaceShortcut}
+                    onMarketplaceShortcutChange={changeMarketplaceShortcut}
+                  />
                 </>
               )}
             </main>
