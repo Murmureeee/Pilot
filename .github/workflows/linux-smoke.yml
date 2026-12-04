@@ -1,0 +1,64 @@
+name: Linux Packaged Smoke
+
+on:
+  push:
+    branches: [main]
+    paths: &linux_paths
+      - '.github/workflows/linux-smoke.yml'
+      - '.github/workflows/windows.yml'
+      - 'electron-builder.yml'
+      - 'electron.vite.config.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'resources/**'
+      - 'scripts/package-linux.mjs'
+      - 'scripts/package-update-feed.mjs'
+      - 'scripts/restore-electron.mjs'
+      - 'scripts/verify-linux-package.sh'
+      - 'src/main/**'
+      - 'src/preload/**'
+      - 'src/shared/**'
+  pull_request:
+    branches: [main]
+    paths: *linux_paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packaged-smoke-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.0'
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '11.21.0'
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Linux AppImage and Debian packages
+        run: pnpm package:linux
+
+      - name: Smoke test the packaged applications under Xvfb
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+          fi
+          bash scripts/verify-linux-package.sh

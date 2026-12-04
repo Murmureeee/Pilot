@@ -17,6 +17,10 @@ on:
         description: Verify a clean install and HTTPS update on Windows
         type: boolean
         default: false
+      verify_windows_candidate:
+        description: Verify the Windows release candidate without staging artifacts
+        type: boolean
+        default: false
       prepare_release:
         description: Verify Windows and Linux packages and prepare a GitHub release draft
         type: boolean
@@ -250,24 +254,65 @@ jobs:
           }
 
       - name: Build Windows assets for GitHub Releases
-        if: github.ref == 'refs/heads/main' && inputs.prepare_release
+        if: inputs.verify_windows_candidate || (github.ref == 'refs/heads/main' && inputs.prepare_release)
         id: release_assets
         env:
           PILOT_UPDATE_URL: ${{ env.PILOT_RELEASE_UPDATE_URL }}
           PILOT_CANDIDATE_VERSION: ${{ steps.candidate.outputs.version }}
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-          PILOT_WINDOWS_PUBLISHER: ${{ vars.PILOT_WINDOWS_PUBLISHER }}
+          WIN_CSC_LINK: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          PILOT_WINDOWS_PUBLISHER: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && vars.PILOT_WINDOWS_PUBLISHER || '' }}
         run: |
+          $version = $env:PILOT_CANDIDATE_VERSION
+          if (!$version) { $version = (Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json).version }
+          if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable Windows candidate version.' }
           pnpm package:win
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $config = Get-Content -Raw -LiteralPath 'dist/release/win-unpacked/resources/app-update.yml'
           if ($config -notmatch ('(?m)^url: ' + [regex]::Escape($env:PILOT_UPDATE_URL) + '\s*$')) { throw 'The build is missing its GitHub Releases URL.' }
           if ($env:WIN_CSC_LINK) {
-            node scripts/verify-windows-signing.mjs "dist/release/pilot-${env:PILOT_CANDIDATE_VERSION}-x64-setup.exe" 'dist/release/win-unpacked'
+            node scripts/verify-windows-signing.mjs "dist/release/pilot-$version-x64-setup.exe" 'dist/release/win-unpacked'
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          "version=$version" >> $env:GITHUB_OUTPUT
           "name=Pilot-release-${env:GITHUB_RUN_ID}-${env:GITHUB_RUN_ATTEMPT}" >> $env:GITHUB_OUTPUT
+
+      - name: Verify the release installer and upgrade from the previous Pilot version
+        if: inputs.verify_windows_candidate || (github.ref == 'refs/heads/main' && inputs.prepare_release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PILOT_CANDIDATE_VERSION: ${{ steps.release_assets.outputs.version }}
+        run: |
+          $version = $env:PILOT_CANDIDATE_VERSION
+          if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable Windows candidate version.' }
+          $published = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | @json'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath Env:GH_TOKEN
+          $previous = $published | ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+            Where-Object { $_.tag_name -cmatch '^v\d+\.\d+\.\d+$' -and [version]$_.tag_name.Substring(1) -lt [version]$version } |
+            Sort-Object { [version]$_.tag_name.Substring(1) } -Descending |
+            Select-Object -First 1
+          if (!$previous) { throw 'No earlier stable Pilot release is available for upgrade verification.' }
+          $previousVersion = $previous.tag_name.Substring(1)
+          $name = "pilot-$previousVersion-x64-setup.exe"
+          $asset = $previous.assets | Where-Object { $_.name -ceq $name } | Select-Object -First 1
+          if (!$asset -or $asset.digest -cnotmatch '^sha256:[0-9a-f]{64}$') { throw "Missing a verified Windows installer for $($previous.tag_name)." }
+
+          $directory = Join-Path $env:RUNNER_TEMP ('pilot-release-upgrade-' + [guid]::NewGuid())
+          New-Item -Path $directory -ItemType Directory | Out-Null
+          $installer = Join-Path $directory $name
+          try {
+            $url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$($previous.tag_name)/$name"
+            Invoke-WebRequest -Uri $url -OutFile $installer -TimeoutSec 150 -MaximumRetryCount 2
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($digest -cne $asset.digest) { throw "Published installer checksum mismatch for $name." }
+            node scripts/verify-windows-installation.mjs --release-candidate $installer "dist/release/pilot-$version-x64-setup.exe" $previousVersion $version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer }
+            Remove-Item -LiteralPath $directory
+            if (Test-Path -LiteralPath $directory) { throw 'Previous installer fixture was not removed.' }
+          }
 
       - name: Stage installer, blockmap and update manifest
         if: github.ref == 'refs/heads/main' && inputs.prepare_release

@@ -104,7 +104,7 @@ async function findPage(port, child) {
   });
 }
 
-async function withApp(directory, verify, { profile, installsUpdate = false } = {}) {
+async function withApp(directory, verify, { profile, installsUpdate = false, offlineProxy } = {}) {
   const port = await freeLoopbackPort();
   const args = [`--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"];
   if (profile) args.push(`--user-data-dir=${profile}`);
@@ -112,11 +112,20 @@ async function withApp(directory, verify, { profile, installsUpdate = false } = 
     // The loopback fixture uses a temporary certificate.
     args.push(`--ignore-certificate-errors-spki-list=${certificatePin}`);
   }
+  const env = { ...process.env, LOCALAPPDATA: updateCache };
+  if (offlineProxy) {
+    for (const name of Object.keys(env)) {
+      if (/^(?:https?|all|no)_proxy$/i.test(name)) delete env[name];
+    }
+    env.HTTP_PROXY = offlineProxy;
+    env.HTTPS_PROXY = offlineProxy;
+    args.push(`--proxy-server=${offlineProxy}`);
+  }
   const exe = installedExecutable(directory);
   assert.ok(exe, `An installed executable is required in ${directory}`);
   const child = spawn(join(directory, exe), args, {
     cwd: directory,
-    env: { ...process.env, LOCALAPPDATA: updateCache },
+    env,
     windowsHide: true,
     stdio: "inherit",
   });
@@ -218,6 +227,32 @@ async function sendTurn(evaluate, prompt) {
   return saved;
 }
 
+async function saveAcceptanceProfile(evaluate, profile, prefix) {
+  const skillFile = join(profile, skillPath);
+  mkdirSync(dirname(skillFile), { recursive: true });
+  writeFileSync(skillFile, skillBody);
+  await evaluate(async (value, id, storagePrefix) => {
+    const settings = await window.pi.settingsGet();
+    await window.pi.settingsSave({
+      providers: settings.providers.map(({ hasKey, ...provider }) => provider),
+      activeProviderId: settings.activeProviderId,
+      approvalMode: "read-only",
+      persona: value,
+    });
+    await window.pi.skillsToggle(id, true);
+    localStorage.setItem(`${storagePrefix}-locale`, "en");
+    localStorage.setItem(`${storagePrefix}-theme`, "dark");
+  }, persona, skillId, prefix);
+  const { sessionId } = await sendTurn(evaluate, "This chat should survive the upgrade");
+  assert.ok(sessionId);
+  const transcript = await evaluate(async (id, title) => {
+    await window.pi.sessionRename(id, title);
+    return window.pi.sessionCopy(id);
+  }, sessionId, sessionTitle);
+  assert.ok(transcript.includes("This chat should survive the upgrade"));
+  return { sessionId, transcript };
+}
+
 async function verifyRestoredProfile(evaluate, saved, version, profile, prefix) {
   await verifyApp(evaluate, "Pilot", version, profile);
   const restored = await evaluate(async (id, storagePrefix) => {
@@ -312,10 +347,20 @@ assert.equal(
   "true",
   "Run installation acceptance on the disposable Windows runner",
 );
-const [legacyInstaller, candidateInstaller, candidateVersion] = process.argv.slice(2);
+const releaseCandidate = process.argv[2] === "--release-candidate";
+const [legacyInstaller, candidateInstaller, version, releaseVersion] = process.argv.slice(
+  releaseCandidate ? 3 : 2,
+);
+const candidateVersion = releaseCandidate ? releaseVersion : version;
+const previousVersion = releaseCandidate ? version : undefined;
 assert.ok(
   legacyInstaller && candidateInstaller && candidateVersion && candidateVersion !== legacyVersion,
 );
+if (releaseCandidate) {
+  assert.match(previousVersion ?? "", /^\d+\.\d+\.\d+$/);
+  assert.match(candidateVersion, /^\d+\.\d+\.\d+$/);
+  assert.notEqual(previousVersion, candidateVersion);
+}
 
 const appData = realpathSync.native(process.env.APPDATA);
 const legacyProfile = join(appData, legacyName);
@@ -326,10 +371,10 @@ const pilotInstall = join(programs, "pilot");
 for (const directory of [legacyProfile, pilotProfile, legacyInstall, pilotInstall]) {
   assert.ok(!existsSync(directory), `The runner must start without ${directory}`);
 }
-const publishedFeed = process.env.PILOT_PUBLISHED_UPDATE_URL;
-const updateUrl = new URL(publishedFeed ?? process.env.PILOT_UPDATE_TEST_URL);
-assert.equal(updateUrl.protocol, "https:");
-const certificatePin = publishedFeed
+const publishedFeed = releaseCandidate ? undefined : process.env.PILOT_PUBLISHED_UPDATE_URL;
+const updateUrl = releaseCandidate ? undefined : new URL(publishedFeed ?? process.env.PILOT_UPDATE_TEST_URL);
+if (updateUrl) assert.equal(updateUrl.protocol, "https:");
+const certificatePin = releaseCandidate || publishedFeed
   ? undefined
   : createHash("sha256")
       .update(
@@ -341,7 +386,7 @@ const certificatePin = publishedFeed
       .digest("base64");
 let releaseDirectory = dirname(resolve(legacyInstaller));
 const updateRequests = new Set();
-const feed = publishedFeed
+const feed = releaseCandidate || publishedFeed
   ? undefined
   : createHttpsServer(
       {
@@ -363,6 +408,72 @@ try {
     await once(feed, "listening");
   }
   mkdirSync(updateCache);
+  if (releaseCandidate) await verifyReleaseCandidate();
+  else await verifyLegacyInstallation();
+} finally {
+  if (feed) {
+    feed.closeAllConnections();
+    await new Promise((closed) => feed.close(closed));
+  }
+  try {
+    await uninstall(customInstall);
+    await uninstall(pilotInstall);
+    await uninstall(legacyInstall);
+  } finally {
+    removeTestDirectory(legacyProfile);
+    removeTestDirectory(pilotProfile);
+    removeTestDirectory(root);
+  }
+}
+console.log("Installation acceptance directories were removed.");
+
+async function verifyReleaseCandidate() {
+  const expected = createHash("sha256")
+    .update(readFileSync(join(dirname(resolve(candidateInstaller)), "win-unpacked", archive)))
+    .digest("hex");
+  const profile = join(root, "release-upgrade-profile");
+  const smokeProfile = join(root, "release-smoke-profile");
+  // The published packages retain their real update URLs during the offline installer test.
+  const proxy = createServer((socket) => socket.destroy()).listen(0, "127.0.0.1");
+  try {
+    await once(proxy, "listening");
+    const offlineProxy = `http://127.0.0.1:${proxy.address().port}`;
+    const verifyInstalledArchive = () => {
+      const installed = createHash("sha256")
+        .update(readFileSync(join(pilotInstall, archive)))
+        .digest("hex");
+      assert.equal(installed, expected, "The installed app must match the staged candidate");
+    };
+    runInstaller(resolve(candidateInstaller), root);
+    verifyInstalledArchive();
+    await withApp(pilotInstall, async (evaluate) => {
+      await verifyApp(evaluate, "Pilot", candidateVersion, smokeProfile);
+      assert.deepEqual(await evaluate(async () => (await window.pi.getSnapshot()).sessions), []);
+      await sendTurn(evaluate, "Hello from the release candidate");
+    }, { profile: smokeProfile, offlineProxy });
+    await uninstall(pilotInstall);
+    console.log(`Verified the exact Windows ${candidateVersion} installer with an offline conversation.`);
+
+    runInstaller(resolve(legacyInstaller), root);
+    const saved = await withApp(pilotInstall, async (evaluate) => {
+      await verifyApp(evaluate, "Pilot", previousVersion, profile);
+      return saveAcceptanceProfile(evaluate, profile, "pilot");
+    }, { profile, offlineProxy });
+    runInstaller(resolve(candidateInstaller), root);
+    verifyInstalledArchive();
+    await withApp(pilotInstall, async (evaluate) => {
+      await verifyRestoredProfile(evaluate, saved, candidateVersion, profile, "pilot");
+      const continued = await sendTurn(evaluate, "This is the first turn after upgrading");
+      assert.equal(continued.sessionId, saved.sessionId);
+    }, { profile, offlineProxy });
+    await uninstall(pilotInstall);
+    console.log(`Windows ${previousVersion} → ${candidateVersion} preserved the chat, settings, and enabled skill.`);
+  } finally {
+    await new Promise((closed) => proxy.close(closed));
+  }
+}
+
+async function verifyLegacyInstallation() {
   runInstaller(resolve(candidateInstaller), root);
   const legacyCandidate = publishedFeed && installedExecutable(legacyInstall) === legacyExeName;
   const cleanInstall = legacyCandidate ? legacyInstall : pilotInstall;
@@ -433,36 +544,7 @@ try {
   if (publishedFeed) verifyPublishedFeed(legacyInstall);
   const original = await withApp(legacyInstall, async (evaluate) => {
     await verifyApp(evaluate, legacyName, legacyVersion, legacyProfile);
-    const skillFile = join(legacyProfile, skillPath);
-    mkdirSync(dirname(skillFile), { recursive: true });
-    writeFileSync(skillFile, skillBody);
-    await evaluate(
-      async (value, id) => {
-        const settings = await window.pi.settingsGet();
-        await window.pi.settingsSave({
-          providers: settings.providers.map(({ hasKey, ...provider }) => provider),
-          activeProviderId: settings.activeProviderId,
-          approvalMode: "read-only",
-          persona: value,
-        });
-        await window.pi.skillsToggle(id, true);
-        localStorage.setItem("pi-locale", "en");
-        localStorage.setItem("pi-theme", "dark");
-      },
-      persona,
-      skillId,
-    );
-    const { sessionId } = await sendTurn(evaluate, "This chat should survive the upgrade");
-    assert.ok(sessionId);
-    const transcript = await evaluate(
-      async (id, title) => {
-        await window.pi.sessionRename(id, title);
-        return window.pi.sessionCopy(id);
-      },
-      sessionId,
-      sessionTitle,
-    );
-    assert.ok(transcript.includes("This chat should survive the upgrade"));
+    const saved = await saveAcceptanceProfile(evaluate, legacyProfile, "pi");
     if (feed) {
       await waitForUpdate(evaluate, "current");
       releaseDirectory = dirname(resolve(candidateInstaller));
@@ -481,7 +563,7 @@ try {
       assert.ok(updateRequests.has("latest.yml"));
       assert.ok(updateRequests.has(basename(candidateInstaller)));
     }
-    return { sessionId, transcript };
+    return saved;
   });
 
   // Quitting after download should leave the old version installed until the user approves.
@@ -548,19 +630,4 @@ try {
   }
   console.log("HTTPS update passed download, ordinary quit, explicit installation, and restart.");
   if (publishedFeed) console.log(`Published update feed verified at ${updateUrl.href}`);
-} finally {
-  if (feed) {
-    feed.closeAllConnections();
-    await new Promise((closed) => feed.close(closed));
-  }
-  try {
-    await uninstall(customInstall);
-    await uninstall(pilotInstall);
-    await uninstall(legacyInstall);
-  } finally {
-    removeTestDirectory(legacyProfile);
-    removeTestDirectory(pilotProfile);
-    removeTestDirectory(root);
-  }
 }
-console.log("Installation acceptance directories were removed.");
