@@ -8,7 +8,7 @@
     <a href="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml"><img src="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml/badge.svg?branch=main" alt="Desktop CI 状态"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT 许可证"></a>
   </p>
-  <p><a href="#下载安装">下载安装</a> · <a href="#快速开始">快速开始</a> · <a href="./CHANGELOG.md">更新记录</a> · <a href="./docs/README.en.md">English</a></p>
+  <p><a href="#下载安装">下载安装</a> · <a href="#快速开始">快速开始</a> · <a href="./docs/guide/README.md">中文手册</a> · <a href="./CHANGELOG.md">更新记录</a> · <a href="./docs/README.en.md">English</a></p>
 </div>
 
 <p align="center">
@@ -37,11 +37,11 @@
 | Linux x64 · AppImage | `pilot-<版本号>-linux-x86_64.AppImage` | 授予执行权限后运行。新版下载后可在应用内选择「更新并重启」。 |
 | Linux x64 · Debian / Ubuntu | `pilot-<版本号>-linux-amd64.deb` | 用系统包管理器安装。应用可下载新版并打开下载位置。 |
 
-从 **应用菜单 → 检查更新…** 可手动检查更新。Linux v0.5.0 及更早版本可从 Releases 手动安装一次新版。 [发行签名政策](./docs/CODE_SIGNING.md)
+从 **应用菜单 → 检查更新…** 可手动检查更新。Linux v0.5.0 及更早版本可从 Releases 手动安装一次新版。 [安装与更新步骤](./docs/guide/install-and-update.md) · [发行签名政策](./docs/CODE_SIGNING.md)
 
 ## 快速开始
 
-1. **选择模型。** 首次打开时可以直接选择演示模型，也可以连接自己的模型服务。
+1. **选择模型。** 首次打开时可以直接选择演示模型，也可以连接自己的模型服务。 [模型配置](./docs/guide/model-configuration.md)
 2. **打开项目。** 从侧栏选择项目目录，在新聊天中描述你想完成的任务。输入 `@` 可引用项目文件。
 3. **审查结果。** 用 `/plan` 先拟定计划，或直接开始任务。随后在右侧审查面板查看改动、运行验证并检查输出。
 
@@ -62,7 +62,7 @@ pnpm dev
 
 ## 文档与反馈
 
-[路线图](./docs/PLAN.md) · [设计规范](./docs/DESIGN.md) · [开发记录](./docs/DEVELOPMENT_HISTORY.md) · [隐私说明](./docs/PRIVACY.md) · [报告问题](https://github.com/Murmureeee/Pilot/issues)
+[中文手册](./docs/guide/README.md) · [常见排障](./docs/guide/troubleshooting.md) · [路线图](./docs/PLAN.md) · [设计规范](./docs/DESIGN.md) · [开发记录](./docs/DEVELOPMENT_HISTORY.md) · [隐私说明](./docs/PRIVACY.md) · [报告问题](https://github.com/Murmureeee/Pilot/issues)
 
 Pilot 使用 Electron 构建桌面应用，Agent 运行时基于 pi。 [pi](https://github.com/earendil-works/pi)
 
