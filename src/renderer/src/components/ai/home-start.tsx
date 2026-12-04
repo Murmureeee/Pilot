@@ -48,7 +48,7 @@ function ProjectEntry({
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+          <p className="flex items-center gap-1.5 text-sm text-warning">
             <FolderOpenIcon className="size-4 shrink-0" aria-hidden="true" />
             {t("未选择项目", locale)}
           </p>

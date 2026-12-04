@@ -34,11 +34,7 @@ function terminalTheme(element: HTMLElement): ITheme {
   return {
     background: color("--background"),
     foreground: color("--foreground"),
-    cursor: color(
-      document.documentElement.classList.contains("dark")
-        ? "--color-emerald-400"
-        : "--color-emerald-700",
-    ),
+    cursor: color("--success"),
     selectionBackground: color("--accent"),
   };
 }

@@ -213,7 +213,7 @@ export function OnboardingDialog({
               <span
                 className={cn(
                   "flex size-5 shrink-0 items-center justify-center rounded-full border text-xs text-muted-foreground",
-                  step > i + 1 && "border-emerald-500 text-emerald-600 dark:text-emerald-400",
+                  step > i + 1 && "border-success text-success",
                   step === i + 1 && "border-foreground text-foreground",
                 )}
               >
@@ -369,12 +369,7 @@ export function OnboardingDialog({
                   </Button>
                   {testResult && testResult !== "loading" && (
                     <span
-                      className={cn(
-                        "text-xs",
-                        testResult.ok
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-destructive",
-                      )}
+                      className={cn("text-xs", testResult.ok ? "text-success" : "text-destructive")}
                     >
                       {testResult.ok
                         ? t("连接正常 · {0}ms", locale, [testResult.latencyMs])

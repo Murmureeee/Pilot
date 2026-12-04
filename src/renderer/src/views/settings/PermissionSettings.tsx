@@ -25,7 +25,7 @@ const MODE_ICONS: Record<ApprovalMode, typeof EyeIcon> = {
   "full-access": ZapIcon,
 };
 
-const RISK_TEXT = "text-amber-600 dark:text-amber-400";
+const RISK_TEXT = "text-warning";
 
 export function PermissionSettings({ settings }: { settings: PublicSettings }): JSX.Element {
   const locale = useLocale();

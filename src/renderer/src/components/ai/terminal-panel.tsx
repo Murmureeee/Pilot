@@ -58,7 +58,7 @@ function TerminalStatus({ record }: { record: TerminalRecord }): JSX.Element {
       className={cn(
         "flex shrink-0 items-center gap-1 whitespace-nowrap",
         status === "running" || status === "success"
-          ? "text-emerald-700 dark:text-emerald-400"
+          ? "text-success"
           : status === "failed"
             ? "text-destructive"
             : "text-muted-foreground",

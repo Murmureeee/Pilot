@@ -15,7 +15,7 @@ export function FeedbackBar(): JSX.Element | null {
   const close = t("关闭提示", locale);
   const failed = notice.type === "error";
   const Icon = failed ? CircleAlertIcon : CheckIcon;
-  const colors = failed ? "text-destructive" : "text-emerald-700 dark:text-emerald-400";
+  const colors = failed ? "text-destructive" : "text-success";
 
   return (
     <>

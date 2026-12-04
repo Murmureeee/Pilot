@@ -11,7 +11,7 @@ import {
   type OpenPathTarget,
   type PingResponse,
 } from "../../shared/contract";
-import { NATIVE_DIALOG_TITLES, TITLE_BAR_OVERLAY_COLORS } from "../constants";
+import { NATIVE_DIALOG_TITLES, WINDOW_THEME_COLORS } from "../constants";
 import { pagePreviewReport, preparePagePreview } from "../page-preview";
 import { handle, setConversationVisible, setRendererLocale } from "./transport";
 import type { IpcContext } from "./types";
@@ -106,12 +106,14 @@ export function registerAppRoutes(
     ctx.onConversationVisibilityChanged();
   });
   handle(IPC.appSetTitlebarTheme, (event, theme) => {
-    if (process.platform === "darwin") return;
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win) return;
     const dark = theme === "dark" || (theme === "system" && nativeTheme.shouldUseDarkColors);
+    const colors = WINDOW_THEME_COLORS[dark ? "dark" : "light"];
+    win.setBackgroundColor(colors.background);
+    if (process.platform === "darwin") return;
     try {
-      win.setTitleBarOverlay(TITLE_BAR_OVERLAY_COLORS[dark ? "dark" : "light"]);
+      win.setTitleBarOverlay(colors.overlay);
     } catch {
       // 平台不支持 setTitleBarOverlay：保持创建时的颜色
     }

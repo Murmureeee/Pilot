@@ -311,7 +311,7 @@ function ChangeLink({
           event.currentTarget,
         );
       }}
-      className="shrink-0 rounded-sm text-xs text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="shrink-0 rounded-sm text-xs text-muted-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
       {change.reverted ? (
         t("已撤销", locale)

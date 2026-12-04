@@ -33,10 +33,10 @@ export const WINDOW_TITLE_BAR_HEIGHT = 38;
 export const MINIMUM_VISIBLE_TITLE_BAR = { width: 120, height: 24 } as const;
 export const WINDOW_STATE_SAVE_DELAY_MS = 250;
 
-// 原生窗控与 src/renderer/src/assets/main.css 的窗口底色对齐。
-export const TITLE_BAR_OVERLAY_COLORS = {
-  light: { color: "#edf2f7", symbolColor: "#243448" },
-  dark: { color: "#161e28", symbolColor: "#e4ebf4" },
+// Match --background, --window-frame and --sidebar-foreground in the renderer theme.
+export const WINDOW_THEME_COLORS = {
+  light: { background: "#ffffff", overlay: { color: "#edf2f7", symbolColor: "#243448" } },
+  dark: { background: "#131921", overlay: { color: "#161e28", symbolColor: "#e4ebf4" } },
 } as const;
 
 export const RENDERER_RECOVERY_MESSAGES = {

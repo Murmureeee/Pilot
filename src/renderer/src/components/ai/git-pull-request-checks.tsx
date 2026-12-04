@@ -22,12 +22,12 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { GitPullRequestChecks, GitPullRequestCheck } from "@shared/contract";
 
 const CHECK_STATUS = {
-  success: { label: "检查通过", icon: CheckIcon, tone: "text-emerald-700 dark:text-emerald-400" },
+  success: { label: "检查通过", icon: CheckIcon, tone: "text-success" },
   failure: { label: "检查失败", icon: CircleXIcon, tone: "text-destructive" },
   running: {
     label: "检查运行中",
     icon: LoaderCircleIcon,
-    tone: "text-emerald-700 dark:text-emerald-400",
+    tone: "text-success",
   },
   pending: { label: "检查排队中", icon: ClockIcon, tone: "text-muted-foreground" },
   skipped: { label: "检查已跳过", icon: CircleMinusIcon, tone: "text-muted-foreground" },

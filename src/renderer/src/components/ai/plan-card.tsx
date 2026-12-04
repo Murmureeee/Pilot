@@ -30,13 +30,7 @@ function PlanSteps({ steps }: { steps: PlanStep[] }): JSX.Element {
         const { label, Icon } = STATUS[step.status];
         return (
           <li key={index}>
-            <TraceLine
-              className={cn(
-                "items-start",
-                step.status === "in_progress" && "text-foreground",
-                step.status === "completed" && "text-emerald-600 dark:text-emerald-400",
-              )}
-            >
+            <TraceLine className={cn("items-start", step.status !== "pending" && "text-success")}>
               <TraceIcon className="mt-0.5">
                 <Icon />
               </TraceIcon>
@@ -103,7 +97,11 @@ export function PlanBar({ steps }: { steps: PlanStep[] }): JSX.Element {
     >
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
-          <TraceLine>
+          <TraceLine
+            className={cn(
+              current?.status === "in_progress" && "text-success in-[button:hover]:text-success",
+            )}
+          >
             <TraceIcon>
               <ListChecksIcon />
             </TraceIcon>

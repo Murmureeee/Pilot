@@ -514,7 +514,7 @@ export function GitChangesPanel({
             <div
               role="status"
               data-git-commit={commit.commit}
-              className="flex basis-full items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400"
+              className="flex basis-full items-start gap-1.5 text-xs text-success"
             >
               <CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
               <div className="min-w-0">

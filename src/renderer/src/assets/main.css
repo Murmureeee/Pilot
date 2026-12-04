@@ -187,6 +187,9 @@ button.workspace-reference:focus-visible {
   --primary-foreground: #f7fafc;
   --secondary: #edf2f7;
   --secondary-foreground: #25364a;
+  --message-tint: oklch(from var(--primary) 0.93 calc(c * 0.4) h);
+  --message-tint-hover: oklch(from var(--primary) 0.88 calc(c * 0.5) h);
+  --thinking-marker: #fff;
   /* 强调色只给未读、链接与引用、焦点环、开关和复选框的选中态；按钮底色和运行状态不用它。 */
   --brand: #2a64c0;
   --workspace-reference: var(--brand);
@@ -194,7 +197,10 @@ button.workspace-reference:focus-visible {
   --muted-foreground: #5c6878;
   --accent: #e9eef4;
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.577 0.245 27.325);
+  --success: #047857;
+  --warning: #92400e;
+  --destructive: #b91c1c;
+  --overlay: #000;
   --border: #dde4ec;
   --input: #e4eaf1;
   --ring: var(--brand);
@@ -229,13 +235,17 @@ button.workspace-reference:focus-visible {
   --primary-foreground: #182430;
   --secondary: #273548;
   --secondary-foreground: #edf3fa;
+  --message-tint: oklch(from var(--primary) 0.3 calc(c * 0.4) h);
+  --message-tint-hover: oklch(from var(--primary) 0.35 calc(c * 0.5) h);
   --brand: #8fb8f6;
   --workspace-reference: var(--brand);
   --muted: #202a36;
   --muted-foreground: #a5b3c4;
   --accent: #2d3b4c;
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.704 0.191 22.216);
+  --success: #34d399;
+  --warning: #fbbf24;
+  --destructive: #fca5a5;
   --border: #334050;
   --input: #364558;
   --ring: var(--brand);
@@ -272,6 +282,9 @@ button.workspace-reference:focus-visible {
   --color-thinking: var(--thinking);
   --color-thinking-track-start: var(--thinking-track-start);
   --color-thinking-track-end: var(--thinking-track-end);
+  --color-thinking-marker: var(--thinking-marker);
+  --color-message-tint: var(--message-tint);
+  --color-message-tint-hover: var(--message-tint-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -280,7 +293,10 @@ button.workspace-reference:focus-visible {
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-destructive: var(--destructive);
+  --color-overlay: var(--overlay);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

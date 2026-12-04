@@ -32,7 +32,7 @@ import { ScheduledTaskDialog } from "./ScheduledTaskDialog";
 
 function runTone(status: ScheduledTaskRun["status"]): string {
   if (status === "failed") return "text-destructive";
-  if (status === "running" || status === "success") return "text-emerald-700 dark:text-emerald-400";
+  if (status === "running" || status === "success") return "text-success";
   return "text-muted-foreground";
 }
 

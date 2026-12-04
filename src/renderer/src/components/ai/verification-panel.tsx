@@ -62,8 +62,7 @@ function VerificationStatusText({ run }: { run: VerificationRun }): JSX.Element 
       className={cn(
         "text-xs text-muted-foreground",
         run.status === "failed" && "text-destructive",
-        (run.status === "success" || run.status === "running") &&
-          "text-emerald-700 dark:text-emerald-400",
+        (run.status === "success" || run.status === "running") && "text-success",
       )}
     >
       {t(VERIFICATION_STATUS_LABELS[run.status], locale)}

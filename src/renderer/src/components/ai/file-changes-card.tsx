@@ -75,7 +75,7 @@ export function FileChangesCard({
                   data-review-file={change.id}
                   disabled={!sessionId}
                   onClick={(event) => show(event.currentTarget, change.id)}
-                  className="min-h-6 min-w-0 flex-1 truncate rounded-sm text-left font-mono text-xs outline-none hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="min-h-6 min-w-0 flex-1 truncate rounded-sm text-left font-mono text-xs outline-none hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {change.path}
                 </button>

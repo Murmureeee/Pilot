@@ -178,7 +178,7 @@ export function BackupSettings(): JSX.Element {
                   </tbody>
                 </table>
                 {(preview.credentials.providers > 0 || preview.credentials.services > 0) && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                  <p className="text-xs text-warning">
                     {t("恢复后需重新填写凭据或登录（提供方 {0} 项，MCP 服务 {1} 项）。", locale, [
                       preview.credentials.providers,
                       preview.credentials.services,

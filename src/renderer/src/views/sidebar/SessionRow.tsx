@@ -96,9 +96,7 @@ function SessionStatusMark({ status }: { status: SessionRowStatus }): JSX.Elemen
               aria-hidden="true"
               className={cn(
                 "size-3 motion-safe:animate-spin",
-                status === "running"
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-muted-foreground",
+                status === "running" ? "text-success" : "text-muted-foreground",
               )}
             />
           ) : (
@@ -107,7 +105,7 @@ function SessionStatusMark({ status }: { status: SessionRowStatus }): JSX.Elemen
               className={cn(
                 "size-2 rounded-full",
                 (status === "approval" || status === "question" || status === "plan") &&
-                  "bg-amber-500",
+                  "bg-warning",
                 status === "failed" && "bg-destructive",
                 status === "interrupted" && "border border-muted-foreground",
                 status === "unread" && "bg-brand",

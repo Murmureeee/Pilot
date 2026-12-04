@@ -50,7 +50,7 @@ function EventRow({
           className={cn(
             "text-sm font-medium",
             event.level === "error" && "text-destructive",
-            event.level === "warn" && "text-amber-700 dark:text-amber-400",
+            event.level === "warn" && "text-warning",
           )}
         >
           {t(DIAGNOSTIC_EVENT_LABELS[event.event], locale)}

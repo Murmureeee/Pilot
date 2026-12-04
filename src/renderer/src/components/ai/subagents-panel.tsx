@@ -19,7 +19,7 @@ function SubtaskStatus({ status }: { status: SubtaskTrace["status"] }): JSX.Elem
       data-subagent-status={status}
       className={cn(
         "flex w-fit items-center gap-1 text-xs text-muted-foreground",
-        status === "running" && "text-emerald-700 dark:text-emerald-400",
+        (status === "running" || status === "success") && "text-success",
         (status === "error" || status === "timed_out") && "text-destructive",
       )}
     >

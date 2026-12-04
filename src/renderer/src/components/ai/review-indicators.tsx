@@ -35,13 +35,11 @@ export function VerificationMark({ status }: { status: VerificationStatus }): JS
           aria-hidden="true"
           className={cn(
             "size-3 motion-safe:animate-spin",
-            status === "running"
-              ? "text-emerald-700 dark:text-emerald-400"
-              : "text-muted-foreground",
+            status === "running" ? "text-success" : "text-muted-foreground",
           )}
         />
       ) : status === "success" ? (
-        <CheckIcon aria-hidden="true" className="size-3 text-emerald-700 dark:text-emerald-400" />
+        <CheckIcon aria-hidden="true" className="size-3 text-success" />
       ) : (
         <span
           aria-hidden="true"

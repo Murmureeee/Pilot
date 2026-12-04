@@ -232,10 +232,7 @@ export function GitBranchActions({
         returnFocus={trigger}
       />
       {feedback && (
-        <div
-          role="status"
-          className="flex w-full min-w-0 items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400"
-        >
+        <div role="status" className="flex w-full min-w-0 items-start gap-1.5 text-xs text-success">
           <CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
           <div className="min-w-0 wrap-anywhere">
             {feedback.kind === "branch" && t("当前分支已切换到 {0}", locale, [feedback.branch])}

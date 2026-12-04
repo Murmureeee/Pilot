@@ -50,7 +50,7 @@ export function ComposerRequestCard({
               "grid size-8 shrink-0 place-items-center rounded-lg [&>svg]:size-4",
               danger
                 ? "bg-destructive/10 text-destructive"
-                : "bg-amber-500/10 " + PERMISSION_ATTENTION_TEXT,
+                : "bg-warning/10 " + PERMISSION_ATTENTION_TEXT,
             )}
           >
             <Icon />

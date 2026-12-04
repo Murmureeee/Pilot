@@ -10,7 +10,7 @@ export function DiffStats({
 }): JSX.Element {
   return (
     <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums">
-      <span className="text-emerald-700 dark:text-emerald-400">+{stats.added}</span>
+      <span className="text-success">+{stats.added}</span>
       <span className="text-destructive">−{stats.removed}</span>
     </span>
   );

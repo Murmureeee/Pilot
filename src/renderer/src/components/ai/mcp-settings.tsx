@@ -406,7 +406,7 @@ export function McpSettings({
                         {server.status === "connected" &&
                           (server.tools.length > 0 ? (
                             <details className="mt-0.5 text-xs">
-                              <summary className="cursor-pointer text-emerald-600 dark:text-emerald-400">
+                              <summary className="cursor-pointer text-success">
                                 {t("已连接，{0} 个工具", locale, [server.tools.length])}
                               </summary>
                               <ul className="mt-1 grid gap-0.5 pl-3 text-muted-foreground">
@@ -418,7 +418,7 @@ export function McpSettings({
                               </ul>
                             </details>
                           ) : (
-                            <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                            <p className="text-xs text-success">
                               {t("已连接，{0} 个工具", locale, [0])}
                             </p>
                           ))}

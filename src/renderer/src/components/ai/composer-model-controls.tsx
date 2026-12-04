@@ -389,7 +389,7 @@ export function ComposerModelControls({
                           key={step}
                           className={cn(
                             "size-[3px] rounded-full",
-                            stepIndex < index ? "bg-white/70" : "bg-muted-foreground/45",
+                            stepIndex < index ? "bg-thinking-marker/70" : "bg-muted-foreground/45",
                           )}
                         />
                       ))}

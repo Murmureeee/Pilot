@@ -353,8 +353,6 @@ export default function App(): JSX.Element {
 
   useEffect(() => {
     void init();
-    // 主题恢复 + 跟随系统时的实时切换
-    applyTheme(loadTheme());
     return watchSystemTheme(() => applyTheme(loadTheme()));
   }, [init]);
 

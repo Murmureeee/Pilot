@@ -48,7 +48,7 @@ export function BackupRestoreResult(): JSX.Element {
         {restored &&
           result &&
           (result.credentials.providers > 0 || result.credentials.services > 0) && (
-            <div className="grid gap-1 text-sm text-amber-600 dark:text-amber-400">
+            <div className="grid gap-1 text-sm text-warning">
               {result.credentials.providers > 0 && (
                 <p>
                   {t("请在「供应商」重新填写 {0} 项失效密钥。", locale, [

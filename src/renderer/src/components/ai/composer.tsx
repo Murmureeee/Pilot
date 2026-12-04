@@ -143,7 +143,7 @@ const TONE_TEXT: Record<ModeTone, string> = {
 
 const TONE_BADGE: Record<ModeTone, string> = {
   neutral: "bg-muted text-foreground hover:bg-accent",
-  amber: "bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-400",
+  amber: "bg-warning/10 text-warning hover:bg-warning/20",
 };
 
 export function Composer({
@@ -718,11 +718,12 @@ export function Composer({
       {!ownRun && (noticeRun || capacityBlocked || blockedSend) && (
         <Alert
           role="status"
+          variant={noticeRun?.status === "waiting_approval" ? "warning" : "default"}
           data-run-block
           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
         >
           <div className="min-w-0 wrap-anywhere">
-            <p>
+            <p className={noticeRun?.status === "streaming" ? "text-success" : undefined}>
               {noticeRun
                 ? t(runNotice, locale, [runTitle ?? t("新会话", locale)])
                 : capacityBlocked
@@ -758,6 +759,7 @@ export function Composer({
               className={cn(
                 "flex items-center gap-2",
                 status === "waiting_approval" && PERMISSION_ATTENTION_TEXT,
+                status === "streaming" && "text-success",
               )}
             >
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />

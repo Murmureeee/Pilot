@@ -31,7 +31,7 @@ import {
   DEFAULT_WINDOW_SIZE,
   MINIMUM_WINDOW_SIZE,
   PROJECT_ENTRY_ERROR,
-  TITLE_BAR_OVERLAY_COLORS,
+  WINDOW_THEME_COLORS,
   WINDOWS_APP_ID,
   WINDOW_STATE_FILE_NAME,
   WINDOW_TITLE_BAR_HEIGHT,
@@ -90,20 +90,21 @@ const CSP =
 function createWindow(log: DiagnosticLog, stateFile: string, iconPath: string): BrowserWindow {
   const iconOptions = existsSync(iconPath) ? { icon: iconPath } : {};
   const state = loadWindowState(stateFile);
+  const colors = WINDOW_THEME_COLORS[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
 
   const win = new BrowserWindow({
     ...(state?.bounds ?? DEFAULT_WINDOW_SIZE),
     minWidth: MINIMUM_WINDOW_SIZE.width,
     minHeight: MINIMUM_WINDOW_SIZE.height,
     title: APP_NAME,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.background,
     ...iconOptions,
     titleBarStyle: "hidden",
     ...(process.platform === "darwin"
       ? { titleBarOverlay: true, trafficLightPosition: { x: 12, y: 12 } }
       : {
           titleBarOverlay: {
-            ...TITLE_BAR_OVERLAY_COLORS[nativeTheme.shouldUseDarkColors ? "dark" : "light"],
+            ...colors.overlay,
             height: WINDOW_TITLE_BAR_HEIGHT,
           },
         }),

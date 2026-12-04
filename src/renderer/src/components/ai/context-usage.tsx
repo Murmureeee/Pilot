@@ -78,8 +78,7 @@ export function ContextUsage(): JSX.Element {
           data-context-usage
           className={cn(
             "gap-1 px-1.5 text-muted-foreground tabular-nums",
-            high &&
-              "text-amber-700 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-400",
+            high && "text-warning hover:text-warning",
           )}
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse") return;
@@ -135,7 +134,7 @@ export function ContextUsage(): JSX.Element {
                 className="h-1.5 overflow-hidden rounded-full bg-muted"
               >
                 <Progress.Indicator
-                  className={cn("h-full rounded-full bg-primary", high && "bg-amber-500")}
+                  className={cn("h-full rounded-full bg-primary", high && "bg-warning")}
                   style={{ width: ratio * 100 + "%" }}
                 />
               </Progress.Root>

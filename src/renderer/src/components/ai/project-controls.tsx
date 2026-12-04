@@ -51,7 +51,7 @@ export function ProjectChip({
     "max-w-32 font-normal @lg:max-w-44",
     projectDirectory
       ? "text-muted-foreground"
-      : "text-amber-600 hover:text-amber-600 aria-expanded:text-amber-600 dark:text-amber-400 dark:hover:text-amber-400 dark:aria-expanded:text-amber-400",
+      : "text-warning hover:text-warning aria-expanded:text-warning",
   );
   const Icon = projectDirectory ? FolderIcon : FolderOpenIcon;
   const label = (

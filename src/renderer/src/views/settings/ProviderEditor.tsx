@@ -305,10 +305,7 @@ export function ProviderEditor({
           </Button>
           {test && test !== "loading" && (
             <output
-              className={cn(
-                "text-xs wrap-anywhere",
-                test.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive",
-              )}
+              className={cn("text-xs wrap-anywhere", test.ok ? "text-success" : "text-destructive")}
             >
               {test.ok
                 ? t("连接正常 · {0}ms", locale, [test.latencyMs])

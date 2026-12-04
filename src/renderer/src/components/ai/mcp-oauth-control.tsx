@@ -100,7 +100,7 @@ export function McpOAuthControl({
           {t(info.hasCredentials ? "需要重新登录" : "需要登录", locale)}
         </p>
       )}
-      {signedIn && <p className="text-xs text-muted-foreground">{t("已登录", locale)}</p>}
+      {signedIn && <p className="text-xs text-success">{t("已登录", locale)}</p>}
       <Button
         ref={trigger}
         type="button"

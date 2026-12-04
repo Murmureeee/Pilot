@@ -141,7 +141,7 @@ export const AssistantReply = memo(function AssistantReply({
               {streaming && (
                 <span
                   aria-hidden="true"
-                  className="ml-0.5 inline-block h-4 w-1.5 rounded-xs bg-foreground align-text-bottom motion-safe:animate-pulse"
+                  className="ml-0.5 inline-block h-4 w-1.5 rounded-xs bg-success align-text-bottom motion-safe:animate-pulse"
                 />
               )}
             </div>

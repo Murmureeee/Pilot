@@ -133,7 +133,7 @@ function HookDialog({
             {t("清空一项可停用该钩子。调用前钩子失败会拦截工具。只读和计划模式跳过钩子。", locale)}
           </p>
           {shellChanged && (
-            <output className="text-xs text-amber-700 dark:text-amber-400">
+            <output className="text-xs text-warning">
               {t("命令环境已更改。核对命令并保存后，钩子会重新启用。", locale)}
             </output>
           )}

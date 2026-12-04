@@ -336,7 +336,7 @@ export const COMMAND_SHELL_LABELS: Record<CommandShell, string> = {
   bash: "Git Bash",
 };
 
-export const PERMISSION_ATTENTION_TEXT = "text-amber-700 dark:text-amber-400";
+export const PERMISSION_ATTENTION_TEXT = "text-warning";
 
 export const PERMISSION_FILE_OPERATIONS: Record<PermissionFilePreview["operation"], string> = {
   create: "新建文件",

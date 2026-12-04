@@ -350,10 +350,7 @@ export function MessageJump({
                   className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
                   {copiedId === selectedTurn.id ? (
-                    <CheckIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-emerald-600 dark:text-emerald-400"
-                    />
+                    <CheckIcon aria-hidden="true" className="size-3.5 text-success" />
                   ) : (
                     <CopyIcon aria-hidden="true" className="size-3.5" strokeWidth={1.65} />
                   )}

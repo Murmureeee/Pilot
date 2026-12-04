@@ -114,7 +114,7 @@ export function DiffLines({
                   key={lineIndex}
                   data-diff-line={line.kind}
                   className={cn(
-                    line.kind === "added" && "bg-emerald-500/10 dark:bg-emerald-500/15",
+                    line.kind === "added" && "bg-success/10 dark:bg-success/15",
                     line.kind === "removed" && "bg-destructive/10 dark:bg-destructive/15",
                   )}
                 >
@@ -128,7 +128,7 @@ export function DiffLines({
                         type="button"
                         title={t("在编辑器中打开第 {0} 行", locale, [target])}
                         aria-label={t("在编辑器中打开第 {0} 行", locale, [target])}
-                        className="rounded-sm underline underline-offset-2 outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="rounded-sm underline underline-offset-2 outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => onOpenLine(target)}
                       >
                         {line.after}
@@ -140,7 +140,7 @@ export function DiffLines({
                   <td
                     className={cn(
                       "w-5 min-w-5 text-center select-none",
-                      line.kind === "added" && "text-emerald-700 dark:text-emerald-400",
+                      line.kind === "added" && "text-success",
                       line.kind === "removed" && "text-destructive",
                     )}
                   >
