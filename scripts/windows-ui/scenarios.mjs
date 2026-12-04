@@ -756,9 +756,13 @@ async function confirmBackupRestart(page, app, profile) {
     // Playwright owns the replacement process in the next scene.
     app.relaunch = () => process.mainModule.require("node:fs").writeFileSync(path, "1", { flag: "wx" });
   }, marker);
-  const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) });
-  await button(page, "覆盖并重启").click({ noWaitAfter: true });
-  const [status] = await exited;
+  const [[status]] = await Promise.all([
+    once(app.process(), "exit", { signal: AbortSignal.timeout(15_000) }),
+    button(page, "覆盖并重启").click().catch((error) => {
+      // The app can exit before Playwright receives the click response.
+      if (!error.message.includes("Target page, context or browser has been closed")) throw error;
+    }),
+  ]);
   assert.equal(status, 0);
   assert.equal(readFileSync(marker, "utf8"), "1");
   assert.equal(JSON.parse(readFileSync(join(profile, ".pilot-restore", "state.json"), "utf8")).phase, "pending");
