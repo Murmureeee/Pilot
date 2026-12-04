@@ -324,8 +324,7 @@ export async function listModels(
       if (!response.ok) {
         throw new Error(`获取模型目录失败：HTTP ${response.status}`);
       }
-      const json = (await response.json()) as { data?: unknown } | null;
-      const entries = normalizeEndpointModels(Array.isArray(json) ? json : json?.data).filter(
+      const entries = normalizeEndpointModels(await response.json()).filter(
         ({ id, name }) => !apiKey || (!id.includes(apiKey) && !name.includes(apiKey)),
       );
       if (entries.length === 0) throw new Error("端点返回了空模型目录");

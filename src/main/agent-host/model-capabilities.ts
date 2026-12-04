@@ -179,9 +179,13 @@ function pricePerMillion(value: unknown): number | undefined {
 }
 
 export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
-  if (!Array.isArray(input)) return [];
+  const response = fields(input);
+  const openAiEntries = Array.isArray(input) ? input : response.data;
+  const codexCatalog = !Array.isArray(openAiEntries);
+  const entries = codexCatalog ? response.models : openAiEntries;
+  if (!Array.isArray(entries)) return [];
   return normalizeModelCatalog(
-    input.map((value: unknown) => {
+    entries.map((value: unknown) => {
       const entry = fields(value);
       const architecture = fields(entry.architecture);
       const topProvider = fields(entry.top_provider);
@@ -194,6 +198,7 @@ export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
         entry.thinkingLevels,
         entry.thinking_levels,
         entry.supported_thinking_levels,
+        codexCatalog ? entry.supported_reasoning_levels : undefined,
         capabilities.reasoning_efforts,
         capabilities.thinking_levels,
         reasoning.supported_efforts,
@@ -211,8 +216,8 @@ export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
       const pricing = fields(entry.pricing);
       const cost = fields(entry.cost);
       return {
-        id: entry.id,
-        name: entry.name,
+        id: entry.id ?? (codexCatalog ? entry.slug : undefined),
+        name: entry.name ?? (codexCatalog ? entry.display_name : undefined),
         contextWindow: firstLimit(
           entry.contextWindow,
           entry.context_window,
@@ -221,6 +226,8 @@ export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
           entry.context_window_tokens,
           entry.max_model_len,
           limits.context,
+          // Codex uses this ceiling when the catalog omits its default context window.
+          codexCatalog ? entry.max_context_window : undefined,
         ),
         maxTokens: firstLimit(
           entry.maxTokens,

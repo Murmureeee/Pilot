@@ -145,6 +145,44 @@ describe("model catalog (FR-5.2)", () => {
     expect(known.thinkingLevels).toContain("max");
   });
 
+  it("resolves the context windows and reasoning levels in a Codex catalog", async () => {
+    const cfg = { ...responsesCfg, modelId: "custom-large" };
+    const request = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({
+        models: [
+          {
+            slug: cfg.modelId,
+            display_name: "Custom Large",
+            context_window: 272_000,
+            max_context_window: 400_000,
+            auto_compact_token_limit: 240_000,
+            supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }],
+            input_modalities: ["text", "image"],
+          },
+          { slug: "max-only", max_context_window: 400_000 },
+          { slug: "input-only", max_input_tokens: 240_000 },
+        ],
+      }),
+    );
+    const models = await listModels(cfg, "fixture-key", request);
+    expect(models[0]).toMatchObject({
+      id: cfg.modelId,
+      name: "Custom Large",
+      contextWindow: 272_000,
+      supportsImages: true,
+      supportsThinking: true,
+      thinkingLevels: ["low", "high"],
+    });
+    expect(models[1].contextWindow).toBe(400_000);
+    expect(models[2].contextWindow).toBeUndefined();
+    const { model } = resolveModel({ ...cfg, models }, "fixture-key");
+    expect(capabilitiesFromModel(model)).toMatchObject({
+      contextWindow: 272_000,
+      contextWindowSource: "provider",
+      thinkingLevels: ["low", "high"],
+    });
+  });
+
   it("lists anthropic models from the pi-ai catalog (offline)", async () => {
     const cfg: ProviderConfig = {
       id: "a",
