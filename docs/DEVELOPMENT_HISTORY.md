@@ -6,6 +6,8 @@
 
 ### 2026-12-04
 
+- **工作台状态颜色与对话文件链接。** 统一侧栏、聊天、输入坞、审查、终端和设置的运行、成功、待处理及失败颜色，并对齐窗口启动底色、窗控和主题。用户消息与助手回复中的文件路径沿用现有工作区引用组件和文件预览，可按行号打开。Windows Electron 实测 1100 × 750 亮色简中和 720 × 480 暗色英文（150% 缩放），核对侧栏与聊天运行色、鼠标和键盘打开文件行，以及代码块的显示。审批、审查与设置场景通过。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。[状态色提交](https://github.com/Murmureeee/Pilot/commit/099ed985d50c11a3bc9357ab558f189229d4bbed) · [对话文件链接提交](https://github.com/Murmureeee/Pilot/commit/c5a3cae1ec7f1e0d4065aa25d882c8c9de605b6d)
+
 - **Pilot v0.8.1 发布草稿。** 基于 `c3ce64e` 构建 Windows x64 安装包、Linux x64 AppImage 与 Debian `.deb`，校验三个安装包、Windows blockmap 和两份更新清单。Windows 通过两个桌面测试分片、干净安装、从 `0.1.0` 的签名 HTTPS 更新，以及从公开 `0.8.0` 到 `0.8.1` 的覆盖升级。升级后核对了原会话、设置和启用技能，并在原会话继续了一轮。Linux 两种安装包通过启动和更新验收。发布草稿等待公开发布。[候选提交](https://github.com/Murmureeee/Pilot/commit/c3ce64e2261acea0a63678e3967210e6bc549832) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47346070616)
 
 - **真实项目验收与中文入门。** 在 Windows 上用 Pilot 的隔离 Git 副本和本地 Qwen3 4B 复现命令预览回归，核对只读计划、单文件写入审批和测试命令的会话前缀授权。模型修复后，验证从退出码 1 变为 0，只提交了修复文件，原有 README 改动仍在。切换项目与重启后恢复原会话、草稿、上下文压缩记录和验证历史。本地代理注入一次模型流断开，点击「重试」后原会话收到完整回复。另用可控模型夹具通过 Electron 验收单区块撤销、运行时重复启动，以及关闭确认后停止任务。区块撤销保留了另一处任务改动、Git 索引与用户改动。开发版的 Windows 通知点击会启动缺少 Pilot 入口参数的 Electron，安装版原生通知跳转待实测。 [中文入门指南](./guide/first-project.md) · [指南提交](https://github.com/Murmureeee/Pilot/commit/e972dab3862ee0b819ac634f69c3de2ca048fb5f) · [日用版验收项](./PLAN.md#首个日用版验收)
