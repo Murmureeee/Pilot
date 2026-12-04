@@ -246,8 +246,8 @@ async function saveAcceptanceProfile(evaluate, profile, prefix) {
       activeProviderId: settings.activeProviderId,
       approvalMode: "read-only",
       persona: value,
+      skillsEnabled: [id],
     });
-    await window.pi.skillsToggle(id, true);
     localStorage.setItem(`${storagePrefix}-locale`, "en");
     localStorage.setItem(`${storagePrefix}-theme`, "dark");
   }, persona, skillId, prefix);
