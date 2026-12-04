@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import { existsSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
+import * as asyncFs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,6 +19,7 @@ import type { CheckpointAppend, RunCheckpoint } from "../src/main/agent-host/typ
 import { SESSION_FORMAT_VERSION } from "../src/main/constants";
 
 vi.mock("node:fs", { spy: true });
+vi.mock("node:fs/promises", { spy: true });
 
 function makeStore(): { store: SessionStore; dir: string } {
   const temp = mkdtempDisposableSync(join(tmpdir(), "pi-session-"));
@@ -111,7 +113,7 @@ describe("SessionStore", () => {
     expect(fs.readdirSync(dir).sort()).toEqual([id + ".jsonl", "index.json"].sort());
   });
 
-  it("refuses to open, append, replace or delete a newer transcript and can search other chats", () => {
+  it("refuses to open, append, replace or delete a newer transcript and can search other chats", async () => {
     const { store, dir } = makeStore();
     const { id } = store.create();
     const active = runningCheckpoint(dir);
@@ -119,7 +121,7 @@ describe("SessionStore", () => {
     store.startCheckpoint(id, [message], active);
     const other = store.create();
     store.save(other.id, [message]);
-    expect(store.searchTranscripts("search marker").hits).toHaveLength(2);
+    expect((await store.searchTranscripts("search marker")).hits).toHaveLength(2);
     const path = join(dir, id + ".jsonl");
     const version = SESSION_FORMAT_VERSION + 1;
     const bytes =
@@ -133,9 +135,9 @@ describe("SessionStore", () => {
       /升级 Pilot/,
     );
     expect(() => store.remove(id)).toThrow(/升级 Pilot/);
-    expect(store.searchTranscripts("search marker").hits.map(({ sessionId }) => sessionId)).toEqual(
-      [other.id],
-    );
+    expect(
+      (await store.searchTranscripts("search marker")).hits.map(({ sessionId }) => sessionId),
+    ).toEqual([other.id]);
     expect(fs.readFileSync(path, "utf8")).toBe(bytes);
     expect(new SessionStore(dir).list().map((session) => session.id)).toContain(id);
   });
@@ -194,7 +196,7 @@ describe("SessionStore", () => {
     expect(restarted.getMeta(renamed.id)).toBeNull();
   });
 
-  it("indexes project transcripts by visible message, file, and command, and refreshes changed records", () => {
+  it("indexes project transcripts by visible message, file, and command, and refreshes changed records", async () => {
     const { store, dir } = makeStore();
     const project = join(dir, "project");
     const first = store.create(project);
@@ -218,22 +220,22 @@ describe("SessionStore", () => {
     ];
     store.save(first.id, messages);
     store.setArchived(first.id, true);
-    expect(store.searchTranscripts("共同标记").hits).toHaveLength(3);
-    expect(store.searchTranscripts("共同标记", null).hits).toMatchObject([
+    expect((await store.searchTranscripts("共同标记")).hits).toHaveLength(3);
+    expect((await store.searchTranscripts("共同标记", null)).hits).toMatchObject([
       { sessionId: unlinked.id },
     ]);
-    expect(store.searchTranscripts("APPROVED.TXT", project).hits).toMatchObject([
+    expect((await store.searchTranscripts("APPROVED.TXT", project)).hits).toMatchObject([
       {
         sessionId: first.id,
         location: { messageId: "s-1", partIndex: 0, field: "input" },
         snippet: { match: "approved.txt" },
       },
     ]);
-    expect(store.searchTranscripts('write-output "[hello]"', project).hits).toMatchObject([
+    expect((await store.searchTranscripts('write-output "[hello]"', project)).hits).toMatchObject([
       { location: { messageId: "s-1", partIndex: 1, field: "input" } },
     ]);
-    expect(new SessionStore(dir).searchTranscripts("[hello]", project)).toEqual(
-      store.searchTranscripts("[hello]", project),
+    expect(await new SessionStore(dir).searchTranscripts("[hello]", project)).toEqual(
+      await store.searchTranscripts("[hello]", project),
     );
 
     const checkpoint = runningCheckpoint(project, { startIndex: messages.length });
@@ -243,14 +245,38 @@ describe("SessionStore", () => {
       [{ role: "user", content: "Late marker", timestamp: 3 }],
       checkpoint,
     );
-    expect(store.searchTranscripts("Late marker", project).hits).toMatchObject([
+    expect((await store.searchTranscripts("Late marker", project)).hits).toMatchObject([
       { location: { messageId: "s-2" } },
     ]);
     store.save(first.id, messages.slice(0, 1));
-    expect(store.searchTranscripts("[hello]", project).hits).toEqual([]);
-    expect(store.searchTranscripts("Late marker", project).hits).toEqual([]);
+    expect((await store.searchTranscripts("[hello]", project)).hits).toEqual([]);
+    expect((await store.searchTranscripts("Late marker", project)).hits).toEqual([]);
     store.remove(second.id);
-    expect(store.searchTranscripts("approved.txt").hits).toEqual([]);
+    expect((await store.searchTranscripts("approved.txt")).hits).toEqual([]);
+  });
+
+  it("reuses recent indexes when a search scans more transcripts than fit in the cache", async () => {
+    const { store } = makeStore();
+    for (let index = 0; index < 49; index++) {
+      store.save(store.create().id, [{ role: "user", content: "shared marker", timestamp: index }]);
+    }
+    expect(
+      (await store.searchTranscripts("shared marker")).hits.map(({ sessionId }) => sessionId),
+    ).toEqual(store.list().map(({ id }) => id));
+    const reads = vi.mocked(asyncFs.readFile);
+    reads.mockClear();
+    await expect(store.searchTranscripts("absent marker")).resolves.toEqual({
+      hits: [],
+      hasMore: false,
+    });
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    reads.mockClear();
+    const pending = new AbortController();
+    const cancelled = store.searchTranscripts("shared marker", undefined, pending.signal);
+    pending.abort();
+    await expect(cancelled).resolves.toEqual({ hits: [], hasMore: false });
+    expect(reads).not.toHaveBeenCalled();
   });
 
   it("exports user-visible Markdown and preserves tool output containing Markdown fences", () => {

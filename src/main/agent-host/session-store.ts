@@ -2,7 +2,9 @@
 // 会话持久化：每个会话一个 JSONL 文件，另存 index.json 元数据索引。
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { setImmediate as yieldToMain } from "node:timers/promises";
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
@@ -802,9 +804,14 @@ export class SessionStore {
       .join("\n\n");
   }
 
-  searchTranscripts(query: string, project?: string | null): SessionSearchResults {
+  async searchTranscripts(
+    query: string,
+    project?: string | null,
+    signal?: AbortSignal,
+  ): Promise<SessionSearchResults> {
     const hits: SessionSearchResults["hits"] = [];
     if (!query.trim()) return { hits, hasMore: false };
+    let scanned = 0;
     for (const { id, workingDirectory, worktree } of this.list()) {
       if (
         project !== undefined &&
@@ -812,10 +819,18 @@ export class SessionStore {
         worktree?.projectDirectory !== project
       )
         continue;
+      await yieldToMain();
+      if (signal?.aborted) return { hits: [], hasMore: false };
       let segments: ReturnType<typeof transcriptSegments>;
       try {
-        segments = this.indexedTranscript(id);
+        // Admit the newest matching sessions without letting the tail of a bulk scan evict them.
+        segments = await this.indexedTranscript(
+          id,
+          scanned++ < CONVERSATION_INDEX_CACHE_SIZE,
+          signal,
+        );
       } catch (error) {
+        if (signal?.aborted) return { hits: [], hasMore: false };
         if (error instanceof NewerFormatError) continue;
         throw error;
       }
@@ -827,15 +842,45 @@ export class SessionStore {
     return { hits, hasMore: false };
   }
 
-  private indexedTranscript(id: string): ReturnType<typeof transcriptSegments> {
+  private async indexedTranscript(
+    id: string,
+    cache: boolean,
+    signal?: AbortSignal,
+  ): Promise<ReturnType<typeof transcriptSegments>> {
+    if (this.indexUpgrade) throw this.indexUpgrade;
+    const path = this.filePath(id);
     const cached = this.transcriptIndex.get(id);
     if (cached) {
-      const path = this.filePath(id);
       headerVersion(transcriptPrefix(path), path);
+      if (cache) {
+        this.transcriptIndex.delete(id);
+        this.transcriptIndex.set(id, cached);
+      }
+      return cached;
     }
-    const segments =
-      cached ??
-      transcriptSegments(toUiMessages(this.load(id), "s", undefined, this.compactions(id)));
+    const before = statSync(path, { throwIfNoEntry: false });
+    const text = await readFile(path, { encoding: "utf8", signal }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return "";
+      },
+    );
+    signal?.throwIfAborted();
+    const { messages, checkpoint, compactions } = this.parseTranscript(id, text);
+    const searchable = checkpoint
+      ? [...completeToolResults(messages, checkpoint.approvals), ...checkpoint.pending]
+      : messages;
+    const segments = transcriptSegments(toUiMessages(searchable, "s", undefined, compactions));
+    if (!cache || !before) return segments;
+    const after = statSync(path, { throwIfNoEntry: false });
+    if (
+      !after ||
+      before.ino !== after.ino ||
+      before.ctimeMs !== after.ctimeMs ||
+      before.mtimeMs !== after.mtimeMs ||
+      before.size !== after.size
+    )
+      return segments;
     this.transcriptIndex.delete(id);
     this.transcriptIndex.set(id, segments);
     if (this.transcriptIndex.size > CONVERSATION_INDEX_CACHE_SIZE) {
@@ -912,10 +957,22 @@ export class SessionStore {
 
   read(id: string): SessionRecord {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const path = this.filePath(id);
-    const text = readStoredText(path) ?? "";
+    const text = readStoredText(this.filePath(id)) ?? "";
+    const record = this.parseTranscript(id, text);
+    this.checkpoints.set(id, record.checkpoint ?? null);
+    this.gitChanges.set(id, record.gitChanges ?? null);
+    this.contextCompactions.set(id, record.compactions);
+    this.messageHistories.set(id, record.messageHistory);
+    this.transcriptWrites.set(id, {
+      messageCount: record.messages.length,
+      appendable: text.length === 0 || text.endsWith("\n"),
+    });
+    return record;
+  }
+
+  private parseTranscript(id: string, text: string): SessionRecord {
     const lines = text.split("\n");
-    const start = headerVersion(text, path) ? 1 : 0;
+    const start = headerVersion(text, this.filePath(id)) ? 1 : 0;
     const messages: AgentMessage[] = [];
     let checkpoint: RunCheckpoint | undefined;
     let gitChanges: SavedGitChanges | undefined;
@@ -958,18 +1015,10 @@ export class SessionStore {
       }
     }
     for (const tool of completedTools.values()) messages.push(tool);
-    this.checkpoints.set(id, checkpoint ?? null);
-    this.gitChanges.set(id, gitChanges ?? null);
     const saved = compactions.filter(({ cutoff }) => cutoff <= messages.length);
-    this.contextCompactions.set(id, saved);
     messageHistory.tasks = messageHistory.tasks.filter(
       ({ endIndex }) => endIndex <= messages.length,
     );
-    this.messageHistories.set(id, messageHistory);
-    this.transcriptWrites.set(id, {
-      messageCount: messages.length,
-      appendable: lines.length === 0 || lines.at(-1) === "",
-    });
     return { messages, checkpoint, gitChanges, compactions: saved, messageHistory };
   }
 

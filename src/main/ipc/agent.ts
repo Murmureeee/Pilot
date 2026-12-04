@@ -1,7 +1,7 @@
 // @env node
 import { writeFile } from "node:fs/promises";
 
-import { app, BrowserWindow, dialog, shell } from "electron";
+import { app, BrowserWindow, dialog, shell, type WebContents } from "electron";
 
 import { IPC, VERIFICATION_KINDS } from "../../shared/contract";
 import { wslProjectPath } from "../../shared/wsl-project";
@@ -38,6 +38,7 @@ export function registerAgentRoutes({
   "host" | "verification" | "getSettings" | "saveSettings" | "exit" | "mcp" | "background"
 >): void {
   const memory = new MemoryChanges({ getSettings, saveSettings });
+  const sessionSearches = new WeakMap<WebContents, AbortController>();
   handle(IPC.runAgentSmoke, () => runAgentSmoke());
   handle(IPC.agentGetSnapshot, (event) =>
     host.publishSnapshot(background.rendererReady(event.sender) ? "reveal" : undefined),
@@ -217,7 +218,16 @@ export function registerAgentRoutes({
     return host.applyMessageRollback(id, token);
   });
   handle(IPC.sessionCopy, (_event, id) => host.copySession(id));
-  handle(IPC.sessionSearch, (_event, query, project) => host.searchSessions(query, project));
+  handle(IPC.sessionSearch, async ({ sender }, query, project) => {
+    sessionSearches.get(sender)?.abort();
+    const search = new AbortController();
+    sessionSearches.set(sender, search);
+    try {
+      return await host.searchSessions(query, project, search.signal);
+    } finally {
+      if (sessionSearches.get(sender) === search) sessionSearches.delete(sender);
+    }
+  });
   handle(IPC.sessionExportMarkdown, async (event, id, locale) => {
     const { filename, markdown } = host.exportSessionMarkdown(id, locale);
     const options = {

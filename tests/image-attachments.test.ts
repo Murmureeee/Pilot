@@ -23,7 +23,7 @@ const image: ImageAttachment = {
 };
 
 describe("image attachments", () => {
-  it("keeps drafts and stored image messages recoverable with separate text saves", () => {
+  it("keeps drafts and stored image messages recoverable with separate text saves", async () => {
     using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-image-store-"));
     const store = new SessionStore(scratch.path);
     const { id } = store.create();
@@ -41,7 +41,7 @@ describe("image attachments", () => {
     expect(restored.loadDraft(id)).toEqual(["original"]);
     expect(restored.loadDraftImages(id)).toEqual([image]);
     expect(messageParts(restored.load(id)[0])).toContainEqual(image);
-    expect(restored.searchTranscripts(name).hits).toHaveLength(1);
+    expect((await restored.searchTranscripts(name)).hits).toHaveLength(1);
     expect(restored.exportMarkdown(id, "en").markdown).toContain("Image attachment · " + name);
     restored.clearDraft(id);
     expect(restored.loadDraftImages(id)).toEqual([]);

@@ -1119,8 +1119,12 @@ export class AgentHost {
     return this.deps.store.transcriptText(id) ?? "";
   }
 
-  searchSessions(query: string, project?: string | null): SessionSearchResults {
-    return this.deps.store.searchTranscripts(query, project);
+  searchSessions(
+    query: string,
+    project?: string | null,
+    signal?: AbortSignal,
+  ): Promise<SessionSearchResults> {
+    return this.deps.store.searchTranscripts(query, project, signal);
   }
 
   exportSessionMarkdown(id: string, locale: Locale): { filename: string; markdown: string } {
