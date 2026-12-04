@@ -1140,6 +1140,80 @@ it("runs distinct workspaces together and preserves both checkpoints when exitin
   }
 });
 
+it("admits a scheduled run by its target workspace while a foreground run stays selected", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-scheduled-parallel-"));
+  const root = realpathSync(profile.path);
+  const first = join(root, "first");
+  const nested = join(first, "nested");
+  const second = join(root, "second");
+  const third = join(root, "third");
+  for (const directory of [nested, second, third]) mkdirSync(directory, { recursive: true });
+
+  const provider = { id: "faux", kind: "faux", name: "Faux", modelId: "faux-default" } as const;
+  const settings: Settings = { providers: [provider], activeProviderId: provider.id };
+  const faux = fauxProvider({});
+  faux.appendResponses([
+    fauxAssistantMessage([fauxToolCall("write_file", { path: "fixture.txt", content: "Fixture" })]),
+    fauxAssistantMessage([fauxText("Scheduled result")]),
+  ]);
+  const catalog = createModels();
+  catalog.setProvider(faux.provider);
+  using resolve = vi.spyOn(models, "resolveModel").mockReturnValue({
+    model: faux.getModel()!,
+    streamFn: (model, context, options) =>
+      fixtureTitle(context) ?? catalog.streamSimple(model, context, options),
+  });
+
+  const store = new SessionStore(join(root, "sessions"));
+  const host = new AgentHost({
+    getSettings: () => settings,
+    saveSettings: () => {},
+    broadcast: () => {},
+    store,
+    skillsDir: join(root, "skills"),
+    mcp: new McpManager(() => settings, "0.0.0"),
+  });
+  const foregroundId = host.openProject(first).composerId;
+  const foreground = host.prompt("Write a fixture", foregroundId);
+  try {
+    await vi.waitFor(() => expect(host.getSnapshot().status).toBe("waiting_approval"));
+
+    const overlappingId = randomUUID();
+    await expect(
+      host.runScheduledTask(overlappingId, "Overlapping task", nested, "Inspect files"),
+    ).rejects.toThrow("当前工作区");
+    expect(store.getMeta(overlappingId)).toBeNull();
+
+    const scheduledId = randomUUID();
+    const capacityId = randomUUID();
+    const scheduled = host.runScheduledTask(
+      scheduledId,
+      "Independent task",
+      second,
+      "Inspect files",
+    );
+    const atCapacity = host.runScheduledTask(capacityId, "Extra task", third, "Inspect files");
+    await Promise.all([
+      expect(scheduled).resolves.toBe("success"),
+      expect(atCapacity).rejects.toThrow("并行任务已达上限"),
+    ]);
+    expect(store.getMeta(scheduledId)).toMatchObject({
+      workingDirectory: second,
+      approvalMode: "read-only",
+      lastRunResult: "success",
+    });
+    expect(store.getMeta(capacityId)).toBeNull();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(host.getSnapshot()).toMatchObject({
+      sessionId: foregroundId,
+      status: "waiting_approval",
+    });
+  } finally {
+    await host.stopForExit();
+    await foreground;
+  }
+});
+
 it("holds the run lock while stopping and ignores stop and queue actions from an earlier run", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-run-stop-"));
   const provider = { id: "faux", kind: "faux", name: "Faux", modelId: "faux-default" } as const;

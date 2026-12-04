@@ -16,6 +16,7 @@ function emptyUsage(): Snapshot["usage"] {
 }
 
 function localDay(timestamp: number): string | null {
+  if (!Number.isFinite(timestamp)) return null;
   const day = new Date(timestamp);
   if (!Number.isFinite(day.getTime())) return null;
   return [
@@ -73,8 +74,15 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
     { project, model, provider }: TranscriptUsageSource,
     usage: Snapshot["usage"],
   ): void => {
-    if (seen.has(id) || !Object.values(usage).some((value) => value > 0)) return;
-    if (Object.values(usage).some((value) => !Number.isFinite(value) || value < 0)) return;
+    const values = [
+      usage.input,
+      usage.output,
+      usage.cacheRead,
+      usage.cacheWrite ?? 0,
+      usage.costTotal,
+    ];
+    if (seen.has(id) || values.some((value) => !Number.isFinite(value) || value < 0)) return;
+    if (!values.some((value) => value > 0)) return;
     seen.add(id);
     const day = localDay(timestamp);
     accumulateUsage(total, usage);
@@ -94,60 +102,68 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
     await setImmediate();
     const current = store.getMeta(session.id);
     if (!current) continue;
-    let saved: ReturnType<SessionStore["read"]>;
+    // A damaged transcript must not reserve deduplication keys or contribute partial totals.
+    const entries: Parameters<typeof record>[] = [];
+    const collect: typeof record = (...entry) => {
+      const [, , source] = entry;
+      if (Object.values(source).some((value) => value !== null && typeof value !== "string"))
+        throw new Error("Unreadable transcript usage source");
+      entries.push(entry);
+    };
     try {
-      saved = store.read(current.id);
+      const saved = store.read(current.id);
+      const project = store.projectOf(current.workingDirectory) ?? null;
+      const callers = new Map<string, TranscriptUsageSource>();
+      for (const message of saved.messages) {
+        if (message.role === "assistant") {
+          const assistant: TimedAssistantMessage = message;
+          const source = {
+            project:
+              assistant.pilotUsageProject === undefined ? project : assistant.pilotUsageProject,
+            provider: assistant.provider || null,
+            model: assistant.model || null,
+          };
+          for (const block of assistant.content ?? []) {
+            if (block.type === "toolCall") callers.set(block.id, source);
+          }
+          if (assistant.usage)
+            collect(
+              "assistant:" + assistantKey(assistant),
+              assistant.pilotTiming?.endedAt ?? assistant.timestamp,
+              source,
+              assistantUsage(assistant.usage),
+            );
+        } else if (message.role === "toolResult" && message.toolName === RUN_SUBTASK_TOOL_NAME) {
+          const trace = readSubtaskTrace(message.details);
+          if (trace) {
+            const source = callers.get(message.toolCallId) ?? {
+              project,
+              provider: null,
+              model: null,
+            };
+            const usageSource = trace.usageModel ? { ...source, ...trace.usageModel } : source;
+            collect("subtask:" + message.toolCallId, message.timestamp, usageSource, trace.usage);
+          }
+        }
+      }
+      for (const item of saved.compactions) {
+        if (!item.usage) continue;
+        collect(
+          "compaction:" + item.id,
+          item.timestamp,
+          {
+            project: item.usageProject === undefined ? project : item.usageProject,
+            provider: item.usageModel?.provider ?? null,
+            model: item.usageModel?.model ?? null,
+          },
+          item.usage,
+        );
+      }
     } catch {
       unreadableSessions++;
       continue;
     }
-    const project = store.projectOf(current.workingDirectory) ?? null;
-    const callers = new Map<string, TranscriptUsageSource>();
-    for (const message of saved.messages) {
-      if (message.role === "assistant") {
-        const assistant: TimedAssistantMessage = message;
-        const source = {
-          project:
-            assistant.pilotUsageProject === undefined ? project : assistant.pilotUsageProject,
-          provider: assistant.provider || null,
-          model: assistant.model || null,
-        };
-        for (const block of assistant.content ?? []) {
-          if (block.type === "toolCall") callers.set(block.id, source);
-        }
-        if (assistant.usage)
-          record(
-            "assistant:" + assistantKey(assistant),
-            assistant.pilotTiming?.endedAt ?? assistant.timestamp,
-            source,
-            assistantUsage(assistant.usage),
-          );
-      } else if (message.role === "toolResult" && message.toolName === RUN_SUBTASK_TOOL_NAME) {
-        const trace = readSubtaskTrace(message.details);
-        if (trace) {
-          const source = callers.get(message.toolCallId) ?? {
-            project,
-            provider: null,
-            model: null,
-          };
-          const usageSource = trace.usageModel ? { ...source, ...trace.usageModel } : source;
-          record("subtask:" + message.toolCallId, message.timestamp, usageSource, trace.usage);
-        }
-      }
-    }
-    for (const item of saved.compactions) {
-      if (!item.usage) continue;
-      record(
-        "compaction:" + item.id,
-        item.timestamp,
-        {
-          project: item.usageProject === undefined ? project : item.usageProject,
-          provider: item.usageModel?.provider ?? null,
-          model: item.usageModel?.model ?? null,
-        },
-        item.usage,
-      );
-    }
+    for (const entry of entries) record(...entry);
   }
 
   return {

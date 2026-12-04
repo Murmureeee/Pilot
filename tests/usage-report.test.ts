@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SessionStore } from "../src/main/agent-host/session-store";
 import type { SavedCompaction, TimedAssistantMessage } from "../src/main/agent-host/types";
@@ -121,5 +121,43 @@ describe("saved usage statistics", () => {
     writeFileSync(path, '{"type":"pilot_transcript","formatVersion":500}\n');
     const report = await readUsageReport(store);
     expect(report).toMatchObject({ unreadableSessions: 1, days: [] });
+  });
+
+  it("keeps usage from readable transcripts when a saved message has malformed content", async () => {
+    using temporary = mkdtempDisposableSync(join(tmpdir(), "pilot-usage-"));
+    const store = new SessionStore(temporary.path);
+    const message: TimedAssistantMessage = {
+      ...fauxAssistantMessage([fauxText("Fixture")]),
+      model: "fixture-model",
+      provider: "fixture-provider",
+      pilotUsageId: "fixture-reply",
+      usage: {
+        input: 7,
+        output: 2,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 9,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+    };
+    using now = vi.spyOn(Date, "now").mockReturnValue(1);
+    const damaged = store.create();
+    now.mockReturnValue(2);
+    const valid = store.create();
+    store.save(valid.id, [message]);
+    const damagedRecords = [
+      { ...message, model: "damaged-model" },
+      { ...message, pilotUsageId: "before-corruption", model: "damaged-model" },
+      { ...message, content: [null] },
+    ];
+    writeFileSync(
+      join(temporary.path, damaged.id + ".jsonl"),
+      damagedRecords.map((entry) => JSON.stringify(entry) + "\n").join(""),
+    );
+
+    const report = await readUsageReport(store);
+    expect(report.unreadableSessions).toBe(1);
+    expect(report.total).toMatchObject({ input: 7, output: 2 });
+    expect(report.models.map(({ label }) => label)).toEqual(["fixture-model"]);
   });
 });

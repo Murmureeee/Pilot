@@ -242,10 +242,12 @@ export class AgentHost {
     );
   }
 
-  private runBlocker(directory: string | undefined): RunBlocker | undefined {
-    if (this.deletingSessions.has(this.composerId))
-      throw new Error("此会话正在删除。请切换到其他会话。");
-    const run = this.currentRun?.run ?? this.workspaceRuns(directory)[0];
+  private runBlocker(
+    directory: string | undefined,
+    targetId = this.composerId,
+  ): RunBlocker | undefined {
+    if (this.deletingSessions.has(targetId)) throw new Error("此会话正在删除。请切换到其他会话。");
+    const run = this.runs.get(targetId)?.run ?? this.workspaceRuns(directory)[0];
     if (run) {
       const { runId, sessionId } = run.state;
       return { kind: "workspace", run: { runId, sessionId } };
@@ -253,8 +255,8 @@ export class AgentHost {
     if (this.runs.size >= MAX_CONCURRENT_RUNS) return { kind: "capacity" };
   }
 
-  requireRunSlot(directory = this.getWorkingDirectory()): void {
-    const blocker = this.runBlocker(directory);
+  requireRunSlot(directory = this.getWorkingDirectory(), targetId = this.composerId): void {
+    const blocker = this.runBlocker(directory, targetId);
     if (!blocker) return;
     throw new Error(
       blocker.kind === "workspace"
@@ -715,7 +717,7 @@ export class AgentHost {
     workingDirectory: string,
     text: string,
   ): Promise<"success" | "interrupted"> {
-    this.requireRunSlot(workingDirectory);
+    this.requireRunSlot(workingDirectory, id);
     createToolPathResolver(workingDirectory)(".");
     const { store } = this.deps;
     store.create(workingDirectory, id, { approvalMode: "read-only" }, { title });
