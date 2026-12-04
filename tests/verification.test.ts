@@ -33,7 +33,7 @@ it("queues a completed turn's verification in its original chat and checks the s
   const b = join(root, "Project B");
   mkdirSync(a);
   mkdirSync(b);
-  writeFileSync(join(a, "fail.cjs"), "console.error('fixture problem'); process.exitCode = 7;");
+  writeFileSync(join(a, "check.cjs"), "console.error('fixture problem'); process.exitCode = 7;");
   const directory = join(root, "sessions");
   const manager = new VerificationManager(join(directory, "verification"), () => {});
   const shell = getCommandShell();
@@ -41,20 +41,22 @@ it("queues a completed turn's verification in its original chat and checks the s
     providers: [{ id: "demo", kind: "faux", name: "Demo", modelId: "faux-default" }],
     activeProviderId: "demo",
   };
-  const host = new AgentHost({
-    getSettings: () => settings,
-    saveSettings: () => {},
-    broadcast: () => {},
-    store: new SessionStore(directory),
-    skillsDir: join(root, "skills"),
-    mcp: new McpManager(() => settings, "0.0.0"),
-    onTurnCompleted: (sessionId, workingDirectory, task) => {
-      manager.afterTurn(
-        { sessionId, workingDirectory, task, kind: "test", shell, command: "node fail.cjs" },
-        () => true,
-      );
-    },
-  });
+  const createHost = (): AgentHost =>
+    new AgentHost({
+      getSettings: () => settings,
+      saveSettings: () => {},
+      broadcast: () => {},
+      store: new SessionStore(directory),
+      skillsDir: join(root, "skills"),
+      mcp: new McpManager(() => settings, "0.0.0"),
+      onTurnCompleted: (sessionId, workingDirectory, task) => {
+        manager.afterTurn(
+          { sessionId, workingDirectory, task, kind: "test", shell, command: "node check.cjs" },
+          () => true,
+        );
+      },
+    });
+  const host = createHost();
   const { composerId } = host.openProject(a);
   const request = {
     sessionId: composerId,
@@ -66,7 +68,7 @@ it("queues a completed turn's verification in its original chat and checks the s
   try {
     const manual = manager.start(request);
     let enabled = true;
-    manager.afterTurn({ ...request, command: "node fail.cjs" }, () => enabled);
+    manager.afterTurn({ ...request, command: "node check.cjs" }, () => enabled);
     const task = host.prompt("Complete the task in Project A", composerId);
     const owner = host.verificationScope(composerId).task;
     const other = host.openProject(b);
@@ -95,6 +97,37 @@ it("queues a completed turn's verification in its original chat and checks the s
     const long = { ...failed, output: "discard-before-tail" + "x".repeat(12_000) + "problem" };
     expect(verificationRepairPrompt(long, "en")).toMatch(/Output tail\n[^\n]*problem$/);
     expect(verificationRepairPrompt(long, "en")).not.toContain("discard-before-tail");
+    const firstMessages = host.loadSession(composerId).messages;
+    expect(firstMessages.at(-1)).toMatchObject({ role: "assistant", taskId: failed.task.taskId });
+
+    writeFileSync(join(a, "check.cjs"), "console.log('fixture fixed');");
+    await host.prompt("Check the fixed fixture in Project A", composerId);
+    await vi.waitFor(
+      () => {
+        const [latest] = manager.state(composerId, a).runs;
+        expect(latest).toMatchObject({ trigger: "after-turn", status: "success" });
+      },
+      { timeout: 10_000 },
+    );
+
+    const restored = createHost().loadSession(composerId).messages;
+    const [passed, original, unrelated] = new VerificationManager(
+      join(directory, "verification"),
+      () => {},
+    ).state(composerId, a).runs;
+    expect(
+      restored.filter(({ taskId }) => taskId).map(({ role, taskId }) => [role, taskId]),
+    ).toEqual([
+      ["assistant", original.task.taskId],
+      ["assistant", passed.task.taskId],
+    ]);
+    expect(original).toMatchObject({
+      runId: failed.runId,
+      task: failed.task,
+      status: "failed",
+      exitCode: 7,
+    });
+    expect(restored.some(({ taskId }) => taskId === unrelated.task.taskId)).toBe(false);
   } finally {
     await manager.stopAll();
   }

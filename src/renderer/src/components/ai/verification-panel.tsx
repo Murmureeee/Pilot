@@ -28,6 +28,7 @@ import {
   selectWorkspaceRun,
   useAgentStore,
 } from "@renderer/stores/agent";
+import { useReviewStore } from "@renderer/stores/review";
 import { LOCALE_DETAILS, VERIFICATION_COMMAND_LIMIT } from "@shared/constants";
 import {
   VERIFICATION_KINDS,
@@ -241,7 +242,10 @@ export function VerificationPanel({
   const [runs, setRuns] = useState<VerificationRun[]>([]);
   const [latest, setLatest] = useState<VerificationResult>();
   const [loaded, setLoaded] = useState<VerificationResult>();
-  const [selected, setSelected] = useState<string>();
+  const target = useReviewStore((review) =>
+    review.composerId === composerId ? review.verificationTarget : undefined,
+  );
+  const [selected, setSelected] = useState(target?.runId);
   const [kind, setKind] = useState<VerificationKind>("test");
   const [drafts, setDrafts] = useState<Partial<Record<VerificationKind, string>>>({});
   const [pending, setPending] = useState(false);
@@ -268,6 +272,12 @@ export function VerificationPanel({
     latest && latest.runId === selectedId && latest.revision >= (current?.revision ?? -1)
       ? latest
       : current;
+
+  useLayoutEffect(() => {
+    if (!target) return;
+    setError("");
+    setSelected(target.runId);
+  }, [target]);
 
   const receive = useCallback((next: VerificationResult): void => {
     const { output: _output, truncated: _truncated, ...run } = next;

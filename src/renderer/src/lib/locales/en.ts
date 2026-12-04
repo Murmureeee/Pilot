@@ -1008,6 +1008,7 @@ export const EN_MESSAGES: Record<string, string> = {
   暂无输出: "No output yet",
   输入验证命令: "Enter a verification command",
   回合后验证: "After-turn verification",
+  "回合后{0}（{1}）": "After-turn {0} ({1})",
   "配置回合后验证…": "Configure after-turn verification…",
   "Agent 成功完成一轮后，在此项目中运行命令。":
     "Run a command in this project after the agent completes a turn successfully.",

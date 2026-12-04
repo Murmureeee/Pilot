@@ -12,9 +12,10 @@ export const useReviewStore = create<ReviewStore>((set) => ({
   tab: "changes",
   focusRequest: 0,
   trigger: null,
-  show: (composerId, tab, trigger) =>
+  show: (composerId, tab, trigger, verificationRunId) =>
     set((state) => ({
       composerId,
+      verificationTarget: verificationRunId ? { runId: verificationRunId } : undefined,
       open: true,
       tab: tab ?? (state.composerId === composerId ? state.tab : "changes"),
       focusRequest: state.focusRequest + 1,
@@ -42,6 +43,12 @@ export function showFileChanges(request: OpenFileChanges, trigger: HTMLElement):
   if (!composerId) return;
   useFileChangesStore.getState().open(request);
   useReviewStore.getState().show(composerId, "changes", trigger);
+}
+
+export function showVerificationRun(composerId: string, runId: string, trigger: HTMLElement): void {
+  const agent = useAgentStore.getState();
+  if (agent.composerId === composerId && agent.view === "chat")
+    useReviewStore.getState().show(composerId, "verification", trigger, runId);
 }
 
 export function activateReview(tab?: ReviewTab, trigger?: HTMLElement): void {

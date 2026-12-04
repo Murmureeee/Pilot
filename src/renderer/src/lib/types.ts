@@ -310,7 +310,13 @@ export interface ReviewStore {
   tab: ReviewTab;
   focusRequest: number;
   trigger: HTMLElement | null;
-  show(composerId: string, tab?: ReviewTab, trigger?: HTMLElement): void;
+  verificationTarget?: { runId: string };
+  show(
+    composerId: string,
+    tab?: ReviewTab,
+    trigger?: HTMLElement,
+    verificationRunId?: string,
+  ): void;
   selectTab(tab: ReviewTab): void;
   close(): void;
 }
@@ -318,7 +324,7 @@ export interface ReviewStore {
 export type ReviewResizeRange = { min: number; max: number };
 export type VerificationIndicator = Pick<
   VerificationRun,
-  "runId" | "startedAt" | "revision" | "status"
+  "runId" | "startedAt" | "revision" | "status" | "kind" | "task" | "trigger" | "rerunOf"
 >;
 
 export interface GitReview {

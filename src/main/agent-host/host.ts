@@ -533,7 +533,13 @@ export class AgentHost {
 
     if (!meta && !this.sessionId) this.startSession(workingDirectory);
     const compactions = this.deps.store.compactions(sessionId);
-    view.messages = toUiMessages(agent.state.messages, "s", undefined, compactions);
+    view.messages = toUiMessages(
+      agent.state.messages,
+      "s",
+      undefined,
+      compactions,
+      this.deps.store.messageHistory(sessionId).tasks,
+    );
     // id 计数只数 UI 可见消息（user/assistant），与事件侧计数保持一致
     view.nextId = view.messages.filter(({ role }) => role !== "system").length;
     view.usage = transcriptUsage(agent.state.messages, compactions);
@@ -2085,7 +2091,13 @@ export class AgentHost {
         view && !checkpoint
           ? view.messages
           : this.sessionId
-            ? toUiMessages(storedMessages, "s", undefined, compactions)
+            ? toUiMessages(
+                storedMessages,
+                "s",
+                undefined,
+                compactions,
+                this.deps.store.messageHistory(this.sessionId).tasks,
+              )
             : [],
       status: ownRun?.state.status ?? "idle",
       activeRuns: [...this.runs.values()].map(({ run }) => run.state),

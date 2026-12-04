@@ -1536,6 +1536,7 @@ export class AgentRun {
       "s",
       (name) => this.toolLabel(name),
       this.deps.store.compactions(sessionId),
+      this.deps.store.messageHistory(sessionId).tasks,
     );
     this.deps.view.nextId = this.deps.view.messages.filter(({ role }) => role !== "system").length;
     this.send({ type: "messages", messages: this.deps.view.messages });

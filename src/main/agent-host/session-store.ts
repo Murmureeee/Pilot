@@ -174,10 +174,20 @@ export function toUiMessages(
   prefix: string,
   getToolLabel = labelOf,
   compactions: readonly SavedCompaction[] = [],
+  tasks: readonly SavedMessageTask[] = [],
 ): UiMessage[] {
+  const taskEnds = new Map<number, string>();
+  for (const { task, startIndex, endIndex } of tasks) {
+    for (let index = Math.min(endIndex, messages.length) - 1; index >= startIndex; index--) {
+      if (messages[index]?.role === "assistant") {
+        taskEnds.set(index, task.taskId);
+        break;
+      }
+    }
+  }
   let uiMessages: UiMessage[] = [];
   const calls = new Map<string, Extract<UiPart, { type: "tool" }>>();
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     if (message.role === "user" || message.role === "assistant") {
       const parts = messageParts(message, getToolLabel);
       const timing =
@@ -188,10 +198,12 @@ export function toUiMessages(
         Number.isFinite(timing.startedAt) &&
         Number.isFinite(timing.endedAt) &&
         timing.endedAt >= timing.startedAt;
+      const taskId = taskEnds.get(index);
       uiMessages.push({
         id: prefix + "-" + uiMessages.length,
         role: message.role,
         parts,
+        ...(taskId && { taskId }),
         ...(validTiming && {
           timing: { runId: timing.runId, startedAt: timing.startedAt, endedAt: timing.endedAt },
         }),

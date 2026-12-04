@@ -37,7 +37,12 @@ import {
 } from "@renderer/components/ui/message-scroller";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type { ChatRow, ComposerShortcuts, WorkbenchCommand } from "@renderer/lib/types";
+import type {
+  ChatRow,
+  ComposerShortcuts,
+  VerificationIndicator,
+  WorkbenchCommand,
+} from "@renderer/lib/types";
 import {
   selectCurrentRun,
   selectPlanReview,
@@ -74,6 +79,7 @@ export function ChatView({
   shortcutRef,
   showStopHint,
   commands,
+  verificationByTask,
   onRetrySubtask,
 }: {
   workingDirectory: string | null;
@@ -81,6 +87,7 @@ export function ChatView({
   shortcutRef: Ref<ComposerShortcuts>;
   showStopHint: boolean;
   commands: readonly WorkbenchCommand[];
+  verificationByTask: ReadonlyMap<string, VerificationIndicator>;
   onRetrySubtask(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
@@ -329,6 +336,7 @@ export function ChatView({
                               <AssistantReply
                                 onRetrySubtask={dockBlocked ? undefined : onRetrySubtask}
                                 messages={row.messages}
+                                verificationByTask={verificationByTask}
                                 sessionId={sessionId}
                                 composerId={composerId}
                                 projectDirectory={projectDirectory}

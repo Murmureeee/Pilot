@@ -17,7 +17,7 @@ import { VerificationPanel } from "@renderer/components/ai/verification-panel";
 import { WorkspaceReferencePanel } from "@renderer/components/ai/workspace-reference-panel";
 import { useGitReview } from "@renderer/hooks/use-git-review";
 import { useStopShortcut } from "@renderer/hooks/use-stop-shortcut";
-import { useVerificationStatus } from "@renderer/hooks/use-verification-status";
+import { useVerificationRuns } from "@renderer/hooks/use-verification-runs";
 import { useWorkbenchCommands } from "@renderer/hooks/use-workbench-commands";
 import {
   REVIEW_PANEL_ID,
@@ -288,7 +288,9 @@ export default function App(): JSX.Element {
       else insert(template.text);
     },
   });
-  const verificationStatus = useVerificationStatus(canReview ? composerId : null);
+  const { status: verificationStatus, byTask: verificationByTask } = useVerificationRuns(
+    canReview ? composerId : null,
+  );
   const messages = useAgentStore((state) => (git.view ? null : state.messages));
   const latestReply = useMemo(
     () => (messages ? latestFileChangesReply(messages) : undefined),
@@ -544,6 +546,7 @@ export default function App(): JSX.Element {
                   />
                   {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
                   <ChatView
+                    verificationByTask={verificationByTask}
                     onRetrySubtask={(question) => {
                       if (composerId)
                         editComposer({

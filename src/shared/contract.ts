@@ -430,6 +430,7 @@ export interface UiMessage {
   parts: UiPart[];
   streaming?: boolean;
   timing?: AssistantTiming;
+  taskId?: string;
 }
 
 export interface TranscriptLocation {

@@ -1,7 +1,8 @@
 // @env browser
-import { GlobeIcon } from "lucide-react";
+import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import type { JSX } from "react";
 
+import { Button } from "@renderer/components/ui/button";
 import {
   Trace,
   TraceCollapsible,
@@ -11,10 +12,12 @@ import {
   TraceLine,
   TraceTitle,
 } from "@renderer/components/ui/trace";
+import { VERIFICATION_LABELS, VERIFICATION_STATUS_LABELS } from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { replyInProgress, replySegments, stepCounts } from "@renderer/lib/reply-segments";
-import type { ReplyEntry } from "@renderer/lib/types";
+import type { ReplyEntry, VerificationIndicator } from "@renderer/lib/types";
+import { showVerificationRun } from "@renderer/stores/review";
 import { TURN_HOOK_TRACE_TOOL } from "@shared/constants";
 import type { TranscriptLocation, UiMessage, WebSource } from "@shared/contract";
 import { transcriptPartKey } from "@shared/transcript-search";
@@ -24,6 +27,7 @@ import { MemorySuggestion } from "./memory-dialog";
 import { MessageActions } from "./message-actions";
 import { PlanCard } from "./plan-card";
 import { Response } from "./response";
+import { VerificationMark } from "./review-indicators";
 import { StepGroup } from "./step-group";
 import { ThinkingBlock } from "./thinking-block";
 import { ToolTrace } from "./tool-trace";
@@ -40,6 +44,7 @@ export function AssistantReply({
   hasActiveRun,
   hasLaterMessages,
   findLocation,
+  verificationByTask,
   onRetrySubtask,
 }: {
   messages: UiMessage[];
@@ -51,6 +56,7 @@ export function AssistantReply({
   hasActiveRun: boolean;
   hasLaterMessages: boolean;
   findLocation?: TranscriptLocation;
+  verificationByTask: ReadonlyMap<string, VerificationIndicator>;
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
@@ -68,6 +74,10 @@ export function AssistantReply({
   const plan = plans.find(({ location }) => location === target) ?? plans.at(-1);
   const tools = entries.flatMap(({ part }) => (part.type === "tool" ? [part] : []));
   const changes = tools.flatMap(({ fileChange }) => (fileChange ? [fileChange] : []));
+  const verifications = messages.flatMap(({ taskId }) => {
+    const run = taskId && verificationByTask.get(taskId);
+    return run ? [run] : [];
+  });
   const turnHooks = entries.filter(
     ({ part }) => part.type === "tool" && part.toolName === TURN_HOOK_TRACE_TOOL,
   );
@@ -219,6 +229,29 @@ export function AssistantReply({
               />
             ),
         )}
+      {composerId && verifications.length > 0 && (
+        <div className="flex min-w-0 flex-wrap gap-1">
+          {verifications.map(({ runId, kind, status }) => (
+            <Button
+              key={runId}
+              size="xs"
+              variant="outline"
+              className="h-auto min-h-6 max-w-full py-1 whitespace-normal"
+              data-reply-verification-run={runId}
+              onClick={(event) => showVerificationRun(composerId, runId, event.currentTarget)}
+            >
+              <span aria-hidden="true">
+                <VerificationMark status={status} />
+              </span>
+              {t("回合后{0}（{1}）", locale, [
+                t(VERIFICATION_LABELS[kind], locale),
+                t(VERIFICATION_STATUS_LABELS[status], locale),
+              ])}
+              <ArrowUpRightIcon aria-hidden="true" data-icon="inline-end" />
+            </Button>
+          ))}
+        </div>
+      )}
       {summary && (
         <p data-reply-summary className="text-xs text-muted-foreground">
           {summary}
