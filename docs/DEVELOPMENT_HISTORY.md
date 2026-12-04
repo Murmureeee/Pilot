@@ -1,6 +1,10 @@
 # Pilot 开发完成记录
 
-完成一个模块后，在近期交付里追加日期、交付范围、提交和验收结果。发布时面向用户的版本说明见中文更新记录。[开发路线图](./PLAN.md) · [中文更新记录](../CHANGELOG.md)
+按日期记录已经交付的范围、实际验收与证据。当前要做和待补验的工作由路线图维护，面向用户的发布说明收录在版本更新记录。[开发路线图](./PLAN.md) · [版本更新记录](../CHANGELOG.md)
+
+新增记录时，将模块放在对应日期下，写清复验环境与结果，并附提交、CI 或测试入口。有未覆盖的验收时，保留当时的限制并链接路线图以跟进。[开发记录条目模板](./FEATURE_WORKFLOW.md#开发记录条目模板)
+
+[近期交付](#近期交付) · [历史验收](#历史验收) · [旧版完成清单](#旧版完成清单)
 
 ## 近期交付
 
@@ -10,13 +14,15 @@
 
 - **工作台状态颜色与对话文件链接。** 统一侧栏、聊天、输入坞、审查、终端和设置的运行、成功、待处理及失败颜色，并对齐窗口启动底色、窗控和主题。用户消息与助手回复中的文件路径沿用现有工作区引用组件和文件预览，可按行号打开。Windows Electron 实测 1100 × 750 亮色简中和 720 × 480 暗色英文（150% 缩放），核对侧栏与聊天运行色、鼠标和键盘打开文件行，以及代码块的显示。审批、审查与设置场景通过。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。[状态色提交](https://github.com/Murmureeee/Pilot/commit/099ed985d50c11a3bc9357ab558f189229d4bbed) · [对话文件链接提交](https://github.com/Murmureeee/Pilot/commit/c5a3cae1ec7f1e0d4065aa25d882c8c9de605b6d)
 
-- **Pilot v0.8.1 发布草稿。** 基于 `c3ce64e` 构建 Windows x64 安装包、Linux x64 AppImage 与 Debian `.deb`，校验三个安装包、Windows blockmap 和两份更新清单。Windows 通过两个桌面测试分片、干净安装、从 `0.1.0` 的签名 HTTPS 更新，以及从公开 `0.8.0` 到 `0.8.1` 的覆盖升级。升级后核对了原会话、设置和启用技能，并在原会话继续了一轮。Linux 两种安装包通过启动和更新验收。发布草稿等待公开发布。[候选提交](https://github.com/Murmureeee/Pilot/commit/c3ce64e2261acea0a63678e3967210e6bc549832) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47346070616)
+- **Pilot v0.8.1 发布草稿验收。** 草稿阶段基于 `c3ce64e` 核对三个安装包、Windows blockmap 和两份更新清单。Windows 通过两个桌面测试分片、干净安装、从 `0.1.0` 的签名 HTTPS 更新，以及从公开 `0.8.0` 到 `0.8.1` 的覆盖升级。升级后核对原会话、设置和启用技能，并在原会话继续了一轮。Linux 两种安装包通过启动和更新验收。[候选提交](https://github.com/Murmureeee/Pilot/commit/c3ce64e2261acea0a63678e3967210e6bc549832) · [草稿验收](https://github.com/Murmureeee/Pilot/actions/runs/47346070616)
 
 - **真实项目验收与中文入门。** 在 Windows 上用 Pilot 的隔离 Git 副本和本地 Qwen3 4B 复现命令预览回归，核对只读计划、单文件写入审批和测试命令的会话前缀授权。模型修复后，验证从退出码 1 变为 0，只提交了修复文件，原有 README 改动仍在。切换项目与重启后恢复原会话、草稿、上下文压缩记录和验证历史。本地代理注入一次模型流断开，点击「重试」后原会话收到完整回复。另用可控模型夹具通过 Electron 验收单区块撤销、运行时重复启动，以及关闭确认后停止任务。区块撤销保留了另一处任务改动、Git 索引与用户改动。开发版的 Windows 通知点击会启动缺少 Pilot 入口参数的 Electron，安装版原生通知跳转待实测。 [中文入门指南](./guide/first-project.md) · [指南提交](https://github.com/Murmureeee/Pilot/commit/e972dab3862ee0b819ac634f69c3de2ca048fb5f) · [日用版验收项](./PLAN.md#首个日用版验收)
 
+<a name="optimization-delivery"></a>
+
 - **运行、会话搜索与验证历史。** 定时任务按自身工作区和并发名额判定。损坏会话与有效用量隔离。重复搜索 49 个会话只重读 1 份转录，已过期的检索会让位给新请求。300 条合成验证日志的摘要查询留存从 37.7 MiB 降至约 0.1 MiB。 [定时与统计](https://github.com/Murmureeee/Pilot/commit/b04d778) · [搜索](https://github.com/Murmureeee/Pilot/commit/447d5ee) · [验证历史](https://github.com/Murmureeee/Pilot/commit/0da2bff)
 
-- **长会话渲染。** 在 500 条历史消息与 120 个增量的 Windows 对照中，流式 P95 从 5,656.8 ms 降至 1,988.1 ms。设置恢复原载入方式后，首次打开用时为 190.3 ms。复用 MessageScroller 与现有回复组件。桌面检查覆盖 1100 × 750 和 720 × 480、150% 缩放、亮暗主题、简中及英文，复核键盘进入设置、返回输入框、搜索定位和验证历史重开。八步验证通过，764 项 Vitest 通过，3 项跳过。 [回合复用](https://github.com/Murmureeee/Pilot/commit/8591b0a) · [设置首开](https://github.com/Murmureeee/Pilot/commit/ec7b73b) · [优化计划](./OPTIMIZATION_PLAN.md)
+- **长会话渲染。** 在 500 条历史消息与 120 个增量的 Windows 对照中，流式 P95 从 5,656.8 ms 降至 1,988.1 ms。设置按需加载使首次打开从 187.5 ms 增至 793.5 ms，冷启动未测得稳定收益，恢复原载入方式后首次打开为 190.3 ms。复用 MessageScroller 与现有回复组件。桌面检查覆盖 1100 × 750 和 720 × 480、150% 缩放、亮暗主题、简中及英文，复核键盘进入设置、返回输入框、搜索定位和验证历史重开。八步验证通过，764 项 Vitest 通过，3 项跳过。 [回合复用](https://github.com/Murmureeee/Pilot/commit/8591b0a) · [设置首开](https://github.com/Murmureeee/Pilot/commit/ec7b73b)
 
 - **候选包验收。** 独立 Windows 流程验证候选包离线启动，并从公开的 0.7.0 覆盖升级到本次 0.8.0 候选包。核对升级后的会话、设置、语言、主题和启用技能，又在原会话发送了一轮消息。Linux 的 AppImage 与 Debian 包均在 Xvfb 下通过冒烟。 [发布验收实现](https://github.com/Murmureeee/Pilot/commit/2600b62) · [Windows 结果](https://github.com/Murmureeee/Pilot/actions/runs/47325594318) · [Linux 结果](https://github.com/Murmureeee/Pilot/actions/runs/47322373089)
 
@@ -33,6 +39,8 @@
 - **右侧标签页。** 审查按钮和 `Ctrl+Shift+B` 可打开和收起标签页区。新标签页提供文件、变更、终端和子智能体，更多菜单提供验证和预览。页签复用 Radix Tabs 和共享 Button。文件树按需展开并复用文件预览和引用，子智能体列表复用已有步骤和证据详情。Linux Electron 使用隔离 Git 项目和本地模型夹具验收了文件预览、变更、终端入口、子智能体运行至完成、方向键换页、关闭及焦点归还。暗色英文和亮色简中均在 1100 × 750 与 720 × 480（150% 缩放）下复核。八步验证通过，740 项测试通过，4 项按环境跳过。Windows 场景已更新并通过脚本语法检查。[标签页设计](./DESIGN.md#210-审查面板)
 
 - **回合验证证据。** 回合后验证从原回复打开审查面板中的对应记录，保留原始状态、退出码与日志。Linux Electron 在独立 Git 项目使用本地模型夹具，跑通第一次验证失败、审批修复、第二次验证通过及重启后打开原失败日志。检查亮色英文 1100 × 750、暗色简中 720 × 480 且缩放 150%、键盘进入与焦点返回。八步验证通过，740 项 Vitest 测试通过，4 项按环境跳过。冒烟返回 `ok:true`，开发版正常挂载。[验证设计](./DESIGN.md#验证)
+
+<a name="agent-questions-delivery"></a>
 
 - **Agent 提问卡。** 执行和规划回合可在输入坞等待单选、自定义答案或跳过。回答随原回合保存，再继续执行。侧栏和「待处理」显示所属会话，切回保留未提交的回答。Linux Electron 用隔离 Pilot 仓库和本地模型夹具复核了大文件读取、切换会话、界面重载、写入审批、停止和主进程重启后继续。键盘操作覆盖亮色英文 1100 × 750、暗色英文 720 × 480 且缩放 150%，以及亮色简中 720 × 480。八步验证通过，740 项 Vitest 测试通过，4 项按环境跳过。冒烟返回 `ok:true`，开发版正常挂载。[提问规格](./spec/agent-questions.md) · [输入坞设计](./DESIGN.md#28-输入坞)
 

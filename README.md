@@ -62,7 +62,7 @@ pnpm dev
 
 ## 文档与反馈
 
-[中文手册](./docs/guide/README.md) · [常见排障](./docs/guide/troubleshooting.md) · [路线图](./docs/PLAN.md) · [设计规范](./docs/DESIGN.md) · [开发记录](./docs/DEVELOPMENT_HISTORY.md) · [隐私说明](./docs/PRIVACY.md) · [报告问题](https://github.com/Murmureeee/Pilot/issues)
+[中文手册](./docs/guide/README.md) · [常见排障](./docs/guide/troubleshooting.md) · [路线图](./docs/PLAN.md) · [开发文档](./docs/README.md) · [隐私说明](./docs/PRIVACY.md) · [报告问题](https://github.com/Murmureeee/Pilot/issues)
 
 Pilot 使用 Electron 构建桌面应用，Agent 运行时基于 pi。 [pi](https://github.com/earendil-works/pi)
 

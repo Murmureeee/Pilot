@@ -60,7 +60,7 @@ Run `pnpm run ci` for formatting, type checking, lint, unit tests, and unused-co
 
 ## Documentation and feedback
 
-[Roadmap (Chinese)](./PLAN.md) · [Design (Chinese)](./DESIGN.md) · [Development history (Chinese)](./DEVELOPMENT_HISTORY.md) · [Privacy policy](./PRIVACY.md) · [Report an issue](https://github.com/Murmureeee/Pilot/issues)
+[Roadmap (Chinese)](./PLAN.md) · [Development docs (Chinese)](./README.md) · [Privacy policy](./PRIVACY.md) · [Report an issue](https://github.com/Murmureeee/Pilot/issues)
 
 Pilot uses Electron for the desktop app and pi as its agent runtime. [pi](https://github.com/earendil-works/pi)
 
