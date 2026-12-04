@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import {
   Select,
@@ -53,18 +54,10 @@ export function ModelCapabilitiesDialog({
   const label = t("配置模型能力 {0}", locale, [model.name]);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="mt-0.5 text-muted-foreground"
-            aria-label={label}
-            title={label}
-          />
-        }
-      >
-        <SlidersHorizontalIcon aria-hidden="true" />
+      <DialogTrigger asChild>
+        <IconButton className="mt-0.5 text-muted-foreground" label={label}>
+          <SlidersHorizontalIcon aria-hidden="true" />
+        </IconButton>
       </DialogTrigger>
       <DialogContent
         closeLabel={t("关闭", locale)}

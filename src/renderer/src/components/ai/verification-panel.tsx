@@ -18,6 +18,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { VERIFICATION_LABELS, VERIFICATION_STATUS_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -389,17 +390,13 @@ export function VerificationPanel({
               <code className="min-w-0 flex-1 basis-28 truncate text-xs" title={command}>
                 {command || t("输入验证命令", locale)}
               </code>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t("编辑验证命令", locale)}
-                title={t("编辑验证命令", locale)}
+              <IconButton
+                label={t("编辑验证命令", locale)}
                 aria-expanded={editingCommand}
                 onClick={() => setEditingCommand(!editingCommand)}
               >
                 <PencilIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
               {activeRun ? (
                 <Button
                   type="button"

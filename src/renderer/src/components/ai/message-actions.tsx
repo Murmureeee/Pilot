@@ -2,7 +2,7 @@
 import { CopyIcon, GitForkIcon, HistoryIcon, PencilIcon, RotateCcwIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { MessageFooter } from "@renderer/components/ui/message";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
@@ -65,63 +65,37 @@ export function MessageActions({
       data-message-actions={kind}
     >
       {text && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={copyLabel}
-          title={copyLabel}
-          onClick={() => void copy()}
-        >
+        <IconButton label={copyLabel} onClick={() => void copy()}>
           <CopyIcon aria-hidden="true" />
-        </Button>
+        </IconButton>
       )}
       {kind === "user" ? (
         <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={editLabel}
-            title={editLabel}
-            disabled={branching}
-            onClick={() => void branch("edit")}
-          >
+          <IconButton label={editLabel} disabled={branching} onClick={() => void branch("edit")}>
             <PencilIcon aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={forkLabel}
-            title={forkLabel}
-            disabled={branching}
-            onClick={() => void branch("fork")}
-          >
+          </IconButton>
+          <IconButton label={forkLabel} disabled={branching} onClick={() => void branch("fork")}>
             <GitForkIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
         </>
       ) : (
         <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={retryLabel}
-            title={retryLabel}
+          <IconButton
+            label={retryLabel}
             disabled={busy || branching}
             onClick={() => void branch("retry")}
           >
             <RotateCcwIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
           {hasLaterMessages && (
-            <Button
+            <IconButton
               ref={rewind}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={rewindLabel}
-              title={rewindLabel}
+              label={rewindLabel}
               disabled={busy}
               onClick={() => setRewindState("open")}
             >
               <HistoryIcon aria-hidden="true" />
-            </Button>
+            </IconButton>
           )}
           {rewindState && (
             <MessageRewindDialog

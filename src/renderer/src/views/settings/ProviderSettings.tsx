@@ -13,8 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { RadioGroup, RadioGroupItem } from "@renderer/components/ui/radio-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
 import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -219,20 +219,14 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                       </span>
                     </label>
                     <div className="flex shrink-0 items-center gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            aria-label={editLabel}
-                            disabled={busy}
-                            onClick={(event) => open(provider, event.currentTarget)}
-                          >
-                            <PencilIcon aria-hidden="true" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{editLabel}</TooltipContent>
-                      </Tooltip>
+                      <IconButton
+                        size="icon"
+                        label={editLabel}
+                        disabled={busy}
+                        onClick={(event) => open(provider, event.currentTarget)}
+                      >
+                        <PencilIcon aria-hidden="true" />
+                      </IconButton>
                       <ProviderModelRoles provider={provider} settings={settings} disabled={busy} />
                     </div>
                   </li>

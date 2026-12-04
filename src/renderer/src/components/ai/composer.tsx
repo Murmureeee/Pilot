@@ -47,6 +47,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { InputGroup, InputGroupAddon } from "@renderer/components/ui/input-group";
 import { isDroppedImage, useComposerImages } from "@renderer/hooks/use-composer-images";
@@ -966,17 +967,10 @@ export function Composer({
                 insertMention(mention, lastRange.current);
               }}
             >
-              <DialogTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("引用文件和文件夹", locale)}
-                    title={t("引用文件和文件夹", locale)}
-                  />
-                }
-              >
-                <PlusIcon />
+              <DialogTrigger asChild>
+                <IconButton label={t("引用文件和文件夹", locale)}>
+                  <PlusIcon aria-hidden="true" />
+                </IconButton>
               </DialogTrigger>
               <DialogContent
                 className="gap-3 p-4"
@@ -1121,31 +1115,31 @@ export function Composer({
             />
 
             {ownRun ? (
-              <Button
+              <IconButton
+                variant="default"
                 size="icon-lg"
                 className="rounded-full"
                 onClick={() => abort(ownRun)}
                 disabled={status === "stopping"}
-                aria-label={t("停止", locale)}
-                title={t("停止", locale)}
+                label={t("停止", locale)}
               >
-                <SquareIcon className="size-3.5 fill-current" />
-              </Button>
+                <SquareIcon aria-hidden="true" className="size-3.5 fill-current" />
+              </IconButton>
             ) : (
-              <Button
+              <IconButton
+                variant="default"
                 size="icon-lg"
                 className="rounded-full disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
                 disabled={submitting || !canSend}
                 onClick={() => void send()}
-                aria-label={sendLabel}
-                title={sendLabel}
+                label={sendLabel}
               >
                 {memoryText === undefined ? (
-                  <ArrowUpIcon className="size-4" />
+                  <ArrowUpIcon aria-hidden="true" className="size-4" />
                 ) : (
-                  <BookmarkPlusIcon className="size-4" />
+                  <BookmarkPlusIcon aria-hidden="true" className="size-4" />
                 )}
-              </Button>
+              </IconButton>
             )}
           </div>
         </InputGroupAddon>

@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import {
   SIDEBAR_ROW_ACTIONS_CLASS,
   SIDEBAR_ROW_CLASS,
@@ -109,26 +110,13 @@ export function ProjectRow({
           )}
         </button>
         <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={newChatLabel}
-            title={newChatLabel}
-            disabled={choosing}
-            onClick={onNewChat}
-          >
+          <IconButton size="icon-xs" label={newChatLabel} disabled={choosing} onClick={onNewChat}>
             <SquarePenIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={menuLabel}
-                  title={menuLabel}
-                  aria-busy={pending || undefined}
-                />
+                <IconButton size="icon-xs" label={menuLabel} aria-busy={pending || undefined} />
               }
             >
               <EllipsisIcon aria-hidden="true" />

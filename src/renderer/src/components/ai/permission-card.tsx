@@ -19,6 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import {
   COMMAND_DANGER_DESCRIPTIONS,
   COMMAND_SHELL_LABELS,
@@ -187,13 +188,10 @@ export function PermissionCard({
           </Button>
           {scope && (
             <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button type="button" variant="ghost" size="icon-sm" />}
-                disabled={responding}
-                aria-label={t("更多授权选项", locale)}
-                title={t("更多授权选项", locale)}
-              >
-                <EllipsisIcon aria-hidden="true" />
+              <DropdownMenuTrigger asChild disabled={responding}>
+                <IconButton label={t("更多授权选项", locale)}>
+                  <EllipsisIcon aria-hidden="true" />
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 side="top"

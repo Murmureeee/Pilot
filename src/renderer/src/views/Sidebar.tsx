@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { ArrowLeftIcon, SquareTerminalIcon } from "lucide-react";
 import { useCallback, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -92,16 +92,13 @@ export function SidebarPanel({
           <span className="truncate">{inChat ? APP_NAME : t("设置", locale)}</span>
         </h2>
         {!inChat && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <IconButton
             className="rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent"
             onClick={() => setView("chat")}
-            aria-label={backLabel}
-            title={backLabel}
+            label={backLabel}
           >
             <ArrowLeftIcon strokeWidth={1.7} aria-hidden="true" />
-          </Button>
+          </IconButton>
         )}
       </div>
 

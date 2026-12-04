@@ -5,6 +5,7 @@ import { useId, useRef, useState, type JSX } from "react";
 
 import { LocalProviderPresets } from "@renderer/components/ai/local-provider-presets";
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import {
   Select,
@@ -118,16 +119,13 @@ export function ProviderEditor({
             </Button>
           )}
           {onRemove && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
               className="text-muted-foreground hover:text-destructive"
-              aria-label={t("删除提供方", locale)}
-              title={t("删除提供方", locale)}
+              label={t("删除提供方", locale)}
               onClick={onRemove}
             >
-              <TrashIcon />
-            </Button>
+              <TrashIcon aria-hidden="true" />
+            </IconButton>
           )}
         </div>
         <div className="settings-fields">
@@ -248,15 +246,13 @@ export function ProviderEditor({
                       )
                     }
                   />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
+                  <IconButton
                     className="mt-0.5 text-muted-foreground hover:text-destructive"
-                    aria-label={t("移除模型 {0}", locale, [model.id])}
+                    label={t("移除模型 {0}", locale, [model.id])}
                     onClick={() => replaceModels(draft.models.filter(({ id }) => id !== model.id))}
                   >
-                    <XIcon />
-                  </Button>
+                    <XIcon aria-hidden="true" />
+                  </IconButton>
                 </div>
               );
             })}

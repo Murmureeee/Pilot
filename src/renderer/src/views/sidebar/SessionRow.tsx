@@ -9,7 +9,6 @@ import {
   LoaderCircleIcon,
   PencilIcon,
   PinIcon,
-  PinOffIcon,
   ScrollTextIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@renderer/components/ui/context-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import {
   SESSION_STATUS_LABELS,
   SIDEBAR_ROW_ACTIONS_CLASS,
@@ -34,9 +34,6 @@ import type { SessionRowStatus } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { SessionMeta } from "@shared/contract";
-
-const ROW_ACTION =
-  "hover:bg-foreground/10 hover:text-foreground text-muted-foreground rounded-sm p-1 transition-colors";
 
 /** 状态位始终占位，标题才能在有无状态的行之间对齐。 */
 function SessionStatusMark({ status }: { status: SessionRowStatus | null }): JSX.Element {
@@ -98,6 +95,7 @@ export function SessionRow({
   onDelete(session: SessionMeta): void;
 }): JSX.Element {
   const locale = useLocale();
+  const pinned = session.pinned && !session.archived;
   return (
     <ContextMenu key={session.id}>
       <ContextMenuTrigger
@@ -119,58 +117,41 @@ export function SessionRow({
               <span className={cn("min-w-0 truncate", session.unread && "font-medium")}>
                 {session.title}
               </span>
-              {session.pinned && !session.archived && (
-                <PinIcon
-                  className="size-3 shrink-0 text-muted-foreground"
-                  aria-label={t("置顶", locale)}
-                />
-              )}
               {/* 只认键盘焦点：鼠标点开会话后焦点留在行上，不该一直把时间换成按钮。 */}
               <span className="ms-auto shrink-0 text-xs text-muted-foreground group-hover:hidden group-has-[:focus-visible]:hidden">
                 {relativeTime(session.updatedAt, locale)}
               </span>
             </button>
-            <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
+            <div className={cn(SIDEBAR_ROW_ACTIONS_CLASS, pinned && "w-auto overflow-visible")}>
               {!session.archived && (
-                <button
-                  type="button"
-                  aria-label={session.pinned ? t("取消置顶", locale) : t("置顶聊天", locale)}
-                  title={session.pinned ? t("取消置顶", locale) : t("置顶聊天", locale)}
+                <IconButton
+                  size="icon-xs"
+                  label={t(pinned ? "取消置顶" : "置顶聊天", locale)}
                   onClick={() =>
-                    void useAgentStore.getState().setSessionPinned(session.id, !session.pinned)
+                    void useAgentStore.getState().setSessionPinned(session.id, !pinned)
                   }
-                  className={ROW_ACTION}
+                  className="text-muted-foreground"
                 >
-                  {session.pinned ? (
-                    <PinOffIcon className="size-3.5" />
-                  ) : (
-                    <PinIcon className="size-3.5" />
-                  )}
-                </button>
+                  <PinIcon aria-hidden="true" className={pinned ? "fill-current" : undefined} />
+                </IconButton>
               )}
-              {session.archived ? (
-                <button
-                  type="button"
-                  aria-label={t("取消归档", locale)}
-                  title={t("取消归档", locale)}
-                  onClick={() =>
-                    void useAgentStore.getState().setSessionArchived(session.id, false)
-                  }
-                  className={ROW_ACTION}
-                >
-                  <ArchiveRestoreIcon className="size-3.5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label={t("归档聊天", locale)}
-                  title={t("归档聊天", locale)}
-                  onClick={() => void useAgentStore.getState().setSessionArchived(session.id, true)}
-                  className={ROW_ACTION}
-                >
-                  <ArchiveIcon className="size-3.5" />
-                </button>
-              )}
+              <IconButton
+                size="icon-xs"
+                label={t(session.archived ? "取消归档" : "归档聊天", locale)}
+                onClick={() =>
+                  void useAgentStore.getState().setSessionArchived(session.id, !session.archived)
+                }
+                className={cn(
+                  "text-muted-foreground",
+                  pinned && "invisible group-hover:visible group-has-[:focus-visible]:visible",
+                )}
+              >
+                {session.archived ? (
+                  <ArchiveRestoreIcon aria-hidden="true" />
+                ) : (
+                  <ArchiveIcon aria-hidden="true" />
+                )}
+              </IconButton>
             </div>
           </div>
         }

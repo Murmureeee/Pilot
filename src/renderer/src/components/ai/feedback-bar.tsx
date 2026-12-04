@@ -4,7 +4,7 @@ import { CheckIcon, CircleAlertIcon, XIcon } from "lucide-react";
 import { Toast } from "radix-ui";
 import type { JSX } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { dismissFeedback, useFeedback } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 
@@ -42,9 +42,9 @@ export function FeedbackBar(): JSX.Element | null {
           </div>
         </div>
         <Toast.Close asChild>
-          <Button variant="ghost" size="icon-xs" aria-label={close} title={close}>
+          <IconButton size="icon-xs" label={close}>
             <XIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
         </Toast.Close>
       </Toast.Root>
       <Toast.Viewport

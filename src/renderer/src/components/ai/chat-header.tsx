@@ -18,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { useProjectGitHead } from "@renderer/hooks/use-project-git-head";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { selectActiveSession, selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
@@ -87,12 +88,10 @@ function SessionMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button ref={trigger} variant="ghost" size="icon-sm" aria-label={label} title={label} />
-          }
-        >
-          <EllipsisIcon />
+        <DropdownMenuTrigger asChild>
+          <IconButton ref={trigger} label={label} side="bottom">
+            <EllipsisIcon aria-hidden="true" />
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>

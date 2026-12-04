@@ -5,6 +5,7 @@ import { useMemo, useState, type JSX } from "react";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
 import { SessionDeleteDialog } from "@renderer/components/ai/session-delete-dialog";
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { relativeTime } from "@renderer/lib/relative-time";
@@ -78,16 +79,13 @@ export function ArchivedSettings(): JSX.Element {
               >
                 {t("取消归档", locale)}
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("永久删除", locale)}
-                title={t("永久删除", locale)}
+              <IconButton
+                label={t("永久删除", locale)}
                 className="text-muted-foreground hover:text-destructive"
                 onClick={() => setDeleteTarget(session)}
               >
-                <TrashIcon />
-              </Button>
+                <TrashIcon aria-hidden="true" />
+              </IconButton>
             </div>
           </div>
         ))}

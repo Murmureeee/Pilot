@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { openWorkbenchSettings } from "@renderer/hooks/use-workbench-commands";
 import {
@@ -115,19 +115,17 @@ export function SettingsNav(): JSX.Element {
           className="h-8 pr-8 pl-8 text-[13px] [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon-xs"
             className="absolute top-1/2 right-1 -translate-y-1/2"
-            aria-label={t("清除搜索", locale)}
-            title={t("清除搜索", locale)}
+            label={t("清除搜索", locale)}
             onClick={() => {
               setQuery("");
               input.current?.focus();
             }}
           >
             <XIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
         )}
       </div>
       <div className="flex flex-col gap-3.5">

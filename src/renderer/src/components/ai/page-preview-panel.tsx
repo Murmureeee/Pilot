@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -194,17 +195,14 @@ export function PagePreviewPanel({
               {t("打开页面", locale)}
             </Button>
             {opened && (
-              <Button
-                type="button"
-                variant="ghost"
+              <IconButton
                 size="icon"
-                aria-label={t("重新加载页面", locale)}
-                title={t("重新加载页面", locale)}
+                label={t("重新加载页面", locale)}
                 disabled={loading || opening}
                 onClick={() => view.current?.reload()}
               >
                 <RotateCwIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
             )}
           </div>
           {openError && (
@@ -226,13 +224,10 @@ export function PagePreviewPanel({
             </Button>
             {messages && (
               <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<Button variant="ghost" size="icon-sm" />}
-                  aria-label={t("更多操作", locale)}
-                  title={t("更多操作", locale)}
-                  disabled={sending || !canEdit}
-                >
-                  <EllipsisIcon aria-hidden="true" />
+                <DropdownMenuTrigger asChild disabled={sending || !canEdit}>
+                  <IconButton label={t("更多操作", locale)}>
+                    <EllipsisIcon aria-hidden="true" />
+                  </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => void append(false)}>

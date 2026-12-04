@@ -21,7 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { REVIEW_PANEL_ID, REVIEW_SHORTCUTS, REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
@@ -154,27 +154,26 @@ export function ReviewToggle({ open }: { open: boolean }): JSX.Element {
   const label = t(open ? "隐藏标签页" : "显示标签页", locale);
   const Icon = open ? PanelRightCloseIcon : PanelRightOpenIcon;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          id={REVIEW_TRIGGER_ID}
-          size="icon-sm"
-          variant={open ? "secondary" : "ghost"}
-          aria-label={label}
-          aria-expanded={open}
-          aria-keyshortcuts="Control+Shift+B Meta+Shift+B"
-          aria-controls={open ? REVIEW_PANEL_ID : undefined}
-          onClick={(event) => activateReview(undefined, event.currentTarget)}
-        >
-          <Icon aria-hidden="true" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" align="end">
-        {label}
-        <kbd data-slot="kbd" className="bg-background/15 px-1.5 font-mono text-xs">
-          {REVIEW_SHORTCUTS.toggle.keys}
-        </kbd>
-      </TooltipContent>
-    </Tooltip>
+    <IconButton
+      id={REVIEW_TRIGGER_ID}
+      variant={open ? "secondary" : "ghost"}
+      label={label}
+      side="bottom"
+      align="end"
+      tooltip={
+        <>
+          {label}
+          <kbd data-slot="kbd" className="bg-background/15 px-1.5 font-mono text-xs">
+            {REVIEW_SHORTCUTS.toggle.keys}
+          </kbd>
+        </>
+      }
+      aria-expanded={open}
+      aria-keyshortcuts="Control+Shift+B Meta+Shift+B"
+      aria-controls={open ? REVIEW_PANEL_ID : undefined}
+      onClick={(event) => activateReview(undefined, event.currentTarget)}
+    >
+      <Icon aria-hidden="true" />
+    </IconButton>
   );
 }

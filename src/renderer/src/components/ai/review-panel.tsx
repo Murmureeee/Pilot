@@ -30,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
@@ -61,9 +62,9 @@ function ReviewStart({ onOpen }: { onOpen(tab: ReviewTab): void }): JSX.Element 
           <h2 className="text-xs font-medium text-muted-foreground">{t("打开", locale)}</h2>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={more} title={more}>
+              <IconButton label={more}>
                 <EllipsisIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-40">
               <DropdownMenuGroup>
@@ -319,15 +320,9 @@ export function ReviewPanel({
         >
           <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/65 px-2">
             {overlay && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={backLabel}
-                title={backLabel}
-                onClick={closeReview}
-              >
+              <IconButton label={backLabel} side="bottom" onClick={closeReview}>
                 <ArrowLeftIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
             )}
             <TabsList
               ref={tabList}
@@ -366,11 +361,10 @@ export function ReviewPanel({
                       )}
                     </TabsTrigger>
                     {!(value === "start" && tabs.length === 1) && (
-                      <Button
-                        variant="ghost"
+                      <IconButton
                         size="icon-xs"
-                        aria-label={dismiss}
-                        title={dismiss}
+                        label={dismiss}
+                        side="bottom"
                         data-review-close-tab={value}
                         tabIndex={active ? 0 : -1}
                         className={cn(
@@ -381,31 +375,23 @@ export function ReviewPanel({
                         onClick={() => closeTab(value)}
                       >
                         <XIcon aria-hidden="true" />
-                      </Button>
+                      </IconButton>
                     )}
                   </div>
                 );
               })}
             </TabsList>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("新标签页", locale)}
-              title={t("新标签页", locale)}
+            <IconButton
+              label={t("新标签页", locale)}
+              side="bottom"
               data-review-new-tab
               onClick={() => openTab("start")}
             >
               <PlusIcon aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={closeLabel}
-              title={closeLabel}
-              onClick={closeReview}
-            >
+            </IconButton>
+            <IconButton label={closeLabel} side="bottom" onClick={closeReview}>
               <PanelRightCloseIcon aria-hidden="true" />
-            </Button>
+            </IconButton>
           </header>
           {feedback}
           {tabs.map((value) => (

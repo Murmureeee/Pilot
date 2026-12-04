@@ -11,6 +11,7 @@ import { Popover, Slider, Toolbar } from "radix-ui";
 import { useEffect, useId, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { COMPOSER_MODEL_OPTION_CLASS } from "@renderer/lib/constants";
 import { displayProviderName, t, useLocale } from "@renderer/lib/i18n";
 import { levelLabel } from "@renderer/lib/thinking-level";
@@ -184,17 +185,13 @@ export function ComposerModelControls({
           {choosingModel ? (
             <>
               <div className="flex shrink-0 items-center gap-1.5 border-b border-border/70 bg-muted/45 px-2 py-1.5">
-                <Button
+                <IconButton
                   ref={backButton}
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("返回当前模型", locale)}
-                  title={t("返回当前模型", locale)}
+                  label={t("返回当前模型", locale)}
                   onClick={returnToThinking}
                 >
                   <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
-                </Button>
+                </IconButton>
                 <div className="min-w-0">
                   <h2 id={popupTitle} className="text-xs font-medium">
                     {modelTitle}
@@ -330,18 +327,15 @@ export function ComposerModelControls({
                   </span>
                 </Button>
                 {levels.length > 1 && (
-                  <Button
-                    type="button"
+                  <IconButton
                     size="icon-xs"
-                    variant="ghost"
                     className="col-start-3 justify-self-end text-muted-foreground"
-                    aria-label={t("恢复默认", locale)}
-                    title={t("恢复默认", locale)}
+                    label={t("恢复默认", locale)}
                     disabled={level === defaultLevel || saving}
                     onClick={() => commitLevel(defaultLevel)}
                   >
                     <RotateCcwIcon aria-hidden="true" />
-                  </Button>
+                  </IconButton>
                 )}
               </div>
               {canConfigureThinking && (

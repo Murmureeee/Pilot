@@ -25,6 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import {
   Select,
@@ -447,14 +448,12 @@ export function McpSettings({
                           />
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
+                              <IconButton
                                 disabled={busy}
-                                aria-label={t("{0} 的操作", locale, [server.name])}
+                                label={t("{0} 的操作", locale, [server.name])}
                               >
                                 <EllipsisIcon aria-hidden="true" />
-                              </Button>
+                              </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuGroup>

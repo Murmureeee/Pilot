@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { EXTERNAL_IMPORT_OPTIONS, IMPORT_SOURCE_LABELS } from "@renderer/lib/constants";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { importSummary } from "@renderer/lib/import-summary";
@@ -272,16 +273,13 @@ export function ExternalImportDialog({
               {t("仅用户配置", locale)}
             </Button>
           )}
-          <Button
-            size="icon-sm"
-            variant="ghost"
+          <IconButton
             disabled={locked || scanning}
-            aria-label={t("重新扫描", locale)}
-            title={t("重新扫描", locale)}
+            label={t("重新扫描", locale)}
             onClick={() => rescan(project)}
           >
-            <RotateCwIcon />
-          </Button>
+            <RotateCwIcon aria-hidden="true" />
+          </IconButton>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain rounded-xl border bg-muted/20 p-2">
           {scanning && (

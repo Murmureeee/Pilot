@@ -10,6 +10,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { WorkspaceReferenceLoad, WorkspaceReferenceTab } from "@renderer/lib/types";
@@ -141,11 +142,8 @@ function WorkspaceReferencePreviewPanel({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ReviewObjectHeader className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={backLabel}
-          title={backLabel}
+        <IconButton
+          label={backLabel}
           onClick={() => {
             if (!parent) return onBack();
             setTrail({
@@ -157,7 +155,7 @@ function WorkspaceReferencePreviewPanel({
           }}
         >
           <ArrowLeftIcon aria-hidden="true" />
-        </Button>
+        </IconButton>
         <h2
           ref={heading}
           tabIndex={-1}
@@ -170,11 +168,8 @@ function WorkspaceReferencePreviewPanel({
         {preview?.kind === "file" && (
           <div className="flex shrink-0 gap-1">
             {onAppendFile && workingDirectory && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("加入消息草稿", locale)}
-                title={t("加入消息草稿", locale)}
+              <IconButton
+                label={t("加入消息草稿", locale)}
                 onClick={() =>
                   onAppendFile({
                     type: "file",
@@ -185,7 +180,7 @@ function WorkspaceReferencePreviewPanel({
                 }
               >
                 <AtSignIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
             )}
             <Button
               variant="ghost"

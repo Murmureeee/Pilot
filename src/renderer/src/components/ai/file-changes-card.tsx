@@ -3,6 +3,7 @@ import { ChevronDownIcon, FileDiffIcon, Undo2Icon } from "lucide-react";
 import { useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import {
   Trace,
   TraceCollapsible,
@@ -86,16 +87,15 @@ export function FileChangesCard({
                   change.stats && <DiffStats stats={change.stats} />
                 )}
                 {!change.reverted && change.stats && (
-                  <Button
-                    variant="ghost"
+                  <IconButton
                     size="icon-xs"
                     disabled={!sessionId || busy}
-                    aria-label={t("撤销 {0} 的变更", locale, [change.path])}
-                    title={t("撤销", locale)}
+                    label={t("撤销 {0} 的变更", locale, [change.path])}
+                    tooltip={t("撤销", locale)}
                     onClick={(event) => show(event.currentTarget, change.id, true)}
                   >
                     <Undo2Icon aria-hidden="true" />
-                  </Button>
+                  </IconButton>
                 )}
               </li>
             ))}
