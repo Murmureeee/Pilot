@@ -705,7 +705,9 @@ export function Composer({
   const retry = status === "streaming" ? ownRun?.retry : undefined;
   const runNotice =
     noticeRun?.status === "waiting_approval"
-      ? "同一工作区的会话「{0}」等待审批。"
+      ? noticeRun.approvalKind === "question"
+        ? "同一工作区的会话「{0}」等待回答。"
+        : "同一工作区的会话「{0}」等待审批。"
       : noticeRun?.status === "stopping"
         ? "同一工作区的会话「{0}」正在停止。"
         : "同一工作区的会话「{0}」正在运行。";

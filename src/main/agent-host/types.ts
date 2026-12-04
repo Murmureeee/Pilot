@@ -1,5 +1,11 @@
 // @env node
-import type { Agent, AgentMessage, AgentTool, StreamFn } from "@earendil-works/pi-agent-core";
+import type {
+  Agent,
+  AgentMessage,
+  AgentTool,
+  AgentToolResult,
+  StreamFn,
+} from "@earendil-works/pi-agent-core";
 import type {
   Api,
   AssistantMessage,
@@ -21,6 +27,7 @@ import type {
   PermissionDecision,
   PermissionFilePreview,
   PermissionRequest,
+  QuestionRequest,
   ProjectInstructionSource,
   SessionInstructionSources,
   ScopedProjectInstructionSource,
@@ -224,6 +231,12 @@ export interface SavedCompaction extends ContextCompaction {
   trimBefore: number;
   toolOutputLimit: number;
   usage?: Snapshot["usage"];
+}
+
+export interface PendingQuestion {
+  request: QuestionRequest;
+  resolve(result: AgentToolResult): void;
+  reject(error: Error): void;
 }
 
 export interface RunCheckpoint {

@@ -257,6 +257,7 @@ it("plans with read-only tools, restores the edited plan after restart, and exec
       "grep",
       "update_plan",
       "propose_plan",
+      "ask_question",
       "run_subtask",
     ]);
     expect(request.system).toContain("Pilot is in Plan Mode");

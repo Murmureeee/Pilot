@@ -240,6 +240,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.settingsMcpOAuthSignOut]: [{ id: sessionId, revision: "a".repeat(64) }],
   [IPC.settingsMcpRemove]: [sessionId],
   [IPC.toolPermissionRespond]: [run, sessionId, "once"],
+  [IPC.toolQuestionRespond]: [run, sessionId, { kind: "text", text: "Use the short version" }],
   [IPC.toolProjectTrustRespond]: [run, sessionId, "trust"],
 };
 
@@ -489,6 +490,9 @@ describe("IPC argument validation", () => {
 
   it.each([
     [IPC.toolPermissionRespond, [run, sessionId, "later"]],
+    [IPC.toolQuestionRespond, [run, sessionId, { kind: "option", optionId: "" }]],
+    [IPC.toolQuestionRespond, [run, sessionId, { kind: "skip", text: "unexpected" }]],
+    [IPC.toolQuestionRespond, [run, "stale", { kind: "skip" }]],
     [IPC.agentAbort, [{ sessionId }]],
     [IPC.agentResume, [{ sessionId, runId: "other" }]],
     [IPC.agentClearQueue, [{ ...run, runId: "stale" }]],

@@ -1,5 +1,5 @@
 // @env node
-import { RUN_SUBTASK_TOOL_NAME } from "../../../shared/constants";
+import { ASK_QUESTION_TOOL_NAME, RUN_SUBTASK_TOOL_NAME } from "../../../shared/constants";
 import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "../../../shared/web";
 
 export const PLAN_TOOL_NAME = "update_plan";
@@ -31,4 +31,5 @@ export const TOOL_LABELS: Readonly<Record<string, string>> = {
   [PROPOSE_PLAN_TOOL_NAME]: "提交计划",
   [PROPOSE_MEMORY_TOOL_NAME]: "建议记忆",
   [RUN_SUBTASK_TOOL_NAME]: "子任务",
+  [ASK_QUESTION_TOOL_NAME]: "询问用户",
 };

@@ -52,7 +52,7 @@ export function ChatFindBar({
           before.getClientRects().length
             ? before
             : document.querySelector<HTMLElement>(
-                "main :is([data-permission-card], [data-plan-review], [data-composer-editor])",
+                "main :is([data-composer-request], [data-composer-editor])",
               );
         restore?.focus({ preventScroll: true });
       });

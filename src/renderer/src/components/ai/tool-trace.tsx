@@ -6,6 +6,7 @@ import {
   LayersIcon,
   LoaderCircleIcon,
   ListTreeIcon,
+  MessageCircleQuestionIcon,
   PlugIcon,
   SearchIcon,
   TerminalIcon,
@@ -32,7 +33,12 @@ import { parseToolFailure, stackDisplayPath } from "@renderer/lib/tool-trace";
 import type { ToolFailure } from "@renderer/lib/types";
 import { selectCurrentRun, selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { showFileChanges } from "@renderer/stores/review";
-import { HOOK_TRACE_TOOL, RUN_SUBTASK_TOOL_NAME, TURN_HOOK_TRACE_TOOL } from "@shared/constants";
+import {
+  ASK_QUESTION_TOOL_NAME,
+  HOOK_TRACE_TOOL,
+  RUN_SUBTASK_TOOL_NAME,
+  TURN_HOOK_TRACE_TOOL,
+} from "@shared/constants";
 import type { FileChangeSummary, SubtaskTrace, TranscriptLocation, UiPart } from "@shared/contract";
 import { toolInput } from "@shared/tool-input";
 import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL, isWebTool } from "@shared/web";
@@ -50,6 +56,7 @@ const TOOL_ICONS = {
   edit_file: FilePenLineIcon,
   glob: SearchIcon,
   grep: SearchIcon,
+  [ASK_QUESTION_TOOL_NAME]: MessageCircleQuestionIcon,
   [WEB_FETCH_TOOL]: GlobeIcon,
   [WEB_SEARCH_TOOL]: SearchIcon,
   [RUN_SUBTASK_TOOL_NAME]: ListTreeIcon,
@@ -331,7 +338,12 @@ export function ToolTrace({
   const locale = useLocale();
   const [open, setOpen] = useState<boolean | null>(null);
   const input = useMemo(() => toolInput(part.inputSummary), [part.inputSummary]);
-  const resultText = part.subtask?.conclusion ?? part.output;
+  const question = part.toolName === ASK_QUESTION_TOOL_NAME;
+  const rawResult = part.subtask?.conclusion ?? part.output;
+  const resultText =
+    question && (rawResult === "用户已跳过问题。" || rawResult === "提问已中断。")
+      ? t(rawResult, locale)
+      : rawResult;
   const output = resultText?.trim() && resultText !== "(无输出)" ? resultText : undefined;
   const failureText =
     part.state === "error"

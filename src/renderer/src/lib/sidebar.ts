@@ -11,7 +11,8 @@ export function sessionRowStatus(
   failedRun: FailedRun | null = null,
 ): SessionRowStatus | null {
   if (activeRun?.sessionId === session.id) {
-    if (activeRun.status === "waiting_approval") return "approval";
+    if (activeRun.status === "waiting_approval")
+      return activeRun.approvalKind === "question" ? "question" : "approval";
     return activeRun.status === "stopping" ? "stopping" : "running";
   }
   if (failedRun?.sessionId === session.id || session.lastRunResult === "failed") return "failed";

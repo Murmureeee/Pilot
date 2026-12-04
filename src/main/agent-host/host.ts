@@ -39,6 +39,7 @@ import type {
   MessageBranchAction,
   MessageRollbackPreview,
   PermissionDecision,
+  QuestionResponse,
   PlanDecision,
   PromptInput,
   PromptMention,
@@ -127,6 +128,7 @@ import type {
   RecordedFileChange,
 } from "../workspace/types";
 import {
+  QUESTION_EXPIRED,
   APPROVED_PLAN_INSTRUCTIONS,
   PROJECT_INSTRUCTION_PRIORITY,
   SKILL_CATALOG_INSTRUCTIONS,
@@ -263,6 +265,12 @@ export class AgentHost {
 
   respondPermission(ref: RunRef, requestId: string, decision: PermissionDecision): void {
     this.selectedRun(ref)?.respondPermission(requestId, decision);
+  }
+
+  respondQuestion(ref: RunRef, requestId: string, response: QuestionResponse): void {
+    const run = this.selectedRun(ref);
+    if (!run) throw new Error(QUESTION_EXPIRED);
+    run.respondQuestion(requestId, response);
   }
 
   respondNotificationPermission(
@@ -2088,6 +2096,7 @@ export class AgentHost {
       failedRun: this.sessionId ? (failedRunOf(this.sessionId, checkpoint) ?? null) : null,
       pendingPermissions: ownRun?.pendingPermissions ?? [],
       pendingProjectTrust: ownRun?.pendingProjectTrust ?? null,
+      pendingQuestion: ownRun?.pendingQuestion ?? null,
       error: view?.error ?? null,
       settings,
       sessionStorageUpgrade: this.deps.store.storageUpgrade(),

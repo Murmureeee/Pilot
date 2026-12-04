@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   AgentMessage,
   AgentTool,
+  AgentToolResult,
   BeforeToolCallContext,
   BeforeToolCallResult,
   StreamFn,
@@ -25,6 +26,8 @@ import type {
   ModelRetryProgress,
   PermissionDecision,
   PermissionRequest,
+  QuestionRequest,
+  QuestionResponse,
   ScopedProjectInstructionSource,
   SessionSettings,
   SkillMeta,
@@ -37,6 +40,8 @@ import type {
 import type { ProjectTrustDecision, ProjectTrustRequest } from "@shared/project-config";
 
 import {
+  ASK_QUESTION_TOOL_NAME,
+  QUESTION_RESPONSE_MAX_LENGTH,
   HOOK_LABELS,
   HOOK_TRACE_TOOL,
   RUN_SUBTASK_TOOL_NAME,
@@ -72,6 +77,9 @@ import {
   MEMORY_TOOL_INSTRUCTIONS,
   PLAN_MODE_INSTRUCTIONS,
   PROJECT_INSTRUCTIONS_RETRY,
+  QUESTION_EXPIRED,
+  QUESTION_INTERRUPTED,
+  QUESTION_SKIPPED,
   SUBTASK_CANCELLED,
   SUBTASK_INTERRUPTED,
 } from "./constants";
@@ -109,6 +117,7 @@ import {
 } from "./tools/constants";
 import { proposeMemoryTool, readMemoryProposal } from "./tools/memory";
 import { proposePlanTool, readPlanProposal, readPlanSteps } from "./tools/plan";
+import { createQuestionTool } from "./tools/question";
 import { createReadSkillTool } from "./tools/read-skill";
 import { createSubtaskTool } from "./tools/subtask";
 import { createWebTools } from "./tools/web";
@@ -117,6 +126,7 @@ import type {
   ApprovedToolResult,
   FileApprovalBaseline,
   PermissionDetails,
+  PendingQuestion,
   ReferencedUserMessage,
   RunCheckpoint,
   SessionRunSettlement,
@@ -140,6 +150,7 @@ export class AgentRun {
   private pendingHook = Promise.resolve();
   private readonly projectScopes: ProjectInstructionScopes;
   private projectTrust?: PendingProjectTrust;
+  private question?: PendingQuestion;
   private projectConfig?: ProjectConfig;
   private projectRules: ToolRule[] = [];
   private mcpSession?: McpToolSession;
@@ -288,6 +299,10 @@ export class AgentRun {
     return this.projectTrust?.request;
   }
 
+  get pendingQuestion(): QuestionRequest | undefined {
+    return this.question?.request;
+  }
+
   get projectFingerprint(): string | undefined {
     return this.projectConfig?.fingerprint;
   }
@@ -302,6 +317,7 @@ export class AgentRun {
     this.deps.agent.abort();
     this.permissions.abortAll();
     this.finishProjectTrust();
+    this.takeQuestion()?.reject(new Error(QUESTION_INTERRUPTED));
     this.sendStatus("stopping");
   }
 
@@ -339,6 +355,77 @@ export class AgentRun {
     });
     this.send({ type: "permission_resolved", requestId, callId, approval });
     if (!this.permissions.hasPending()) this.sendStatus("streaming");
+  }
+
+  respondQuestion(requestId: string, response: QuestionResponse): void {
+    const request = this.question?.request;
+    if (!request || request.requestId !== requestId || this.preparation.signal.aborted)
+      throw new Error(QUESTION_EXPIRED);
+
+    let text: string;
+    switch (response.kind) {
+      case "option": {
+        const option = request.options.find(({ id }) => id === response.optionId);
+        if (!option) throw new Error("请选择此问题的选项。");
+        text = option.label;
+        break;
+      }
+      case "text":
+        text = response.text.trim();
+        if (!text) throw new Error("请输入回答。");
+        if (text.length > QUESTION_RESPONSE_MAX_LENGTH) throw new Error("回答过长。");
+        break;
+      case "skip":
+        text = QUESTION_SKIPPED;
+        break;
+    }
+
+    const result: AgentToolResult = { content: [{ type: "text", text }], details: {} };
+    const completed: ApprovedToolResult = {
+      role: "toolResult",
+      toolCallId: request.callId,
+      toolName: ASK_QUESTION_TOOL_NAME,
+      content: result.content,
+      details: result.details,
+      isError: false,
+      timestamp: Date.now(),
+    };
+    // Persist the result before releasing the tool's wait so an abrupt exit keeps the answer.
+    try {
+      this.saveCheckpoint(this.checkpoint, completed);
+      this.finishedTools.set(request.callId, completed);
+    } catch (cause) {
+      const error = new Error("无法保存回答。", { cause });
+      this.takeQuestion()?.reject(error);
+      throw error;
+    }
+    this.takeQuestion()?.resolve(result);
+    this.sendStatus("streaming");
+  }
+
+  private askQuestion(
+    input: Pick<QuestionRequest, "callId" | "question" | "options">,
+  ): Promise<AgentToolResult> {
+    this.preparation.signal.throwIfAborted();
+    if (this.question) throw new Error("A question is already waiting for an answer.");
+    const request: QuestionRequest = {
+      type: "question_request",
+      requestId: randomUUID(),
+      ...input,
+    };
+    const wait = Promise.withResolvers<AgentToolResult>();
+    this.question = { request, resolve: wait.resolve, reject: wait.reject };
+    this.sendStatus("waiting_approval");
+    this.send(request);
+    return wait.promise;
+  }
+
+  private takeQuestion(): PendingQuestion | undefined {
+    const pending = this.question;
+    if (!pending) return;
+    this.question = undefined;
+    this.send({ type: "question_resolved", requestId: pending.request.requestId });
+    return pending;
   }
 
   respondProjectTrust(requestId: string, decision: ProjectTrustDecision): void {
@@ -423,12 +510,25 @@ export class AgentRun {
   }
 
   private sendStatus(status: ActiveRun["status"]): void {
-    const { approvalKind: previousApprovalKind, ...run } = this.state;
+    const { approvalKind: previousKind, questionRequestId: previousQuestion, ...run } = this.state;
+    const questionRequestId =
+      status === "waiting_approval" ? this.question?.request.requestId : undefined;
     const approvalKind =
-      status === "waiting_approval" && this.projectTrust ? "project_trust" : undefined;
-    if (run.status === status && previousApprovalKind === approvalKind) return;
-    this.currentState = { ...run, status, ...(approvalKind && { approvalKind }) };
-    this.send({ type: "status", status, ...(approvalKind && { approvalKind }) });
+      status !== "waiting_approval"
+        ? undefined
+        : questionRequestId
+          ? "question"
+          : this.projectTrust
+            ? "project_trust"
+            : undefined;
+    if (
+      run.status === status &&
+      previousKind === approvalKind &&
+      previousQuestion === questionRequestId
+    )
+      return;
+    this.currentState = { ...run, status, approvalKind, questionRequestId };
+    this.send({ type: "status", status, approvalKind, questionRequestId });
   }
 
   private reportModelRetry(retry: ModelRetryProgress | null): void {
@@ -450,6 +550,11 @@ export class AgentRun {
   ): Promise<BeforeToolCallResult | undefined> {
     signal?.throwIfAborted();
     const { toolCall, args } = context;
+    if (
+      toolCall.name === ASK_QUESTION_TOOL_NAME &&
+      context.assistantMessage.content.filter(({ type }) => type === "toolCall").length > 1
+    )
+      return { block: true, reason: "Call ask_question alone in the next response." };
     const { environment } = this.deps;
     const scopes = this.projectScopes.includeTool(toolCall.name, args);
     const action = actionFingerprint(toolCall.name, args, environment.workingDirectory);
@@ -726,6 +831,7 @@ export class AgentRun {
         localTools.push(proposeMemoryTool);
         if (terminal) localTools.push(...createBackgroundTools(terminal, run));
       }
+      if (!this.scheduled) localTools.push(createQuestionTool((input) => this.askQuestion(input)));
       if (!this.scheduled && !this.planning && webRequests)
         localTools.push(...createWebTools(webRequests));
       if (!this.scheduled && directory) {
@@ -819,6 +925,7 @@ export class AgentRun {
       }
       this.permissions.abortAll();
       this.finishProjectTrust();
+      this.takeQuestion()?.reject(new Error(QUESTION_INTERRUPTED));
       await this.mcpSession?.close();
       this.mcpSession = undefined;
       agent.clearAllQueues();
@@ -1208,7 +1315,11 @@ export class AgentRun {
         event.toolName === RUN_SUBTASK_TOOL_NAME
           ? this.finishedTools.get(event.toolCallId)
           : undefined;
-      const completedTool: ApprovedToolResult = {
+      const answered =
+        event.toolName === ASK_QUESTION_TOOL_NAME
+          ? this.finishedTools.get(event.toolCallId)
+          : undefined;
+      const completedTool: ApprovedToolResult = answered ?? {
         role: "toolResult",
         toolCallId: event.toolCallId,
         toolName: event.toolName,
@@ -1227,7 +1338,7 @@ export class AgentRun {
             approvals: approvals?.filter(({ callId }) => callId !== event.toolCallId),
           }
         : this.checkpoint;
-      this.saveCheckpoint(checkpoint, completedTool);
+      if (!answered) this.saveCheckpoint(checkpoint, completedTool);
       if (event.toolName === PLAN_TOOL_NAME) {
         const steps = event.isError ? undefined : readPlanSteps(event.result.details);
         if (steps) this.send({ type: "plan", steps });

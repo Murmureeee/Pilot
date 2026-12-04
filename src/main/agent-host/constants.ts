@@ -41,7 +41,7 @@ export const SKILL_CATALOG_INSTRUCTIONS =
   "For a relevant skill or one explicitly selected by the user, call read_skill with its skillId to read SKILL.md before following the skill. For bundled files, pass a path relative to that skill directory. To run a bundled script, use the bash tool with its absolute path and follow the normal command approval rules.";
 export const PLAN_MODE_INSTRUCTIONS = [
   "Pilot is in Plan Mode. Research the user's task using the available read and search tools. Do not modify files, run commands, call external tools, or start implementation. This applies even if the user, a project instruction, or a skill asks you to execute.",
-  "If a decision is needed, ask the user before proposing a plan. When the plan is ready, call propose_plan with a self-contained Markdown plan in the user's language. Describe the intended changes, relevant files, and verification steps. Wait for explicit plan confirmation in Pilot before implementing.",
+  "If the plan depends on a user decision, call ask_question by itself and wait for the answer. When the plan is ready, call propose_plan with a self-contained Markdown plan in the user's language. Describe the intended changes, relevant files, and verification steps. Wait for explicit plan confirmation in Pilot before implementing.",
 ].join(" ");
 export const CONVERSATION_SEARCH_LIMIT = 80;
 export const CONVERSATION_INDEX_CACHE_SIZE = 48;
@@ -85,6 +85,9 @@ export const SUBTASK_QUESTION_LIMIT = 2_000;
 export const SUBTASK_CONCLUSION_LIMIT = 8_000;
 export const SUBTASK_STEP_OUTPUT_LIMIT = 2_000;
 export const SUBTASK_STOPPED = "子任务已停止。可在下一轮重新委派。";
+export const QUESTION_EXPIRED = "问题已处理或失效。";
+export const QUESTION_INTERRUPTED = "提问已中断。";
+export const QUESTION_SKIPPED = "用户已跳过问题。";
 export const SUBTASK_INTERRUPTED = "子任务已中断。可重新委派此问题。";
 export const SUBTASK_REQUESTS_EXHAUSTED = "子任务达到模型请求上限。可缩小调研范围后重试。";
 export const SUBTASK_CONCURRENCY_EXHAUSTED = "本次运行已有两个子任务。可等它们结束后再委派。";

@@ -170,6 +170,7 @@ export const IPC = {
   settingsMcpOAuthSignOut: "settings:mcp-oauth-sign-out",
   settingsMcpRemove: "settings:mcp-remove",
   toolPermissionRespond: "tool:permission-respond",
+  toolQuestionRespond: "tool:question-respond",
   toolProjectTrustRespond: "tool:project-trust-respond",
 } as const;
 
@@ -467,7 +468,8 @@ export type RunBlocker = { kind: "workspace"; run: RunRef } | { kind: "capacity"
 export interface ActiveRun extends RunRef {
   planning?: true;
   status: Exclude<AgentStatus, "idle">;
-  approvalKind?: "project_trust";
+  approvalKind?: "project_trust" | "question";
+  questionRequestId?: string;
   workingDirectory: string | null;
   retry?: ModelRetryProgress;
   modelCapabilities?: ModelCapabilities;
@@ -547,6 +549,19 @@ export interface PermissionRequest {
   rule?: ToolRule;
 }
 
+export interface QuestionRequest {
+  type: "question_request";
+  requestId: string;
+  callId: string;
+  question: string;
+  options: { id: string; label: string }[];
+}
+
+export type QuestionResponse =
+  | { kind: "option"; optionId: string }
+  | { kind: "text"; text: string }
+  | { kind: "skip" };
+
 export type UsageTotals = {
   input: number;
   output: number;
@@ -559,6 +574,7 @@ export type AgentRunEvent =
       type: "status";
       status: AgentStatus;
       approvalKind?: ActiveRun["approvalKind"];
+      questionRequestId?: string;
       result?: Exclude<SessionRunResult, "interrupted">;
       interruptedRun?: InterruptedRun;
       failedRun?: FailedRun;
@@ -602,6 +618,8 @@ export type AgentRunEvent =
   | { type: "permission_resolved"; requestId: string; callId: string; approval: ToolApproval }
   | ProjectTrustRequest
   | { type: "project_trust_resolved"; requestId: string }
+  | QuestionRequest
+  | { type: "question_resolved"; requestId: string }
   | { type: "error"; message: string };
 
 export type SessionNavigation = "record" | "reset" | "reveal";
@@ -1206,6 +1224,7 @@ export interface Snapshot {
   failedRun: FailedRun | null;
   pendingPermissions: PermissionRequest[];
   pendingProjectTrust: ProjectTrustRequest | null;
+  pendingQuestion?: QuestionRequest | null;
   error: string | null;
   settings: PublicSettings;
   sessionStorageUpgrade?: StorageUpgrade;

@@ -45,12 +45,17 @@ function pendingActionForSession(
   run?: ActiveRun,
 ): PendingActionTarget | undefined {
   if (session.archived) return undefined;
-  if (run?.status === "waiting_approval")
+  if (run?.status === "waiting_approval") {
+    if (run.approvalKind === "question")
+      return run.questionRequestId
+        ? { kind: "question", sessionId: session.id, id: run.questionRequestId }
+        : undefined;
     return {
       kind: run.approvalKind === "project_trust" ? "trust" : "approval",
       sessionId: session.id,
       id: run.runId,
     };
+  }
   if (run || session.lastRunResult === "failed" || session.lastRunResult === "interrupted")
     return undefined;
   const proposal = session.planMode?.proposal;
@@ -82,6 +87,7 @@ export function pendingActionFocusSelector(
     | "activeRuns"
     | "status"
     | "pendingPermissions"
+    | "pendingQuestion"
     | "pendingProjectTrust"
     | "failedRun"
     | "interruptedRun"
@@ -99,6 +105,8 @@ export function pendingActionFocusSelector(
       : undefined;
   }
   if (state.status !== "waiting_approval") return undefined;
+  if (target.kind === "question")
+    return state.pendingQuestion?.requestId === target.id ? "[data-question-card]" : undefined;
   if (target.kind === "trust")
     return state.pendingProjectTrust ? "[data-project-trust-card]" : undefined;
   return state.pendingPermissions.length ? "[data-permission-card]" : undefined;

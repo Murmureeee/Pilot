@@ -111,7 +111,7 @@ export interface ComposerShortcuts {
 }
 
 export interface PendingActionTarget {
-  kind: "approval" | "trust" | "plan";
+  kind: "approval" | "trust" | "question" | "plan";
   sessionId: string;
   id: string;
 }
@@ -194,8 +194,14 @@ export type ExtensionManagementTarget = { section: MarketplaceTab; id: string };
 
 export type SendKey = "enter" | "mod-enter";
 
+export interface QuestionDraft {
+  selection: string;
+  text: string;
+}
+
 export type SessionRowStatus =
   | "approval"
+  | "question"
   | "plan"
   | "running"
   | "stopping"

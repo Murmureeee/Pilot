@@ -388,6 +388,9 @@ export function registerAgentRoutes({
   handle(IPC.toolPermissionRespond, (_event, run, requestId, decision) =>
     host.respondPermission(run, requestId, decision),
   );
+  handle(IPC.toolQuestionRespond, (_event, run, requestId, response) =>
+    host.respondQuestion(run, requestId, response),
+  );
   handle(IPC.toolProjectTrustRespond, (_event, run, requestId, decision) =>
     host.respondProjectTrust(run, requestId, decision),
   );

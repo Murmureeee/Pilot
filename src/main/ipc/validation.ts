@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import {
+  QUESTION_RESPONSE_MAX_LENGTH,
   CONVERSATION_QUERY_LENGTH,
   EXECUTION_APPROVAL_MODES,
   GIT_BRANCH_NAME_LIMIT,
@@ -518,6 +519,18 @@ const inputs = {
     runRef,
     z.uuid(),
     z.enum(["once", "session", "global", "deny"]),
+  ]),
+  [IPC.toolQuestionRespond]: z.tuple([
+    runRef,
+    z.uuid(),
+    z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("option"), optionId: z.string().min(1).max(1) }),
+      z.strictObject({
+        kind: z.literal("text"),
+        text: z.string().max(QUESTION_RESPONSE_MAX_LENGTH),
+      }),
+      z.strictObject({ kind: z.literal("skip") }),
+    ]),
   ]),
   [IPC.toolProjectTrustRespond]: z.tuple([runRef, z.uuid(), z.enum(["trust", "skip"])]),
 } satisfies Record<IpcChannel, z.ZodType<unknown[]>>;

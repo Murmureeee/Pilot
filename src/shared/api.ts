@@ -43,6 +43,7 @@ import type {
   ModelCatalogEntry,
   OpenPathTarget,
   PermissionDecision,
+  QuestionResponse,
   PingRequest,
   PingResponse,
   PlanDecision,
@@ -379,6 +380,7 @@ export interface PiApi {
   testProvider(ref: string | ProviderInput): Promise<ProviderTestResult>;
   /** 对权限确认弹窗应答；requestId 来自 permission_request 事件 */
   permissionRespond(run: RunRef, requestId: string, decision: PermissionDecision): Promise<void>;
+  questionRespond(run: RunRef, requestId: string, response: QuestionResponse): Promise<void>;
   /** 对项目信任请求应答；requestId 来自 project_trust_request 事件 */
   projectTrustRespond(
     run: RunRef,

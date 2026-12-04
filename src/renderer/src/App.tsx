@@ -104,6 +104,7 @@ export default function App(): JSX.Element {
       state.composerId &&
       !state.pendingPermissions.length &&
       !state.pendingProjectTrust &&
+      !state.pendingQuestion &&
       !selectPlanReview(state),
     ),
   );
@@ -231,9 +232,7 @@ export default function App(): JSX.Element {
       )
         return;
       document
-        .querySelector<HTMLElement>(
-          "main :is([data-permission-card], [data-project-trust-card], [data-plan-review], [data-composer-editor])",
-        )
+        .querySelector<HTMLElement>("main :is([data-composer-request], [data-composer-editor])")
         ?.focus();
       const editor = composerShortcuts.current;
       if ("menu" in composerAction) editor?.openMenu(composerAction.menu);
@@ -263,9 +262,7 @@ export default function App(): JSX.Element {
       focusFrame = requestAnimationFrame(() => {
         const main = document.querySelector("main");
         const target =
-          main?.querySelector<HTMLElement>(
-            "[data-permission-card], [data-project-trust-card], [data-plan-review]",
-          ) ??
+          main?.querySelector<HTMLElement>("[data-composer-request]") ??
           main?.querySelector<HTMLElement>("[data-model-failure] button") ??
           main?.querySelector<HTMLElement>('[contenteditable="true"]') ??
           main;

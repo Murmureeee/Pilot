@@ -49,6 +49,7 @@ export const FEEDBACK_TIMEOUT_MS = 4000;
 
 export const SESSION_STATUS_LABELS: Record<SessionRowStatus, string> = {
   approval: "等待审批",
+  question: "等待回答",
   plan: "等待确认计划",
   running: "运行中",
   stopping: "正在停止",

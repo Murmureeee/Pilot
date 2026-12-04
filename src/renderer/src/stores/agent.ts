@@ -34,7 +34,13 @@ import { applyAgentEvent, initialAgentUiState, type AgentUiState } from "../adap
 import { showFeedback, showFeedbackError } from "../lib/feedback";
 import { currentLocale } from "../lib/i18n";
 import { initialNavState, moveNav, peekNav, pushNav, type NavState } from "../lib/nav";
-import type { ChatFind, MarketplaceTab, ProjectSelection, SettingsSection } from "../lib/types";
+import type {
+  ChatFind,
+  MarketplaceTab,
+  ProjectSelection,
+  QuestionDraft,
+  SettingsSection,
+} from "../lib/types";
 
 type View = "chat" | "settings";
 
@@ -44,6 +50,8 @@ interface AgentStore extends AgentUiState {
   composerId: string | null;
   composerDraft: ComposerDraft;
   draftImages: ImageAttachment[];
+  questionDrafts: Record<string, QuestionDraft>;
+  setQuestionDraft(requestId: string, draft: QuestionDraft): void;
   draftSettings: SessionSettings;
   draftWorkingDirectory: string | null;
   worktree?: ManagedWorktree;
@@ -256,7 +264,16 @@ function sessionSnapshot(
     steerCount: snapshot.steerCount,
     pendingPermissions: snapshot.pendingPermissions,
     pendingProjectTrust: snapshot.pendingProjectTrust,
+    pendingQuestion: snapshot.pendingQuestion ?? null,
   };
+}
+
+function retainQuestionDrafts(
+  drafts: Record<string, QuestionDraft>,
+  runs: ActiveRun[],
+): Record<string, QuestionDraft> {
+  const pending = new Set(runs.map((run) => run.questionRequestId));
+  return Object.fromEntries(Object.entries(drafts).filter(([id]) => pending.has(id)));
 }
 
 export const useAgentStore = create<AgentStore>((set, get) => ({
@@ -265,6 +282,13 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   composerId: null,
   composerDraft: [],
   draftImages: [],
+  questionDrafts: {},
+  setQuestionDraft: (requestId, draft) =>
+    set((state) =>
+      state.pendingQuestion?.requestId === requestId
+        ? { questionDrafts: { ...state.questionDrafts, [requestId]: draft } }
+        : state,
+    ),
   draftSettings: {},
   draftWorkingDirectory: null,
   worktreeArchiveSession: null,
@@ -322,6 +346,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           }
           return {
             ...sessionSnapshot(snapshot, state),
+            questionDrafts: retainQuestionDrafts(state.questionDrafts, snapshot.activeRuns),
             chatFind: state.chatFind?.sessionId === snapshot.sessionId ? state.chatFind : null,
             nav,
             projectError: null,
@@ -331,6 +356,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           };
         }
         const next = applyAgentEvent(state, event);
+        if (
+          event.type === "question_resolved" &&
+          Object.hasOwn(state.questionDrafts, event.requestId)
+        ) {
+          const { [event.requestId]: _resolved, ...questionDrafts } = state.questionDrafts;
+          return { ...next, questionDrafts };
+        }
+        if (
+          event.type === "status" &&
+          next.activeRuns !== state.activeRuns &&
+          Object.keys(state.questionDrafts).length
+        )
+          return {
+            ...next,
+            questionDrafts: retainQuestionDrafts(state.questionDrafts, next.activeRuns),
+          };
         return event.type === "sessions" && next.sessionId && next.sessionId !== state.sessionId
           ? { ...next, nav: pushNav(state.nav, next.sessionId) }
           : next;
