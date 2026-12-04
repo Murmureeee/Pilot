@@ -135,7 +135,7 @@ describe("model catalog (FR-5.2)", () => {
     expect(entry.contextWindow).toBeUndefined();
     expect(automaticModelCapabilities(responsesCfg, entry)).toMatchObject({
       contextWindowSource: "estimated",
-      supportsThinking: false,
+      supportsThinking: true,
     });
     const known = automaticModelCapabilities(responsesCfg, {
       id: "vendor/gpt-6.1-terra",
@@ -209,6 +209,38 @@ describe("model catalog (FR-5.2)", () => {
     });
     const { model } = resolveModel({ ...cfg, models }, "fixture-key");
     expect(selectModelThinkingLevel(model, ["medium", "max"], "max")).toBe("max");
+  });
+
+  it("uses global reasoning for a Responses model with an ID-only catalog entry", async () => {
+    const models = [{ id: responsesCfg.modelId, name: "Custom" }];
+    const { model, streamFn } = resolveModel({ ...responsesCfg, models }, "fixture-key");
+    const globalLevels = ["medium", "xhigh"] as const;
+    expect(effectiveModelThinkingLevels(capabilitiesFromModel(model), globalLevels)).toEqual(
+      globalLevels,
+    );
+    expect(selectModelThinkingLevel(model, globalLevels, "xhigh")).toBe("xhigh");
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ error: { message: "Fixture end" } }, { status: 400 }),
+    );
+    const stream = await streamFn(
+      model,
+      { messages: [{ role: "user", content: "ping", timestamp: 0 }] } as TranscriptContext,
+      { fetch, reasoning: "xhigh", maxRetries: 0 },
+    );
+    await stream.result();
+    const request = new Request(...fetch.mock.calls[0]);
+    expect(await request.json()).toMatchObject({ reasoning: { effort: "xhigh" } });
+  });
+
+  it.each([
+    { supportsThinking: false },
+    { thinkingLevels: [] },
+    { overrides: { supportsThinking: false } },
+  ])("keeps reasoning disabled when the model declares %o", (entry) => {
+    const models = [{ id: responsesCfg.modelId, name: "Custom", ...entry }];
+    const { model } = resolveModel({ ...responsesCfg, models }, "fixture-key");
+    expect(model.reasoning).toBe(false);
+    expect(selectModelThinkingLevel(model, ["medium", "xhigh"], "xhigh")).toBe("off");
   });
 
   it("sends the configured reasoning strength for an ID-only Responses model", async () => {

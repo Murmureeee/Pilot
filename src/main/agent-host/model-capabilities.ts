@@ -82,7 +82,7 @@ export function automaticModelCapabilities(
     entry?.supportsThinking ??
     (entry?.thinkingLevels
       ? entry.thinkingLevels.some((level) => level !== "off")
-      : defaults.supportsThinking);
+      : (fallback?.reasoning ?? provider.kind === "openai-responses"));
   return {
     contextWindow: hasReportedWindow ? reportedWindow : defaults.contextWindow,
     contextWindowSource: hasReportedWindow
@@ -109,12 +109,13 @@ export function applyModelCapabilities<TApi extends Api>(
   );
   const input = model.input.filter((modality) => modality !== "image");
   const thinkingLevelMap = { ...model.thinkingLevelMap, ...entry?.thinkingEffortMap };
-  if (capabilities.thinkingLevels) {
+  if (capabilities.supportsThinking) {
+    const levels = capabilities.thinkingLevels ?? THINKING_LEVELS;
     for (const level of THINKING_LEVELS) {
-      thinkingLevelMap[level] = capabilities.thinkingLevels.includes(level)
-        ? (thinkingLevelMap[level] ??
-          (level === "off" && model.api !== "anthropic-messages" ? "none" : level))
-        : null;
+      if (!levels.includes(level)) thinkingLevelMap[level] = null;
+      else
+        thinkingLevelMap[level] ??=
+          level === "off" && model.api !== "anthropic-messages" ? "none" : level;
     }
   }
   return {

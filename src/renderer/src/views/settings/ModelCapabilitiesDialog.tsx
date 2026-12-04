@@ -33,9 +33,11 @@ import {
 } from "@renderer/components/ui/select";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { levelLabel } from "@renderer/lib/thinking-level";
+import { useAgentStore } from "@renderer/stores/agent";
 import { OPENAI_RESPONSES_MIN_TOKENS, THINKING_LEVELS } from "@shared/constants";
 import type { ModelCapabilities, ProviderKind, ThinkingLevel } from "@shared/contract";
 import { modelTokenLimit } from "@shared/model-capabilities";
+import { effectiveModelThinkingLevels } from "@shared/thinking";
 
 import { SettingsItem } from "./SettingsGroup";
 import type { DraftModel } from "./types";
@@ -238,7 +240,10 @@ function ThinkingLevelOverrides({
   onChange(levels?: ThinkingLevel[]): void;
 }): JSX.Element {
   const locale = useLocale();
-  const selected = levels ?? detected ?? THINKING_LEVELS;
+  const enabled = useAgentStore((state) => state.settings?.thinkingLevels);
+  const selected =
+    levels ??
+    effectiveModelThinkingLevels({ supportsThinking: true, thinkingLevels: detected }, enabled);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
