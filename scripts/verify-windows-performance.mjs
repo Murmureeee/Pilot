@@ -19,6 +19,16 @@ const deltaLimitMs = 100;
 const viewport = '[data-slot="message-scroller-viewport"]';
 const message = '[data-slot="message-scroller-item"]';
 const chatIds = ["86a75b0d-45a9-440c-8d88-87e50cf125ff", "dbb7aba6-3369-4e5c-87b8-13f9de0e32a1"];
+const providerId = "benchmark";
+// Seeded replies have no measured usage. Pi uses the message text to estimate the context.
+const unmeasuredUsage = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
 
 function seed(profile, model) {
   const sessions = join(profile, "sessions");
@@ -29,14 +39,14 @@ function seed(profile, model) {
       formatVersion: 1,
       providers: [
         {
-          id: "benchmark",
+          id: providerId,
           kind: "openai-compatible",
           name: "Loopback benchmark",
           modelId: model.modelId,
           baseUrl: model.baseUrl,
         },
       ],
-      activeProviderId: "benchmark",
+      activeProviderId: providerId,
       thinkingLevel: "off",
       notificationsEnabled: false,
     }),
@@ -56,21 +66,28 @@ function seed(profile, model) {
   for (const [chat, id] of chatIds.entries()) {
     const records = [{ type: "pilot_transcript", formatVersion: 1 }];
     for (let index = 0; index < messageCount; index++) {
-      const user = index % 2 === 0;
       const label = "Fixture " + chat + " message " + index;
+      const timestamp = index + 1;
+      if (index % 2 === 0) {
+        records.push({ role: "user", content: label + " asks about the selected project.", timestamp });
+        continue;
+      }
       records.push({
-        role: user ? "user" : "assistant",
-        content: user
-          ? label + " asks about the selected project."
-          : [
-              {
-                type: "text",
-                text:
-                  label +
-                  " describes the response.\n\n- Review **the selected files**.\n- Record the test result.",
-              },
-            ],
-        timestamp: index + 1,
+        role: "assistant",
+        content: [
+          {
+            type: "text",
+            text:
+              label +
+              " describes the response.\n\n- Review **the selected files**.\n- Record the test result.",
+          },
+        ],
+        timestamp,
+        api: "openai-completions",
+        provider: providerId,
+        model: model.modelId,
+        stopReason: "stop",
+        usage: unmeasuredUsage,
       });
     }
     writeFileSync(
@@ -119,21 +136,46 @@ async function readyAt(page) {
   return timestamp;
 }
 
+async function measureSettingsOpen(page) {
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "搜索", exact: true });
+  const search = palette.getByRole("textbox");
+  await search.fill("打开设置");
+  await palette.getByRole("option", { name: /^打开设置/, selected: true }).waitFor();
+  const startedAt = performance.now();
+  await search.press("Enter");
+  await page.locator("[data-settings-heading]:focus").waitFor();
+  const elapsed = performance.now() - startedAt;
+  await page.keyboard.press("Control+l");
+  await page.locator("[data-composer-editor]:focus").waitFor();
+  return elapsed;
+}
+
 async function streamLatency(page, model) {
   const editor = page.locator("[data-composer-editor]");
   await editor.fill("Measure streaming response");
   await editor.press("Enter");
-  const reply = await model.nextCompletion();
+  let reply;
+  try {
+    reply = await model.nextCompletion();
+  } catch (cause) {
+    const failure = await page
+      .evaluate(async () => (await window.pi.getSnapshot()).failedRun?.failure)
+      .catch(() => undefined);
+    const reason = failure ? ` ${failure.kind}: ${failure.detail}` : "";
+    throw new Error(`The streaming benchmark did not reach its model fixture.${reason}`, { cause });
+  }
   await page.evaluate(
-    ({ count, content }) => {
+    ({ count, content, message }) => {
       const rendered = new Map();
       let pending = [];
       const scan = () => {
         const presentedAt = performance.timeOrigin + performance.now();
         for (const token of pending) rendered.set(token, presentedAt);
         if (rendered.size === count) return;
-        const transcript = document.querySelector(content)?.textContent ?? "";
-        pending = [...transcript.matchAll(/token(\d{3})\b/g)]
+        let reply = document.querySelector(content)?.lastElementChild;
+        while (reply && !reply.matches(message)) reply = reply.previousElementSibling;
+        pending = [...(reply?.textContent ?? "").matchAll(/token(\d{3})\b/g)]
           .map((match) => Number(match[1]))
           .filter((token) => !rendered.has(token));
         requestAnimationFrame(scan);
@@ -141,7 +183,7 @@ async function streamLatency(page, model) {
       window.pilotBenchmarkFrames = rendered;
       requestAnimationFrame(scan);
     },
-    { count: deltaCount, content: '[data-slot="message-scroller-content"]' },
+    { count: deltaCount, content: '[data-slot="message-scroller-content"]', message },
   );
 
   const sent = [];
@@ -251,6 +293,8 @@ const scratch = realpathSync.native(mkdtempSync(join(temp, "pilot-windows-perfor
 const cold = [];
 let model;
 let stream;
+let longHistoryStream;
+let settingsOpenMs;
 let scroll;
 let memory;
 let appInfo;
@@ -266,8 +310,12 @@ try {
         if (run === coldRuns - 1) {
           appInfo = await page.evaluate(() => window.pi.getAppInfo());
           stream = await streamLatency(page, model);
+          settingsOpenMs = await measureSettingsOpen(page);
           scroll = await measureScroll(page);
           memory = await measureMemory(page, window, app);
+          await openConversation(page, 1);
+          assert.equal(await page.locator(viewport).locator(message).count(), messageCount);
+          longHistoryStream = await streamLatency(page, model);
         }
       },
       undefined,
@@ -286,7 +334,9 @@ try {
           ...summarize(cold),
           samplesMs: cold.map((ms) => Math.round(ms)),
         },
+        firstSettingsOpenMs: Math.round(settingsOpenMs * 10) / 10,
         textDeltas: { targetMs: deltaLimitMs, ...summarize(stream) },
+        longHistoryTextDeltas: { messages: messageCount, ...summarize(longHistoryStream) },
         scroll: { messages: messageCount, ...summarize(scroll) },
         memory,
       }),

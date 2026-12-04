@@ -74,12 +74,7 @@ const reviewPrompt =
   "审查当前 Git 工作区的未提交改动，包括已暂存、未暂存和未跟踪的文件。按严重程度列出具体问题，注明文件和行号，并说明遗漏的验证。只做审查，保持工作区文件原样。";
 
 export function openWorkbenchSettings(section?: SettingsSection): void {
-  const agent = useAgentStore.getState();
-  if (section) agent.setSettingsSection(section);
-  agent.setView("settings");
-  requestAnimationFrame(() =>
-    document.querySelector<HTMLElement>("[data-settings-heading]")?.focus(),
-  );
+  useAgentStore.getState().openSettings(section);
 }
 
 function isCurrentComposer(composerId: string): boolean {

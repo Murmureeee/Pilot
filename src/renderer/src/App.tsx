@@ -66,13 +66,13 @@ import { useFileChangesStore } from "@renderer/stores/file-changes";
 import { activateReview, closeReview, useReviewStore } from "@renderer/stores/review";
 import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
 import { ChatView } from "@renderer/views/ChatView";
-import { SettingsView } from "@renderer/views/SettingsView";
 import { SidebarPanel } from "@renderer/views/Sidebar";
 import { AppRail } from "@renderer/views/sidebar/AppRail";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
 
 const TerminalPanel = lazy(() => import("@renderer/components/ai/terminal-panel"));
+const SettingsView = lazy(() => import("@renderer/views/SettingsView"));
 
 export default function App(): JSX.Element {
   const view = useAgentStore((s) => s.view);
@@ -179,6 +179,17 @@ export default function App(): JSX.Element {
     if (window.innerWidth < REVIEW_TWO_COLUMN_WIDTH) useReviewStore.getState().close();
     setComposerAction(action);
   }, []);
+
+  const retrySubtask = useCallback(
+    (question: string): void => {
+      if (composerId)
+        editComposer({
+          composerId,
+          prompt: t("请重新委派以下只读调研问题：\n{0}", locale, [question]),
+        });
+    },
+    [composerId, editComposer, locale],
+  );
 
   const openCommandReview = (target: ReviewTab): void => {
     const agent = useAgentStore.getState();
@@ -560,13 +571,7 @@ export default function App(): JSX.Element {
                   {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
                   <ChatView
                     verificationByTask={verificationByTask}
-                    onRetrySubtask={(question) => {
-                      if (composerId)
-                        editComposer({
-                          composerId,
-                          prompt: t("请重新委派以下只读调研问题：\n{0}", locale, [question]),
-                        });
-                    }}
+                    onRetrySubtask={retrySubtask}
                     workingDirectory={workingDirectory}
                     projectDirectory={projectDirectory}
                     shortcutRef={composerShortcuts}
@@ -577,10 +582,18 @@ export default function App(): JSX.Element {
               ) : (
                 <>
                   {!sidebarOverlay && <FeedbackBar />}
-                  <SettingsView
-                    marketplaceShortcut={marketplaceShortcut}
-                    onMarketplaceShortcutChange={changeMarketplaceShortcut}
-                  />
+                  <Suspense
+                    fallback={
+                      <output className="workspace-column block py-8 text-sm text-muted-foreground">
+                        {t("加载中…", locale)}
+                      </output>
+                    }
+                  >
+                    <SettingsView
+                      marketplaceShortcut={marketplaceShortcut}
+                      onMarketplaceShortcutChange={changeMarketplaceShortcut}
+                    />
+                  </Suspense>
                 </>
               )}
             </main>

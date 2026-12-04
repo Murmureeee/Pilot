@@ -36,9 +36,9 @@ import {
   MessageScrollerViewport,
 } from "@renderer/components/ui/message-scroller";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
+import { chatRows } from "@renderer/lib/chat-rows";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
-  ChatRow,
   ComposerShortcuts,
   VerificationIndicator,
   WorkbenchCommand,
@@ -49,29 +49,10 @@ import {
   selectWorkspaceRun,
   useAgentStore,
 } from "@renderer/stores/agent";
-import type { UiMessage, UiPart } from "@shared/contract";
+import type { UiPart } from "@shared/contract";
 import { visibleMessageText } from "@shared/mentions";
 import { isLocalOpenAiProvider } from "@shared/providers";
 import { findTranscript, transcriptPartKey, transcriptSegments } from "@shared/transcript-search";
-
-function chatRows(messages: UiMessage[]): ChatRow[] {
-  const rows: ChatRow[] = [];
-  for (const message of messages) {
-    if (message.role === "user") {
-      rows.push({ id: message.id, role: "user", message });
-    } else if (message.role === "assistant") {
-      const previous = rows.at(-1);
-      if (previous?.role === "assistant") previous.messages.push(message);
-      else rows.push({ id: message.id, role: "assistant", messages: [message] });
-    } else {
-      const partIndex = message.parts.findIndex((entry) => entry.type === "compaction");
-      const part = message.parts[partIndex];
-      if (part?.type === "compaction")
-        rows.push({ id: message.id, role: "compaction", partIndex, part });
-    }
-  }
-  return rows;
-}
 
 export function ChatView({
   workingDirectory,
@@ -344,7 +325,12 @@ export function ChatView({
                                 busy={busy}
                                 hasActiveRun={workspaceBusy}
                                 hasLaterMessages={row !== lastRow}
-                                findLocation={match?.location}
+                                findLocation={
+                                  match &&
+                                  row.messages.some(({ id }) => id === match.location.messageId)
+                                    ? match.location
+                                    : undefined
+                                }
                               />
                             )}
                           </MessageContent>

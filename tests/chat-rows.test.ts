@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+
+import { chatRows } from "../src/renderer/src/lib/chat-rows";
+import type { UiMessage } from "../src/shared/contract";
+import { applyMessageEvent } from "../src/shared/message-events";
+
+function textMessage(id: string, role: UiMessage["role"]): UiMessage {
+  return { id, role, parts: [{ type: "text", text: id }] };
+}
+
+describe("chatRows", () => {
+  it("reuses historical assistant rows when a later reply streams", () => {
+    const messages = [
+      textMessage("prompt", "user"),
+      textMessage("first", "assistant"),
+      textMessage("tool", "toolResult"),
+      textMessage("follow-up", "assistant"),
+      textMessage("next prompt", "user"),
+      textMessage("live", "assistant"),
+    ];
+    const previous = chatRows(messages);
+    const streamed = chatRows(
+      applyMessageEvent(messages, { type: "assistant_delta", id: "live", delta: " continues" }),
+    );
+
+    expect(previous.map(({ id }) => id)).toEqual(["prompt", "first", "next prompt", "live"]);
+    expect(streamed[1]).toBe(previous[1]);
+    expect(streamed[3]).not.toBe(previous[3]);
+    expect(streamed[3]).toMatchObject({ messages: [{ parts: [{ text: "live continues" }] }] });
+  });
+
+  it("invalidates a reused row when its continuation changes or a compaction splits it", () => {
+    const first = textMessage("start", "assistant");
+    const second = textMessage("continuation", "assistant");
+    const previous = chatRows([first, second]);
+    const replacement = { ...second, parts: [{ type: "text" as const, text: "new continuation" }] };
+    const replaced = chatRows([first, replacement]);
+    expect(replaced[0]).not.toBe(previous[0]);
+    expect(replaced[0]).toMatchObject({ messages: [first, replacement] });
+
+    const compacted = chatRows(
+      applyMessageEvent([first, replacement], {
+        type: "context_compacted",
+        compaction: { id: "split", position: 1, summary: "Retained context", trimmedTools: 0 },
+        contextTokens: 1,
+      }),
+    );
+    expect(compacted.map(({ id, role }) => [id, role])).toEqual([
+      ["start", "assistant"],
+      ["compaction-split", "compaction"],
+      ["continuation", "assistant"],
+    ]);
+    expect(compacted[0]).toMatchObject({ messages: [first] });
+    expect(compacted[2]).toMatchObject({ messages: [replacement] });
+  });
+});

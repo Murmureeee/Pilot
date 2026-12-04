@@ -1,6 +1,6 @@
 // @env browser
 import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
-import type { JSX } from "react";
+import { memo, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -34,7 +34,7 @@ import { ToolTrace } from "./tool-trace";
 import { WebSourceLinks } from "./web-source-links";
 import { WorkingLine } from "./working-line";
 
-export function AssistantReply({
+export const AssistantReply = memo(function AssistantReply({
   messages,
   sessionId,
   composerId,
@@ -270,4 +270,4 @@ export function AssistantReply({
       {live && !replyInProgress(entries) && <WorkingLine startedAt={start?.startedAt} />}
     </>
   );
-}
+});
