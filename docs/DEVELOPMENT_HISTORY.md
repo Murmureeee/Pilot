@@ -6,6 +6,8 @@
 
 ### 2026-12-04
 
+- **Pilot v0.8.1 正式发布。** 发布提交 `91c34ce` 包含主题颜色统一和聊天文件链接。Windows 两组桌面场景及从公开 `v0.8.0` 覆盖升级均通过，Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了 GitHub 最新版本及标签提交，并从公开更新源下载两份更新清单和 Windows blockmap 校验 SHA-256。三个公开安装包的下载入口均可访问。Windows 原生通知点击仍待安装版实测。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.1) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47356717039) · [发布提交](https://github.com/Murmureeee/Pilot/commit/91c34ce90dce1f840fdd1e854c547655781ad23a)
+
 - **工作台状态颜色与对话文件链接。** 统一侧栏、聊天、输入坞、审查、终端和设置的运行、成功、待处理及失败颜色，并对齐窗口启动底色、窗控和主题。用户消息与助手回复中的文件路径沿用现有工作区引用组件和文件预览，可按行号打开。Windows Electron 实测 1100 × 750 亮色简中和 720 × 480 暗色英文（150% 缩放），核对侧栏与聊天运行色、鼠标和键盘打开文件行，以及代码块的显示。审批、审查与设置场景通过。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。[状态色提交](https://github.com/Murmureeee/Pilot/commit/099ed985d50c11a3bc9357ab558f189229d4bbed) · [对话文件链接提交](https://github.com/Murmureeee/Pilot/commit/c5a3cae1ec7f1e0d4065aa25d882c8c9de605b6d)
 
 - **Pilot v0.8.1 发布草稿。** 基于 `c3ce64e` 构建 Windows x64 安装包、Linux x64 AppImage 与 Debian `.deb`，校验三个安装包、Windows blockmap 和两份更新清单。Windows 通过两个桌面测试分片、干净安装、从 `0.1.0` 的签名 HTTPS 更新，以及从公开 `0.8.0` 到 `0.8.1` 的覆盖升级。升级后核对了原会话、设置和启用技能，并在原会话继续了一轮。Linux 两种安装包通过启动和更新验收。发布草稿等待公开发布。[候选提交](https://github.com/Murmureeee/Pilot/commit/c3ce64e2261acea0a63678e3967210e6bc549832) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47346070616)
