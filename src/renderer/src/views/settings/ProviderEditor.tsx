@@ -37,6 +37,8 @@ export function ProviderEditor({
   const uid = useId();
   const [modelInput, setModelInput] = useState("");
   const [catalog, setCatalog] = useState<ModelCatalogState | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalogTrigger = useRef<HTMLButtonElement>(null);
   const [test, setTest] = useState<ProviderTestResult | "loading" | null>(null);
   const testRequest = useRef(0);
   const openAi = isOpenAiProvider(draft.kind);
@@ -81,6 +83,7 @@ export function ProviderEditor({
   const showCatalog = async (): Promise<void> => {
     const loading = { state: "loading" } as const;
     setCatalog(loading);
+    setCatalogOpen(true);
     try {
       const models = await window.pi.modelCatalog(toInput(draft));
       setCatalog((current) => (current === loading ? { state: "loaded", models } : current));
@@ -207,6 +210,7 @@ export function ProviderEditor({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t("模型列表", locale)}</h3>
           <Button
+            ref={catalogTrigger}
             variant="outline"
             size="sm"
             disabled={invalidEndpoint || (openAi && !draft.baseUrl.trim())}
@@ -315,12 +319,15 @@ export function ProviderEditor({
       </div>
       {catalog && (
         <ModelCatalogDialog
+          open={catalogOpen}
           catalog={catalog}
+          trigger={catalogTrigger}
           savedModels={draft.models}
-          onClose={() => setCatalog(null)}
+          onClose={() => setCatalogOpen(false)}
+          onClosed={() => setCatalog(null)}
           onApply={(models) => {
             replaceModels(models);
-            setCatalog(null);
+            setCatalogOpen(false);
           }}
         />
       )}

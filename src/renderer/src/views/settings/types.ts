@@ -1,4 +1,6 @@
 // @env browser
+import type { RefObject } from "react";
+
 import type {
   ModelCapabilities,
   ModelCatalogEntry,
@@ -32,10 +34,13 @@ export type ModelCatalogState =
   | { state: "error"; error: string };
 
 export interface ModelCatalogDialogProps {
+  open: boolean;
   catalog: ModelCatalogState;
+  trigger: RefObject<HTMLButtonElement | null>;
   savedModels: readonly DraftModel[];
   onApply(models: DraftModel[]): void;
   onClose(): void;
+  onClosed(): void;
 }
 
 export interface ProviderEditorProps {
