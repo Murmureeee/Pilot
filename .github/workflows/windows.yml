@@ -57,6 +57,10 @@ jobs:
         if: inputs.verify_published_update && (inputs.verify_installation || inputs.prepare_release)
         run: throw 'Run published update verification separately from tests using the loopback feed.'
 
+      - name: Validate standalone Windows candidate verification
+        if: inputs.verify_windows_candidate && (inputs.build_test_packages || inputs.verify_installation || inputs.prepare_release || inputs.include_macos_release || inputs.verify_published_update)
+        run: throw 'Run Windows candidate verification separately from other manual checks.'
+
       - &windows_checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +102,7 @@ jobs:
         run: pnpm exec oxlint src tests
 
       - name: Test
+        if: ${{ !inputs.verify_windows_candidate }}
         env:
           VITEST_MAX_WORKERS: '2'
         run: pnpm exec vitest --run
@@ -113,7 +118,7 @@ jobs:
         run: node scripts/verify-windows.mjs
 
       - name: Windows desktop UI scenes
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.verify_windows_candidate
         run: pnpm verify:windows:ui
 
       - name: Build Windows test installer
