@@ -1,7 +1,8 @@
 // @env browser
 import { cn } from "cn";
-import type { JSX, ReactNode } from "react";
+import { useMemo, type JSX, type ReactNode } from "react";
 
+import { workspaceTextLinks } from "@renderer/lib/workspace-links";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { useReviewStore } from "@renderer/stores/review";
 import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
@@ -61,4 +62,29 @@ export function InlineWorkspaceReference({
       {children}
     </button>
   );
+}
+
+export function WorkspaceReferenceText({
+  text,
+  workingDirectory,
+}: {
+  text: string;
+  workingDirectory: string | null;
+}): ReactNode {
+  const links = useMemo(() => workspaceTextLinks(text, workingDirectory), [text, workingDirectory]);
+  if (!links.length) return text;
+
+  const parts: ReactNode[] = [];
+  let previousEnd = 0;
+  for (const { start, end, reference } of links) {
+    parts.push(text.slice(previousEnd, start));
+    parts.push(
+      <InlineWorkspaceReference key={start} {...reference}>
+        {text.slice(start, end)}
+      </InlineWorkspaceReference>,
+    );
+    previousEnd = end;
+  }
+  parts.push(text.slice(previousEnd));
+  return parts;
 }

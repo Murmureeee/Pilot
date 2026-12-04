@@ -39,6 +39,7 @@ export const AssistantReply = memo(function AssistantReply({
   sessionId,
   composerId,
   projectDirectory,
+  workingDirectory,
   live,
   busy,
   hasActiveRun,
@@ -51,6 +52,7 @@ export const AssistantReply = memo(function AssistantReply({
   sessionId: string | null;
   composerId: string | null;
   projectDirectory: string | null;
+  workingDirectory: string | null;
   live: boolean;
   busy: boolean;
   hasActiveRun: boolean;
@@ -137,7 +139,7 @@ export const AssistantReply = memo(function AssistantReply({
           if (part.type !== "text") return null;
           return (
             <div key={key} data-transcript-part={location} className="min-w-0 text-sm leading-6">
-              <Response content={part.text} />
+              <Response content={part.text} workingDirectory={workingDirectory} />
               {streaming && (
                 <span
                   aria-hidden="true"

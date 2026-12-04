@@ -1,7 +1,7 @@
 // @env browser
 // 流式 Markdown 渲染：Streamdown（流式安全的增量解析 + 代码高亮内置）。
 import { cn } from "cn";
-import { memo, type ComponentProps, type JSX } from "react";
+import { memo, useMemo, type ComponentProps, type JSX } from "react";
 import {
   defaultComponents,
   defaultRemarkPlugins,
@@ -15,7 +15,7 @@ import { remarkWorkspaceLinks, workspaceLinkFromHref } from "@renderer/lib/works
 
 import { InlineWorkspaceReference } from "./workspace-reference";
 
-const MARKDOWN_PLUGINS = [...Object.values(defaultRemarkPlugins), remarkWorkspaceLinks];
+const DEFAULT_MARKDOWN_PLUGINS = Object.values(defaultRemarkPlugins);
 const DefaultLink = defaultComponents.a;
 
 function MarkdownLink(props: ComponentProps<"a"> & ExtraProps): JSX.Element {
@@ -82,12 +82,22 @@ const ZH_TW_TRANSLATIONS = Object.fromEntries(
   Object.entries(ZH_TRANSLATIONS).map(([key, message]) => [key, t(message, "zh-TW")]),
 );
 
-export const Response = memo(function Response({ content }: { content: string }): JSX.Element {
+export const Response = memo(function Response({
+  content,
+  workingDirectory,
+}: {
+  content: string;
+  workingDirectory?: string | null;
+}): JSX.Element {
   const locale = useLocale();
+  const remarkPlugins = useMemo<NonNullable<ComponentProps<typeof Streamdown>["remarkPlugins"]>>(
+    () => [...DEFAULT_MARKDOWN_PLUGINS, [remarkWorkspaceLinks, workingDirectory ?? undefined]],
+    [workingDirectory],
+  );
   return (
     <Streamdown
       components={MARKDOWN_COMPONENTS}
-      remarkPlugins={MARKDOWN_PLUGINS}
+      remarkPlugins={remarkPlugins}
       translations={
         locale === "en" ? undefined : locale === "zh" ? ZH_TRANSLATIONS : ZH_TW_TRANSLATIONS
       }

@@ -147,6 +147,19 @@ export interface WorkspaceLink {
   line?: number;
 }
 
+export interface WorkspaceTextLink {
+  start: number;
+  end: number;
+  reference: WorkspaceLink;
+}
+
+export interface WorkspaceMarkdownNode {
+  type?: string;
+  url?: string;
+  value?: string;
+  children?: WorkspaceMarkdownNode[];
+}
+
 export interface ToolStackFrame {
   text: string;
   name?: string;

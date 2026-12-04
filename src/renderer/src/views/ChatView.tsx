@@ -23,7 +23,10 @@ import {
   StorageUpgradeNotice,
 } from "@renderer/components/ai/settings-recovery-notice";
 import { WorkingLine } from "@renderer/components/ai/working-line";
-import { InlineWorkspaceReference } from "@renderer/components/ai/workspace-reference";
+import {
+  InlineWorkspaceReference,
+  WorkspaceReferenceText,
+} from "@renderer/components/ai/workspace-reference";
 import { Bubble, BubbleContent } from "@renderer/components/ui/bubble";
 import { Button } from "@renderer/components/ui/button";
 import { Message, MessageContent } from "@renderer/components/ui/message";
@@ -281,7 +284,10 @@ export function ChatView({
                                             )}
                                           >
                                             {part.type === "text" ? (
-                                              part.text
+                                              <WorkspaceReferenceText
+                                                text={part.text}
+                                                workingDirectory={workingDirectory}
+                                              />
                                             ) : (
                                               <InlineWorkspaceReference
                                                 chip
@@ -321,6 +327,7 @@ export function ChatView({
                                 sessionId={sessionId}
                                 composerId={composerId}
                                 projectDirectory={projectDirectory}
+                                workingDirectory={workingDirectory}
                                 live={live}
                                 busy={busy}
                                 hasActiveRun={workspaceBusy}

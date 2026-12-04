@@ -608,3 +608,7 @@ export const GIT_ROLLBACK_CONFLICT_LABELS: Record<GitRollbackConflict, string> =
 };
 export const WORKSPACE_LINK_PREFIX = "#pilot-workspace-reference=";
 export const SANITIZED_WORKSPACE_LINK_PREFIX = "#user-content-" + WORKSPACE_LINK_PREFIX.slice(1);
+export const WORKSPACE_TEXT_TOKEN =
+  /`[^`\r\n]+`|"[^"\r\n]+"|“[^”\r\n]+”|[^\s()[\]{}<>"'`，。；：？！、“”,;]+/gu;
+export const COMMON_BARE_HOSTNAME =
+  /^(?:[a-z0-9-]+\.)+(?:com|net|org|edu|gov|io|dev|app|test|cn|uk)$/i;

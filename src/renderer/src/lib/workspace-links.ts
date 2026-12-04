@@ -1,6 +1,11 @@
 // @env browser
-import { SANITIZED_WORKSPACE_LINK_PREFIX, WORKSPACE_LINK_PREFIX } from "./constants";
-import type { WorkspaceLink } from "./types";
+import {
+  COMMON_BARE_HOSTNAME,
+  SANITIZED_WORKSPACE_LINK_PREFIX,
+  WORKSPACE_LINK_PREFIX,
+  WORKSPACE_TEXT_TOKEN,
+} from "./constants";
+import type { WorkspaceLink, WorkspaceMarkdownNode, WorkspaceTextLink } from "./types";
 
 export function referenceName(path: string): string {
   return path.replaceAll("\\", "/").replace(/\/+$/, "").split("/").at(-1) || path;
@@ -48,20 +53,82 @@ export function workspaceLinkFromHref(href: string | undefined): WorkspaceLink |
   }
 }
 
-export function remarkWorkspaceLinks(): (tree: unknown) => void {
-  function visit(node: unknown): void {
-    if (typeof node !== "object" || node === null) return;
-    if (
-      "type" in node &&
-      node.type === "link" &&
-      "url" in node &&
-      typeof node.url === "string" &&
-      parseWorkspaceLink(node.url)
-    ) {
-      // Keep local links through Markdown sanitization as inert fragments.
-      node.url = WORKSPACE_LINK_PREFIX + encodeURIComponent(node.url);
-    }
-    if ("children" in node && Array.isArray(node.children)) node.children.forEach(visit);
+function inferredWorkspaceLink(value: string, directory: string): WorkspaceLink | undefined {
+  const reference = parseWorkspaceLink(value);
+  if (reference?.kind !== "file") return undefined;
+  const { path } = reference;
+  if (
+    !/^(?:[a-z]:)?[\/\p{L}\p{M}\p{N}_.+~% -]+$/iu.test(path) ||
+    !/\.[a-z][a-z\d_-]*$/i.test(referenceName(path)) ||
+    path.split("/").includes("..") ||
+    COMMON_BARE_HOSTNAME.test(path)
+  )
+    return undefined;
+
+  if (path.startsWith("/") || /^[a-z]:\//i.test(path)) {
+    const root = directory.replaceAll("\\", "/").replace(/\/+$/, "");
+    const windows = /^[a-z]:/i.test(root);
+    const relativeToRoot = windows
+      ? path.toLowerCase().startsWith(root.toLowerCase() + "/")
+      : path.startsWith(root + "/");
+    if (!relativeToRoot) return undefined;
   }
-  return visit;
+  return reference;
+}
+
+export function workspaceTextLinks(text: string, directory: string | null): WorkspaceTextLink[] {
+  if (!directory) return [];
+  const links: WorkspaceTextLink[] = [];
+  for (const match of text.matchAll(WORKSPACE_TEXT_TOKEN)) {
+    const [token] = match;
+    const quoted = token.startsWith("`") || token.startsWith('"') || token.startsWith("“");
+    const value = quoted ? token.slice(1, -1) : token.replace(/[.!?]+$/, "");
+    const reference = inferredWorkspaceLink(value, directory);
+    if (reference) {
+      const start = match.index + Number(quoted);
+      links.push({ start, end: start + value.length, reference });
+    }
+  }
+  return links;
+}
+
+function workspaceMarkdownLink(url: string, child: WorkspaceMarkdownNode): WorkspaceMarkdownNode {
+  return { type: "link", url: WORKSPACE_LINK_PREFIX + encodeURIComponent(url), children: [child] };
+}
+
+export function remarkWorkspaceLinks(directory?: string): (tree: WorkspaceMarkdownNode) => void {
+  function visit(node: WorkspaceMarkdownNode): WorkspaceMarkdownNode[] {
+    if (node.type === "link") {
+      // Keep local links through Markdown sanitization as inert fragments.
+      if (node.url && parseWorkspaceLink(node.url))
+        node.url = WORKSPACE_LINK_PREFIX + encodeURIComponent(node.url);
+      return [node];
+    }
+    if (node.type === "linkReference" || node.type === "image" || node.type === "imageReference")
+      return [node];
+    if (directory && node.value) {
+      if (node.type === "inlineCode" && inferredWorkspaceLink(node.value, directory))
+        return [workspaceMarkdownLink(node.value, node)];
+      if (node.type === "text") {
+        const links = workspaceTextLinks(node.value, directory);
+        if (!links.length) return [node];
+        const children: WorkspaceMarkdownNode[] = [];
+        let end = 0;
+        for (const link of links) {
+          if (link.start > end)
+            children.push({ type: "text", value: node.value.slice(end, link.start) });
+          const value = node.value.slice(link.start, link.end);
+          children.push(workspaceMarkdownLink(value, { type: "text", value }));
+          end = link.end;
+        }
+        if (end < node.value.length) children.push({ type: "text", value: node.value.slice(end) });
+        return children;
+      }
+    }
+    if (node.children) node.children = node.children.flatMap(visit);
+    return [node];
+  }
+  return (tree) => {
+    visit(tree);
+  };
 }
