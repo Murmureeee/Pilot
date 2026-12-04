@@ -338,6 +338,9 @@ function startDesktop(): (entry: ProjectEntry) => void {
       host.revealSession(id);
       revealWindow(window);
     },
+    respondPermission: (run, requestId, decision) => {
+      if (!exit.isExiting()) host.respondNotificationPermission(run, requestId, decision);
+    },
     reportError: (action) => log.write("warn", "main", `task-notification-${action}`),
   });
   app.once("will-quit", () => notifications.dispose());

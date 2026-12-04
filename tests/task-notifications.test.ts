@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { TaskNotifications } from "../src/main/task-notifications";
 import type { TaskNotificationOptions } from "../src/main/task-notifications/types";
-import type { Locale, SessionMeta, UiAgentEvent } from "../src/shared/contract";
+import type { Locale, RunRef, SessionMeta, UiAgentEvent } from "../src/shared/contract";
 
 const native = vi.hoisted(() => ({
   supported: true,
@@ -42,14 +42,17 @@ beforeEach(() => {
 const run = { sessionId: "a", runId: "run-a" };
 const isWindows = process.platform === "win32";
 
-const request = (requestId: string, ref = run): UiAgentEvent => ({
+const request = (
+  requestId: string,
+  ref = run,
+): Extract<UiAgentEvent, { type: "permission_request" }> => ({
   type: "permission_request",
   run: ref,
   requestId,
   callId: requestId,
   toolName: "write_file",
   label: "Write file",
-  inputSummary: "Do not include input details in the notice",
+  inputSummary: "Full details are available in the approval card",
   danger: false,
 });
 
@@ -79,6 +82,8 @@ function fixture(locale: Locale = "zh", others: SessionMeta[] = []) {
     flashFrame: vi.fn<(flag: boolean) => void>(),
   });
   const openSession = vi.fn<(id: string) => void>();
+  const respondPermission =
+    vi.fn<(run: RunRef, requestId: string, decision: "once" | "deny") => void>();
   const setUnread = vi.fn<(id: string, unread: boolean) => void>((_id, unread) => {
     session.unread = unread;
   });
@@ -91,19 +96,20 @@ function fixture(locale: Locale = "zh", others: SessionMeta[] = []) {
       id === session.id ? session : (others.find((item) => item.id === id) ?? null),
     setUnread,
     openSession,
+    respondPermission,
     reportError: vi.fn<TaskNotificationOptions["reportError"]>(),
   });
   controller.watchWindow(window as unknown as BrowserWindow);
-  return { controller, view, openSession, session, setUnread, window };
+  return { controller, view, openSession, respondPermission, session, setUnread, window };
 }
 
 it("alerts once for a pending approval when the user leaves its chat", () => {
   const { controller, view, openSession, window } = fixture();
-  controller.handleEvent(request("one"));
+  controller.handleEvent({ ...request("one"), position: { index: 1, total: 2 } });
   expect(native.items).toHaveLength(0);
   view.visible = null;
   window.emit("blur");
-  controller.handleEvent(request("two"));
+  controller.handleEvent({ ...request("two"), position: { index: 2, total: 2 } });
   expect(native.items).toHaveLength(1);
   const notice = native.items[0];
   expect(notice.options).toEqual({ title: "等待审批", body: "Working chat" });
@@ -146,9 +152,11 @@ it("keeps both background approval notices until their own run resolves", () => 
   const { controller, view, openSession, window } = fixture("en", [second]);
   view.visible = null;
   controller.handleEvent(request("a1"));
-  controller.handleEvent(request("b1", otherRun));
-  controller.handleEvent(request("b2", otherRun));
-  expect(native.items.map(({ options }) => options.body)).toEqual(["Working chat", "Second chat"]);
+  controller.handleEvent({ ...request("b1", otherRun), position: { index: 1, total: 2 } });
+  controller.handleEvent({ ...request("b2", otherRun), position: { index: 2, total: 2 } });
+  expect(native.items).toHaveLength(2);
+  expect(native.items[0].options.body).toContain("Working chat");
+  expect(native.items[1].options.body).toBe("Second chat");
   controller.handleEvent(respond("a1"));
   expect(native.items[0].close).toHaveBeenCalledOnce();
   expect(native.items[1].close).not.toHaveBeenCalled();
@@ -156,6 +164,104 @@ it("keeps both background approval notices until their own run resolves", () => 
   native.items[1].emit("click");
   expect(openSession).toHaveBeenCalledExactlyOnceWith(second.id);
   expect(window.flashFrame.mock.calls).toEqual(isWindows ? [[true], [false]] : []);
+});
+
+it.each([
+  { actionIndex: 0, decision: "once" },
+  { actionIndex: 1, decision: "deny" },
+] as const)(
+  "answers the specific pending permission with $decision from the desktop notice",
+  ({ actionIndex, decision }) => {
+    const { controller, view, openSession, respondPermission } = fixture("en");
+    view.visible = null;
+    controller.handleEvent(request("one"));
+    const notice = native.items[0];
+    expect(notice.options.actions).toMatchObject([{ type: "button" }, { type: "button" }]);
+    expect(notice.options.body).toContain("Working chat");
+    expect(notice.options.body).toContain("Write file");
+    expect(notice.options.body).not.toContain(request("one").inputSummary);
+    notice.emit("action", { actionIndex: 2 });
+    expect(respondPermission).not.toHaveBeenCalled();
+    notice.emit("close", { reason: "timedOut" });
+    notice.emit("action", { actionIndex });
+    notice.emit("action", { actionIndex: 1 - actionIndex });
+    expect(respondPermission).toHaveBeenCalledExactlyOnceWith(run, "one", decision);
+    expect(notice.close).toHaveBeenCalledOnce();
+    expect(openSession).not.toHaveBeenCalled();
+  },
+);
+
+it("opens the request in the app without answering when the desktop notice body is clicked", () => {
+  const { controller, view, openSession, respondPermission } = fixture("en");
+  view.visible = null;
+  controller.handleEvent(request("one"));
+  const notice = native.items[0];
+  notice.emit("click");
+  notice.emit("action", { actionIndex: 0 });
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
+  expect(respondPermission).not.toHaveBeenCalled();
+});
+
+it.each([
+  { ...request("danger"), danger: true },
+  { ...request("batch"), position: { index: 1, total: 2 } },
+  { ...request("multiline"), command: "printf one\nprintf two" },
+  { ...request("long"), command: "printf " + "a".repeat(500) },
+  {
+    type: "project_trust_request",
+    run,
+    requestId: "trust",
+    trust: "untrusted",
+    directory: "/project",
+    files: [".pilot/config.json"],
+    mcpServers: [],
+    toolRules: [],
+    verification: {},
+    issues: [],
+  },
+] satisfies UiAgentEvent[])(
+  "keeps $requestId in the app when the notice can't show a complete single approval",
+  (event) => {
+    const { controller, view, openSession, respondPermission } = fixture("en");
+    view.visible = null;
+    controller.handleEvent(event);
+    const notice = native.items[0];
+    expect(notice.options.actions ?? []).toEqual([]);
+    notice.emit("action", { actionIndex: 0 });
+    notice.emit("click");
+    expect(respondPermission).not.toHaveBeenCalled();
+    expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
+  },
+);
+
+it("replaces quick actions with a plain notice when a second approval arrives", () => {
+  const { controller, view, openSession, respondPermission } = fixture();
+  view.visible = null;
+  controller.handleEvent(request("one"));
+  const original = native.items[0];
+  expect(original.options.actions).toHaveLength(2);
+  controller.handleEvent(request("two"));
+  expect(original.close).toHaveBeenCalledOnce();
+  const replacement = native.items[1];
+  expect(replacement.options.actions ?? []).toEqual([]);
+  original.emit("action", { actionIndex: 0 });
+  replacement.emit("action", { actionIndex: 0 });
+  expect(respondPermission).not.toHaveBeenCalled();
+  replacement.emit("click");
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
+});
+
+it("ignores a desktop action after the matching permission has resolved", () => {
+  const { controller, view, respondPermission } = fixture();
+  view.visible = null;
+  controller.handleEvent(request("one"));
+  const original = native.items[0];
+  controller.handleEvent(respond("one"));
+  controller.handleEvent(request("two"));
+  original.emit("action", { actionIndex: 0 });
+  expect(respondPermission).not.toHaveBeenCalled();
+  native.items[1].emit("action", { actionIndex: 1 });
+  expect(respondPermission).toHaveBeenCalledExactlyOnceWith(run, "two", "deny");
 });
 
 it("announces pending plans and dismisses their notice after the plan is discarded", () => {

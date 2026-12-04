@@ -58,6 +58,7 @@ export const DIAGNOSTIC_EVENTS = {
     "show-project-entry-error",
     "task-notification-show",
     "task-notification-open",
+    "task-notification-respond",
     "task-notification-unread",
   ],
   renderer: [

@@ -1948,6 +1948,7 @@ export const EN_MESSAGES: Record<string, string> = {
   项目打开提示失败: "Project open prompt failed",
   桌面通知发送失败: "Desktop notification failed",
   从通知打开会话失败: "Could not open chat from notification",
+  从通知处理审批失败: "Could not act on approval from notification",
   未读状态保存失败: "Could not save unread status",
   界面已加载: "Interface loaded",
   界面控制台事件: "Renderer console event",

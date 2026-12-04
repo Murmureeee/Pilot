@@ -2,8 +2,31 @@
 import { Notification, type BrowserWindow } from "electron";
 
 import type { UiAgentEvent } from "../../shared/contract";
-import { TASK_NOTICE_TITLES } from "./constants";
-import type { ActiveNotice, NoticeKind, PendingApproval, TaskNotificationOptions } from "./types";
+import {
+  APPROVAL_ACTIONS,
+  APPROVAL_DECISIONS,
+  APPROVAL_SUMMARY_LIMIT,
+  TASK_NOTICE_TITLES,
+} from "./constants";
+import type {
+  ActiveNotice,
+  ApprovalAction,
+  NoticeKind,
+  PendingApproval,
+  TaskNotificationOptions,
+} from "./types";
+
+function approvalAction(
+  event: Extract<UiAgentEvent, { type: "permission_request" | "project_trust_request" }>,
+): ApprovalAction | undefined {
+  if (event.type !== "permission_request" || event.danger || (event.position?.total ?? 1) > 1)
+    return;
+  const target = event.command ?? event.file?.path ?? event.web?.domain;
+  // Parameter bodies and file contents belong in the approval card.
+  const summary = target ? `${event.label} · ${target}` : event.label;
+  if (!summary.trim() || summary.length > APPROVAL_SUMMARY_LIMIT || /[\r\n]/u.test(summary)) return;
+  return { run: event.run, requestId: event.requestId, summary };
+}
 
 export class TaskNotifications {
   private enabled: boolean;
@@ -70,9 +93,15 @@ export class TaskNotifications {
         sessionId,
         requests: new Set(),
         announced: false,
+        action: approvalAction(event),
       };
       approval.requests.add(event.requestId);
       this.approvals.set(runId, approval);
+      if (approval.requests.size > 1 && approval.action) {
+        const action = approval.action;
+        approval.action = undefined;
+        if (this.notices.get(sessionId)?.action === action) this.show(sessionId, "approval");
+      }
       this.announceApproval(approval, this.options.getVisibleSessionId());
     }
     if (event.type === "permission_resolved" || event.type === "project_trust_resolved") {
@@ -100,7 +129,7 @@ export class TaskNotifications {
   private announceApproval(approval: PendingApproval, visible: string | null): void {
     if (!this.enabled || approval.announced || approval.sessionId === visible) return;
     approval.announced = true;
-    this.show(approval.sessionId, "approval");
+    this.show(approval.sessionId, "approval", approval.action);
   }
 
   private markUnread(id: string, unread: boolean): void {
@@ -113,7 +142,7 @@ export class TaskNotifications {
     }
   }
 
-  private show(id: string, kind: NoticeKind): void {
+  private show(id: string, kind: NoticeKind, action?: ApprovalAction): void {
     const session = this.options.getSession(id);
     if (!session) return;
     this.closeNotice(id);
@@ -128,12 +157,15 @@ export class TaskNotifications {
     }
     try {
       if (!Notification.isSupported()) return;
-      const title = TASK_NOTICE_TITLES[this.options.getLocale()][kind];
+      const locale = this.options.getLocale();
+      const title = TASK_NOTICE_TITLES[locale][kind];
+      const sessionTitle = session.title.replace(/\s+/g, " ").trim().slice(0, 100);
       const notification = new Notification({
         title,
-        body: session.title.replace(/\s+/g, " ").trim().slice(0, 100),
+        body: action ? `${sessionTitle}\n${action.summary}` : sessionTitle,
+        ...(action && { actions: APPROVAL_ACTIONS[locale] }),
       });
-      const notice: ActiveNotice = { kind, notification };
+      const notice: ActiveNotice = { kind, notification, action };
       this.notices.set(id, notice);
       const forget = (): void => {
         if (this.notices.get(id) === notice) this.notices.delete(id);
@@ -146,20 +178,43 @@ export class TaskNotifications {
         forget();
         this.options.reportError("show");
       });
+      if (action) {
+        notification.on("action", ({ actionIndex }) => {
+          const decision = APPROVAL_DECISIONS[actionIndex];
+          if (
+            !decision ||
+            this.notices.get(id) !== notice ||
+            this.approvals.get(action.run.runId)?.action !== action
+          )
+            return;
+          this.closeNotice(id);
+          this.clearSessionFlash(id);
+          try {
+            this.options.respondPermission(action.run, action.requestId, decision);
+          } catch {
+            this.options.reportError("respond");
+            this.openSession(id);
+          }
+        });
+      }
       notification.once("click", () => {
         if (this.notices.get(id) !== notice) return;
         this.closeNotice(id);
         this.stopFlash();
-        try {
-          this.options.openSession(id);
-        } catch {
-          this.options.reportError("open");
-        }
+        this.openSession(id);
       });
       notification.show();
     } catch {
       this.notices.delete(id);
       this.options.reportError("show");
+    }
+  }
+
+  private openSession(id: string): void {
+    try {
+      this.options.openSession(id);
+    } catch {
+      this.options.reportError("open");
     }
   }
 

@@ -265,6 +265,15 @@ export class AgentHost {
     this.selectedRun(ref)?.respondPermission(requestId, decision);
   }
 
+  respondNotificationPermission(
+    ref: RunRef,
+    requestId: string,
+    decision: Extract<PermissionDecision, "once" | "deny">,
+  ): void {
+    const run = this.runs.get(ref.sessionId)?.run;
+    if (run?.state.runId === ref.runId) run.respondPermission(requestId, decision);
+  }
+
   respondProjectTrust(ref: RunRef, requestId: string, decision: ProjectTrustDecision): void {
     this.selectedRun(ref)?.respondProjectTrust(requestId, decision);
   }
