@@ -1473,8 +1473,12 @@ it("rebuilds the cached model after capability edits for the same saved model", 
   expect(host.getSnapshot().messages.filter((message) => message.role === "user")).toHaveLength(2);
 });
 
-it("loads the selected project's instructions ahead of personalization and skills", async () => {
-  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-project-instructions-"));
+it("loads the selected project's instructions ahead of personalization and skills", async ({
+  onTestFinished,
+  signal,
+}) => {
+  const profile = mkdtempDisposableSync(join(tmpdir(), "pilot-project-instructions-"));
+  onTestFinished(() => profile.remove());
   const root = realpathSync(profile.path);
   const alpha = join(root, "alpha");
   const beta = join(root, "beta");
@@ -1515,63 +1519,78 @@ it("loads the selected project's instructions ahead of personalization and skill
     skillsDir,
     mcp: new McpManager(() => settings, "0.0.0"),
   });
-  const model = models.resolveModel(provider, undefined);
+  const faux = fauxProvider({});
+  faux.appendResponses(
+    ["Alpha reply", "Beta reply", "Updated reply", "Legacy reply"].map((reply) =>
+      fauxAssistantMessage([fauxText(reply)]),
+    ),
+  );
+  const catalog = createModels();
+  catalog.setProvider(faux.provider);
   const prompts: string[] = [];
   const resolveModel = vi.spyOn(models, "resolveModel").mockReturnValue({
-    model: model.model,
-    streamFn: (m, context, options) => {
+    model: faux.getModel()!,
+    streamFn: (model, context, options) => {
       const generated = fixtureTitle(context);
       if (generated) return generated;
       prompts.push(getCurrentSystemPrompt(context.messages));
-      return model.streamFn(m, context, options);
+      return catalog.streamSimple(model, context, options);
     },
   });
+  // A timed-out test can keep running after Vitest starts the next test.
+  onTestFinished(async () => {
+    try {
+      await host.stopForExit();
+    } finally {
+      resolveModel.mockRestore();
+    }
+  });
+  const prompt = async (message: string): Promise<void> => {
+    await host.prompt(message);
+    signal.throwIfAborted();
+  };
 
-  try {
-    host.loadSession(a.id);
-    const running = host.prompt("Hello from Alpha");
-    expect(host.getInstructionSources(a.id)).toEqual({
-      project: { status: "loaded", path: fileA },
-      personalization: "session",
-      enabledSkills: ["Review", "Checklist"],
-      running: true,
-    });
-    await running;
-    expect(prompts[0]).toMatch(
-      /ALPHA_PROJECT_GUIDANCE[\s\S]*ALPHA_CHAT_GUIDANCE[\s\S]*REVIEW_DESCRIPTION/,
-    );
-    expect(prompts[0]).toContain(".agents/skills/checklist");
-    expect(prompts[0]).not.toMatch(
-      /ALPHA_FALLBACK_GUIDANCE|BETA_PROJECT_GUIDANCE|GLOBAL_GUIDANCE|SKILL_GUIDANCE|ALPHA_SKILL_BODY/,
-    );
-    expect(JSON.stringify(store.load(a.id))).not.toContain("ALPHA_PROJECT_GUIDANCE");
+  host.loadSession(a.id);
+  const running = prompt("Hello from Alpha");
+  expect(host.getInstructionSources(a.id)).toEqual({
+    project: { status: "loaded", path: fileA },
+    personalization: "session",
+    enabledSkills: ["Review", "Checklist"],
+    running: true,
+  });
+  await running;
+  expect(prompts[0]).toMatch(
+    /ALPHA_PROJECT_GUIDANCE[\s\S]*ALPHA_CHAT_GUIDANCE[\s\S]*REVIEW_DESCRIPTION/,
+  );
+  expect(prompts[0]).toContain(".agents/skills/checklist");
+  expect(prompts[0]).not.toMatch(
+    /ALPHA_FALLBACK_GUIDANCE|BETA_PROJECT_GUIDANCE|GLOBAL_GUIDANCE|SKILL_GUIDANCE|ALPHA_SKILL_BODY/,
+  );
+  expect(JSON.stringify(store.load(a.id))).not.toContain("ALPHA_PROJECT_GUIDANCE");
 
-    host.loadSession(b.id);
-    expect(() => host.getInstructionSources(a.id)).toThrow("会话已切换");
-    expect(host.getInstructionSources(b.id)).toMatchObject({
-      project: { status: "loaded", path: fileB },
-      personalization: "global",
-      running: false,
-    });
-    await host.prompt("Hello from Beta");
-    expect(prompts[1]).toMatch(
-      /BETA_PROJECT_GUIDANCE[\s\S]*GLOBAL_GUIDANCE[\s\S]*REVIEW_DESCRIPTION/,
-    );
-    expect(prompts[1]).not.toMatch(/ALPHA_PROJECT_GUIDANCE|Checklist/);
+  host.loadSession(b.id);
+  expect(() => host.getInstructionSources(a.id)).toThrow("会话已切换");
+  expect(host.getInstructionSources(b.id)).toMatchObject({
+    project: { status: "loaded", path: fileB },
+    personalization: "global",
+    running: false,
+  });
+  await prompt("Hello from Beta");
+  expect(prompts[1]).toMatch(
+    /BETA_PROJECT_GUIDANCE[\s\S]*GLOBAL_GUIDANCE[\s\S]*REVIEW_DESCRIPTION/,
+  );
+  expect(prompts[1]).not.toMatch(/ALPHA_PROJECT_GUIDANCE|Checklist/);
 
-    writeFileSync(fileB, "UPDATED_BETA_GUIDANCE");
-    await host.prompt("Read updated instructions");
-    expect(prompts[2]).toContain("UPDATED_BETA_GUIDANCE");
-    expect(prompts[2]).not.toContain("BETA_PROJECT_GUIDANCE");
+  writeFileSync(fileB, "UPDATED_BETA_GUIDANCE");
+  await prompt("Read updated instructions");
+  expect(prompts[2]).toContain("UPDATED_BETA_GUIDANCE");
+  expect(prompts[2]).not.toContain("BETA_PROJECT_GUIDANCE");
 
-    host.loadSession(unlinked.id);
-    expect(host.getInstructionSources(unlinked.id).project).toEqual({ status: "unlinked" });
-    await host.prompt("Legacy chat");
-    expect(prompts[3]).not.toContain("ALPHA_PROJECT_GUIDANCE");
-    expect(prompts[3]).toContain("GLOBAL_GUIDANCE");
-  } finally {
-    resolveModel.mockRestore();
-  }
+  host.loadSession(unlinked.id);
+  expect(host.getInstructionSources(unlinked.id).project).toEqual({ status: "unlinked" });
+  await prompt("Legacy chat");
+  expect(prompts[3]).not.toContain("ALPHA_PROJECT_GUIDANCE");
+  expect(prompts[3]).toContain("GLOBAL_GUIDANCE");
 });
 
 it("loads only the selected instruction file and reports an unusable first choice", () => {
