@@ -1,6 +1,6 @@
 // @env browser
 import { FolderOpenIcon, SquarePenIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { SessionDeleteDialog } from "@renderer/components/ai/session-delete-dialog";
 import {
@@ -36,6 +36,7 @@ export function SidebarChatList(): JSX.Element {
   const [deleteTarget, setDeleteTarget] = useState<SessionMeta | null>(null);
   const [personaTarget, setPersonaTarget] = useState<SessionMeta | null>(null);
   const [collapsed, setCollapsed] = useState(loadCollapsedProjects);
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const nav = useRef<HTMLElement>(null);
   const openProject = useRef<HTMLButtonElement>(null);
 
@@ -64,6 +65,16 @@ export function SidebarChatList(): JSX.Element {
 
   useEffect(() => saveCollapsedProjects(collapsed), [collapsed]);
 
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const list = nav.current;
+    if (!list || list.closest("[inert]")) return;
+    if (document.activeElement !== document.body && !list.contains(document.activeElement)) return;
+    list
+      .querySelector<HTMLButtonElement>('[data-session-id="' + CSS.escape(focusRequest.id) + '"]')
+      ?.focus();
+  }, [focusRequest]);
+
   const toggleProject = (directory: string): void =>
     setCollapsed((current) =>
       current.includes(directory)
@@ -83,15 +94,7 @@ export function SidebarChatList(): JSX.Element {
       setCollapsed((current) =>
         current.includes(directory) ? current.filter((item) => item !== directory) : current,
       );
-    requestAnimationFrame(() => {
-      const list = nav.current;
-      if (!list || list.closest("[inert]")) return;
-      if (document.activeElement !== document.body && !list.contains(document.activeElement))
-        return;
-      list
-        .querySelector<HTMLButtonElement>('[data-session-id="' + CSS.escape(session.id) + '"]')
-        ?.focus();
-    });
+    setFocusRequest({ id: session.id });
   };
 
   const focusRemovedProject = (directory: string): void => {
