@@ -6,6 +6,8 @@
 
 ### 2026-12-04
 
+- **真实项目验收与中文入门。** 在 Windows 上用 Pilot 的隔离 Git 副本和本地 Qwen3 4B 复现命令预览回归，核对只读计划、单文件写入审批和测试命令的会话前缀授权。模型修复后，验证从退出码 1 变为 0，只提交了修复文件，原有 README 改动仍在。切换项目与重启后恢复原会话、草稿、上下文压缩记录和验证历史。本地代理注入一次模型流断开，点击「重试」后原会话收到完整回复。另用可控模型夹具通过 Electron 验收单区块撤销、运行时重复启动，以及关闭确认后停止任务。区块撤销保留了另一处任务改动、Git 索引与用户改动。开发版的 Windows 通知点击会启动缺少 Pilot 入口参数的 Electron，安装版原生通知跳转待实测。 [中文入门指南](./guide/first-project.md) · [指南提交](https://github.com/Murmureeee/Pilot/commit/e972dab3862ee0b819ac634f69c3de2ca048fb5f) · [日用版验收项](./PLAN.md#首个日用版验收)
+
 - **运行、会话搜索与验证历史。** 定时任务按自身工作区和并发名额判定。损坏会话与有效用量隔离。重复搜索 49 个会话只重读 1 份转录，已过期的检索会让位给新请求。300 条合成验证日志的摘要查询留存从 37.7 MiB 降至约 0.1 MiB。 [定时与统计](https://github.com/Murmureeee/Pilot/commit/b04d778) · [搜索](https://github.com/Murmureeee/Pilot/commit/447d5ee) · [验证历史](https://github.com/Murmureeee/Pilot/commit/0da2bff)
 
 - **长会话渲染。** 在 500 条历史消息与 120 个增量的 Windows 对照中，流式 P95 从 5,656.8 ms 降至 1,988.1 ms。设置恢复原载入方式后，首次打开用时为 190.3 ms。复用 MessageScroller 与现有回复组件。桌面检查覆盖 1100 × 750 和 720 × 480、150% 缩放、亮暗主题、简中及英文，复核键盘进入设置、返回输入框、搜索定位和验证历史重开。八步验证通过，764 项 Vitest 通过，3 项跳过。 [回合复用](https://github.com/Murmureeee/Pilot/commit/8591b0a) · [设置首开](https://github.com/Murmureeee/Pilot/commit/ec7b73b) · [优化计划](./OPTIMIZATION_PLAN.md)
