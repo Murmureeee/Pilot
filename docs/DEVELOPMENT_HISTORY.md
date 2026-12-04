@@ -8,6 +8,10 @@
 
 ## 近期交付
 
+### 2026-12-05
+
+- **中文用户手册。** 从手册目录可进入审批与审查、技能与 MCP 两篇专题。在 Linux Electron 简体中文界面使用隔离的 Git 项目、本地模型夹具和 stdio 服务，实测键盘允许与拒绝写入、从原回复查看差异、暂存并提交选中文件、运行验证并回看退出码，以及导入、启用和引用技能、连接 MCP 并在审批后收到工具结果。核对了两篇指南的导航、控件名称和相对链接，测试进程及临时目录已清理。[审批与审查](./guide/approval-and-review.md) · [技能与 MCP](./guide/skills-and-mcp.md) · [审批验收场景](../scripts/windows-ui/scenarios.mjs#L270)
+
 ### 2026-12-04
 
 - **Pilot v0.8.1 正式发布。** 发布提交 `91c34ce` 包含主题颜色统一和聊天文件链接。Windows 两组桌面场景及从公开 `v0.8.0` 覆盖升级均通过，Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了 GitHub 最新版本及标签提交，并从公开更新源下载两份更新清单和 Windows blockmap 校验 SHA-256。三个公开安装包的下载入口均可访问。安装版的原生通知跳转未在本轮发布验收覆盖。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.1) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47356717039) · [发布提交](https://github.com/Murmureeee/Pilot/commit/91c34ce90dce1f840fdd1e854c547655781ad23a)
