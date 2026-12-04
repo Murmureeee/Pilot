@@ -427,6 +427,9 @@ try {
     await uninstall(customInstall);
     await uninstall(pilotInstall);
     await uninstall(legacyInstall);
+    // NSIS can leave the old install directory after a successful migration or uninstall.
+    removeTestDirectory(pilotInstall);
+    removeTestDirectory(legacyInstall);
   } finally {
     removeTestDirectory(legacyProfile);
     removeTestDirectory(pilotProfile);
