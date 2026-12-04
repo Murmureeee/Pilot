@@ -25,14 +25,20 @@ async function waitForRun(page, trigger, status, timeout = 15_000) {
 async function openTasks(page) {
   await button(page, "设置").click();
   await button(page.getByRole("navigation", { name: "设置", exact: true }), "定时任务").press("Enter");
-  await page.getByRole("heading", { name: "定时任务", exact: true }).waitFor();
+  // Section navigation moves focus to the heading on the next animation frame.
+  await page.getByRole("heading", { name: "定时任务", exact: true }).and(page.locator(":focus")).waitFor();
 }
 
 async function chooseTaskAction(page, title, action) {
   const row = page.locator("[data-scheduled-task]").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
   const trigger = button(row, title + " 的操作");
-  await trigger.and(page.locator(":enabled")).press("Enter");
-  await page.getByRole("menuitem", { name: action, exact: true })
+  const enabledTrigger = trigger.and(page.locator(":enabled"));
+  await enabledTrigger.focus();
+  await enabledTrigger.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: title + " 的操作", exact: true });
+  await menu.waitFor();
+  await menu.getByRole("menuitem", { name: action, exact: true })
     .and(page.locator(':not([aria-disabled="true"]):not([data-disabled])'))
     .press("Enter");
   return trigger;
