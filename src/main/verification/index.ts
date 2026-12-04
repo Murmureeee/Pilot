@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import type {
   RunRef,
   VerificationResult,
+  VerificationRun,
   VerificationState,
   VerificationStatus,
 } from "@shared/contract";
@@ -29,16 +30,19 @@ export class VerificationManager {
     this.history = new VerificationHistory(directory);
   }
 
-  state(sessionId: string | null, workingDirectory: string | null): VerificationState {
+  async state(
+    sessionId: string | null,
+    workingDirectory: string | null,
+  ): Promise<VerificationState> {
     return {
       workingDirectory,
       commands: verificationCommands(workingDirectory),
-      runs: sessionId ? this.history.list(sessionId) : [],
+      runs: sessionId ? await this.history.list(sessionId) : [],
     };
   }
 
-  result(ref: RunRef): VerificationResult {
-    const result = this.history.get(ref);
+  async result(ref: RunRef): Promise<VerificationResult> {
+    const result = await this.history.get(ref);
     if (!result) throw new Error("找不到这次验证。");
     return result;
   }
@@ -131,8 +135,8 @@ export class VerificationManager {
     if (!queued.length) this.queued.delete(sessionId);
   }
 
-  rerun(ref: RunRef): VerificationResult {
-    const { sessionId, shell, task, kind, workingDirectory, command } = this.result(ref);
+  rerun(previous: VerificationRun): VerificationResult {
+    const { sessionId, shell, task, kind, workingDirectory, command, runId } = previous;
     return this.start({
       sessionId,
       shell,
@@ -140,7 +144,7 @@ export class VerificationManager {
       kind,
       workingDirectory,
       command,
-      rerunOf: ref.runId,
+      rerunOf: runId,
     });
   }
 

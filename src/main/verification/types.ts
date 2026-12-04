@@ -5,8 +5,15 @@ import type {
   CommandShell,
   StartVerification,
   VerificationResult,
+  VerificationRun,
   VerificationTask,
 } from "@shared/contract";
+
+export interface VerificationHistorySession {
+  runs: Map<string, VerificationRun>;
+  unsaved: Map<string, VerificationResult>;
+  load?: Promise<void>;
+}
 
 export interface VerificationRequest extends StartVerification {
   sessionId: string;

@@ -298,9 +298,10 @@ export function registerAgentRoutes({
   });
   handle(IPC.sessionFileDiff, (_event, id, changeId) => host.getFileDiff(id, changeId));
   handle(IPC.sessionUndoFileChange, (_event, id, changeId) => host.undoFileChange(id, changeId));
-  handle(IPC.sessionVerification, (_event, composerId) => {
+  handle(IPC.sessionVerification, async (_event, composerId) => {
     const { sessionId, workingDirectory } = host.verificationScope(composerId);
-    const state = verification.state(sessionId, workingDirectory);
+    const state = await verification.state(sessionId, workingDirectory);
+    host.checkComposerId(composerId);
     const directory = host.getProjectDirectory();
     if (!directory) return state;
     const settings = getSettings();
@@ -372,18 +373,21 @@ export function registerAgentRoutes({
   handle(IPC.sessionStopVerification, (_event, composerId, runId) =>
     verification.stop(verificationRef(composerId, runId)),
   );
-  handle(IPC.sessionRerunVerification, (_event, composerId, runId) => {
+  handle(IPC.sessionRerunVerification, async (_event, composerId, runId) => {
     exit.checkWorkAllowed();
-    const ref = verificationRef(composerId, runId);
-    host.checkWorkspaceAvailable(verification.result(ref).workingDirectory);
-    return verification.rerun(ref);
+    const previous = await verification.result(verificationRef(composerId, runId));
+    exit.checkWorkAllowed();
+    host.checkComposerId(composerId);
+    host.checkWorkspaceAvailable(previous.workingDirectory);
+    return verification.rerun(previous);
   });
-  handle(IPC.sessionRepairVerification, (_event, composerId, runId, locale) => {
+  handle(IPC.sessionRepairVerification, async (_event, composerId, runId, locale) => {
     exit.checkWorkAllowed();
     const ref = verificationRef(composerId, runId);
+    const result = await verification.result(ref);
+    exit.checkWorkAllowed();
     if (host.selectedSessionId() !== ref.sessionId)
       throw new Error("请先发送一条消息，再把验证结果交给 Agent。");
-    const result = verification.result(ref);
     if (result.status !== "failed") throw new Error("请选择失败的验证结果。");
     host.requireRunSlot();
     void host.prompt(

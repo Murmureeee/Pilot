@@ -1,4 +1,5 @@
 // @env node
+import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempDisposableSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { SessionStore } from "../src/main/agent-host/session-store";
 import type { Settings } from "../src/main/settings/types";
 import { VerificationManager } from "../src/main/verification";
 import { verificationRepairPrompt } from "../src/main/verification/commands";
+import { VerificationHistory } from "../src/main/verification/history";
 import { getCommandShell } from "../src/main/workspace/shell";
 import type { RunRef, UiAgentEvent, VerificationResult } from "../src/shared/contract";
 
@@ -74,11 +76,11 @@ it("queues a completed turn's verification in its original chat and checks the s
     const other = host.openProject(b);
     await task;
     enabled = false;
-    expect(manager.state(composerId, a).runs).toHaveLength(1);
+    expect((await manager.state(composerId, a)).runs).toHaveLength(1);
     await manager.stop(manual);
     await vi.waitFor(
-      () => {
-        const runs = manager.state(composerId, a).runs;
+      async () => {
+        const { runs } = await manager.state(composerId, a);
         expect(runs).toHaveLength(2);
         expect(runs[0]).toMatchObject({
           task: owner,
@@ -89,8 +91,8 @@ it("queues a completed turn's verification in its original chat and checks the s
       },
       { timeout: 10_000 },
     );
-    expect(manager.state(other.composerId, b).runs).toEqual([]);
-    const failed = manager.result(manager.state(composerId, a).runs[0]);
+    expect((await manager.state(other.composerId, b)).runs).toEqual([]);
+    const failed = await manager.result((await manager.state(composerId, a)).runs[0]);
     expect(verificationRepairPrompt(failed, "en")).toContain(
       "Exit code 7\n\nOutput\nfixture problem",
     );
@@ -103,18 +105,16 @@ it("queues a completed turn's verification in its original chat and checks the s
     writeFileSync(join(a, "check.cjs"), "console.log('fixture fixed');");
     await host.prompt("Check the fixed fixture in Project A", composerId);
     await vi.waitFor(
-      () => {
-        const [latest] = manager.state(composerId, a).runs;
+      async () => {
+        const [latest] = (await manager.state(composerId, a)).runs;
         expect(latest).toMatchObject({ trigger: "after-turn", status: "success" });
       },
       { timeout: 10_000 },
     );
 
     const restored = createHost().loadSession(composerId).messages;
-    const [passed, original, unrelated] = new VerificationManager(
-      join(directory, "verification"),
-      () => {},
-    ).state(composerId, a).runs;
+    const restarted = new VerificationManager(join(directory, "verification"), () => {});
+    const [passed, original, unrelated] = (await restarted.state(composerId, a)).runs;
     expect(
       restored.filter(({ taskId }) => taskId).map(({ role, taskId }) => [role, taskId]),
     ).toEqual([
@@ -193,7 +193,9 @@ it("streams and saves successful, failed and stopped runs under the original cha
     ref: RunRef,
     status: VerificationResult["status"],
   ): Promise<VerificationResult> => {
-    await vi.waitFor(() => expect(manager.result(ref).status).toBe(status), { timeout: 10_000 });
+    await vi.waitFor(async () => expect((await manager.result(ref)).status).toBe(status), {
+      timeout: 10_000,
+    });
     return manager.result(ref);
   };
 
@@ -210,7 +212,7 @@ it("streams and saves successful, failed and stopped runs under the original cha
         title: "Review the project first",
       },
     });
-    expect(manager.state(owner.sessionId, a).commands).toEqual({
+    expect((await manager.state(owner.sessionId, a)).commands).toEqual({
       test: "pnpm run test",
       typecheck: "pnpm run check:types",
       build: "pnpm run build",
@@ -251,14 +253,17 @@ it("streams and saves successful, failed and stopped runs under the original cha
     expect(failed.output).toContain("type-error");
 
     const build = start("build", "node check.cjs build");
-    await vi.waitFor(() => expect(manager.result(build).output).toMatch(/CHILD=\d+/), {
-      timeout: 10_000,
-    });
-    const pid = Number(/CHILD=(\d+)/.exec(manager.result(build).output)?.[1]);
+    await vi.waitFor(
+      async () => expect((await manager.result(build)).output).toMatch(/CHILD=\d+/),
+      {
+        timeout: 10_000,
+      },
+    );
+    const pid = Number(/CHILD=(\d+)/.exec((await manager.result(build)).output)?.[1]);
     expect(pid).toBeGreaterThan(0);
     const another = host.openProject(b);
     const other = host.verificationScope(another.composerId, b);
-    expect(manager.state(other.sessionId, b).runs).toEqual([]);
+    expect((await manager.state(other.sessionId, b)).runs).toEqual([]);
     expect(() => host.verificationScope(composerId)).toThrow("会话已切换");
     expect(() => host.verificationScope(another.composerId, a)).toThrow("工作目录已变更");
     host.loadSession(composerId);
@@ -270,14 +275,20 @@ it("streams and saves successful, failed and stopped runs under the original cha
     });
 
     const exiting = start("build", "node check.cjs build");
-    await vi.waitFor(() => expect(manager.result(exiting).output).toMatch(/CHILD=\d+/), {
-      timeout: 10_000,
-    });
-    const exitChild = Number(/CHILD=(\d+)/.exec(manager.result(exiting).output)?.[1]);
+    await vi.waitFor(
+      async () => expect((await manager.result(exiting)).output).toMatch(/CHILD=\d+/),
+      {
+        timeout: 10_000,
+      },
+    );
+    const exitChild = Number(/CHILD=(\d+)/.exec((await manager.result(exiting)).output)?.[1]);
     expect(manager.hasActiveRuns()).toBe(true);
     await manager.stopAll();
     expect(manager.hasActiveRuns()).toBe(false);
-    expect(manager.result(exiting)).toMatchObject({ status: "interrupted", task: owner.task });
+    expect(await manager.result(exiting)).toMatchObject({
+      status: "interrupted",
+      task: owner.task,
+    });
     await vi.waitFor(
       () => expect(process.platform === "win32" && processExists(exitChild)).toBe(false),
       {
@@ -293,14 +304,15 @@ it("streams and saves successful, failed and stopped runs under the original cha
     try {
       restartedHost.loadSession(composerId);
       expect(restartedHost.verificationScope(composerId).task).toEqual(owner.task);
-      expect(restartedManager.state(composerId, a).runs.map(({ status }) => status)).toEqual([
+      const { runs } = await restartedManager.state(composerId, a);
+      expect(runs.map(({ status }) => status)).toEqual([
         "interrupted",
         "stopped",
         "failed",
         "success",
       ]);
-      expect(restartedManager.result(build)).toEqual(stopped);
-      const retry = restartedManager.rerun(success);
+      expect(await restartedManager.result(build)).toEqual(stopped);
+      const retry = restartedManager.rerun(runs[3]);
       expect(retry).toMatchObject({
         rerunOf: success.runId,
         task: owner.task,
@@ -309,10 +321,13 @@ it("streams and saves successful, failed and stopped runs under the original cha
         shell,
       });
       expect(retry.runId).not.toBe(success.runId);
-      await vi.waitFor(() => expect(restartedManager.result(retry).status).toBe("success"), {
-        timeout: 10_000,
-      });
-      expect(restartedManager.result(retry).output).toContain("CWD=" + realpathSync.native(a));
+      await vi.waitFor(
+        async () => expect((await restartedManager.result(retry)).status).toBe("success"),
+        { timeout: 10_000 },
+      );
+      expect((await restartedManager.result(retry)).output).toContain(
+        "CWD=" + realpathSync.native(a),
+      );
     } finally {
       await restartedManager.stopAll();
     }
@@ -320,3 +335,58 @@ it("streams and saves successful, failed and stopped runs under the original cha
     await manager.stopAll();
   }
 }, 30_000);
+
+it("keeps verification summaries separate from saved logs across a restart", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-verification-history-"));
+  const history = new VerificationHistory(fixture.path);
+  const sessionId = randomUUID();
+  const older: VerificationResult = {
+    sessionId,
+    runId: randomUUID(),
+    task: { taskId: randomUUID() },
+    workingDirectory: fixture.path,
+    kind: "test",
+    shell: getCommandShell(),
+    command: "node --version",
+    status: "success",
+    startedAt: 1,
+    durationMs: 3,
+    exitCode: 0,
+    output: "hello".repeat(5_000),
+    truncated: true,
+    revision: 2,
+  };
+  const newer: VerificationResult = {
+    ...older,
+    runId: randomUUID(),
+    status: "running",
+    startedAt: 2,
+    exitCode: null,
+    output: "running log",
+  };
+  history.save(newer);
+  history.save(older);
+
+  const restarted = new VerificationHistory(fixture.path);
+  expect(await restarted.get(newer)).toEqual({ ...newer, status: "interrupted", revision: 3 });
+  const summaries = await restarted.list(sessionId);
+  expect(summaries.map(({ runId, status }) => [runId, status])).toEqual([
+    [newer.runId, "interrupted"],
+    [older.runId, "success"],
+  ]);
+  for (const run of summaries) {
+    expect(run).not.toHaveProperty("output");
+    expect(run).not.toHaveProperty("truncated");
+  }
+  expect(await restarted.get(older)).toEqual(older);
+
+  const unsaved: VerificationResult = {
+    ...newer,
+    status: "failed",
+    output: "unsaved log",
+    saveError: "Cannot save the verification result",
+  };
+  restarted.remember(unsaved);
+  expect(await restarted.get(newer)).toEqual(unsaved);
+  expect((await restarted.list(sessionId))[0]).not.toHaveProperty("output");
+});
