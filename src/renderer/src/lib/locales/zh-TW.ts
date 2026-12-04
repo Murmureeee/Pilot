@@ -648,6 +648,7 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "尚未配置 Provider": "尚未配置 Provider",
   "尚未配置 provider，请先到设置页添加": "尚未配置 provider，請先到設定頁新增",
   模型返回错误: "模型返回錯誤",
+  配置模型思考档位: "設定模型思考檔位",
   选择模型: "選擇模型",
   当前模型: "目前模型",
   模型与思考强度: "模型與思考強度",

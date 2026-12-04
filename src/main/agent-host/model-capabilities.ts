@@ -198,7 +198,7 @@ export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
         entry.thinkingLevels,
         entry.thinking_levels,
         entry.supported_thinking_levels,
-        codexCatalog ? entry.supported_reasoning_levels : undefined,
+        entry.supported_reasoning_levels,
         capabilities.reasoning_efforts,
         capabilities.thinking_levels,
         reasoning.supported_efforts,

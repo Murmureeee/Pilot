@@ -706,6 +706,7 @@ export const EN_MESSAGES: Record<string, string> = {
   "尚未配置 Provider": "No provider configured",
   "尚未配置 provider，请先到设置页添加": "Add a provider in Settings to send a message.",
   模型返回错误: "The model returned an error.",
+  配置模型思考档位: "Configure model reasoning",
   选择模型: "Choose a model",
   当前模型: "Current model",
   模型与思考强度: "Model and thinking effort",

@@ -19,7 +19,7 @@ import { selectComposerSettings, useAgentStore } from "@renderer/stores/agent";
 import { THINKING_LEVELS } from "@shared/constants";
 import type { SessionModelSelection, ThinkingLevel } from "@shared/contract";
 import { effectiveModelCapabilities } from "@shared/model-capabilities";
-import { hasSavedModel, resolveSessionModel } from "@shared/providers";
+import { hasSavedModel, isOpenAiProvider, resolveSessionModel } from "@shared/providers";
 import { effectiveModelThinkingLevels, selectThinkingLevel } from "@shared/thinking";
 
 export function ComposerModelControls({
@@ -44,6 +44,14 @@ export function ComposerModelControls({
     ? effectiveModelThinkingLevels(capabilities, settings?.thinkingLevels ?? THINKING_LEVELS)
     : [];
   const supportsThinking = levels.length > 0;
+  const canConfigureThinking = Boolean(
+    provider &&
+    isOpenAiProvider(provider.kind) &&
+    activeModel &&
+    !capabilities?.supportsThinking &&
+    activeModel.supportsThinking === undefined &&
+    activeModel.overrides?.supportsThinking === undefined,
+  );
   const defaultLevel = selectThinkingLevel(levels);
   const savedLevel = selectThinkingLevel(levels, settings?.thinkingLevel);
   const [preview, setPreview] = useState<ThinkingLevel | null>(null);
@@ -153,8 +161,11 @@ export function ComposerModelControls({
           {modelName}
           {providerName && <span className="text-muted-foreground"> · {providerName}</span>}
         </span>
-        {supportsThinking && <span className="shrink-0 text-muted-foreground">{effort}</span>}
-        <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+        {supportsThinking ? (
+          <span className="shrink-0 text-thinking">{effort}</span>
+        ) : (
+          <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -165,7 +176,10 @@ export function ComposerModelControls({
           sideOffset={8}
           collisionPadding={12}
           onOpenAutoFocus={(event) => event.preventDefault()}
-          className="z-50 flex max-h-[min(20rem,65dvh,var(--radix-popover-content-available-height))] w-72 max-w-[calc(100vw-1.5rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-1 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-1 motion-reduce:animate-none"
+          className={cn(
+            "z-50 flex max-h-[min(20rem,65dvh,var(--radix-popover-content-available-height))] max-w-[calc(100vw-1.5rem)] origin-(--radix-popover-content-transform-origin) flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-md duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-1 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-1 motion-reduce:animate-none",
+            choosingModel ? "w-72" : "w-64",
+          )}
         >
           {choosingModel ? (
             <>
@@ -280,61 +294,77 @@ export function ComposerModelControls({
               </Toolbar.Root>
             </>
           ) : (
-            <div className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain p-3">
+            <div className="grid min-h-0 gap-1 overflow-y-auto overscroll-contain px-2.5 pt-2 pb-2.5">
               <h2 id={popupTitle} className="sr-only">
                 {summaryTitle}
               </h2>
-              {supportsThinking && (
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                  <p className="col-start-2 text-sm font-medium">
-                    <span className="sr-only">{thinkingTitle} </span>
-                    {effort}
-                  </p>
-                  {levels.length > 1 && (
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      className="justify-self-end"
-                      aria-label={t("恢复默认", locale)}
-                      title={t("恢复默认", locale)}
-                      disabled={level === defaultLevel || saving}
-                      onClick={() => commitLevel(defaultLevel)}
-                    >
-                      <RotateCcwIcon aria-hidden="true" />
-                    </Button>
+              <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_1.75rem] items-center">
+                <Button
+                  ref={modelLink}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  aria-label={modelTitle}
+                  aria-description={modelDescription}
+                  title={modelTitle}
+                  className="col-start-2 h-auto w-fit max-w-full min-w-0 flex-col gap-0.5 justify-self-center px-2.5 py-1.5 text-center"
+                  onClick={() => {
+                    popup.current?.focus({ preventScroll: true });
+                    setMenu("model");
+                  }}
+                >
+                  {supportsThinking && (
+                    <span className="text-sm leading-4 text-thinking">{effort}</span>
                   )}
-                </div>
-              )}
-              <Button
-                ref={modelLink}
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={modelTitle}
-                aria-description={modelDescription}
-                title={modelTitle}
-                className="h-auto min-w-0 justify-between gap-2 py-1.5 text-left"
-                onClick={() => {
-                  popup.current?.focus({ preventScroll: true });
-                  setMenu("model");
-                }}
-              >
-                <span className="grid min-w-0 gap-0.5">
-                  <span className="truncate">{modelName}</span>
-                  {providerName && (
-                    <span className="truncate text-xs font-normal text-muted-foreground">
-                      {providerName}
+                  <span
+                    className={cn(
+                      "flex max-w-full min-w-0 items-center gap-0.5",
+                      supportsThinking && "text-xs font-normal text-muted-foreground",
+                    )}
+                  >
+                    <span className="truncate">
+                      {modelName}
+                      {providerName && <span> · {providerName}</span>}
                     </span>
-                  )}
-                </span>
-                <ChevronRightIcon aria-hidden="true" data-icon="inline-end" />
-              </Button>
+                    <ChevronRightIcon aria-hidden="true" className="size-3 shrink-0" />
+                  </span>
+                </Button>
+                {levels.length > 1 && (
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    className="col-start-3 justify-self-end text-muted-foreground"
+                    aria-label={t("恢复默认", locale)}
+                    title={t("恢复默认", locale)}
+                    disabled={level === defaultLevel || saving}
+                    onClick={() => commitLevel(defaultLevel)}
+                  >
+                    <RotateCcwIcon aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+              {canConfigureThinking && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="justify-self-center text-muted-foreground"
+                  onClick={() => {
+                    setMenu(null);
+                    const store = useAgentStore.getState();
+                    store.setSettingsSection("providers");
+                    store.setView("settings");
+                  }}
+                >
+                  {t("配置模型思考档位", locale)}
+                </Button>
+              )}
               {supportsThinking && levels.length > 1 && (
                 <Slider.Root
                   value={[index]}
                   max={levels.length - 1}
-                  className="relative flex h-9 w-full cursor-pointer touch-none items-center px-2 select-none"
+                  className="relative flex h-8 w-full cursor-pointer touch-none items-center px-0.5 select-none"
                   onKeyDown={(event) => {
                     // Keep the existing single-level steps for Page keys and Shift+Arrow.
                     const { key, shiftKey } = event;
@@ -354,20 +384,18 @@ export function ComposerModelControls({
                   }}
                   onValueCommit={([value]) => commitLevel(levels[value])}
                 >
-                  <Slider.Track className="relative h-5 w-full overflow-hidden rounded-full border border-border/80 bg-muted">
-                    <Slider.Range className="absolute h-full rounded-full bg-primary/85" />
+                  <Slider.Track className="relative h-6 w-full overflow-hidden rounded-full bg-muted ring-1 ring-border/80 ring-inset">
+                    <Slider.Range className="absolute h-full rounded-full bg-linear-to-r from-thinking-track-start to-thinking-track-end" />
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 inset-y-0 flex items-center justify-between"
+                      className="pointer-events-none absolute inset-x-3 inset-y-0 flex items-center justify-between"
                     >
                       {levels.map((step, stepIndex) => (
                         <span
                           key={step}
                           className={cn(
                             "size-[3px] rounded-full",
-                            stepIndex < index
-                              ? "bg-primary-foreground/60"
-                              : "bg-muted-foreground/45",
+                            stepIndex < index ? "bg-white/70" : "bg-muted-foreground/45",
                           )}
                         />
                       ))}
@@ -376,18 +404,9 @@ export function ComposerModelControls({
                   <Slider.Thumb
                     aria-label={thinkingTitle}
                     aria-valuetext={t(levelLabel(level), locale)}
-                    className="block size-4 rounded-full border border-primary/40 bg-popover shadow-sm ring-ring/65 outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-popover"
+                    className="block size-6 rounded-full border border-border bg-popover shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover"
                   />
                 </Slider.Root>
-              )}
-              {supportsThinking && levels.length > 1 && (
-                <div
-                  className="flex justify-between px-0.5 text-xs text-muted-foreground"
-                  aria-hidden="true"
-                >
-                  <span>{t(levelLabel(levels[0]), locale)}</span>
-                  <span>{t(levelLabel(levels[levels.length - 1]), locale)}</span>
-                </div>
               )}
             </div>
           )}

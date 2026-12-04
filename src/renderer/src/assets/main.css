@@ -181,6 +181,9 @@ button.workspace-reference:focus-visible {
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
   --primary: #28394d;
+  --thinking: #6141b4;
+  --thinking-track-start: #819cf5;
+  --thinking-track-end: #6841d4;
   --primary-foreground: #f7fafc;
   --secondary: #edf2f7;
   --secondary-foreground: #25364a;
@@ -220,6 +223,9 @@ button.workspace-reference:focus-visible {
   --popover: #202b37;
   --popover-foreground: var(--foreground);
   --primary: #b4c8dc;
+  --thinking: #c3afff;
+  --thinking-track-start: #667ed0;
+  --thinking-track-end: #9677ef;
   --primary-foreground: #182430;
   --secondary: #273548;
   --secondary-foreground: #edf3fa;
@@ -263,6 +269,9 @@ button.workspace-reference:focus-visible {
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-thinking: var(--thinking);
+  --color-thinking-track-start: var(--thinking-track-start);
+  --color-thinking-track-end: var(--thinking-track-end);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);

@@ -183,6 +183,60 @@ describe("model catalog (FR-5.2)", () => {
     });
   });
 
+  it("preserves explicit reasoning strengths from a gateway with a standard models envelope", async () => {
+    const cfg = { ...responsesCfg, modelId: "picpi/gpt-6.2-sol" };
+    const models = await listModels(cfg, "fixture-key", async () =>
+      Response.json({
+        data: [
+          {
+            id: cfg.modelId,
+            supported_reasoning_levels: [
+              { effort: "low" },
+              { effort: "medium" },
+              { effort: "high" },
+              { effort: "xhigh" },
+              { effort: "max" },
+              { effort: "ultra" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(models[0]).toMatchObject({
+      supportsThinking: true,
+      thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
+      thinkingEffortMap: { max: "max" },
+    });
+    const { model } = resolveModel({ ...cfg, models }, "fixture-key");
+    expect(selectModelThinkingLevel(model, ["medium", "max"], "max")).toBe("max");
+  });
+
+  it("sends the configured reasoning strength for an ID-only Responses model", async () => {
+    const modelId = "gpt-6.2-sol";
+    const { model, streamFn } = resolveModel(
+      {
+        ...responsesCfg,
+        modelId,
+        models: [
+          { id: modelId, name: modelId, overrides: { thinkingLevels: ["medium", "xhigh"] } },
+        ],
+      },
+      "fixture-key",
+    );
+    const reasoning = selectModelThinkingLevel(model, ["medium", "xhigh"], "xhigh");
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ error: { message: "Fixture end" } }, { status: 400 }),
+    );
+    const stream = await streamFn(
+      model,
+      { messages: [{ role: "user", content: "ping", timestamp: 0 }] } as TranscriptContext,
+      { fetch, reasoning: reasoning === "off" ? undefined : reasoning, maxRetries: 0 },
+    );
+    await stream.result();
+    const request = new Request(...fetch.mock.calls[0]);
+    expect(await request.json()).toMatchObject({ model: modelId, reasoning: { effort: "xhigh" } });
+  });
+
   it("lists anthropic models from the pi-ai catalog (offline)", async () => {
     const cfg: ProviderConfig = {
       id: "a",
