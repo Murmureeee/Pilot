@@ -10,13 +10,13 @@
 
 ### 2026-12-04
 
-- **Pilot v0.8.1 正式发布。** 发布提交 `91c34ce` 包含主题颜色统一和聊天文件链接。Windows 两组桌面场景及从公开 `v0.8.0` 覆盖升级均通过，Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了 GitHub 最新版本及标签提交，并从公开更新源下载两份更新清单和 Windows blockmap 校验 SHA-256。三个公开安装包的下载入口均可访问。Windows 原生通知点击仍待安装版实测。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.1) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47356717039) · [发布提交](https://github.com/Murmureeee/Pilot/commit/91c34ce90dce1f840fdd1e854c547655781ad23a)
+- **Pilot v0.8.1 正式发布。** 发布提交 `91c34ce` 包含主题颜色统一和聊天文件链接。Windows 两组桌面场景及从公开 `v0.8.0` 覆盖升级均通过，Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了 GitHub 最新版本及标签提交，并从公开更新源下载两份更新清单和 Windows blockmap 校验 SHA-256。三个公开安装包的下载入口均可访问。安装版的原生通知跳转未在本轮发布验收覆盖。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.1) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47356717039) · [发布提交](https://github.com/Murmureeee/Pilot/commit/91c34ce90dce1f840fdd1e854c547655781ad23a)
 
 - **工作台状态颜色与对话文件链接。** 统一侧栏、聊天、输入坞、审查、终端和设置的运行、成功、待处理及失败颜色，并对齐窗口启动底色、窗控和主题。用户消息与助手回复中的文件路径沿用现有工作区引用组件和文件预览，可按行号打开。Windows Electron 实测 1100 × 750 亮色简中和 720 × 480 暗色英文（150% 缩放），核对侧栏与聊天运行色、鼠标和键盘打开文件行，以及代码块的显示。审批、审查与设置场景通过。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。[状态色提交](https://github.com/Murmureeee/Pilot/commit/099ed985d50c11a3bc9357ab558f189229d4bbed) · [对话文件链接提交](https://github.com/Murmureeee/Pilot/commit/c5a3cae1ec7f1e0d4065aa25d882c8c9de605b6d)
 
 - **Pilot v0.8.1 发布草稿验收。** 草稿阶段基于 `c3ce64e` 核对三个安装包、Windows blockmap 和两份更新清单。Windows 通过两个桌面测试分片、干净安装、从 `0.1.0` 的签名 HTTPS 更新，以及从公开 `0.8.0` 到 `0.8.1` 的覆盖升级。升级后核对原会话、设置和启用技能，并在原会话继续了一轮。Linux 两种安装包通过启动和更新验收。[候选提交](https://github.com/Murmureeee/Pilot/commit/c3ce64e2261acea0a63678e3967210e6bc549832) · [草稿验收](https://github.com/Murmureeee/Pilot/actions/runs/47346070616)
 
-- **真实项目验收与中文入门。** 在 Windows 上用 Pilot 的隔离 Git 副本和本地 Qwen3 4B 复现命令预览回归，核对只读计划、单文件写入审批和测试命令的会话前缀授权。模型修复后，验证从退出码 1 变为 0，只提交了修复文件，原有 README 改动仍在。切换项目与重启后恢复原会话、草稿、上下文压缩记录和验证历史。本地代理注入一次模型流断开，点击「重试」后原会话收到完整回复。另用可控模型夹具通过 Electron 验收单区块撤销、运行时重复启动，以及关闭确认后停止任务。区块撤销保留了另一处任务改动、Git 索引与用户改动。开发版的 Windows 通知点击会启动缺少 Pilot 入口参数的 Electron，安装版原生通知跳转待实测。 [中文入门指南](./guide/first-project.md) · [指南提交](https://github.com/Murmureeee/Pilot/commit/e972dab3862ee0b819ac634f69c3de2ca048fb5f) · [日用版验收项](./PLAN.md#首个日用版验收)
+- **真实项目验收与中文入门。** 在 Windows 上用 Pilot 的隔离 Git 副本和本地 Qwen3 4B 复现命令预览回归，核对只读计划、单文件写入审批和测试命令的会话前缀授权。模型修复后，验证从退出码 1 变为 0，只提交了修复文件，原有 README 改动仍在。切换项目与重启后恢复原会话、草稿、上下文压缩记录和验证历史。本地代理注入一次模型流断开，点击「重试」后原会话收到完整回复。另用可控模型夹具通过 Electron 验收单区块撤销、运行时重复启动，以及关闭确认后停止任务。区块撤销保留了另一处任务改动、Git 索引与用户改动。本轮开发版 Windows 原生通知点击启动了缺少 Pilot 入口参数的 Electron。 [中文入门指南](./guide/first-project.md) · [指南提交](https://github.com/Murmureeee/Pilot/commit/e972dab3862ee0b819ac634f69c3de2ca048fb5f) · [日用版验收项](./PLAN.md#首个日用版验收) · [安装版通知待验](./PLAN.md#日用版桌面通知)
 
 <a name="optimization-delivery"></a>
 
@@ -70,7 +70,7 @@
 
 - **WSL、繁体中文与网页资料。** 临时 Ubuntu Base 24.04.4 在 WSL 2 上验证带中文和空格的项目路径、目录绑定与重载、发行版范围审批、Bash 的输出和退出码、验证命令、交互 PTY 和子进程清理。桌面场景使用原生目录选择器的受控返回值。繁中切换、重启及 Windows 原生选择器的标题通过检查。网页资料验证了实际章节锚点、点击定位和导出，引用文字最低对比度 5.67:1。[提交 cc62f60](https://github.com/Murmureeee/Pilot/commit/cc62f60) · [提交 bb9623b](https://github.com/Murmureeee/Pilot/commit/bb9623b) · [提交 6a55b01](https://github.com/Murmureeee/Pilot/commit/6a55b01)
 
-- **平台待验。** 本轮使用 Windows 桌面和真实 WSL 2。原生 Linux 和 macOS 桌面上的托盘、快捷键、预览及繁中原生对话框需要对应平台。调度的唤醒和夏令时用受控时钟复核，真实硬件睡眠恢复待补验。[路线图第 9 节](./PLAN.md#9-定时任务与生态扩展)
+- **平台待验。** 本轮使用 Windows 桌面和真实 WSL 2。原生 Linux 和 macOS 桌面上的托盘、快捷键、预览及繁中原生对话框需要对应平台。调度的唤醒和夏令时用受控时钟复核，真实硬件睡眠恢复待补验。[平台待验](./PLAN.md#平台待验)
 
 - **MIT 许可证与签名申请准备。** Pilot 的原创代码采用 MIT。中英文首页公开许可证、Windows 签名政策和隐私说明，后续发行草稿自动带上签名政策链接。八步验证通过，61 个 Vitest 文件共 652 项。Electron 冒烟返回 `ok: true`，开发版正常挂载且无未捕获异常。已从 Windows 打包产物核对 MIT 正文与包元数据，并验证发行说明可保留原文且追加签名政策链接。[MIT 许可证](../LICENSE) · [Code signing policy](./CODE_SIGNING.md) · [Privacy policy](./PRIVACY.md)
 

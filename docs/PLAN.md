@@ -1,69 +1,80 @@
 # Pilot 开发路线图
 
-Pilot 是基于 pi SDK 的本地 AI 编程桌面客户端。路线图记录开发顺序、剩余交付和平台待验事项。查具体行为、设计或架构取舍时，从相应文档入口进入。[开发文档入口](./README.md)
+从这里接手待开发、发行待办和平台待验事项。规格、设计和架构决定各有维护入口。[开发文档入口](./README.md) · [功能开发流程](./FEATURE_WORKFLOW.md)
 
 ## 当前进度
 
-Windows x64 安装包、Linux x64 AppImage 和 Debian 包已发布至 `v0.8.1`。发版范围和验收结果见开发完成记录。[发布记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
+最近一次公开发行是 `v0.8.1`。[发布记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
-[后续与待验事项](#开发顺序) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
+[待开发](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
 ## 开发顺序
 
-按下列里程碑安排独立交付。P1 为日常效率和发行完善，P2 为扩展能力。开始任务时核对该项的现有实现和测试，完成后更新对应条目的状态并链接交付证据。[功能规格](./spec/README.md) · [开发完成记录](./DEVELOPMENT_HISTORY.md)
-
-### 8. 模型验收与跨平台发行
-
-**P1，待正式签名。** 已交付真实模型验收、Windows 和 Linux 安装与升级、macOS Apple Silicon 测试包、原生目录选择、诊断、持久化版本、备份与恢复和 Windows 性能回归。图像输入和重启回看已在 Windows 打包版用 SmolVLM-500M 验收。各平台、模型和版本的详细结果见开发完成记录。[首轮跨平台验收](./DEVELOPMENT_HISTORY.md#2026-11-27) · [图像输入验收](./DEVELOPMENT_HISTORY.md#2026-12-03)
-
-- [ ] **Windows 正式签名。** 继续推进 SignPath Foundation 申请，取得证书后接入发布流程。使用正式签名包核对发布者、安装包、应用和卸载器的签名，再从公开旧版验证升级。现有签名和发布者检查已用临时证书验收。[签名政策](./CODE_SIGNING.md) · [签名验收脚本](../scripts/verify-windows-signing.mjs) · [构建与发布工作流](../.github/workflows/windows.yml)
-
-### 9. 定时任务与生态扩展
-
-**P2，Windows 与 WSL 首版已验收。** 首版包含本地调度、项目钩子、用量统计、托盘与全局快捷键、本机页面预览、WSL 项目、繁体中文和网页来源引用。[Windows 与 WSL 验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
-
-- [ ] **原生 Linux 桌面复验。** 在对应桌面核对托盘留驻、全局快捷键、本机预览和繁中原生对话框。macOS 对应场景随正式发行恢复。[搁置事项](#搁置事项)
-- [ ] **系统休眠恢复实机复验。** 实机休眠后核对定时任务的唤醒、补记与去重。时区、夏令时和休眠恢复已用受控时钟覆盖。[调度实现](../src/main/scheduled-tasks/index.ts) · [首版验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
-
-退出应用后的系统调度、SSH 和容器项目、日语和韩语以及检索增强生成留待评估。
+列表沿用原里程碑和优先级，开工顺序以实际任务安排为准。P1 用于日常效率和发行完善，P2 用于扩展能力。接手时核对现有实现和测试，分批交付时在原条目记录下一批可验收结果。[路线图条目模板](./FEATURE_WORKFLOW.md#路线图条目模板)
 
 ### 10. 上手、澄清与迁移
 
-**P1。** Agent 提问卡首版已交付。[提问卡规格](./spec/agent-questions.md) · [提问卡验收](./DEVELOPMENT_HISTORY.md#agent-questions-delivery)
+**P1，剩余交付。** Agent 提问卡首版已交付。[提问卡验收](./DEVELOPMENT_HISTORY.md#agent-questions-delivery)
 
-- [ ] **用户手册。** 中文手册已有安装与更新、模型配置、真实项目入门和常见排障，排障页包含备份与恢复。下一批补齐审批与审查、技能与 MCP 的专题指南，并按实际页面核对导航、术语与链接。[Pilot 中文手册](./guide/README.md) · [PI Desktop 指南](https://docs.aiuo.net/guide/)
-- [ ] **旧会话导入。** 首批支持从 Codex 和 Claude Code 导入本地文本会话。[会话迁移规格](./spec/session-migration.md#导入旧会话)
-- [ ] **项目重定位。** 项目目录移动后，预览受影响的对象并按项目恢复路径。[项目重定位规格](./spec/session-migration.md#项目重定位)
+- [ ] **用户手册。** 在现有中文手册补齐审批与审查、技能与 MCP 的专题指南。从手册目录跟随新指南完成相应流程，并核对实际界面的导航、术语与链接。[Pilot 中文手册](./guide/README.md) · [PI Desktop 指南](https://docs.aiuo.net/guide/)
+- [ ] **旧会话导入。** 来自 Codex 和 Claude Code 的本地文本会话可在 Pilot 导入并在重启后回看。[导入规格](./spec/session-migration.md#导入旧会话)
+- [ ] **项目重定位。** 项目目录移动后，用户可预览影响并将受影响的聊天和草稿恢复到无归属冲突的目录。[重定位规格](./spec/session-migration.md#项目重定位)
 
 ### 11. 会话与工作台改进
 
-**P1。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
+**P1，剩余交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
-- [ ] **项目搜索忽略规则。** 统一文件树、`@` 候选、Glob 和 Grep 的项目忽略规则。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
-- [ ] **下一轮发送。** 让用户在当前回合运行时安排后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)
-- [ ] **设置项定位。** 搜索命中具体控件时打开所属分区、滚动到该控件并聚焦。仅匹配分区时聚焦页头。验收简中、繁中、英文、键盘选择、窄窗及折叠区域中的控件。[设置设计](./DESIGN.md#212-设置视图) · [PI Desktop 全局搜索](https://docs.aiuo.net/guide/screenshots#global-search)
-- [ ] **计划验收。** 保存用户确认的目标、边界和验收条件。任务结束时为每条条件关联验证记录或代码差异，并显示已验证、未通过或待验证。重载后可回看。验收部分通过、验证失败和任务中断。[计划审阅设计](./DESIGN.md#28-输入坞) · [PI Desktop Plan 与 Goal](https://docs.aiuo.net/spec/03-runtime/10-session-state-machine)
-- [ ] **长会话性能。** 继续测量打开长会话、加载附件、切换会话和刷新用量统计。根据结果试验最新消息优先、按页读取历史或推迟加载附件。复核搜索定位、分叉、回退和旧转录读取。已交付的历史回合复用与流式渲染对照见专项验收。[优化记录](./DEVELOPMENT_HISTORY.md#optimization-delivery) · [Pilot 性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 存储规格](https://docs.aiuo.net/spec/03-runtime/04-data-storage)
+- [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
+- [ ] **下一轮发送。** 用户可在当前回合为同一会话安排按序发送的后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)
+- [ ] **设置项定位。** 设置搜索目前打开分区并聚焦页头。补齐具体控件命中时的滚动与聚焦，保留分区命中路径。验收简中、繁中和英文，以及键盘选择、窄窗和折叠区域内的控件。[当前搜索入口](../src/renderer/src/hooks/use-workbench-commands.ts) · [设置设计](./DESIGN.md#212-设置视图) · [PI Desktop 全局搜索](https://docs.aiuo.net/guide/screenshots#global-search)
+- [ ] **计划验收。** 保留用户确认的目标、边界和验收条件。从原任务回看每条条件的状态、验证记录或代码差异，验收部分通过、验证失败、任务中断和重载。[计划审阅设计](./DESIGN.md#28-输入坞) · [PI Desktop Plan 与 Goal](https://docs.aiuo.net/spec/03-runtime/10-session-state-machine)
+- [ ] **长会话性能。** 补齐打开长会话、加载附件、切换会话耗时和刷新用量统计的可复现基线。根据结果试验最新消息优先、按页读取历史或推迟加载附件。改动后复核搜索定位、分叉、回退和旧转录读取。[已交付的流式渲染优化](./DEVELOPMENT_HISTORY.md#optimization-delivery) · [现有 Windows 性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 存储规格](https://docs.aiuo.net/spec/03-runtime/04-data-storage)
 
 ### 12. 任务反馈与集成体验
 
-**P1。**
+**P1，待开发。**
 
-- [ ] **MCP 安装表单。** 在 Registry 安装预览根据连接声明生成字段说明、默认值和必填校验，对标记为敏感的值使用遮掩输入。保留高级 JSON 编辑和主进程加密保存。验收切换连接方式、缺少凭据、保存失败重试、取消及诊断脱敏。[MCP 设置实现](../src/renderer/src/components/ai/mcp-settings.tsx) · [PI Desktop MCP 安装](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
-- [ ] **任务通知历史。** 在命令面板的待处理入口附近提供近期任务提醒。用户可回看完成、失败和请求确认的记录，按会话跳转。已处理的请求显示结果。验收重启、重复事件、会话归档或删除，并核对系统通知和未读标记。[Pilot 通知实现](../src/main/task-notifications/index.ts) · [PI Desktop 通知历史](https://docs.aiuo.net/guide/screenshots#notifications-and-toasts)
-- [ ] **定时任务的模型与思考强度。** 复用聊天中的选择规则，在任务定义中保存模型和档位，供手动与计划执行使用。旧任务继续跟随默认模型，指定模型不可用时在执行记录里说明恢复方式。验收提供方变更、模型删除、重启与只读执行范围。[定时任务设计](./DESIGN.md#2124-常规用量与定时任务) · [PI Desktop 定时任务](https://docs.aiuo.net/guide/automations)
+- [ ] **MCP 安装表单。** 用户可按 Registry 的连接声明查看字段说明和默认值，填写并校验安装参数。验收切换连接方式、必填缺失、敏感值遮掩与诊断脱敏、取消及失败重试，复核高级 JSON 编辑和加密保存。[MCP 设置实现](../src/renderer/src/components/ai/mcp-settings.tsx) · [PI Desktop MCP 安装](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
+- [ ] **任务通知历史。** 从命令面板的待处理入口附近回看完成、失败、请求确认和已处理结果，并跳转到对应会话。验收重启、重复事件、会话归档或删除，复核系统通知和未读标记。[Pilot 通知实现](../src/main/task-notifications/index.ts) · [PI Desktop 通知历史](https://docs.aiuo.net/guide/screenshots#notifications-and-toasts)
+- [ ] **定时任务的模型与思考强度。** 用户可为定时任务选择模型和思考档位，供手动与计划执行使用。验收旧任务跟随默认模型、提供方变更、模型删除后的说明、重启和只读执行范围。[定时任务设计](./DESIGN.md#2124-常规用量与定时任务) · [PI Desktop 定时任务](https://docs.aiuo.net/guide/automations)
+
+## 发行待办
+
+### 8. 模型验收与跨平台发行
+
+**P1，等待 Windows 生产签名证书。** 现有签名校验已用临时证书验收。[首轮跨平台验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
+
+- [ ] **Windows 正式签名。** SignPath Foundation 申请获批并取得证书后接入发布流程。核对正式安装包、应用和卸载器的签名及发布者，再从公开旧版验证升级。[签名政策](./CODE_SIGNING.md) · [签名验收脚本](../scripts/verify-windows-signing.mjs) · [构建与发布工作流](../.github/workflows/windows.yml)
+
+Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac 上运行 `pnpm package:mac`。测试包验收失败时可先停用工作流的 `macos` 任务，继续发行 Windows 和 Linux。[打包入口](../scripts/package-mac.mjs) · [验收脚本](../scripts/verify-macos-package.mjs)
+
+## 平台待验
+
+### 9. 定时任务与生态扩展
+
+**P2，Windows 与 WSL 首版已验收。** 平台复验按以下环境执行。[首版验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
+
+- [ ] **原生 Linux 桌面复验。** 在原生 Linux 桌面核对托盘留驻、全局快捷键、本机预览和繁中原生对话框。macOS 对应场景随正式发行恢复。[既有验证记录](./DEVELOPMENT_HISTORY.md#2026-11-27) · [macOS 搁置事项](#搁置事项)
+- [ ] **系统休眠恢复实机复验。** 让 Pilot 在实体设备上保持运行，跨过一次任务到期时间后唤醒，核对补记错过、下一次调度和去重。既有覆盖使用受控时钟。[调度实现](../src/main/scheduled-tasks/index.ts) · [既有验证记录](./DEVELOPMENT_HISTORY.md#2026-11-27)
+
+### 日用版桌面通知
+
+- [ ] **Windows 安装版原生通知跳转。** 在 Windows 安装版让任务在后台等待审批，点击系统通知并核对原窗口恢复、原会话定位和审批仍可处理。开发版遇到的原生通知启动问题见真实项目记录。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [日用版验收路径](#首个日用版验收)
+
+## 待评估方向
+
+退出应用后的系统调度、SSH 和容器项目、日语和韩语以及检索增强生成仍待明确范围和可验收结果。
 
 ## 搁置事项
 
 - **macOS 正式发行。** 取得 Apple Developer ID Application 证书与 App Store Connect 公证凭据，且有 Mac 设备或贡献者可以复现用户问题后恢复排期。恢复后验收正式签名、Gatekeeper、公证和更新后重启安装，再在原生桌面复验托盘、全局快捷键、本机预览与繁中原生对话框。[构建与发布工作流](../.github/workflows/windows.yml)
-- **macOS 测试包。** 平台分支、打包和验收脚本保留。可手动使用 `build_test_packages` 生成临时签名的 Apple Silicon 测试包，或在 Mac 上运行 `pnpm package:mac`。测试包验收失败时可先停用工作流的 `macos` 任务，继续发行 Windows 和 Linux。[打包入口](../scripts/package-mac.mjs) · [验收脚本](../scripts/verify-macos-package.mjs)
 
 ## 首个日用版验收
 
-真实项目的计划、审批、修复、验证、提交和恢复已在 Windows 实测。继续用以下流程复验。安装版的 Windows 原生通知点击跳转仍待实测。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [中文入门](./guide/first-project.md)
+用以下路径复验真实项目的计划、审批、修复、验证、提交和恢复。安装版通知跳转单列为平台待验。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [中文入门](./guide/first-project.md) · [通知平台待验](#日用版桌面通知)
 
 1. 打开一个已有用户改动的真实 Git 项目，使用真实模型修复导致测试失败的 bug。任务足够长，至少触发一次上下文压缩。
-2. 在任务中审批操作，对测试命令授权一次前缀规则。切到其他窗口，等通知把你带回待审批的会话。切换到另一个项目再切回来，检查原任务状态、草稿、工具步骤与工作目录。
+2. 在任务中审批操作，对测试命令授权一次前缀规则。切换到另一个项目再切回来，检查原任务状态、草稿、工具步骤与工作目录。[通知复验](#日用版桌面通知)
 3. 中途断开网络再恢复，确认任务自动重试或可以手动重试并继续。
 4. 在审查面板查看本轮和原有的变更，按区块撤销一处任务改动，在验证页签重跑测试并查看退出码与日志。
 5. 暂存并提交选中的改动。重启应用后打开同一项目，确认会话、验证结果和 Git 状态仍对应原任务。
@@ -103,4 +114,4 @@ Git 变更、差异与撤销、验证结果、暂存及提交。[变更与发布
 
 ## 工程与交付约定
 
-工程约束、验证和提交以根目录 `AGENTS.md` 为准。交付后用开发完成记录保存提交和验收证据，在路线图更新对应事项的状态。[工程操作规范](../AGENTS.md) · [开发文档入口](./README.md)
+工程约束、验证和提交以根目录 `AGENTS.md` 为准。分批交付时，这里保留下一批工作与待验条件，实际结果和提交写入开发完成记录。[工程操作规范](../AGENTS.md) · [功能交付流程](./FEATURE_WORKFLOW.md#交付) · [开发完成记录](./DEVELOPMENT_HISTORY.md)
