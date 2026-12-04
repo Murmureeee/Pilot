@@ -34,7 +34,11 @@ import {
 import { t, useLocale } from "@renderer/lib/i18n";
 import { levelLabel } from "@renderer/lib/thinking-level";
 import { useAgentStore } from "@renderer/stores/agent";
-import { OPENAI_RESPONSES_MIN_TOKENS, THINKING_LEVELS } from "@shared/constants";
+import {
+  GEMINI_THINKING_LEVELS,
+  OPENAI_RESPONSES_MIN_TOKENS,
+  THINKING_LEVELS,
+} from "@shared/constants";
 import type { ModelCapabilities, ProviderKind, ThinkingLevel } from "@shared/contract";
 import { modelTokenLimit } from "@shared/model-capabilities";
 import { effectiveModelThinkingLevels } from "@shared/thinking";
@@ -102,7 +106,11 @@ function CapabilityForm({
   const [output, setOutput] = useState(model.overrides?.maxTokens?.toString() ?? "");
   const [images, setImages] = useState(model.overrides?.supportsImages);
   const [thinking, setThinking] = useState(model.overrides?.supportsThinking);
-  const [levels, setLevels] = useState(model.overrides?.thinkingLevels);
+  const allowedLevels: readonly ThinkingLevel[] =
+    kind === "gemini" ? GEMINI_THINKING_LEVELS : THINKING_LEVELS;
+  const [levels, setLevels] = useState(
+    model.overrides?.thinkingLevels?.filter((level) => allowedLevels.includes(level)),
+  );
   const detectedLevels = model.thinkingLevels ?? model.automatic?.thinkingLevels;
   const contextSource = model.contextWindowSource ?? model.automatic?.contextWindowSource;
   const contextHint =
@@ -201,6 +209,7 @@ function CapabilityForm({
               id={uid + "-level-overrides"}
               levels={levels}
               detected={detectedLevels}
+              allowedLevels={allowedLevels}
               onChange={setLevels}
             />
           </SettingsItem>
@@ -232,18 +241,23 @@ function ThinkingLevelOverrides({
   id,
   levels,
   detected,
+  allowedLevels,
   onChange,
 }: {
   id: string;
   levels?: ThinkingLevel[];
   detected?: ThinkingLevel[];
+  allowedLevels: readonly ThinkingLevel[];
   onChange(levels?: ThinkingLevel[]): void;
 }): JSX.Element {
   const locale = useLocale();
-  const enabled = useAgentStore((state) => state.settings?.thinkingLevels);
+  const enabled = useAgentStore((state) => state.settings?.thinkingLevels) ?? THINKING_LEVELS;
   const selected =
     levels ??
-    effectiveModelThinkingLevels({ supportsThinking: true, thinkingLevels: detected }, enabled);
+    effectiveModelThinkingLevels(
+      { supportsThinking: true, thinkingLevels: detected },
+      allowedLevels.filter((level) => enabled.includes(level)),
+    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -258,7 +272,7 @@ function ThinkingLevelOverrides({
             {t("自动", locale)}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          {THINKING_LEVELS.map((level) => (
+          {allowedLevels.map((level) => (
             <DropdownMenuCheckboxItem
               key={level}
               checked={selected.includes(level)}
@@ -266,7 +280,7 @@ function ThinkingLevelOverrides({
               closeOnClick={false}
               onCheckedChange={(checked) =>
                 onChange(
-                  THINKING_LEVELS.filter((option) =>
+                  allowedLevels.filter((option) =>
                     option === level ? checked : selected.includes(option),
                   ),
                 )

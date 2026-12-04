@@ -57,7 +57,7 @@ describe("model catalog (FR-5.2)", () => {
         ],
       }),
     );
-    const entries = await listModels(responsesCfg, undefined);
+    const entries = await listModels({ ...responsesCfg, kind: "openai-compatible" }, undefined);
     expect(entries).toEqual([
       {
         id: "vision",
@@ -183,6 +183,56 @@ describe("model catalog (FR-5.2)", () => {
     });
   });
 
+  it("enriches matching Responses model IDs with the versioned catalog", async () => {
+    const cfg = { ...responsesCfg, modelId: "gpt-6.2-sol" };
+    const request = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: cfg.modelId, max_output_tokens: 32_768 }, { id: "legacy" }] }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          models: [
+            {
+              slug: cfg.modelId,
+              context_window: 500_000,
+              max_context_window: 872_000,
+              max_output_tokens: 128_000,
+              input_modalities: ["text", "image"],
+              supported_reasoning_levels: [{ effort: "medium" }, { effort: "xhigh" }],
+            },
+            { slug: "other-model", context_window: 128_000 },
+          ],
+        }),
+      );
+    const models = await listModels(cfg, "fixture-key", request);
+    expect(models.map(({ id }) => id)).toEqual([cfg.modelId, "legacy"]);
+    const catalogUrl = new URL(String(request.mock.calls[1]?.[0]));
+    expect(catalogUrl.origin + catalogUrl.pathname).toBe(cfg.baseUrl + "/models");
+    expect(catalogUrl.searchParams.get("client_version")).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(request.mock.calls[1]?.[1]?.headers).toEqual({ Authorization: "Bearer fixture-key" });
+    expect(
+      capabilitiesFromModel(resolveModel({ ...cfg, models }, "fixture-key").model),
+    ).toMatchObject({
+      contextWindow: 500_000,
+      contextWindowSource: "provider",
+      maxTokens: 32_768,
+      supportsImages: true,
+      thinkingLevels: ["medium", "xhigh"],
+    });
+  });
+
+  it("keeps the ordinary list when the versioned catalog is unavailable", async () => {
+    const request = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ data: [{ id: responsesCfg.modelId }] }))
+      .mockRejectedValueOnce(new TypeError("catalog not supported"));
+    await expect(listModels(responsesCfg, undefined, request)).resolves.toEqual([
+      { id: responsesCfg.modelId, name: responsesCfg.modelId },
+    ]);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it("preserves explicit reasoning strengths from a gateway with a standard models envelope", async () => {
     const cfg = { ...responsesCfg, modelId: "picpi/gpt-6.2-sol" };
     const models = await listModels(cfg, "fixture-key", async () =>
@@ -276,7 +326,7 @@ describe("model catalog (FR-5.2)", () => {
       name: "a",
       modelId: "claude-sonnet-4-6",
     };
-    const list = await listModels(cfg, "unused-key-for-catalog");
+    const list = await listModels(cfg, undefined);
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((m) => m.id.length > 0 && m.name.length > 0)).toBe(true);
     expect(list.some((m) => (m.contextWindow ?? 0) > 0)).toBe(true);
@@ -304,7 +354,7 @@ describe("model catalog (FR-5.2)", () => {
       { id: "first", name: "First model" },
       { id: "second", name: "second" },
     ]);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("https://example.test/v1/models", {
+    expect(fetch).toHaveBeenNthCalledWith(1, "https://example.test/v1/models", {
       headers: { Authorization: "Bearer test-catalog-key" },
       signal: expect.any(AbortSignal),
     });
@@ -312,6 +362,87 @@ describe("model catalog (FR-5.2)", () => {
 });
 
 describe("provider connectivity test (FR-5.1)", () => {
+  it("streams a catalog model from a custom Anthropic Messages endpoint", async () => {
+    const cfg: ProviderConfig = {
+      ...responsesCfg,
+      kind: "anthropic",
+      baseUrl: "https://claude.example.test/v1",
+      modelId: "relay-claude",
+      models: [
+        {
+          id: "relay-claude",
+          name: "Relay Claude",
+          contextWindow: 200_000,
+          maxTokens: 4096,
+          supportsImages: true,
+          supportsThinking: true,
+          thinkingLevels: ["high"],
+          anthropicThinkingMode: "adaptive",
+        },
+      ],
+    };
+    const request = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ error: { message: "Fixture end" } }, { status: 400 }),
+    );
+    const { model, streamFn } = resolveModel(cfg, "fixture-key", request);
+    const context = {
+      messages: [{ role: "user", content: "ping", timestamp: 0 }],
+    } as TranscriptContext;
+    const stream = await streamFn(model, context, { maxRetries: 0, reasoning: "high" });
+    await stream.result();
+    const sent = new Request(...request.mock.calls[0]);
+    expect(sent.url).toBe("https://claude.example.test/v1/messages?beta=true");
+    expect(sent.headers.get("x-api-key")).toBe("fixture-key");
+    expect(await sent.json()).toMatchObject({
+      model: "relay-claude",
+      max_tokens: 4096,
+      thinking: { type: "adaptive" },
+      output_config: { effort: "high" },
+    });
+    expect(capabilitiesFromModel(model)).toMatchObject({
+      contextWindow: 200_000,
+      supportsImages: true,
+    });
+  });
+
+  it("streams Gemini GenerateContent using the pi adapter and native capability limits", async () => {
+    const cfg: ProviderConfig = {
+      ...responsesCfg,
+      kind: "gemini",
+      baseUrl: "https://gemini.example.test/v1beta",
+      modelId: "gemini-3.1-pro-preview",
+    };
+    using request = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(
+          'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"pong"}]},"finishReason":"STOP"}]}\n\n',
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
+    const { model, streamFn } = resolveModel(cfg, "fixture-key");
+    const context = {
+      messages: [{ role: "user", content: "ping", timestamp: 0 }],
+    } as TranscriptContext;
+    const stream = await streamFn(model, context, { reasoning: "high", maxTokens: 1024 });
+    const result = await stream.result();
+    expect(result.content).toMatchObject([{ type: "text", text: "pong" }]);
+    const sent = new Request(...request.mock.calls[0]);
+    expect(new URL(sent.url).pathname).toBe(
+      "/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent",
+    );
+    expect(sent.headers.get("x-goog-api-key")).toBe("fixture-key");
+    expect(await sent.json()).toMatchObject({
+      generationConfig: { maxOutputTokens: 1024, thinkingConfig: { thinkingLevel: "HIGH" } },
+    });
+    expect(capabilitiesFromModel(model)).toMatchObject({
+      contextWindow: 1_048_576,
+      contextWindowSource: "catalog",
+      supportsImages: true,
+      thinkingLevels: ["low", "medium", "high"],
+    });
+  });
+
   it("applies output, image and thinking capabilities to the compatible request", async () => {
     const cfg: ProviderConfig = {
       ...responsesCfg,

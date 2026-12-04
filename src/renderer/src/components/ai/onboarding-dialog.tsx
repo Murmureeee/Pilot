@@ -4,7 +4,7 @@
 // 完成 = 把草稿追加进 providers 并激活（保留已有 provider）。
 import { cn } from "cn";
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, LoaderCircleIcon } from "lucide-react";
-import { useState, type JSX } from "react";
+import { useId, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { Input } from "@renderer/components/ui/input";
+import { PROVIDER_ENDPOINT_PLACEHOLDERS, PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { APP_NAME } from "@shared/constants";
@@ -24,23 +25,27 @@ import type {
   ProviderKind,
   ProviderTestResult,
 } from "@shared/contract";
-import { isLocalOpenAiProvider, isOpenAiProvider, modelCatalogInput } from "@shared/providers";
+import {
+  isHttpProviderBaseUrl,
+  isLocalOpenAiProvider,
+  isOpenAiProvider,
+  modelCatalogInput,
+} from "@shared/providers";
 
 import { LocalProviderPresets } from "./local-provider-presets";
 
-const KIND_OPTIONS: { kind: ProviderKind; label: string; desc: string }[] = [
-  { kind: "anthropic", label: "Anthropic", desc: "Claude 系列模型，填 API Key 即可" },
+const KIND_OPTIONS: { kind: ProviderKind; desc: string }[] = [
   {
     kind: "openai-compatible",
-    label: "OpenAI 兼容（Chat Completions）",
     desc: "Ollama / LM Studio / 中转站，填 Base URL + Key",
   },
   {
     kind: "openai-responses",
-    label: "OpenAI Responses",
     desc: "连接使用 Responses API 的服务",
   },
-  { kind: "faux", label: "本地演示（无需 Key）", desc: "内置演示模型，离线体验完整对话与工具流" },
+  { kind: "anthropic", desc: "使用 Claude 官方接口或兼容的中转地址" },
+  { kind: "gemini", desc: "使用 Gemini 官方接口或兼容的中转地址" },
+  { kind: "faux", desc: "内置演示模型，离线体验完整对话与工具流" },
 ];
 
 const STEPS = ["选择类型", "连接信息", "选择模型"];
@@ -53,6 +58,7 @@ export function OnboardingDialog({
   onClose(): void;
 }): JSX.Element {
   const locale = useLocale();
+  const uid = useId();
   const saveSettings = useAgentStore((s) => s.saveSettings);
   const settings = useAgentStore((s) => s.settings);
   const [step, setStep] = useState(1);
@@ -68,32 +74,53 @@ export function OnboardingDialog({
   }>({ loading: false, entries: [] });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const connectionRevision = useRef(0);
+
+  const updateConnection = (): void => {
+    connectionRevision.current += 1;
+    setCatalog({ loading: false, entries: [] });
+    setTestResult(null);
+  };
+
+  const updateBaseUrl = (value: string): void => {
+    if (value.trim() !== baseUrl.trim()) updateConnection();
+    setBaseUrl(value);
+  };
 
   const reset = (): void => {
+    updateConnection();
     setStep(1);
     setKind("faux");
     setBaseUrl("");
     setApiKey("");
     setModelId("");
-    setTestResult(null);
-    setCatalog({ loading: false, entries: [] });
     setError(null);
   };
 
-  const draft = (): ProviderInput => ({
-    id: `onboarding-${Date.now()}`,
-    kind,
-    name: t(KIND_OPTIONS.find((o) => o.kind === kind)?.label ?? "Provider", locale),
-    baseUrl: isOpenAiProvider(kind) ? baseUrl.trim() : undefined,
-    modelId: modelId.trim() || (kind === "faux" ? "faux-default" : ""),
-    apiKey: apiKey.trim().length > 0 ? apiKey.trim() : undefined,
-  });
+  const kindLabel = (kind: ProviderKind): string =>
+    t(kind === "faux" ? "本地演示（无需 Key）" : PROVIDER_KIND_LABELS[kind], locale);
+  const draft = (): ProviderInput => {
+    const selectedId = modelId.trim() || (kind === "faux" ? "faux-default" : "");
+    const entry = catalog.entries.find(({ id }) => id === selectedId);
+    return {
+      id: `onboarding-${Date.now()}`,
+      kind,
+      name: kindLabel(kind),
+      baseUrl: kind === "faux" ? undefined : baseUrl.trim() || undefined,
+      modelId: selectedId,
+      models: entry ? [entry] : undefined,
+      apiKey: apiKey.trim() || undefined,
+    };
+  };
 
   const runTest = async (): Promise<void> => {
+    const revision = connectionRevision.current;
     setTestResult("loading");
     try {
-      setTestResult(await window.pi.testProvider(draft()));
+      const result = await window.pi.testProvider(draft());
+      if (revision === connectionRevision.current) setTestResult(result);
     } catch (err: unknown) {
+      if (revision !== connectionRevision.current) return;
       setTestResult({
         ok: false,
         error: err instanceof Error ? err.message : String(err),
@@ -103,11 +130,13 @@ export function OnboardingDialog({
   };
 
   const openCatalog = async (): Promise<void> => {
+    const revision = connectionRevision.current;
     setCatalog({ loading: true, entries: [] });
     try {
       const entries = await window.pi.modelCatalog(draft());
-      setCatalog({ loading: false, entries });
+      if (revision === connectionRevision.current) setCatalog({ loading: false, entries });
     } catch (err: unknown) {
+      if (revision !== connectionRevision.current) return;
       setCatalog({
         loading: false,
         error: err instanceof Error ? err.message : String(err),
@@ -145,13 +174,14 @@ export function OnboardingDialog({
   };
 
   const localProvider = isLocalOpenAiProvider({ kind, baseUrl });
+  const openAi = isOpenAiProvider(kind);
+  const invalidEndpoint = Boolean(baseUrl.trim() && !isHttpProviderBaseUrl(baseUrl));
   const canNext =
     step === 1 ||
     (step === 2 &&
       (kind === "faux" ||
-        (kind === "anthropic" && apiKey.trim().length > 0) ||
-        (isOpenAiProvider(kind) &&
-          baseUrl.trim().length > 0 &&
+        (!invalidEndpoint &&
+          (!openAi || baseUrl.trim().length > 0) &&
           (localProvider || apiKey.trim().length > 0)))) ||
     (step === 3 && (kind === "faux" || modelId.trim().length > 0));
 
@@ -208,8 +238,12 @@ export function OnboardingDialog({
                 key={o.kind}
                 type="button"
                 onClick={() => {
+                  if (o.kind === kind) return;
                   setKind(o.kind);
+                  setBaseUrl("");
+                  setApiKey("");
                   setModelId(o.kind === "faux" ? "faux-default" : "");
+                  updateConnection();
                 }}
                 className={cn(
                   "flex items-center gap-3 rounded-xl border border-border/70 px-3 py-2.5 text-left transition-colors hover:bg-accent",
@@ -217,7 +251,7 @@ export function OnboardingDialog({
                 )}
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm">{t(o.label, locale)}</p>
+                  <p className="text-sm">{kindLabel(o.kind)}</p>
                   <p className="text-xs text-muted-foreground">{t(o.desc, locale)}</p>
                 </div>
                 {kind === o.kind && <CheckIcon className="size-4 shrink-0 text-foreground" />}
@@ -237,29 +271,38 @@ export function OnboardingDialog({
               </p>
             ) : (
               <>
-                {isOpenAiProvider(kind) && (
-                  <div className="grid gap-1 text-xs text-muted-foreground">
-                    <span>Base URL</span>
-                    <Input
-                      aria-label="Base URL"
-                      value={baseUrl}
-                      placeholder={
-                        kind === "openai-responses"
-                          ? "https://api.openai.com/v1"
-                          : "http://localhost:11434/v1"
-                      }
-                      onChange={(e) => setBaseUrl(e.target.value)}
-                    />
-                    {kind === "openai-compatible" && <LocalProviderPresets onSelect={setBaseUrl} />}
-                  </div>
-                )}
+                <div className="grid gap-1 text-xs text-muted-foreground">
+                  <label htmlFor={uid + "-endpoint"}>
+                    {openAi ? "Base URL" : t("Base URL（可选）", locale)}
+                  </label>
+                  <Input
+                    id={uid + "-endpoint"}
+                    aria-label="Base URL"
+                    aria-invalid={invalidEndpoint}
+                    aria-describedby={invalidEndpoint ? uid + "-endpoint-error" : undefined}
+                    value={baseUrl}
+                    placeholder={PROVIDER_ENDPOINT_PLACEHOLDERS[kind]}
+                    onChange={(event) => updateBaseUrl(event.target.value)}
+                  />
+                  {invalidEndpoint && (
+                    <p id={uid + "-endpoint-error"} className="text-destructive">
+                      {t("请输入 HTTP 或 HTTPS 地址。", locale)}
+                    </p>
+                  )}
+                  {kind === "openai-compatible" && (
+                    <LocalProviderPresets onSelect={updateBaseUrl} />
+                  )}
+                </div>
                 <div className="grid gap-1 text-xs text-muted-foreground">
                   <span>{localProvider ? t("API Key（本地可选）", locale) : "API Key"}</span>
                   <Input
                     type="password"
                     value={apiKey}
                     placeholder="sk-…"
-                    onChange={(e) => setApiKey(e.target.value)}
+                    onChange={(event) => {
+                      if (event.target.value.trim() !== apiKey.trim()) updateConnection();
+                      setApiKey(event.target.value);
+                    }}
                   />
                 </div>
               </>
@@ -286,7 +329,7 @@ export function OnboardingDialog({
                   </span>
                   <Input
                     value={modelId}
-                    placeholder={kind === "anthropic" ? "claude-sonnet-4-6" : "qwen3:32b"}
+                    placeholder={t("模型 ID", locale)}
                     onChange={(e) => setModelId(e.target.value)}
                   />
                 </div>

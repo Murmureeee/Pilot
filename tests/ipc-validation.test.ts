@@ -416,6 +416,20 @@ describe("IPC argument validation", () => {
     expect(parseIpcArgs(IPC.settingsSave, [input])).toEqual([input]);
   });
 
+  it("accepts native Gemini and custom Claude endpoints for provider operations", () => {
+    const claude = { ...draft, kind: "anthropic", baseUrl: "https://relay.example.test" };
+    const gemini = { ...draft, id: "gemini", kind: "gemini", baseUrl: undefined };
+    for (const provider of [claude, gemini]) {
+      expect(parseIpcArgs(IPC.settingsModelCatalog, [provider])).toEqual([provider]);
+      expect(parseIpcArgs(IPC.settingsTestProvider, [provider])).toEqual([provider]);
+    }
+    const input = { ...settings, providers: [claude, gemini] };
+    expect(parseIpcArgs(IPC.settingsSave, [input])).toEqual([input]);
+    expect(() =>
+      parseIpcArgs(IPC.settingsModelCatalog, [{ ...gemini, baseUrl: "file:///models" }]),
+    ).toThrow(/Invalid IPC arguments/);
+  });
+
   it("accepts the directory the composer used for a prompt or file search", () => {
     const args = ["review the selected file", "E:/projects/Pilot"];
     expect(parseIpcArgs(IPC.agentPrompt, args)).toEqual(args);

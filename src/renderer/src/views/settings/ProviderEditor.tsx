@@ -15,10 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
-import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
+import { PROVIDER_ENDPOINT_PLACEHOLDERS, PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { PROVIDER_KINDS } from "@shared/constants";
 import type { ProviderKind, ProviderTestResult } from "@shared/contract";
-import { isLocalOpenAiProvider, isOpenAiProvider } from "@shared/providers";
+import { isHttpProviderBaseUrl, isLocalOpenAiProvider, isOpenAiProvider } from "@shared/providers";
 
 import { ModelCapabilitiesDialog } from "./ModelCapabilitiesDialog";
 import { ModelCatalogDialog } from "./ModelCatalogDialog";
@@ -39,6 +40,7 @@ export function ProviderEditor({
   const [test, setTest] = useState<ProviderTestResult | "loading" | null>(null);
   const testRequest = useRef(0);
   const openAi = isOpenAiProvider(draft.kind);
+  const invalidEndpoint = Boolean(draft.baseUrl.trim() && !isHttpProviderBaseUrl(draft.baseUrl));
   const inputId = modelInput.trim();
   const canAdd = Boolean(inputId && !draft.models.some(({ id }) => id === inputId));
 
@@ -63,6 +65,7 @@ export function ProviderEditor({
       connectionChanged
         ? {
             ...patch,
+            ...(patch.kind !== undefined && { apiKeyInput: "" }),
             models: draft.models.map(({ id, name, overrides }) => ({ id, name, overrides })),
           }
         : patch,
@@ -149,29 +152,37 @@ export function ProviderEditor({
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {(Object.keys(PROVIDER_KIND_LABELS) as ProviderKind[]).map((kind) => (
-                    <SelectItem key={kind} value={kind}>
-                      {t(PROVIDER_KIND_LABELS[kind], locale)}
-                    </SelectItem>
-                  ))}
+                  {PROVIDER_KINDS.filter((kind) => kind !== "faux" || draft.kind === "faux").map(
+                    (kind) => (
+                      <SelectItem key={kind} value={kind}>
+                        {t(PROVIDER_KIND_LABELS[kind], locale)}
+                      </SelectItem>
+                    ),
+                  )}
                 </SelectGroup>
               </SelectContent>
             </Select>
           </div>
         </div>
-        {openAi && (
+        {draft.kind !== "faux" && (
           <div className="grid gap-1.5 text-xs text-muted-foreground">
-            <label htmlFor={uid + "-endpoint"}>Base URL</label>
+            <label htmlFor={uid + "-endpoint"}>
+              {openAi ? "Base URL" : t("Base URL（可选）", locale)}
+            </label>
             <Input
               id={uid + "-endpoint"}
+              aria-label="Base URL"
+              aria-invalid={invalidEndpoint}
+              aria-describedby={invalidEndpoint ? uid + "-endpoint-error" : undefined}
               value={draft.baseUrl}
-              placeholder={
-                draft.kind === "openai-responses"
-                  ? "https://api.openai.com/v1"
-                  : "http://localhost:11434/v1"
-              }
+              placeholder={PROVIDER_ENDPOINT_PLACEHOLDERS[draft.kind]}
               onChange={(event) => changeEndpoint({ baseUrl: event.target.value })}
             />
+            {invalidEndpoint && (
+              <p id={uid + "-endpoint-error"} className="text-destructive">
+                {t("请输入 HTTP 或 HTTPS 地址。", locale)}
+              </p>
+            )}
             {draft.kind === "openai-compatible" && (
               <LocalProviderPresets onSelect={(baseUrl) => changeEndpoint({ baseUrl })} />
             )}
@@ -198,11 +209,11 @@ export function ProviderEditor({
           <Button
             variant="outline"
             size="sm"
-            disabled={openAi && !draft.baseUrl.trim()}
+            disabled={invalidEndpoint || (openAi && !draft.baseUrl.trim())}
             onClick={() => void showCatalog()}
           >
             <DownloadIcon data-icon="inline-start" />
-            {t(openAi ? "读取模型列表" : "浏览模型", locale)}
+            {t(draft.kind === "faux" ? "浏览模型" : "读取模型列表", locale)}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">

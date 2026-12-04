@@ -51,6 +51,7 @@ export function normalizeModelCatalog(input: unknown): ModelCatalogEntry[] {
     const name = typeof entry?.name === "string" ? entry.name.trim() : "";
     const overrides = capabilityFields(entry?.overrides);
     const cost = pricingFields(entry?.cost);
+    const anthropicThinkingMode = entry?.anthropicThinkingMode;
     const thinkingEffortMap: Partial<Record<ThinkingLevel, string>> = {};
     for (const level of THINKING_LEVELS) {
       const wire = entry?.thinkingEffortMap?.[level];
@@ -64,6 +65,9 @@ export function normalizeModelCatalog(input: unknown): ModelCatalogEntry[] {
       ...capabilityFields(entry),
       ...(Object.keys(cost).length ? { cost } : {}),
       ...(Object.keys(thinkingEffortMap).length ? { thinkingEffortMap } : {}),
+      ...((anthropicThinkingMode === "adaptive" || anthropicThinkingMode === "budget") && {
+        anthropicThinkingMode,
+      }),
       ...(Object.keys(overrides).length ? { overrides } : {}),
     });
   }

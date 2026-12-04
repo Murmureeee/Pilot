@@ -6,6 +6,7 @@ import type {
   IMAGE_ATTACHMENT_MIME_TYPES,
   DIAGNOSTIC_EVENTS,
   LOG_LEVELS,
+  PROVIDER_KINDS,
   SUPPORTED_LOCALES,
   THINKING_LEVELS,
 } from "./constants";
@@ -1057,7 +1058,7 @@ export interface StartVerification {
   projectRevision?: string;
 }
 
-export type ProviderKind = "anthropic" | "openai-compatible" | "openai-responses" | "faux";
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
 /** 确认模式使用授权规则，完全访问放行常规操作，只读模式阻止写入与命令。危险命令始终需要单次确认。 */
 export type ApprovalMode = (typeof EXECUTION_APPROVAL_MODES)[number];
@@ -1098,6 +1099,7 @@ export interface ModelCatalogEntry extends Partial<ModelCapabilities> {
   cost?: Partial<ModelPricing>;
   overrides?: Partial<ModelCapabilities>;
   thinkingEffortMap?: Partial<Record<ThinkingLevel, string>>;
+  anthropicThinkingMode?: "adaptive" | "budget";
 }
 
 export interface PublicModelCatalogEntry extends ModelCatalogEntry {

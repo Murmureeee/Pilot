@@ -11,12 +11,14 @@ import {
   LOG_LEVELS,
   MEMORY_TEXT_LIMIT,
   PLAN_PROPOSAL_MAX_LENGTH,
+  PROVIDER_KINDS,
   SUPPORTED_LOCALES,
   THINKING_LEVELS,
   WORKSPACE_QUERY_LENGTH,
 } from "../../shared/constants";
 import { IPC, VERIFICATION_KINDS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
+import { isHttpProviderBaseUrl } from "../../shared/providers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
 import { scheduledTaskInput } from "../scheduled-tasks/schema";
 import {
@@ -129,9 +131,12 @@ const modelCapabilities = z.strictObject({
 });
 const provider = z.strictObject({
   id,
-  kind: z.enum(["anthropic", "openai-compatible", "openai-responses", "faux"]),
+  kind: z.enum(PROVIDER_KINDS),
   name: z.string(),
-  baseUrl: z.string().optional(),
+  baseUrl: z
+    .string()
+    .refine((value) => !value.trim() || isHttpProviderBaseUrl(value))
+    .optional(),
   modelId: z.string(),
   models: z
     .array(
@@ -139,6 +144,7 @@ const provider = z.strictObject({
         id: nonBlank,
         name: z.string(),
         contextWindowSource: z.enum(["provider", "catalog"]).optional(),
+        anthropicThinkingMode: z.enum(["adaptive", "budget"]).optional(),
         thinkingEffortMap: z
           .partialRecord(z.enum(THINKING_LEVELS), z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/))
           .optional(),

@@ -25,7 +25,7 @@
 - **Control agent access.** Choose a per-chat approval mode. Review commands, paths, or file diffs when approving a tool request. Dangerous commands require approval each time.
 - **See what ran.** Use the interactive terminal with local shells or WSL projects on Windows. Preview a local development server and attach screenshots and console errors to your draft.
 - **Extend your workflow.** Configure project hooks, read-only scheduled tasks, skills, and MCP servers. View saved token usage and cost by day, project, or model.
-- **Choose your models and language.** Try the built-in demo or connect Anthropic, OpenAI Responses, OpenAI-compatible endpoints, Ollama, or LM Studio. The interface supports Simplified Chinese, Traditional Chinese, and English.
+- **Choose your models and language.** Try the built-in demo or connect OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Gemini GenerateContent, Ollama, or LM Studio. The interface supports Simplified Chinese, Traditional Chinese, and English.
 
 ## Download
 

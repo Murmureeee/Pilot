@@ -19,7 +19,7 @@ import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { ProviderInput, PublicSettings } from "@shared/contract";
-import { isOpenAiProvider, modelCatalogInput } from "@shared/providers";
+import { modelCatalogInput } from "@shared/providers";
 
 import { ProviderEditor } from "./ProviderEditor";
 import { ProviderModelRoles } from "./ProviderModelRoles";
@@ -30,7 +30,7 @@ function toProviderInput(draft: DraftProvider): ProviderInput {
     id: draft.id,
     kind: draft.kind,
     name: draft.name.trim() || draft.id,
-    baseUrl: isOpenAiProvider(draft.kind) ? draft.baseUrl.trim() : undefined,
+    baseUrl: draft.kind === "faux" ? undefined : draft.baseUrl.trim() || undefined,
     modelId: draft.modelId,
     models: modelCatalogInput(draft.models),
     apiKey: draft.kind === "faux" ? undefined : draft.apiKeyInput.trim() || undefined,

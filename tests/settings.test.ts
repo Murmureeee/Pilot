@@ -27,6 +27,43 @@ async function mergeSettingsInput(current: Settings, input: SettingsInput): Prom
   return (await prepareSettingsInput(input))(current);
 }
 
+it("preserves native provider endpoints and separates credentials when the URL changes", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-native-endpoint-"));
+  const claude = {
+    id: "claude",
+    kind: "anthropic" as const,
+    name: "Claude",
+    modelId: "claude-model",
+  };
+  const gemini = {
+    id: "gemini",
+    kind: "gemini" as const,
+    name: "Gemini",
+    modelId: "gemini-model",
+  };
+  const installed = {
+    providers: [{ ...claude, apiKey: "fixture-ciphertext" }],
+    activeProviderId: "claude",
+  };
+  const update = { providers: [claude, gemini], activeProviderId: "gemini" };
+  const merged = await mergeSettingsInput(installed, update);
+  expect(merged.providers[0]).toMatchObject({ apiKey: "fixture-ciphertext" });
+  expect(merged.providers[1].baseUrl).toBeUndefined();
+  const custom = await mergeSettingsInput(merged, {
+    ...update,
+    providers: [
+      { ...claude, baseUrl: " https://relay.example.test " },
+      { ...gemini, baseUrl: "https://google-relay.example.test/v1beta" },
+    ],
+  });
+  saveSettings(profile.path, custom);
+  expect(loadSettings(profile.path).providers).toMatchObject([
+    { ...claude, baseUrl: "https://relay.example.test" },
+    { ...gemini, baseUrl: "https://google-relay.example.test/v1beta" },
+  ]);
+  expect(custom.providers[0].apiKey).toBeUndefined();
+});
+
 it("merges a scoped provider edit and preferences into the latest catalog", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-scoped-provider-"));
   const initial = loadSettings(profile.path);

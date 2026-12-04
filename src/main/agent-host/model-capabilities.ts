@@ -7,6 +7,7 @@ import {
   type Model,
 } from "@earendil-works/pi-ai";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 
 import type {
@@ -16,7 +17,11 @@ import type {
   ThinkingLevel,
 } from "@shared/contract";
 
-import { OPENAI_RESPONSES_MIN_TOKENS, THINKING_LEVELS } from "../../shared/constants";
+import {
+  GEMINI_THINKING_LEVELS,
+  OPENAI_RESPONSES_MIN_TOKENS,
+  THINKING_LEVELS,
+} from "../../shared/constants";
 import { effectiveModelCapabilities, modelTokenLimit } from "../../shared/model-capabilities";
 import { effectiveModelThinkingLevels, selectThinkingLevel } from "../../shared/thinking";
 import { normalizeModelCatalog } from "../settings/models";
@@ -24,6 +29,7 @@ import { DEFAULT_MODEL_CAPABILITIES } from "./constants";
 
 const catalog = createModels();
 catalog.setProvider(anthropicProvider());
+catalog.setProvider(googleProvider());
 catalog.setProvider(openaiProvider());
 const demoModel = fauxProvider().getModel();
 
@@ -39,6 +45,7 @@ export function bundledModel(
 ): Model<Api> | undefined {
   if (provider.kind === "faux") return demoModel;
   if (provider.kind === "anthropic") return catalog.getModel("anthropic", id);
+  if (provider.kind === "gemini") return catalog.getModel("google", id.replace(/^models\//, ""));
   return catalog.getModel("openai", id) ?? catalog.getModel("openai", id.split("/").at(-1) ?? id);
 }
 
@@ -77,7 +84,10 @@ export function automaticModelCapabilities(
   const minimum = provider.kind === "openai-responses" ? OPENAI_RESPONSES_MIN_TOKENS : 1;
   const reportedWindow = entry?.contextWindow;
   const hasReportedWindow = reportedWindow !== undefined && reportedWindow >= minimum;
-  const thinkingLevels = entry?.thinkingLevels ?? defaults.thinkingLevels;
+  const thinkingLevels =
+    entry?.thinkingLevels ??
+    defaults.thinkingLevels ??
+    (provider.kind === "gemini" ? [...GEMINI_THINKING_LEVELS] : undefined);
   const supportsThinking =
     entry?.supportsThinking ??
     (entry?.thinkingLevels
@@ -110,9 +120,14 @@ export function applyModelCapabilities<TApi extends Api>(
   const input = model.input.filter((modality) => modality !== "image");
   const thinkingLevelMap = { ...model.thinkingLevelMap, ...entry?.thinkingEffortMap };
   if (capabilities.supportsThinking) {
-    const levels = capabilities.thinkingLevels ?? THINKING_LEVELS;
+    const levels: readonly ThinkingLevel[] =
+      capabilities.thinkingLevels ??
+      (provider.kind === "gemini" ? GEMINI_THINKING_LEVELS : THINKING_LEVELS);
+    const protocolLevels: readonly ThinkingLevel[] =
+      provider.kind === "gemini" ? GEMINI_THINKING_LEVELS : THINKING_LEVELS;
     for (const level of THINKING_LEVELS) {
-      if (!levels.includes(level)) thinkingLevelMap[level] = null;
+      if (!levels.includes(level) || !protocolLevels.includes(level))
+        thinkingLevelMap[level] = null;
       else
         thinkingLevelMap[level] ??=
           level === "off" && model.api !== "anthropic-messages" ? "none" : level;
@@ -131,8 +146,16 @@ export function applyModelCapabilities<TApi extends Api>(
 }
 
 export function bundledModelEntries(provider: ProviderFields): ModelCatalogEntry[] {
-  const models =
-    provider.kind === "anthropic" ? catalog.getModels("anthropic") : demoModel ? [demoModel] : [];
+  const models = (() => {
+    switch (provider.kind) {
+      case "anthropic":
+        return catalog.getModels("anthropic");
+      case "gemini":
+        return catalog.getModels("google");
+      default:
+        return demoModel ? [demoModel] : [];
+    }
+  })();
   return models.map((model) => ({
     id: model.id,
     name: model.name,
@@ -140,6 +163,20 @@ export function bundledModelEntries(provider: ProviderFields): ModelCatalogEntry
     contextWindowSource: "catalog",
     cost: model.cost,
   }));
+}
+
+export function withBundledModelCapabilities(
+  provider: ProviderFields,
+  entry: ModelCatalogEntry,
+): ModelCatalogEntry {
+  const known = bundledModel(provider, entry.id);
+  if (!known) return entry;
+  return {
+    ...capabilitiesFromModel(known),
+    ...entry,
+    contextWindowSource:
+      entry.contextWindow === undefined ? "catalog" : (entry.contextWindowSource ?? "provider"),
+  };
 }
 
 function fields(value: unknown): Record<string, unknown> {
@@ -189,6 +226,7 @@ export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
     entries.map((value: unknown) => {
       const entry = fields(value);
       const architecture = fields(entry.architecture);
+      const modalitiesSpec = fields(entry.modalities);
       const topProvider = fields(entry.top_provider);
       const capabilities = fields(entry.capabilities);
       const limits = fields(entry.limits ?? entry.limit);
@@ -208,9 +246,12 @@ export function normalizeEndpointModels(input: unknown): ModelCatalogEntry[] {
       const thinkingEffortMap = effortList && endpointThinkingEfforts(effortList);
       const thinkingLevels =
         thinkingEffortMap && THINKING_LEVELS.filter((level) => level in thinkingEffortMap);
-      const modalities = [entry.input, entry.input_modalities, architecture.input_modalities].find(
-        Array.isArray,
-      );
+      const modalities = [
+        entry.input,
+        entry.input_modalities,
+        architecture.input_modalities,
+        modalitiesSpec.input,
+      ].find(Array.isArray);
       const parameters = Array.isArray(entry.supported_parameters)
         ? entry.supported_parameters
         : [];

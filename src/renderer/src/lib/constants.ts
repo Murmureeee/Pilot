@@ -423,10 +423,18 @@ export const DIAGNOSTIC_REASON_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
-  anthropic: "Anthropic",
+  anthropic: "Anthropic Messages",
   "openai-compatible": "OpenAI 兼容（Chat Completions）",
   "openai-responses": "OpenAI Responses",
+  gemini: "Gemini",
   faux: "Faux 测试（无需 key）",
+};
+
+export const PROVIDER_ENDPOINT_PLACEHOLDERS: Record<Exclude<ProviderKind, "faux">, string> = {
+  "openai-compatible": "http://localhost:11434/v1",
+  "openai-responses": "https://api.openai.com/v1",
+  anthropic: "https://api.anthropic.com",
+  gemini: "https://generativelanguage.googleapis.com/v1beta",
 };
 
 export const EXTERNAL_IMPORT_OPTIONS: Record<

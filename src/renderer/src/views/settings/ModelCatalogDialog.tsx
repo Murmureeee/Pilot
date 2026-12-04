@@ -14,6 +14,7 @@ import {
 } from "@renderer/components/ui/dialog";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { levelLabel } from "@renderer/lib/thinking-level";
 
 import type { ModelCatalogDialogProps } from "./types";
 
@@ -135,13 +136,40 @@ export function ModelCatalogDialog({
                       {model.name !== model.id && (
                         <span className="truncate text-xs text-muted-foreground">{model.id}</span>
                       )}
-                      {model.contextWindow !== undefined && (
-                        <span className="text-xs text-muted-foreground">
-                          {t("目录上下文 {0} tokens", locale, [
-                            model.contextWindow.toLocaleString(locale),
-                          ])}
-                        </span>
-                      )}
+                      <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                        {model.contextWindow !== undefined && (
+                          <span>
+                            {t("目录上下文 {0} tokens", locale, [
+                              model.contextWindow.toLocaleString(locale),
+                            ])}
+                          </span>
+                        )}
+                        {model.maxTokens !== undefined && (
+                          <span>
+                            {t("输出上限 {0} tokens", locale, [
+                              model.maxTokens.toLocaleString(locale),
+                            ])}
+                          </span>
+                        )}
+                        {model.supportsImages !== undefined && (
+                          <span>
+                            {t(model.supportsImages ? "支持图像输入" : "不支持图像输入", locale)}
+                          </span>
+                        )}
+                        {model.supportsThinking === false ? (
+                          <span>{t("不支持思考", locale)}</span>
+                        ) : model.thinkingLevels?.length ? (
+                          <span>
+                            {t("思考档位 {0}", locale, [
+                              new Intl.ListFormat(locale, { style: "short" }).format(
+                                model.thinkingLevels.map((level) => t(levelLabel(level), locale)),
+                              ),
+                            ])}
+                          </span>
+                        ) : model.supportsThinking ? (
+                          <span>{t("支持思考", locale)}</span>
+                        ) : null}
+                      </span>
                     </span>
                     {checked && <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
                   </label>

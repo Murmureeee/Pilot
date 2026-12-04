@@ -25,7 +25,7 @@
 - **控制 Agent 的权限**　按会话选择确认模式、只读或完全访问。审批会显示命令、路径或文件差异。危险命令始终逐次确认。
 - **查看实际运行结果**　交互终端支持本地 Shell 和 Windows 上的 WSL 项目。预览页签可打开本机开发服务器，并把截图和控制台错误加入草稿。
 - **扩展日常工作流**　配置项目钩子、只读定时任务、技能和 MCP 服务。用量统计按天、项目或模型汇总已保存的 token 与费用。
-- **选择模型与语言**　内置演示模型可直接体验。支持 Anthropic、OpenAI Responses、OpenAI 兼容端点，以及 Ollama 和 LM Studio。界面提供简体中文、繁体中文和 English。
+- **选择模型与语言**　内置演示模型可直接体验。可连接 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 Gemini GenerateContent，也支持 Ollama 和 LM Studio。界面提供简体中文、繁体中文和 English。
 
 ## 下载安装
 

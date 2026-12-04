@@ -38,6 +38,14 @@ export const MENTION_CONTEXT_HEADING =
 export const DEFAULT_THINKING_LEVEL = "medium";
 export const OPENAI_RESPONSES_MIN_TOKENS = 16;
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export const GEMINI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high"] as const;
+export const PROVIDER_KINDS = [
+  "openai-compatible",
+  "openai-responses",
+  "anthropic",
+  "gemini",
+  "faux",
+] as const;
 export const LOG_LEVELS = ["off", "error", "warn", "info", "debug"] as const;
 export const DEFAULT_LOG_LEVEL = "info";
 export const DEFAULT_EXTERNAL_EDITOR = { kind: "vscode" } as const;
