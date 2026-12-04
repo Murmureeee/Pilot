@@ -102,6 +102,13 @@ async function resize(page, window, { width, height }, zoom = 1) {
   );
 }
 
+async function waitForReviewTransition(review) {
+  await review.evaluate(async (panel) => {
+    const transitions = panel.getAnimations().filter((animation) => animation instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((animation) => animation.finished));
+  });
+}
+
 async function assertFits(locator) {
   await locator.waitFor();
   await locator.evaluate((element) => {
@@ -909,10 +916,7 @@ async function verifyReviewLayout(page, locale, overlay) {
   assert.equal(await toggle.getAttribute("aria-label"), locale.hideTabs);
   assert.equal(await review.getAttribute("data-review-layout"), overlay ? "overlay" : "split");
   assert.equal(await page.locator("main").evaluate((node) => node.inert), overlay);
-  await review.evaluate(async (panel) => {
-    const transitions = panel.getAnimations().filter((animation) => animation instanceof CSSTransition);
-    await Promise.allSettled(transitions.map((animation) => animation.finished));
-  });
+  await waitForReviewTransition(review);
   const [changes, files, validation, terminal] = locale.tabs;
   const newTab = review.locator("[data-review-new-tab]");
   const selected = review.locator('[data-review-tab][aria-selected="true"]');
@@ -1826,6 +1830,7 @@ function terminalStatus(page, status) {
 async function assertTerminalFits(page) {
   const screen = page.locator("[data-terminal-screen]");
   await screen.waitFor();
+  await waitForReviewTransition(page.locator('[data-review-layout][data-open="true"]'));
   await page.waitForFunction(() => {
     const viewport = document.querySelector("[data-terminal-screen] .xterm-screen");
     const wrapper = viewport?.closest("[data-terminal-screen]");
@@ -3814,11 +3819,13 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const parameters = section.locator("#external-editor-args");
   const en = locales[1];
   const reference = button(page, amended + ":2–3");
-  const preview = page.locator("[data-workspace-reference-panel]");
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const preview = review.locator("[data-workspace-reference-panel]");
   const openPreview = async locale => {
     if (!(await preview.isVisible())) await reference.press("Enter");
     const action = button(preview, locale === en ? "Open in editor" : "在编辑器中打开");
     await action.waitFor();
+    await waitForReviewTransition(review);
     return action;
   };
   const openGeneral = async locale => {
