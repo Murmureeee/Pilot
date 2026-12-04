@@ -6,6 +6,12 @@
 
 ### 2026-12-04
 
+- **运行、会话搜索与验证历史。** 定时任务按自身工作区和并发名额判定。损坏会话与有效用量隔离。重复搜索 49 个会话只重读 1 份转录，已过期的检索会让位给新请求。300 条合成验证日志的摘要查询留存从 37.7 MiB 降至约 0.1 MiB。 [定时与统计](https://github.com/Murmureeee/Pilot/commit/b04d778) · [搜索](https://github.com/Murmureeee/Pilot/commit/447d5ee) · [验证历史](https://github.com/Murmureeee/Pilot/commit/0da2bff)
+
+- **长会话渲染。** 在 500 条历史消息与 120 个增量的 Windows 对照中，流式 P95 从 5,656.8 ms 降至 1,988.1 ms。设置恢复原载入方式后，首次打开用时为 190.3 ms。复用 MessageScroller 与现有回复组件。桌面检查覆盖 1100 × 750 和 720 × 480、150% 缩放、亮暗主题、简中及英文，复核键盘进入设置、返回输入框、搜索定位和验证历史重开。八步验证通过，764 项 Vitest 通过，3 项跳过。 [回合复用](https://github.com/Murmureeee/Pilot/commit/8591b0a) · [设置首开](https://github.com/Murmureeee/Pilot/commit/ec7b73b) · [优化计划](./OPTIMIZATION_PLAN.md)
+
+- **候选包验收。** 独立 Windows 流程验证候选包离线启动，并从公开的 0.7.0 覆盖升级到本次 0.8.0 候选包。核对升级后的会话、设置、语言、主题和启用技能，又在原会话发送了一轮消息。Linux 的 AppImage 与 Debian 包均在 Xvfb 下通过冒烟。 [发布验收实现](https://github.com/Murmureeee/Pilot/commit/2600b62) · [Windows 结果](https://github.com/Murmureeee/Pilot/actions/runs/47325594318) · [Linux 结果](https://github.com/Murmureeee/Pilot/actions/runs/47322373089)
+
 - **自动思考档位。** 只提供模型 ID 的 Responses 目录使用「常规 → 对话」中的全局档位。能力对话框的自动选项与对话滑杆采用相同的档位约束。Linux Electron 使用本地 Responses 夹具验证了自动继承、目录限制、显式停用和实际请求参数。八步验证通过，746 项测试通过，4 项按环境跳过。[模型弹层](./DESIGN.md#28-输入坞)
 
 - **侧栏分组与长标题。** 置顶聊天移到顶部「置顶」，取消置顶回到原项目或「最近」。操作按钮在悬停或键盘聚焦时显示。溢出标题悬停时滚动到末尾，移开复位。Linux Electron 验证了分组移动、空项目、焦点回还、标题滚动和减少动态效果。复核 1100 × 750 亮色简中与 720 × 480 暗色英文（150% 缩放）。八步验证通过，742 项测试通过，4 项按环境跳过。Windows 场景已更新并通过语法检查。[侧栏设计](./DESIGN.md#24-侧栏)
