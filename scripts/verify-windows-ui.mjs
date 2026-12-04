@@ -77,12 +77,25 @@ import {
 const require = createRequire(import.meta.url);
 
 async function runScene(label, verify) {
+  const startedAt = performance.now();
   try {
     await verify();
     console.log("PASS " + label);
   } catch (error) {
     throw new Error(label + " failed", { cause: error });
+  } finally {
+    console.log(`TIMING scene ${label}: ${Math.round(performance.now() - startedAt)} ms`);
   }
+}
+
+const args = process.argv.slice(2);
+let shard;
+if (args.includes("--shard")) {
+  assert.ok(
+    args.length === 2 && args[0] === "--shard" && ["core", "integrations"].includes(args[1]),
+    "Use --shard core or --shard integrations by itself",
+  );
+  shard = args[1];
 }
 
 if (process.platform !== "win32") throw new Error("The desktop UI scenes require Windows");
@@ -398,7 +411,7 @@ async function runReviewResourceScenes() {
   await runSubtaskScene();
 }
 
-async function runDesktopScenes() {
+async function runDesktopScenes(shard) {
   mkdirSync(profile);
   mkdirSync(utilityProfile);
   mkdirSync(pluginProfile);
@@ -421,6 +434,13 @@ async function runDesktopScenes() {
     scripts: { test: 'node -e "console.log(123456789)"' },
   }));
   model = await startModelFixture();
+  // Preserve the full suite order while keeping every shared profile on one runner.
+  if (shard !== "core") await runInitialIntegrationScenes();
+  if (shard !== "integrations") await runCoreDesktopScenes();
+  if (shard !== "core") await runRemainingIntegrationScenes();
+}
+
+async function runInitialIntegrationScenes() {
   await runScheduledTaskScenes();
   mkdirSync(hooksProject);
   await withApp(hooksProfile, async (page, window) => {
@@ -445,6 +465,9 @@ async function runDesktopScenes() {
   await runSubtaskScene();
   await runGitWorktreeScene();
   await runParallelSessionScene();
+}
+
+async function runCoreDesktopScenes() {
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
       verifyFirstRun(page, window, app, model, project),
@@ -565,6 +588,9 @@ async function runDesktopScenes() {
       }),
     );
   }, entryProject);
+}
+
+async function runRemainingIntegrationScenes() {
   await runAuxiliaryModelScenes();
   await runInstalledPluginScenes();
   await runMarketplaceScenes();
@@ -691,7 +717,8 @@ async function runPullRequestCheckScene() {
 }
 
 try {
-  if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
+  if (shard) await runDesktopScenes(shard);
+  else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
   else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();

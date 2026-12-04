@@ -53,19 +53,33 @@ jobs:
         if: inputs.verify_published_update && (inputs.verify_installation || inputs.prepare_release)
         run: throw 'Run published update verification separately from tests using the loopback feed.'
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &windows_checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &windows_node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26.13.0'
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &windows_pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: '11.21.0'
 
-      - name: Install locked dependencies
+      - &windows_electron_cache
+        name: Cache the Electron download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pilot-electron-cache
+          key: pilot-electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pilot-electron-${{ runner.os }}-${{ runner.arch }}-
+
+      - &windows_install
+        name: Install locked dependencies
+        env:
+          electron_config_cache: ${{ runner.temp }}/pilot-electron-cache
         run: |
           Get-Process -Name electron -ErrorAction SilentlyContinue | Stop-Process -Force
           pnpm install --frozen-lockfile
@@ -87,13 +101,15 @@ jobs:
       - name: Check unused code
         run: pnpm exec knip
 
-      - name: Build
+      - &windows_build
+        name: Build
         run: pnpm build
 
       - name: Electron smoke test and development startup
         run: node scripts/verify-windows.mjs
 
       - name: Windows desktop UI scenes
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm verify:windows:ui
 
       - name: Build Windows test installer
@@ -265,6 +281,27 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+  windows-ui:
+    name: Windows desktop UI (${{ matrix.shard }})
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [core, integrations]
+    env:
+      ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+    steps:
+      - *windows_checkout
+      - *windows_node
+      - *windows_pnpm
+      - *windows_electron_cache
+      - *windows_install
+      - *windows_build
+      - name: Windows desktop UI scenes
+        run: pnpm verify:windows:ui --shard ${{ matrix.shard }}
 
   linux:
     if: inputs.build_test_packages || inputs.prepare_release

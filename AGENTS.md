@@ -41,6 +41,8 @@ Electron 二进制下载只走 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/el
 
 构建后，`pnpm verify:windows:ui` 运行完整桌面场景。需要复现或复核特定场景时，向 `node scripts/verify-windows-ui.mjs` 传入下表的一个参数。桌面场景串行运行，脚本使用独立临时配置并在退出时清理。代码改动仍需完整执行第 1–8 步。[场景入口](./scripts/verify-windows-ui.mjs)
 
+PR 和 `main` 的自动检查在两台 Windows runner 上并行运行 `pnpm verify:windows:ui --shard core` 和 `pnpm verify:windows:ui --shard integrations`。两组覆盖完整场景，涉及重启和恢复的步骤在同一组执行。日志分别记录各场景和 Electron 启停耗时。[CI 配置](./.github/workflows/windows.yml)
+
 | 范围 | 参数 |
 | --- | --- |
 | 市场与项目扩展 | `--marketplace`、`--project-extensions` |

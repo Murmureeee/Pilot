@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { _electron as electron } from "playwright-core";
@@ -15,10 +15,15 @@ export const repository = fileURLToPath(new URL("../../", import.meta.url));
 const startupError = /\bUncaught\b|\bUnhandledPromiseRejection\b|\[renderer\] process gone:/i;
 const timeout = 15_000;
 
+function logTiming(profile, phase, startedAt) {
+  console.log(`TIMING Electron ${phase} (${basename(profile)}): ${Math.round(performance.now() - startedAt)} ms`);
+}
+
 export async function withDesktop(profile, verify, project, executable) {
   const env = { ...process.env };
   delete env.ELECTRON_RENDERER_URL;
-  const startedAt = performance.timeOrigin + performance.now();
+  const launchStartedAt = performance.now();
+  const startedAt = performance.timeOrigin + launchStartedAt;
   const app = await electron.launch({
     executablePath: executable ?? require("electron"),
     args: [
@@ -31,6 +36,9 @@ export async function withDesktop(profile, verify, project, executable) {
     cwd: executable ? dirname(executable) : repository,
     env,
     timeout: 45_000,
+  }).catch((error) => {
+    logTiming(profile, "startup", launchStartedAt);
+    throw error;
   });
   const child = app.process();
   const logs = [];
@@ -43,6 +51,8 @@ export async function withDesktop(profile, verify, project, executable) {
   child.stderr?.on("data", capture);
 
   let page;
+  let startupFinished = false;
+  let quitStartedAt;
   try {
     page = await app.firstWindow();
     page.setDefaultTimeout(timeout);
@@ -56,10 +66,13 @@ export async function withDesktop(profile, verify, project, executable) {
     await page.bringToFront();
     const info = await page.evaluate(() => window.pi.getAppInfo());
     assert.equal(realpathSync.native(info.settingsDir), profile);
+    startupFinished = true;
+    logTiming(profile, "startup", launchStartedAt);
     await verify(page, window, app, startedAt);
 
     let code = child.exitCode;
     if (code === null) {
+      quitStartedAt = performance.now();
       // Let the debugger receive the IPC response before the app closes its window.
       const [[exitCode]] = await Promise.all([
         once(child, "exit", { signal: AbortSignal.timeout(timeout) }),
@@ -82,10 +95,16 @@ export async function withDesktop(profile, verify, project, executable) {
     }
     throw error;
   } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, "exit", { signal: AbortSignal.timeout(timeout) });
-      stopProcessTree(child);
-      await exited;
+    if (!startupFinished) logTiming(profile, "startup", launchStartedAt);
+    try {
+      if (child.exitCode === null && child.signalCode === null) {
+        quitStartedAt ??= performance.now();
+        const exited = once(child, "exit", { signal: AbortSignal.timeout(timeout) });
+        stopProcessTree(child);
+        await exited;
+      }
+    } finally {
+      if (quitStartedAt !== undefined) logTiming(profile, "shutdown", quitStartedAt);
     }
   }
 }
