@@ -40,7 +40,7 @@ const locales = [
     light: "亮色",
     dark: "暗色",
     tabs: ["变更", "文件", "验证", "终端"],
-    subagents: "子代理",
+    subagents: "子智能体",
     reviewOpenMenu: "更多打开方式",
     showTabs: "显示标签页",
     hideTabs: "隐藏标签页",
@@ -909,6 +909,10 @@ async function verifyReviewLayout(page, locale, overlay) {
   assert.equal(await toggle.getAttribute("aria-label"), locale.hideTabs);
   assert.equal(await review.getAttribute("data-review-layout"), overlay ? "overlay" : "split");
   assert.equal(await page.locator("main").evaluate((node) => node.inert), overlay);
+  await review.evaluate(async (panel) => {
+    const transitions = panel.getAnimations().filter((animation) => animation instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((animation) => animation.finished));
+  });
   const [changes, files, validation, terminal] = locale.tabs;
   const newTab = review.locator("[data-review-new-tab]");
   const selected = review.locator('[data-review-tab][aria-selected="true"]');
@@ -961,6 +965,7 @@ async function verifyFindLayout(page) {
   for (const tab of await palette.getByRole("button", { pressed: false }).all()) await assertFits(tab);
   await page.keyboard.press("Escape");
   await palette.waitFor({ state: "hidden" });
+  await page.locator("#review-trigger:focus").waitFor();
 
   await page.keyboard.press("Control+f");
   const bar = page.locator("[data-chat-find]");
@@ -2148,6 +2153,7 @@ export async function verifyPlanDraft(page, window, model, project) {
     "grep",
     "update_plan",
     "propose_plan",
+    "ask_question",
     "run_subtask",
   ]);
   await editor(page).fill(planningDraft);
@@ -5202,7 +5208,7 @@ export async function verifyImageDraft(page, window, model, project, files) {
   await assertFits(preview.locator("[data-image-preview]"));
   await page.keyboard.press("Escape");
   await preview.waitFor({ state: "hidden" });
-  assert.equal(await previewButton.evaluate((element) => element === document.activeElement), true);
+  await previewButton.and(page.locator(":focus")).waitFor();
   await resize(page, window, wide);
 
   const snapshot = await page.evaluate(() => window.pi.getSnapshot());
