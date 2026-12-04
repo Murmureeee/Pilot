@@ -71,6 +71,85 @@ describe("file tools", () => {
       readFileTool.execute("t6", { path: join(tmpdir(), "pi-tools-not-exists.txt") }),
     ).rejects.toThrow(/不存在|找不到|not exist|ENOENT/);
   });
+
+  it("pages through a large file and preserves the source line numbers", async () => {
+    using workspace = mkdtempDisposableSync(join(tmpdir(), "pi-tools-"));
+    const file = join(workspace.path, "large.txt");
+    const repeated = "段".repeat(1024);
+    writeFileSync(file, "开头\r\n" + (repeated + "\r\n").repeat(800) + "尾部\n结束");
+
+    const head = await readFileTool.execute("head", { path: file, limit: 1 });
+    expect(textOf(head)).toBe("开头\n…（从 offset=2 继续读取）");
+    expect(head.details).toEqual({ pilotFileRanges: [{ path: file, startLine: 1, endLine: 1 }] });
+
+    const middle = await readFileTool.execute("middle", { path: file, offset: 400, limit: 2 });
+    expect(textOf(middle)).toBe(repeated + "\r\n" + repeated + "\n…（从 offset=402 继续读取）");
+    expect(middle.details).toEqual({
+      pilotFileRanges: [{ path: file, startLine: 400, endLine: 401 }],
+    });
+
+    const tail = await readFileTool.execute("tail", { path: file, offset: 802 });
+    expect(textOf(tail)).toBe("尾部\n结束");
+    expect(tail.details).toEqual({
+      pilotFileRanges: [{ path: file, startLine: 802, endLine: 803 }],
+    });
+  });
+
+  it("preserves UTF-8 and CRLF across stream chunks and handles empty ranges", async () => {
+    using workspace = mkdtempDisposableSync(join(tmpdir(), "pi-tools-"));
+    const file = join(workspace.path, "chunked.txt");
+    const crlfBoundary = "a".repeat(65_535) + "\r\n";
+    const utf8Boundary = "b".repeat(65_534) + "😀\r末尾\n";
+    writeFileSync(file, crlfBoundary + utf8Boundary);
+
+    const read = await readFileTool.execute("chunked", { path: file });
+    expect(textOf(read)).toBe((crlfBoundary + utf8Boundary).replace(/\r(?!\n)/gu, "\n"));
+    expect(read.details).toEqual({ pilotFileRanges: [{ path: file, startLine: 1, endLine: 3 }] });
+
+    const pastEnd = await readFileTool.execute("past", { path: file, offset: 4 });
+    expect(pastEnd).toEqual({ content: [{ type: "text", text: "" }], details: {} });
+    writeFileSync(file, "");
+    expect(await readFileTool.execute("empty", { path: file })).toEqual(pastEnd);
+  });
+
+  it("keeps an oversized following line available at its original offset", async () => {
+    using workspace = mkdtempDisposableSync(join(tmpdir(), "pi-tools-"));
+    const file = join(workspace.path, "long-line.txt");
+    const oversized = "😀".repeat(600_000);
+    writeFileSync(file, "before\n" + oversized + "\nafter");
+
+    const head = await readFileTool.execute("head", { path: file });
+    expect(textOf(head)).toBe("before\n…（从 offset=2 继续读取）");
+    expect(head.details).toEqual({ pilotFileRanges: [{ path: file, startLine: 1, endLine: 1 }] });
+
+    const clipped = await readFileTool.execute("clipped", { path: file, offset: 2 });
+    const text = textOf(clipped);
+    expect(text).toMatch(/^😀+\n…（第 2 行已截断）\n…（从 offset=3 继续读取）$/u);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(clipped.details).toEqual({
+      pilotFileRanges: [{ path: file, startLine: 2, endLine: 2 }],
+    });
+    expect(textOf(await readFileTool.execute("tail", { path: file, offset: 3 }))).toBe("after");
+  });
+
+  it("validates ranges and cancels a scan after it starts", async () => {
+    using workspace = mkdtempDisposableSync(join(tmpdir(), "pi-tools-"));
+    const file = join(workspace.path, "cancel.txt");
+    writeFileSync(file, "marker\n".repeat(650_000));
+    await expect(readFileTool.execute("offset", { path: file, offset: 0 })).rejects.toThrow(
+      "offset",
+    );
+    await expect(readFileTool.execute("limit", { path: file, limit: -1 })).rejects.toThrow("limit");
+
+    const controller = new AbortController();
+    const reading = readFileTool.execute(
+      "cancel",
+      { path: file, offset: 600_000 },
+      controller.signal,
+    );
+    controller.abort();
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+  });
 });
 
 describe("search tools", () => {

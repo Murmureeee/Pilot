@@ -4,6 +4,10 @@
 
 ## 近期交付
 
+### 2026-12-04
+
+- **大文件分段读取。** `read_file` 支持对超过 2 MiB 的 UTF-8 文本按行读取，返回实际引用行号和续读位置。长单行标明截断，停止运行可取消扫描。专项覆盖跨块 UTF-8、换行、空文件、越界、续读和取消。八步验证通过，729 项 Vitest 测试通过，4 项按环境跳过。Electron 冒烟返回 `ok:true`，开发版正常挂载。[读取规格](./spec/workspace-reading.md#大文件分段读取)
+
 ### 2026-12-03
 
 - **Pilot v0.8.0 发布。** 交付统一扩展市场、跨项目待处理搜索、子代理模型配置与单项控制、PR 检查和六批界面重构。发布 Windows x64 安装包、Linux x64 AppImage 和 Debian `.deb`。本地八步验证通过，714 项 Vitest 通过，3 项真实 WSL 用例另在隔离 Ubuntu 发行版补验通过。GitHub Actions 通过 59 个 Windows 桌面场景，并验证了新装、公开 HTTPS 更新、卸载和重装后的数据保留。公开下载的两种 Linux 包通过 SHA-512 校验，安装和升级在 Ubuntu runner 验收。用两个公开 Windows 安装包内的应用依次打开同一隔离数据目录，验证 `v0.7.0` 到 `v0.8.0` 的会话续跑、草稿、模型偏好、已启用技能和 MCP 授权保留。打包版使用 SmolVLM-500M 验证图像输入与重启回看。Windows 打包版冷启动中位数为 681.4 毫秒，流式文字渲染延迟 P95 为 35.4 毫秒。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47061992173) · [公开更新验收](https://github.com/Murmureeee/Pilot/actions/runs/47064532540) · [发布提交 e6bf0ec](https://github.com/Murmureeee/Pilot/commit/e6bf0ec)
