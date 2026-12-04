@@ -143,7 +143,7 @@ async function openSettings(page, locale, section) {
   const navigation = page.getByRole("navigation", { name: locale.settings, exact: true });
   await navigation.getByRole("searchbox").fill("");
   await button(navigation, section).click();
-  await page.getByRole("heading", { name: section, exact: true }).waitFor();
+  await page.getByRole("heading", { name: section, exact: true }).and(page.locator(":focus")).waitFor();
 }
 
 export async function verifyFirstRun(page, window, app, model, project) {
@@ -2529,10 +2529,11 @@ export async function verifySubtasks(page, window, model, project) {
         await subtask.press("Space");
         await subtask.and(page.locator(':focus-visible[aria-expanded="true"]')).waitFor();
         await subtask.evaluate(async (trigger) => {
-          const transitions = trigger.closest("[data-slot=trace-collapsible]")
+          const animations = trigger.closest("[data-slot=trace-collapsible]")
             .getAnimations({ subtree: true })
-            .filter((animation) => animation instanceof CSSTransition);
-          await Promise.allSettled(transitions.map((animation) => animation.finished));
+            .filter((animation) => animation instanceof CSSTransition ||
+              (animation instanceof CSSAnimation && animation.animationName === "trace-expand"));
+          await Promise.allSettled(animations.map((animation) => animation.finished));
         });
         await subtask.scrollIntoViewIfNeeded();
         await assertFits(subtask);
@@ -3373,7 +3374,7 @@ export async function verifyRestoredProjectConfiguration(page, app, model, id, o
   await send(page, "Ask again after trust was revoked");
   const card = page.locator("[data-project-trust-card]");
   await card.getByText("Trust this project's configuration?", { exact: true }).waitFor();
-  await button(card, "Stop the task").press("Enter");
+  await button(card, "Stop task").press("Enter");
   await card.waitFor({ state: "hidden" });
   await button(page, "Send").waitFor();
 }
@@ -3852,6 +3853,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const search = page.getByRole("searchbox", { name: "Search settings" });
   await search.fill("External editor");
   await search.press("Enter");
+  await page.getByRole("heading", { name: "General", exact: true }).and(page.locator(":focus")).waitFor();
   assert.match(await picker.innerText(), /VS Code/);
   await picker.press("Space");
   for (const name of ["VS Code", "Cursor", "JetBrains", "Custom command"])
