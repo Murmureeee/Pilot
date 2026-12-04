@@ -1,38 +1,55 @@
 # AGENTS.md — Pilot 工程操作规范
 
-面向 AI 编码代理的强制约束。目的：**不重复犯已犯过的错**。每次开工前通读一遍。
+每次开工前通读本文件。涉及界面时，按改动范围查阅 Pilot 设计规范。[界面开发入口](./docs/DESIGN.md#开发入口)
 
 ## 环境与进程（Windows / Git Bash）⚠️ 最高优先级
 
-1. **任何 `pnpm install / ci / add / remove` 之前，必须先杀 electron**：
-   ```bash
-   taskkill //IM electron.exe //F
-   ```
-   运行中的 dev 应用锁住 node_modules 文件，pnpm 重链接会与之死锁（已发生过 3 次）。
-2. pnpm 重装依赖会**清掉 electron 二进制**且不重跑其 postinstall。恢复钩子已挂在
-   `package.json` 的 `postinstall`（`scripts/restore-electron.mjs`，默认走 npmmirror 镜像）。
-   手动恢复：`node scripts/restore-electron.mjs`。判断标志：`node_modules/electron/path.txt` 是否存在。
-3. dev 实例统一后台启动；**先杀旧实例再起新的**，不要叠加。验证完若不再需要，杀掉收尾。
-   自动化测试使用可自动清理的临时目录。手动验收使用本次独立目录，结束时关闭测试进程，
-   清理本次生成的临时配置、日志、安装和更新副本，并确认清理结果。测试失败也要收尾。
-4. electron 二进制下载只走 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`（GitHub 直连不可用）。
-5. **应用图标**：源文件 `resources/icon.svg`；改动后必须跑 `node scripts/make-icons.mjs` 重新生成
-   `icon.png`（dev 窗口/任务栏）与 `icon.ico`（Phase 4 打包嵌入 exe，electron-builder 直接引用）。
+### 安装依赖与恢复 Electron
+
+执行任何 `pnpm install`、`pnpm ci`、`pnpm add` 或 `pnpm remove` 前，必须在 Git Bash 先停止 Electron。运行中的 dev 实例会锁住 `node_modules`，使 pnpm 重链接死锁。
+
+```bash
+taskkill //IM electron.exe //F
+```
+
+Electron 二进制下载只走 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`。pnpm 重装依赖会清掉二进制且不重跑 Electron 自己的 postinstall。仓库的 `postinstall` 调用恢复脚本。检查 `node_modules/electron/path.txt`，缺失时运行 `node scripts/restore-electron.mjs`。[项目脚本](./package.json) · [恢复脚本](./scripts/restore-electron.mjs)
+
+### 启动与清理
+
+- dev 实例在后台启动。先停止旧实例再启动新实例，验证结束后关闭本次测试进程。
+- 自动化测试使用可自动清理的临时目录。手动验收使用本次独立目录，结束后清理本次生成的临时配置、日志、安装和更新副本，并确认清理结果。失败也要收尾。
+- 修改 `resources/icon.svg` 后运行 `node scripts/make-icons.mjs`，重新生成 dev 窗口和任务栏使用的 `icon.png`，以及 electron-builder 嵌入 Windows exe 的 `icon.ico`。[图标脚本](./scripts/make-icons.mjs)
 
 ## 验证流水线（代码改动后按序全绿，缺一不可，才能宣布"完成"）
 
-```bash
-pnpm format                         # 1. 格式化（src、tests 和 package.json，必须先跑）
-pnpm typecheck                      # 2. TS 双工程
-pnpm exec oxlint src tests          # 3. lint（0 警告 0 错误）
-pnpm exec vitest --run              # 4. 全部测试
-pnpm exec knip                      # 5. 死代码/未用导出（有输出即修）
-pnpm build                          # 6. 三段构建
-pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
-# 8. dev 挂载验证：启动后日志必须出现 `[renderer] [app] mounted` 且无 Uncaught
-```
+代码改动后从第 1 步开始，逐项确认通过后再进入下一步。**8 步全部实际通过后才能宣布完成。**
 
-**宣布完成前必须真的跑完 1–8**，不许跳步、不许"应该没问题"。
+| 步骤 | 执行命令 | 通过条件 |
+| --- | --- | --- |
+| 1. 格式化 | `pnpm format` | 格式化 `src`、`tests` 和 `package.json` |
+| 2. 类型检查 | `pnpm typecheck` | 两个 TypeScript 工程均通过 |
+| 3. Lint | `pnpm exec oxlint src tests` | 0 警告、0 错误 |
+| 4. 单元与集成测试 | `pnpm exec vitest --run` | 全部测试通过 |
+| 5. 未用代码 | `pnpm exec knip` | 无问题输出。有输出即修复，删除未用导出。忽略白名单仅用于 vendored 代码 |
+| 6. 构建 | `pnpm build` | 主进程、预加载、渲染层均构建成功 |
+| 7. Electron 冒烟 | `node scripts/verify-windows.mjs` | 退出码为 0，`SMOKE_RESULT` 的 `ok` 为 `true` |
+| 8. dev 挂载 | 同一脚本在冒烟后执行 | `[renderer] [app] mounted` 出现在主进程转发日志中，且无 `Uncaught` |
+
+在 Windows 上，一次脚本调用依次执行第 7–8 步。脚本在独立配置中执行与 `pnpm exec electron . --smoke` 相同的冒烟检查，随后后台启动 dev 验证挂载与单实例恢复，结束时清理测试进程和配置。启动前停止旧 dev 实例。排查渲染层报错时查看主进程带 `[renderer]` 前缀的日志。[Windows 验证脚本](./scripts/verify-windows.mjs)
+
+### Windows 桌面场景
+
+构建后，`pnpm verify:windows:ui` 运行完整桌面场景。需要复现或复核特定场景时，向 `node scripts/verify-windows-ui.mjs` 传入下表的一个参数。桌面场景串行运行，脚本使用独立临时配置并在退出时清理。代码改动仍需完整执行第 1–8 步。[场景入口](./scripts/verify-windows-ui.mjs)
+
+| 范围 | 参数 |
+| --- | --- |
+| 市场与项目扩展 | `--marketplace`、`--project-extensions` |
+| 设置、供应商与定时任务 | `--settings-workbench` |
+| 输入坞、计划模式、项目信任 | `--composer-workbench`、`--composer-suggestions` |
+| 审查布局与导航 | `--navigation-workbench` |
+| 验证、变更、终端和页面预览 | `--review-workbench`、`--review-resources` |
+| PR 检查与 Git 工作树 | `--pr-checks`、`--worktrees` |
+| 子智能体与待处理请求 | `--subtasks`、`--subtask-controls`、`--pending-actions` |
 
 ## 模块交付与提交
 
@@ -52,7 +69,6 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
 - 权限门测试的 **mock 必须模拟持久化回路**：`addGlobalRule` 要把规则写进 `getGlobalRules`
   的来源数组，否则第二次 gate 看不到新规则、再次弹窗、无人应答 → 假超时（真实主进程里是
   settings 落盘回路）。测试失败先怀疑自己的 mock，不是产品代码。
-- knip 报告的未用导出**一律删除**（不是加 ignore），ignore 白名单只给 vendored 代码。
 
 ## UI 组件复用与适配
 
@@ -64,10 +80,6 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
   用官方 CLI 的 `docs`、`search` 或 `view` 查看 Radix 版本的组件。添加或更新前先通过
   `add --dry-run` 和适用的 `--diff` 核对文件、依赖及主题变量，按需合入所需源码并保留 Pilot 的客制化。
   引入后检查别名、键盘焦点、亮暗主题与窄窗表现。[组件配置](./components.json) · [shadcn CLI](https://ui.shadcn.com/docs/cli)
-- **触发器复用已有控件。** 用 Radix 的 `asChild` 将交互绑定到实际的按钮或链接，保留该控件的焦点和可访问名称。
-- 渲染层**禁止 import pi 类型/模块**——一切走 `src/shared/contract.ts` 的 `UiAgentEvent` 契约。
-- 渲染层报错看主进程日志 `[renderer]` 前缀转发（console-message 已接入）；
-  dev 挂载成功的正面证据是 `[app] mounted`。
 
 ## 代码规范
 
@@ -108,40 +120,12 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
 3. **提交前**执行[界面自检](./docs/DESIGN.md#提交前自检)，核验受影响的正常、空、失败、返回和取消场景。
    在交付说明记录复用组件和实际验证过的窗口、主题、语言及键盘路径。代码改动继续走本文件的验证流水线。
 
-以下约束适用于所有页面。
-
-- **新界面先定位置**：持续查看、与对话并行的内容进右侧审查面板的页签；需要确认范围或不可撤销的操作用对话框；
-  阻塞任务的请求进输入坞。**禁止**在主列顶栏新增并列按钮，**禁止**新增与现有面板互斥的右侧面板。
-- **状态表达只有一套**：待审批=橙、运行中=emerald、失败=红、已中断=灰、未读=强调色（`brand`）；侧栏状态位、主列和通知
-  用同一组颜色与文案（DESIGN.md §3）。
-- **强调色 `brand` 只用在五处**：未读圆点、链接与引用、焦点环、开关开启态、复选框选中态。主按钮仍是 `primary`，
-  选中标记 ✓ 仍是文字色（DESIGN.md §4.1）。
-- **默认收敛**：成功的工具步骤与命令输出折叠，失败与待处理自动展开；失败处必须带原因和下一步动作。
-- **一般菜单/列表条目的次级信息用上下结构**：主标题一行（正常字号/颜色），说明文字独立成行，
-  `text-xs text-muted-foreground`（更小字号 + 灰阶）体现主次。**禁止**把说明塞进主标题同一行
-  用「·」或小字挤在一起。
-- **选中态**：条目右侧打 `CheckIcon` ✓（如当前权限模式），不要用加粗/变色标题表示选中。
-- 菜单需要说明行时，条目用 `items-start`（图标与首行对齐，`mt-0.5` 微调），内容块
-  `flex-col gap-0.5`。
-- **下拉弹层宽度随内容自适应**（`min-w-40`），禁止 `w-(--anchor-width)` 之类的锚宽锁定——
-  会把中文菜单压成一字一行竖排。
-- **输入框的 `@` 与 `/` 候选列表**在输入框正上方与其同宽，条目单行排列图标、名称和灰阶说明或文件路径（DESIGN.md §2.8）。
-- **浮层类 UI 放排版留白（gutter）内**：minimap/刻度轨等覆盖物用 ResizeObserver 测量主区宽度，
-  计算内容列左侧留白并钉在留白里；留白不足（窄窗口）时**整体隐藏**——禁止硬悬浮遮挡内容。
-- **窗框 + 工作卡片骨架（勿回退）**：外层 `bg-window-frame` 承载 38px 标题栏（应用菜单、←→、侧栏开关、
-  拖拽区）与 52px 导航栏，两者同色相连；内层一张圆角卡片承载侧栏、主列和审查面板。标题栏只放窗口级控件，
-  会话标题与项目操作在主列顶栏。**卡片内**每列的背景从顶连续到底，禁止在卡片内引入横跨多列的横条。
-- 语义色四级分级（牢记）：
-  - 红 `destructive` = 破坏性动作与真实危险（拒绝/删除/错误/rm -rf 级命令）；
-  - 橙 `text-amber-600 dark:text-amber-400` = **风险提示**（用户需警觉但非破坏，如「完全访问」模式）——不要用红吓退用户；
-  - emerald = 运行态/成功/光标；
-  - 灰阶 = 次级文字与常态。
-- **带语义色的图标，其标题文字跟随同色**（图标+标题是一个整体），说明行保持灰阶；
-  标题不要用加粗/变色表示选中（选中用右侧 ✓）。
+[窗口骨架与区域职责](./docs/DESIGN.md#21-窗口骨架) · [容器选择](./docs/DESIGN.md#51-选哪种容器) · [默认展开与错误](./docs/DESIGN.md#1-设计原则) · [输入候选](./docs/DESIGN.md#28-输入坞) · [状态模型](./docs/DESIGN.md#3-状态模型) · [颜色](./docs/DESIGN.md#41-颜色) · [菜单与列表](./docs/DESIGN.md#52-菜单与列表) · [覆盖物](./docs/DESIGN.md#54-覆盖物)
 
 ## 架构铁律
 
 - Agent（pi）只跑在主进程；渲染层永远拿不到 API key 明文（safeStorage 加密）。
+- 渲染层禁止导入 pi 类型或模块，Agent 事件通过 `src/shared/contract.ts` 的 `UiAgentEvent` 契约传递。
 - 权限门在 `beforeToolCall`：读类（read_file/glob/grep）默认放行，写类/命令按规则与
   approvalMode（standard / read-only / full-access）判定。
 - pi 升级只允许动 `adapters/` 与 `agent-host/`，渲染层契约不变。
