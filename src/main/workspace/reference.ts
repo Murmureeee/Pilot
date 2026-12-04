@@ -13,7 +13,7 @@ import type {
 
 import { EDITOR_FILE_UNAVAILABLE, MAX_DIRECTORY_PREVIEW_ENTRIES } from "./constants";
 import { readFileSnapshot } from "./file-changes";
-import { createToolPathResolver } from "./paths";
+import { createToolPathResolver, skipWorkspaceDiscoveryEntry } from "./paths";
 
 const lineNumber = z.number().int().positive();
 const lineSpan = z
@@ -89,7 +89,7 @@ export function previewWorkspaceReference(
           break;
         }
         const kind = entry.isDirectory() ? "directory" : entry.isFile() ? "file" : undefined;
-        if (!kind) continue;
+        if (!kind || skipWorkspaceDiscoveryEntry(entry.name, kind === "directory")) continue;
         entries.push({ path: path === "." ? entry.name : path + "/" + entry.name, kind });
       }
     } finally {

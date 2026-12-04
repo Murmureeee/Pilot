@@ -2,9 +2,8 @@
 import { opendir } from "node:fs/promises";
 
 import type { WorkspaceEntry } from "../../shared/contract";
-import { createToolPathResolver } from "./paths";
+import { createToolPathResolver, skipWorkspaceDiscoveryEntry } from "./paths";
 
-const SKIP_DIRECTORIES = new Set([".git", "node_modules"]);
 const SCAN_LIMIT = 5_000;
 const RESULT_LIMIT = 40;
 
@@ -31,7 +30,8 @@ export async function searchWorkspace(
         scanned++;
         if (scanned > SCAN_LIMIT) break;
         const isDirectory = item.isDirectory();
-        if (isDirectory ? SKIP_DIRECTORIES.has(item.name) : !item.isFile()) continue;
+        if (skipWorkspaceDiscoveryEntry(item.name, isDirectory) || (!isDirectory && !item.isFile()))
+          continue;
 
         const relativePath = prefix ? prefix + "/" + item.name : item.name;
         if (isDirectory && needle) directories.push(relativePath);

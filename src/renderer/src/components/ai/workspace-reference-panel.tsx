@@ -2,6 +2,7 @@
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
+  AtSignIcon,
   ChevronRightIcon,
   FileTextIcon,
   FolderIcon,
@@ -13,9 +14,11 @@ import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { WorkspaceReferenceLoad, WorkspaceReferenceTab } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
+import type { PromptMention } from "@shared/contract";
 
 import { ResourceRow } from "./resource-row";
 import { ReviewObjectHeader } from "./review-object-header";
+import { WorkspaceFileTree } from "./workspace-file-tree";
 
 interface ReferenceTrailEntry {
   reference: WorkspaceReferenceTab;
@@ -64,14 +67,20 @@ function FileText({ text, line }: { text: string; line?: number }): JSX.Element 
   );
 }
 
-export function WorkspaceReferencePanel({
+function WorkspaceReferencePreviewPanel({
   composerId,
   reference: root,
   active,
+  fromTree,
+  onBack,
+  onAppendFile,
 }: {
   composerId: string;
   reference: WorkspaceReferenceTab;
   active: boolean;
+  fromTree: boolean;
+  onBack(): void;
+  onAppendFile?(mention: PromptMention): void;
 }): JSX.Element {
   const locale = useLocale();
   const [loaded, setLoaded] = useState<WorkspaceReferenceLoad | null>(null);
@@ -121,34 +130,34 @@ export function WorkspaceReferencePanel({
         ...viewport.querySelectorAll<HTMLButtonElement>("[data-reference-entry]"),
       ].find((button) => button.dataset.referenceEntry === trail.restore?.entryPath);
       (entry ?? heading.current)?.focus({ preventScroll: true });
-    } else if (trail?.parents.length) {
+    } else if (trail?.parents.length || fromTree) {
       heading.current?.focus({ preventScroll: true });
     }
-  }, [active, current, trail]);
+  }, [active, current, fromTree, trail]);
 
   const parent = trail?.parents.at(-1);
+  const backLabel = t(parent ? "返回上一级文件夹" : "返回文件树", locale);
 
   return (
-    <div data-workspace-reference-panel className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ReviewObjectHeader className="flex flex-wrap items-center gap-2">
-        {parent && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("返回上一级文件夹", locale)}
-            title={t("返回上一级文件夹", locale)}
-            onClick={() =>
-              setTrail({
-                root,
-                current: parent.reference,
-                parents: trail?.parents.slice(0, -1) ?? [],
-                restore: parent,
-              })
-            }
-          >
-            <ArrowLeftIcon aria-hidden="true" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={backLabel}
+          title={backLabel}
+          onClick={() => {
+            if (!parent) return onBack();
+            setTrail({
+              root,
+              current: parent.reference,
+              parents: trail?.parents.slice(0, -1) ?? [],
+              restore: parent,
+            });
+          }}
+        >
+          <ArrowLeftIcon aria-hidden="true" />
+        </Button>
         <h2
           ref={heading}
           tabIndex={-1}
@@ -159,23 +168,42 @@ export function WorkspaceReferencePanel({
           <span className="truncate">{title}</span>
         </h2>
         {preview?.kind === "file" && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="shrink-0"
-            onClick={() =>
-              void window.pi
-                .sessionOpenWorkspaceFile(
-                  composerId,
-                  { path: preview.path, workingDirectory },
-                  line,
-                )
-                .catch((error: unknown) => showFeedbackError("无法在编辑器中打开文件。", error))
-            }
-          >
-            <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
-            {t("在编辑器中打开", locale)}
-          </Button>
+          <div className="flex shrink-0 gap-1">
+            {onAppendFile && workingDirectory && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("加入消息草稿", locale)}
+                title={t("加入消息草稿", locale)}
+                onClick={() =>
+                  onAppendFile({
+                    type: "file",
+                    id: preview.path,
+                    label: referenceName(preview.path),
+                    meta: { workingDirectory },
+                  })
+                }
+              >
+                <AtSignIcon aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void window.pi
+                  .sessionOpenWorkspaceFile(
+                    composerId,
+                    { path: preview.path, workingDirectory },
+                    line,
+                  )
+                  .catch((error: unknown) => showFeedbackError("无法在编辑器中打开文件。", error))
+              }
+            >
+              <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
+              {t("在编辑器中打开", locale)}
+            </Button>
+          </div>
         )}
       </ReviewObjectHeader>
       <div
@@ -267,6 +295,102 @@ export function WorkspaceReferencePanel({
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+function WorkspaceFiles({
+  composerId,
+  workingDirectory,
+  reference,
+  active,
+  onAppendFile,
+}: {
+  composerId: string;
+  workingDirectory: string;
+  reference: WorkspaceReferenceTab | null;
+  active: boolean;
+  onAppendFile?(mention: PromptMention): void;
+}): JSX.Element {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnTarget = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const [selection, setSelection] = useState<{
+    incoming: WorkspaceReferenceTab | null;
+    file: WorkspaceReferenceTab | null;
+  }>({ incoming: null, file: null });
+  const selected = selection.incoming === reference ? selection.file : reference;
+
+  function openFile(path: string, trigger: HTMLButtonElement): void {
+    returnTarget.current = trigger;
+    setSelection({
+      incoming: reference,
+      file: { path, kind: "file", workingDirectory, sessionId: composerId },
+    });
+  }
+
+  useLayoutEffect(() => {
+    if (!active || selected || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    const trigger = returnTarget.current;
+    returnTarget.current = null;
+    (trigger?.isConnected ? trigger : heading.current)?.focus({ preventScroll: true });
+  }, [active, selected]);
+
+  return (
+    <>
+      <WorkspaceFileTree
+        heading={heading}
+        hidden={Boolean(selected)}
+        workingDirectory={workingDirectory}
+        onOpenFile={openFile}
+      />
+      {selected && (
+        <WorkspaceReferencePreviewPanel
+          composerId={composerId}
+          reference={selected}
+          active={active}
+          fromTree={selection.incoming === reference}
+          onBack={() => {
+            if (selection.incoming !== reference) returnTarget.current = null;
+            restoreFocus.current = true;
+            setSelection({ incoming: reference, file: null });
+          }}
+          onAppendFile={onAppendFile}
+        />
+      )}
+    </>
+  );
+}
+
+export function WorkspaceReferencePanel({
+  composerId,
+  workingDirectory,
+  reference,
+  active,
+  onAppendFile,
+}: {
+  composerId: string;
+  workingDirectory: string | null;
+  reference: WorkspaceReferenceTab | null;
+  active: boolean;
+  onAppendFile?(mention: PromptMention): void;
+}): JSX.Element {
+  const locale = useLocale();
+  return (
+    <div data-workspace-reference-panel className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {workingDirectory ? (
+        <WorkspaceFiles
+          key={workingDirectory}
+          composerId={composerId}
+          workingDirectory={workingDirectory}
+          reference={reference}
+          active={active}
+          onAppendFile={onAppendFile}
+        />
+      ) : (
+        <p className="px-3 py-4 text-xs text-muted-foreground">{t("请先选择工作目录。", locale)}</p>
+      )}
     </div>
   );
 }

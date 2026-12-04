@@ -168,13 +168,13 @@ function FailureDetails({
   );
 }
 
-function SubtaskDetails({
+export function SubtaskDetails({
   trace,
   callId,
   onRetrySubtask,
 }: {
   trace: SubtaskTrace;
-  callId: string;
+  callId?: string;
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
@@ -184,7 +184,7 @@ function SubtaskDetails({
   );
   const providerName = provider ? displayProviderName(provider, locale) : usageModel?.provider;
   const run = useAgentStore((state) =>
-    trace.status === "running" ? selectCurrentRun(state) : undefined,
+    callId && trace.status === "running" ? selectCurrentRun(state) : undefined,
   );
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState("");
@@ -192,7 +192,7 @@ function SubtaskDetails({
   const tokens = input + output + cacheRead + cacheWrite;
   const retryable = ["error", "interrupted", "timed_out"].includes(trace.status);
   const stop = async (): Promise<void> => {
-    if (!run || stopping) return;
+    if (!run || !callId || stopping) return;
     setStopping(true);
     setStopError("");
     try {

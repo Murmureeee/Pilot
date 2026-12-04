@@ -3,7 +3,7 @@ import { cn } from "cn";
 import {
   CheckIcon,
   ChevronDownIcon,
-  FileDiffIcon,
+  PanelRightIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
@@ -165,11 +165,12 @@ export function ReviewToggle({
       size="sm"
       variant={open ? "secondary" : "ghost"}
       aria-expanded={open}
+      aria-keyshortcuts="Control+Shift+B Meta+Shift+B"
       aria-controls={open ? REVIEW_PANEL_ID : undefined}
       title={t(open ? "关闭审查面板" : "打开审查面板", locale)}
       onClick={(event) => activateReview(undefined, event.currentTarget)}
     >
-      <FileDiffIcon data-icon="inline-start" />
+      <PanelRightIcon data-icon="inline-start" />
       {t("审查", locale)}
       {count !== undefined && <ChangeCount count={count} />}
       {verificationStatus && <VerificationMark status={verificationStatus} />}

@@ -2,26 +2,67 @@
 import { create } from "zustand";
 
 import { REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
-import type { OpenFileChanges, ReviewStore, ReviewTab } from "@renderer/lib/types";
+import type { OpenFileChanges, ReviewStore, ReviewTab, ReviewTabSet } from "@renderer/lib/types";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
+
+const initialTabs: ReviewTabSet = { tab: "start", tabs: ["start"] };
+
+function withOpenTab({ tab: active, tabs }: ReviewTabSet, tab: ReviewTab): ReviewTabSet {
+  if (tabs.includes(tab)) {
+    return {
+      tab,
+      tabs: active === "start" && tab !== "start" ? tabs.filter((item) => item !== "start") : tabs,
+    };
+  }
+  return {
+    tab,
+    tabs: active === "start" ? tabs.map((item) => (item === "start" ? tab : item)) : [...tabs, tab],
+  };
+}
 
 export const useReviewStore = create<ReviewStore>((set) => ({
   composerId: null,
   open: false,
-  tab: "changes",
+  ...initialTabs,
+  savedTabs: new Map(),
   focusRequest: 0,
   trigger: null,
   show: (composerId, tab, trigger, verificationRunId) =>
-    set((state) => ({
-      composerId,
-      verificationTarget: verificationRunId ? { runId: verificationRunId } : undefined,
-      open: true,
-      tab: tab ?? (state.composerId === composerId ? state.tab : "changes"),
-      focusRequest: state.focusRequest + 1,
-      trigger: trigger ?? (state.composerId === composerId && state.open ? state.trigger : null),
-    })),
-  selectTab: (tab) => set({ tab }),
+    set((state) => {
+      const sameChat = state.composerId === composerId;
+      const savedTabs =
+        !sameChat && state.composerId
+          ? new Map(state.savedTabs).set(state.composerId, { tab: state.tab, tabs: state.tabs })
+          : state.savedTabs;
+      const previous = sameChat ? state : (savedTabs.get(composerId) ?? initialTabs);
+      return {
+        composerId,
+        savedTabs,
+        verificationTarget: verificationRunId ? { runId: verificationRunId } : undefined,
+        open: true,
+        ...(tab ? withOpenTab(previous, tab) : { tab: previous.tab, tabs: previous.tabs }),
+        focusRequest: state.focusRequest + 1,
+        trigger: trigger ?? (sameChat && state.open ? state.trigger : null),
+      };
+    }),
+  selectTab: (tab) => set((state) => (state.tabs.includes(tab) ? { tab } : state)),
+  openTab: (tab) =>
+    set((state) => ({ ...withOpenTab(state, tab), focusRequest: state.focusRequest + 1 })),
+  closeTab: (tab) =>
+    set((state) => {
+      const index = state.tabs.indexOf(tab);
+      if (index < 0) return state;
+      const tabs = state.tabs.toSpliced(index, 1);
+      const remaining =
+        tabs.length === 0
+          ? initialTabs
+          : {
+              tab: tab === state.tab ? (tabs[index] ?? tabs.at(-1)!) : state.tab,
+              tabs,
+            };
+      return { ...remaining, focusRequest: state.focusRequest + 1 };
+    }),
   close: () => set({ open: false, trigger: null }),
 }));
 

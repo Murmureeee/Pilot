@@ -40,6 +40,8 @@ const locales = [
     light: "亮色",
     dark: "暗色",
     tabs: ["变更", "文件", "验证", "终端"],
+    subagents: "子代理",
+    reviewOpenMenu: "更多打开方式",
     back: "返回对话",
     plan: "等待确认计划",
     editPlan: "编辑计划",
@@ -59,6 +61,8 @@ const locales = [
     light: "Light",
     dark: "Dark",
     tabs: ["Changes", "Files", "Verify", "Terminal"],
+    subagents: "Subagents",
+    reviewOpenMenu: "More ways to open",
     back: "Back to chat",
     plan: "Plan awaiting confirmation",
     editPlan: "Edit plan",
@@ -897,17 +901,46 @@ async function verifyReviewLayout(page, locale, overlay) {
   assert.equal(await review.getAttribute("data-review-layout"), overlay ? "overlay" : "split");
   assert.equal(await page.locator("main").evaluate((node) => node.inert), overlay);
   const [changes, files, validation, terminal] = locale.tabs;
-  await assertFits(review.getByRole("tab", { name: new RegExp("^" + changes) }));
-  await assertFits(review.getByRole("tab", { name: files, exact: true }));
-  await assertFits(review.getByRole("tab", { name: validation, exact: true }));
-  await assertFits(review.getByRole("tab", { name: terminal, exact: true }));
+  const newTab = review.locator("[data-review-new-tab]");
+  const selected = review.locator('[data-review-tab][aria-selected="true"]');
+  await assertFits(newTab);
   if (overlay) await assertFits(button(review, locale.back));
-  await page.waitForFunction(() =>
-    document.activeElement?.matches('[role="tab"][aria-selected="true"]'),
-  );
+  await selected.and(page.locator(":focus")).waitFor();
+  await newTab.press("Enter");
+  await selected.and(review.locator('[data-review-tab="start"]')).and(page.locator(":focus")).waitFor();
+  for (const [value, name] of [
+    ["files", files],
+    ["changes", changes],
+    ["terminal", terminal],
+    ["subagents", locale.subagents],
+  ]) {
+    await assertFits(button(review, name).and(review.locator(`[data-review-open="${value}"]`)));
+  }
+  const more = button(review, locale.reviewOpenMenu);
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: validation, exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await more.and(page.locator(":focus")).waitFor();
+  await review.locator('[data-review-open="files"]').press("Enter");
+  const filesTab = selected.and(review.getByRole("tab", { name: files, exact: true }));
+  await filesTab.and(page.locator(":focus")).waitFor();
+  await assertFits(filesTab);
+  await review.locator('[data-review-close-tab="files"]').press("Enter");
+  await filesTab.waitFor({ state: "hidden" });
+  await selected.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await review.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.id === "review-trigger");
+}
+
+async function openReviewChanges(page) {
+  const changes = page.locator('[data-review-tab="changes"]');
+  if (await changes.isVisible()) {
+    if ((await changes.getAttribute("aria-selected")) !== "true") await changes.press("Enter");
+  } else {
+    await page.keyboard.press("Control+Shift+d");
+  }
+  await changes.and(page.locator('[aria-selected="true"]')).waitFor();
 }
 
 async function verifyFindLayout(page) {
@@ -1446,8 +1479,7 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
 export async function verifyRestoredAfterTurnVerification(page, model, sessionId) {
   await page.evaluate((id) => window.pi.sessionLoad(id), sessionId);
   await page.getByText("The fixture file is fixed.", { exact: true }).waitFor();
-  await page.locator("#review-trigger").press("Enter");
-  await page.getByRole("tab", { name: /^Verify/ }).press("Enter");
+  await page.keyboard.press("Control+Shift+t");
   const panel = page.locator("[data-verification-panel]");
   await panel.locator('[data-after-turn-verification="enabled"]').waitFor();
   const state = () => page.evaluate((id) => window.pi.sessionVerification(id), sessionId);
@@ -2432,6 +2464,17 @@ export async function verifySubtasks(page, window, model, project) {
   await evidenceLink.waitFor();
   assert.equal((await snapshot()).sessionId, sessionId);
 
+  const review = page.locator("[data-review-layout]");
+  await page.locator("#review-trigger").press("Enter");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  const subagents = review.locator("[data-subagents-panel]");
+  const row = subagents.locator('[data-subagent-row="fixture-subtask"]');
+  await row.locator('[data-subagent-status="running"]').waitFor();
+  await row.press("Enter");
+  const detail = subagents.locator('[data-subagent-detail="fixture-subtask"]');
+  const subagentsBack = detail.locator("[data-subagents-back]");
+  await subagentsBack.and(page.locator(":focus")).waitFor();
+
   childReply.write({ content: conclusion });
   childReply.finish("stop", tokenUsage(31, 7));
   const parentReply = await model.nextCompletion();
@@ -2440,6 +2483,12 @@ export async function verifySubtasks(page, window, model, project) {
   assert.ok(!JSON.stringify(parentReply.input.messages).includes(evidence));
   parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)" });
   parentReply.finish("stop", tokenUsage(12, 4));
+  await detail.locator('[data-subagent-status="success"]').waitFor();
+  await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
+  await subagentsBack.press("Enter");
+  await row.and(page.locator(":focus")).waitFor();
+  await row.press("Escape");
+  await review.waitFor({ state: "hidden" });
   await page.getByText(answer, { exact: true }).waitFor();
   await waitForIdle(page);
   await waitForUsage(71, 19, 16);
@@ -3474,15 +3523,11 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   const en = locales[1];
   const zh = locales[0];
   const actions = page.locator("[data-git-branch-actions]");
-  const openChanges = async (locale) => {
-    if (!(await actions.isVisible())) {
-      if (await page.locator("[data-review-layout]").isVisible())
-        await page.getByRole("tab", { name: new RegExp("^" + locale.tabs[0]) }).press("Enter");
-      else await page.keyboard.press("Control+Shift+d");
-    }
+  const openChanges = async () => {
+    if (!(await actions.isVisible())) await openReviewChanges(page);
     await actions.waitFor();
   };
-  await openChanges(en);
+  await openChanges();
   const branches = gitBranchActions(page);
   const dialog = page.getByRole("dialog", { name: "Create or switch branches" });
   await chooseGitBranchAction(page, branches, "Branches…");
@@ -3506,7 +3551,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
       for (const theme of ["light", "dark"]) {
         await selectAppearance(page, current, locale, theme);
         current = locale;
-        await openChanges(locale);
+        await openChanges();
         const branchMenu = gitBranchActions(page, locale);
         await chooseGitBranchAction(page, branchMenu, locale === zh ? "推送…" : "Push…");
         const preview = page.getByRole("dialog", { name: locale === zh ? "预览推送" : "Preview push" });
@@ -3531,7 +3576,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
 
   await resize(page, window, wide);
   await selectAppearance(page, current, en, "light");
-  await openChanges(en);
+  await openChanges();
   await chooseGitBranchAction(page, branches, "Push…");
   const preview = page.getByRole("dialog", { name: "Preview push" });
   await preview.getByText(latest.slice(0, 12), { exact: true }).waitFor();
@@ -3587,14 +3632,8 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
       current.composerDraft.join("") === draft;
   }, [opened.composerId, existingDraft]);
 
-  const openChanges = async (locale) => {
-    const trigger = page.locator("#review-trigger");
-    if (await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
-    const tab = page.getByRole("tab", { name: new RegExp("^" + locale.tabs[0]) });
-    if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
-  };
   const openComment = async (path, locale) => {
-    await openChanges(locale);
+    await openReviewChanges(page);
     const file = page.locator('[data-git-file="module/' + path + '"]');
     const toggle = file.locator("[data-git-diff-toggle]");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
@@ -3632,7 +3671,7 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
 
   const en = locales[1];
   await selectAppearance(page, current, en, "light");
-  await openChanges(en);
+  await openReviewChanges(page);
   git("add", "module/" + amended);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const file = page.locator('[data-git-area="staged"] [data-git-file="module/' + amended + '"]');
@@ -3787,8 +3826,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   await save();
   await page.keyboard.press("Control+l");
   await checkLaunch(await openPreview(en), 2);
-  const changes = page.getByRole("tab", { name: /^Changes/ });
-  await changes.press("Enter");
+  await openReviewChanges(page);
   const file = page.locator('[data-git-file="module/' + amended + '"]');
   const toggle = file.locator("[data-git-diff-toggle]");
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.press("Enter");

@@ -12,6 +12,7 @@ import { ProjectDropTarget } from "@renderer/components/ai/project-drop-target";
 import { PromptTemplateDialog } from "@renderer/components/ai/prompt-template-dialog";
 import { ReviewChanges } from "@renderer/components/ai/review-changes";
 import { ReviewPanel } from "@renderer/components/ai/review-panel";
+import { SubagentsPanel } from "@renderer/components/ai/subagents-panel";
 import { TopBar } from "@renderer/components/ai/top-bar";
 import { VerificationPanel } from "@renderer/components/ai/verification-panel";
 import { WorkspaceReferencePanel } from "@renderer/components/ai/workspace-reference-panel";
@@ -242,7 +243,7 @@ export default function App(): JSX.Element {
           selectWorkingDirectory(useAgentStore.getState()) === composerAction.workingDirectory &&
           editor?.appendDraft(composerAction.draft)
         )
-          composerAction.onInserted();
+          composerAction.onInserted?.();
       } else if (composerAction.shortcut === "cycle-approval-mode") editor?.cycleMode();
       else if (composerAction.shortcut === "recall-message") editor?.recallMessage();
     });
@@ -449,6 +450,10 @@ export default function App(): JSX.Element {
             ? trigger
             : undefined,
         );
+      } else if (event.shiftKey && key === "b" && store.view === "chat" && canReview) {
+        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
+        event.preventDefault();
+        activateReview();
       } else if (
         event.shiftKey &&
         (key === "d" || key === "t") &&
@@ -601,17 +606,18 @@ export default function App(): JSX.Element {
                   />
                 }
                 files={
-                  reference ? (
-                    <WorkspaceReferencePanel
-                      composerId={composerId}
-                      reference={reference}
-                      active={reviewOpen && tab === "files"}
-                    />
-                  ) : (
-                    <p className="px-3 py-4 text-xs text-muted-foreground">
-                      {t("选择对话中的文件链接或引用以预览。", locale)}
-                    </p>
-                  )
+                  <WorkspaceReferencePanel
+                    composerId={composerId}
+                    workingDirectory={workingDirectory}
+                    reference={reference}
+                    active={reviewOpen && tab === "files"}
+                    onAppendFile={
+                      workingDirectory && canEdit
+                        ? (mention) =>
+                            editComposer({ draft: [mention], composerId, workingDirectory })
+                        : undefined
+                    }
+                  />
                 }
                 verification={
                   <VerificationPanel
@@ -634,6 +640,7 @@ export default function App(): JSX.Element {
                     <TerminalPanel composerId={composerId} workingDirectory={workingDirectory} />
                   </Suspense>
                 }
+                subagents={<SubagentsPanel />}
                 preview={
                   <PagePreviewPanel
                     key={workingDirectory}

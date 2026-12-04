@@ -1,9 +1,28 @@
 // @env browser
 import { cn } from "cn";
-import { ArrowLeftIcon, XIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import {
+  ArrowLeftIcon,
+  BotIcon,
+  EllipsisIcon,
+  EyeIcon,
+  FolderOpenIcon,
+  GitCompareArrowsIcon,
+  ListChecksIcon,
+  PanelRightCloseIcon,
+  PlusIcon,
+  TerminalIcon,
+  XIcon,
+} from "lucide-react";
+import { useLayoutEffect, useRef, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
@@ -14,6 +33,77 @@ import type { VerificationStatus } from "@shared/contract";
 import { ChangeCount, VerificationMark } from "./review-indicators";
 
 const RESIZE_STEP = 16;
+
+const REVIEW_ICONS = {
+  start: PlusIcon,
+  files: FolderOpenIcon,
+  changes: GitCompareArrowsIcon,
+  terminal: TerminalIcon,
+  subagents: BotIcon,
+  verification: ListChecksIcon,
+  preview: EyeIcon,
+} satisfies Record<ReviewTab, typeof PlusIcon>;
+
+function ReviewStart({ onOpen }: { onOpen(tab: ReviewTab): void }): JSX.Element {
+  const locale = useLocale();
+  const more = t("更多打开方式", locale);
+  return (
+    <div className="flex min-h-0 flex-1 overflow-auto p-4 sm:p-6">
+      <div className="m-auto w-full max-w-xl py-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-xs font-medium text-muted-foreground">{t("打开", locale)}</h2>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={more} title={more}>
+                <EllipsisIcon aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuGroup>
+                {REVIEW_TABS.filter(
+                  ({ value }) => value === "verification" || value === "preview",
+                ).map(({ value, label }) => {
+                  const Icon = REVIEW_ICONS[value];
+                  return (
+                    <DropdownMenuItem
+                      key={value}
+                      data-review-open={value}
+                      onSelect={() => onOpen(value)}
+                    >
+                      <Icon aria-hidden="true" />
+                      {t(label, locale)}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <div className="@container">
+          <div className="grid grid-cols-2 gap-2 @min-[440px]:grid-cols-4">
+            {REVIEW_TABS.filter(
+              ({ value }) => value !== "start" && value !== "verification" && value !== "preview",
+            ).map(({ value, label }) => {
+              const Icon = REVIEW_ICONS[value];
+              return (
+                <Button
+                  key={value}
+                  variant="secondary"
+                  data-review-open={value}
+                  className="h-auto min-h-16 min-w-0 flex-col items-start gap-2 px-3 py-2.5 text-start whitespace-normal"
+                  onClick={() => onOpen(value)}
+                >
+                  <Icon aria-hidden="true" />
+                  <span className="max-w-full wrap-anywhere">{t(label, locale)}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ResizeHandle({
   width,
@@ -96,6 +186,7 @@ export function ReviewPanel({
   files,
   verification,
   terminal,
+  subagents,
   preview,
 }: {
   open: boolean;
@@ -112,13 +203,16 @@ export function ReviewPanel({
   files: ReactNode;
   verification: ReactNode;
   terminal: ReactNode;
+  subagents: ReactNode;
   preview: ReactNode;
 }): JSX.Element {
   const locale = useLocale();
   const tab = useReviewStore((state) => state.tab);
   const focusRequest = useReviewStore((state) => state.focusRequest);
   const selectTab = useReviewStore((state) => state.selectTab);
-  const [visited, setVisited] = useState<ReviewTab[]>([]);
+  const tabs = useReviewStore((state) => state.tabs);
+  const openTab = useReviewStore((state) => state.openTab);
+  const closeTab = useReviewStore((state) => state.closeTab);
   const tabList = useRef<HTMLDivElement>(null);
   const focusedRequest = useRef(0);
   const closeLabel = t("关闭审查面板", locale);
@@ -128,11 +222,15 @@ export function ReviewPanel({
     verificationStatus !== "success" &&
     verificationStatus !== "stopped" &&
     verificationStatus !== "interrupted";
-  const contents = { changes, files, verification, terminal, preview };
-
-  useLayoutEffect(() => {
-    if (open) setVisited((tabs) => (tabs.includes(tab) ? tabs : [...tabs, tab]));
-  }, [open, tab]);
+  const contents = {
+    start: <ReviewStart onOpen={openTab} />,
+    changes,
+    files,
+    verification,
+    terminal,
+    subagents,
+    preview,
+  };
 
   useLayoutEffect(() => {
     if (!open || inert || !tabList.current) return;
@@ -141,7 +239,7 @@ export function ReviewPanel({
     if (!selected) return;
     const revealTab = (): void => {
       const listBounds = list.getBoundingClientRect();
-      const tabBounds = selected.getBoundingClientRect();
+      const tabBounds = selected.parentElement!.getBoundingClientRect();
       if (tabBounds.right > listBounds.right) list.scrollLeft += tabBounds.right - listBounds.right;
       else if (tabBounds.left < listBounds.left)
         list.scrollLeft -= listBounds.left - tabBounds.left;
@@ -155,7 +253,7 @@ export function ReviewPanel({
     const observer = new ResizeObserver(revealTab);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [focusRequest, open, overlay, inert, tab]);
+  }, [focusRequest, open, overlay, inert, tab, tabs]);
 
   return (
     <aside
@@ -209,16 +307,69 @@ export function ReviewPanel({
             aria-label={t("审查面板", locale)}
             className="flex-1 [scrollbar-width:none] border-b-0"
           >
-            {REVIEW_TABS.map(({ value, label }) => (
-              <TabsTrigger key={value} value={value} className="px-2.5">
-                {t(label, locale)}
-                {value === "changes" && count !== undefined && <ChangeCount count={count} />}
-                {value === "verification" && showStatus && (
-                  <VerificationMark status={verificationStatus} />
-                )}
-              </TabsTrigger>
-            ))}
+            {tabs.map((value) => {
+              const label = t(REVIEW_TABS.find((item) => item.value === value)!.label, locale);
+              const Icon = REVIEW_ICONS[value];
+              const active = value === tab;
+              const dismiss = t("关闭标签页 {0}", locale, [label]);
+              return (
+                <div
+                  key={value}
+                  className={cn(
+                    "group flex h-7 shrink-0 items-center rounded-md ps-1 pe-0.5",
+                    active ? "bg-muted" : "hover:bg-muted/60",
+                  )}
+                >
+                  <TabsTrigger
+                    value={value}
+                    data-review-tab={value}
+                    className="h-7 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
+                    onKeyDown={(event) => {
+                      if (event.key === "Delete") {
+                        event.preventDefault();
+                        closeTab(value);
+                      }
+                    }}
+                  >
+                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                    {value === "changes" && count !== undefined && <ChangeCount count={count} />}
+                    {value === "verification" && showStatus && (
+                      <VerificationMark status={verificationStatus} />
+                    )}
+                  </TabsTrigger>
+                  {!(value === "start" && tabs.length === 1) && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={dismiss}
+                      title={dismiss}
+                      data-review-close-tab={value}
+                      tabIndex={active ? 0 : -1}
+                      className={cn(
+                        "text-muted-foreground",
+                        !active &&
+                          "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                      )}
+                      onClick={() => closeTab(value)}
+                    >
+                      <XIcon aria-hidden="true" />
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
           </TabsList>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("新标签页", locale)}
+            title={t("新标签页", locale)}
+            data-review-new-tab
+            onClick={() => openTab("start")}
+          >
+            <PlusIcon aria-hidden="true" />
+          </Button>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -226,18 +377,18 @@ export function ReviewPanel({
             title={closeLabel}
             onClick={closeReview}
           >
-            <XIcon aria-hidden="true" />
+            <PanelRightCloseIcon aria-hidden="true" />
           </Button>
         </header>
         {feedback}
-        {REVIEW_TABS.map(({ value }) => (
+        {tabs.map((value) => (
           <TabsPanel
             key={value}
             value={value}
             keepMounted
             className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
-            {((open && value === tab) || visited.includes(value)) && contents[value]}
+            {contents[value]}
           </TabsPanel>
         ))}
       </Tabs>

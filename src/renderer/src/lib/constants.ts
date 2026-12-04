@@ -13,6 +13,7 @@ import type {
   PermissionDecision,
   PermissionFilePreview,
   ProviderKind,
+  SubtaskTrace,
   ThemeSetting,
   VerificationKind,
   VerificationStatus,
@@ -195,6 +196,7 @@ export const SEND_KEY_LABELS: Record<SendKey, string> = {
 };
 
 export const REVIEW_SHORTCUTS = {
+  toggle: { label: "显示或隐藏标签页", keys: "Ctrl+Shift+B" },
   changes: { label: "打开或关闭变更页签", keys: "Ctrl+Shift+D" },
   verification: { label: "打开验证页签", keys: "Ctrl+Shift+T" },
   terminal: { label: "打开终端页签", keys: "Ctrl+`" },
@@ -222,6 +224,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { label: "后退", keys: "Ctrl+[" },
       { label: "前进", keys: "Ctrl+]" },
       { label: "显示或隐藏侧边栏", keys: "Ctrl+Shift+S" },
+      REVIEW_SHORTCUTS.toggle,
       REVIEW_SHORTCUTS.changes,
       REVIEW_SHORTCUTS.verification,
       REVIEW_SHORTCUTS.terminal,
@@ -497,10 +500,12 @@ export const REVIEW_CARD_INSET = 64;
 export const REVIEW_PANEL_ID = "review-panel";
 export const REVIEW_TRIGGER_ID = "review-trigger";
 export const REVIEW_TABS = [
-  { value: "changes", label: "变更" },
+  { value: "start", label: "新标签页" },
   { value: "files", label: "文件" },
-  { value: "verification", label: "验证" },
+  { value: "changes", label: "变更" },
   { value: "terminal", label: "终端" },
+  { value: "subagents", label: "子智能体" },
+  { value: "verification", label: "验证" },
   { value: "preview", label: "预览" },
 ] as const;
 export const DEFAULT_TERMINAL_SIZE = { columns: 80, rows: 24 } as const;
@@ -525,6 +530,14 @@ export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   failed: "失败",
   stopped: "已停止",
   interrupted: "已中断",
+};
+export const SUBTASK_STATUS_LABELS: Record<SubtaskTrace["status"], string> = {
+  running: "运行中",
+  success: "已完成",
+  error: "失败",
+  stopped: "已停止",
+  interrupted: "已中断",
+  timed_out: "超时",
 };
 export const GIT_CHANGE_AREAS = ["staged", "unstaged", "untracked"] as const;
 export const GIT_ANNOTATION_EXCERPT_LENGTH = 2000;
