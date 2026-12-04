@@ -18,6 +18,11 @@ export function isOpenAiProvider(kind: ProviderKind): boolean {
   return kind === "openai-compatible" || kind === "openai-responses";
 }
 
+export function isHttpProviderBaseUrl(value: string): boolean {
+  const url = URL.parse(value.trim());
+  return url?.protocol === "http:" || url?.protocol === "https:";
+}
+
 export function isLocalOpenAiProvider(provider: Pick<ProviderInput, "kind" | "baseUrl">): boolean {
   if (!isOpenAiProvider(provider.kind) || !provider.baseUrl) return false;
   const url = URL.parse(provider.baseUrl);
@@ -48,8 +53,8 @@ export function resolveSessionModel(
   },
   selection?: SessionModelSelection,
 ): SessionModelSelection | undefined {
-  if (selection && hasSavedModel(settings.providers, selection)) return selection;
   const provider = settings.providers.find(({ id }) => id === settings.activeProviderId);
+  if (provider && selection && hasSavedModel([provider], selection)) return selection;
   if (provider?.modelId) return { providerId: provider.id, modelId: provider.modelId };
   return undefined;
 }

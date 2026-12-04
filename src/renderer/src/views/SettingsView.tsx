@@ -1,7 +1,7 @@
 // @env browser
-import { useEffect, useRef, useState, type JSX } from "react";
+import { cn } from "cn";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 
-import { ExternalImportSettings } from "@renderer/components/ai/external-import-settings";
 import { McpSettings } from "@renderer/components/ai/mcp-settings";
 import {
   SettingsRecoveryNotice,
@@ -10,7 +10,7 @@ import {
 import { SETTINGS_SECTION_DESCRIPTIONS, SETTINGS_SECTION_LABELS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ExtensionManagementTarget } from "@renderer/lib/types";
-import { useAgentStore } from "@renderer/stores/agent";
+import { selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
 import type { AppInfo } from "@shared/contract";
 
 import { AboutSettings } from "./settings/AboutSettings";
@@ -49,14 +49,15 @@ export function SettingsView({
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [managementTarget, setManagementTarget] = useState<ExtensionManagementTarget>();
   if (managementTarget && managementTarget.section !== section) setManagementTarget(undefined);
-  const workingDirectory = settings?.workingDirectory ?? null;
+  const workingDirectory = useAgentStore(selectProjectDirectory);
 
   useEffect(() => {
     void window.pi.getAppInfo().then(setAppInfo);
   }, []);
 
-  useEffect(() => {
-    if (previousSection.current !== section) scroller.current?.scrollTo(0, 0);
+  useLayoutEffect(() => {
+    const sectionChanged = previousSection.current !== section;
+    if (sectionChanged) scroller.current?.scrollTo(0, 0);
     previousSection.current = section;
     if (section === "marketplace") heading.current?.focus({ preventScroll: true });
   }, [section]);
@@ -66,7 +67,11 @@ export function SettingsView({
       ref={scroller}
       className="settings-scroll min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
     >
-      <div className="workspace-column grid gap-8 pt-8 pb-12 sm:pt-10">
+      <div
+        className={cn("workspace-column grid gap-8 pt-8 pb-12 sm:pt-10", {
+          "max-w-6xl": section === "marketplace",
+        })}
+      >
         <header className="grid gap-1.5">
           <h1
             ref={heading}
@@ -139,10 +144,11 @@ export function SettingsView({
 
         {section === "skills" && composerId && (
           <SkillSettings
-            key={composerId}
+            key={composerId + ":" + (workingDirectory ?? "")}
             composerId={composerId}
             workingDirectory={workingDirectory}
             onDiscover={() => openMarketplace("skills")}
+            focusId={managementTarget?.section === "skills" ? managementTarget.id : undefined}
           />
         )}
 
@@ -154,16 +160,6 @@ export function SettingsView({
             onDiscover={() => openMarketplace("mcp")}
             focusId={managementTarget?.section === "mcp" ? managementTarget.id : undefined}
           />
-        )}
-
-        {section === "imports" && (
-          <div className="min-w-0">
-            <ExternalImportSettings
-              locale={locale}
-              workingDirectory={workingDirectory}
-              focusId={managementTarget?.section === "imports" ? managementTarget.id : undefined}
-            />
-          </div>
         )}
       </div>
     </div>

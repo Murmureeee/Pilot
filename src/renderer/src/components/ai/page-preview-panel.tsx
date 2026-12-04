@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -38,6 +39,7 @@ export function PagePreviewPanel({
   const [loadError, setLoadError] = useState("");
   const [reportError, setReportError] = useState("");
   const [messages, setMessages] = useState(false);
+  const restoringActionsFocus = useRef(false);
   const view = useRef<WebviewTag>(null);
   const bindView = useCallback(
     (element: HTMLElement | null): (() => void) | undefined => {
@@ -194,17 +196,14 @@ export function PagePreviewPanel({
               {t("打开页面", locale)}
             </Button>
             {opened && (
-              <Button
-                type="button"
-                variant="ghost"
+              <IconButton
                 size="icon"
-                aria-label={t("重新加载页面", locale)}
-                title={t("重新加载页面", locale)}
+                label={t("重新加载页面", locale)}
                 disabled={loading || opening}
                 onClick={() => view.current?.reload()}
               >
                 <RotateCwIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
             )}
           </div>
           {openError && (
@@ -226,15 +225,26 @@ export function PagePreviewPanel({
             </Button>
             {messages && (
               <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<Button variant="ghost" size="icon-sm" />}
-                  aria-label={t("更多操作", locale)}
-                  title={t("更多操作", locale)}
-                  disabled={sending || !canEdit}
-                >
-                  <EllipsisIcon aria-hidden="true" />
+                <DropdownMenuTrigger asChild disabled={sending || !canEdit}>
+                  <IconButton
+                    label={t("更多操作", locale)}
+                    onFocus={(event) => {
+                      if (restoringActionsFocus.current) event.preventDefault();
+                    }}
+                  >
+                    <EllipsisIcon aria-hidden="true" />
+                  </IconButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={() => {
+                    // Keep the next Escape available to close the preview after focus returns.
+                    restoringActionsFocus.current = true;
+                    queueMicrotask(() => {
+                      restoringActionsFocus.current = false;
+                    });
+                  }}
+                >
                   <DropdownMenuItem onClick={() => void append(false)}>
                     <TerminalIcon aria-hidden="true" />
                     {t("将控制台错误加入草稿", locale)}

@@ -18,6 +18,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { VERIFICATION_LABELS, VERIFICATION_STATUS_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -28,6 +29,7 @@ import {
   selectWorkspaceRun,
   useAgentStore,
 } from "@renderer/stores/agent";
+import { useReviewStore } from "@renderer/stores/review";
 import { LOCALE_DETAILS, VERIFICATION_COMMAND_LIMIT } from "@shared/constants";
 import {
   VERIFICATION_KINDS,
@@ -241,7 +243,10 @@ export function VerificationPanel({
   const [runs, setRuns] = useState<VerificationRun[]>([]);
   const [latest, setLatest] = useState<VerificationResult>();
   const [loaded, setLoaded] = useState<VerificationResult>();
-  const [selected, setSelected] = useState<string>();
+  const target = useReviewStore((review) =>
+    review.composerId === composerId ? review.verificationTarget : undefined,
+  );
+  const [selected, setSelected] = useState(target?.runId);
   const [kind, setKind] = useState<VerificationKind>("test");
   const [drafts, setDrafts] = useState<Partial<Record<VerificationKind, string>>>({});
   const [pending, setPending] = useState(false);
@@ -268,6 +273,12 @@ export function VerificationPanel({
     latest && latest.runId === selectedId && latest.revision >= (current?.revision ?? -1)
       ? latest
       : current;
+
+  useLayoutEffect(() => {
+    if (!target) return;
+    setError("");
+    setSelected(target.runId);
+  }, [target]);
 
   const receive = useCallback((next: VerificationResult): void => {
     const { output: _output, truncated: _truncated, ...run } = next;
@@ -379,17 +390,13 @@ export function VerificationPanel({
               <code className="min-w-0 flex-1 basis-28 truncate text-xs" title={command}>
                 {command || t("输入验证命令", locale)}
               </code>
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={t("编辑验证命令", locale)}
-                title={t("编辑验证命令", locale)}
+              <IconButton
+                label={t("编辑验证命令", locale)}
                 aria-expanded={editingCommand}
                 onClick={() => setEditingCommand(!editingCommand)}
               >
                 <PencilIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
               {activeRun ? (
                 <Button
                   type="button"

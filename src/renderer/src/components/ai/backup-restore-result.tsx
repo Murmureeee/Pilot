@@ -51,7 +51,7 @@ export function BackupRestoreResult(): JSX.Element {
             <div className="grid gap-1 text-sm text-amber-600 dark:text-amber-400">
               {result.credentials.providers > 0 && (
                 <p>
-                  {t("请在「模型与提供方」重新填写 {0} 项失效密钥。", locale, [
+                  {t("请在「供应商」重新填写 {0} 项失效密钥。", locale, [
                     result.credentials.providers,
                   ])}
                 </p>

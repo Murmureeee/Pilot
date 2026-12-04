@@ -77,6 +77,7 @@ export interface ImportedPluginFields {
 
 export interface ImportedPluginInfo extends ImportedPluginFields {
   skills: number;
+  standaloneSkillId?: string;
   servers: number;
   templates?: number;
   packageSource?: PluginPackageSource;

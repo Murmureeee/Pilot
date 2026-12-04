@@ -10,13 +10,13 @@ import {
 import { useCallback, useRef, type JSX, type MouseEvent as ReactMouseEvent } from "react";
 
 import { UpdateRailButton } from "@renderer/components/ai/update-panel";
-import { Button } from "@renderer/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@renderer/components/ui/context-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { RAIL_EXPAND_THRESHOLD } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -74,62 +74,57 @@ export function AppRail({
         aria-label={t("应用导航", locale)}
         className="flex min-h-0 flex-1 flex-col items-center gap-1 pt-[7px] pb-1"
       >
-        <Button
-          variant="ghost"
+        <IconButton
           size="icon-lg"
           className={RAIL_CONTROL}
           onClick={() => setView("chat")}
           aria-current={view === "chat" ? "page" : undefined}
-          aria-label={t("聊天", locale)}
-          title={t("聊天", locale)}
+          label={t("聊天", locale)}
         >
           <MessageSquareIcon strokeWidth={1.7} aria-hidden="true" />
-        </Button>
+        </IconButton>
 
-        <Button
-          variant="ghost"
+        <IconButton
           size="icon-lg"
           className={RAIL_CONTROL}
           onClick={() => setPaletteOpen(true)}
-          aria-label={t("搜索", locale)}
-          title={t("搜索 (Ctrl+K)", locale)}
+          label={t("搜索", locale)}
+          tooltip={t("搜索 (Ctrl+K)", locale)}
+          aria-keyshortcuts="Control+K Meta+K"
         >
           <SearchIcon strokeWidth={1.7} aria-hidden="true" />
-        </Button>
+        </IconButton>
 
         {collapsed && (
-          <Button
-            variant="ghost"
+          <IconButton
             size="icon-lg"
             className={RAIL_CONTROL}
             onClick={() => {
               setView("chat");
               void newSession();
             }}
-            aria-label={t("新聊天", locale)}
-            title={t("新聊天", locale)}
+            label={t("新聊天", locale)}
           >
-            <SquarePenIcon strokeWidth={1.7} />
-          </Button>
+            <SquarePenIcon strokeWidth={1.7} aria-hidden="true" />
+          </IconButton>
         )}
 
         {marketplaceShortcut && (
           <ContextMenu>
             <ContextMenuTrigger
               render={
-                <Button
+                <IconButton
                   data-marketplace-shortcut
                   variant="ghost"
                   size="icon-lg"
                   className={RAIL_CONTROL}
                   onClick={() => openMarketplace()}
                   aria-current={inMarketplace ? "page" : undefined}
-                  aria-label={t("扩展市场", locale)}
-                  title={t("扩展市场", locale)}
+                  label={t("扩展市场", locale)}
                 />
               }
             >
-              <LayoutGridIcon strokeWidth={1.7} />
+              <LayoutGridIcon strokeWidth={1.7} aria-hidden="true" />
             </ContextMenuTrigger>
             <ContextMenuContent className="min-w-40">
               <ContextMenuItem
@@ -147,7 +142,7 @@ export function AppRail({
 
         <div className="mt-auto flex flex-col items-center gap-1">
           <UpdateRailButton locale={locale} />
-          <Button
+          <IconButton
             ref={settingsButton}
             variant="ghost"
             size="icon-lg"
@@ -159,11 +154,10 @@ export function AppRail({
             aria-current={
               view === "settings" && (!inMarketplace || !marketplaceShortcut) ? "page" : undefined
             }
-            aria-label={t("设置", locale)}
-            title={t("设置", locale)}
+            label={t("设置", locale)}
           >
-            <SettingsIcon strokeWidth={1.7} />
-          </Button>
+            <SettingsIcon strokeWidth={1.7} aria-hidden="true" />
+          </IconButton>
         </div>
       </nav>
 

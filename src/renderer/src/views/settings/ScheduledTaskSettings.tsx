@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { LOCALE_DETAILS } from "@shared/constants";
@@ -163,21 +164,17 @@ export function ScheduledTaskSettings(): JSX.Element {
                       {t("立即运行", locale)}
                     </Button>
                     <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            ref={(button) => {
-                              if (button) moreButtons.current.set(task.id, button);
-                              else moreButtons.current.delete(task.id);
-                            }}
-                            size="icon-sm"
-                            variant="ghost"
-                            disabled={pending}
-                            aria-label={t("{0} 的操作", locale, [task.title])}
-                          />
-                        }
-                      >
-                        <EllipsisIcon />
+                      <DropdownMenuTrigger asChild>
+                        <IconButton
+                          ref={(button) => {
+                            if (button) moreButtons.current.set(task.id, button);
+                            else moreButtons.current.delete(task.id);
+                          }}
+                          disabled={pending}
+                          label={t("{0} 的操作", locale, [task.title])}
+                        >
+                          <EllipsisIcon aria-hidden="true" />
+                        </IconButton>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuGroup>

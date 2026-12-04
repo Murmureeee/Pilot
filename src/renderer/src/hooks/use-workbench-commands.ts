@@ -1,5 +1,6 @@
 // @env browser
 import {
+  BotIcon,
   ArchiveIcon,
   ArrowUpIcon,
   ClipboardListIcon,
@@ -294,6 +295,12 @@ export function useWorkbenchCommands({
         shortcut: REVIEW_SHORTCUTS.terminal.keys,
         icon: TerminalIcon,
         run: () => openReview("terminal"),
+      },
+      {
+        id: "review-subagents",
+        label: "打开子智能体页签",
+        icon: BotIcon,
+        run: () => openReview("subagents"),
       },
       {
         id: "review-preview",

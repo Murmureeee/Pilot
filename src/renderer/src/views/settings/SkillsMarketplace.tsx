@@ -3,7 +3,6 @@ import { BookOpenIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { ListEmpty } from "@renderer/components/ai/list-empty";
-import { ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
 import { localizeError, t } from "@renderer/lib/i18n";
@@ -13,6 +12,7 @@ import type { Locale } from "@shared/contract";
 import type { SkillMarketplaceEntry } from "@shared/discovery";
 import type { ImportedPluginInfo } from "@shared/imports";
 
+import { MarketplaceCard, MarketplaceGrid } from "./MarketplaceCard";
 import { MarketplacePackageAction } from "./MarketplacePackageAction";
 
 export function SkillsMarketplace({
@@ -114,16 +114,17 @@ export function SkillsMarketplace({
         </div>
       )}
       {entries && entries.length > 0 && (
-        <ul className="settings-list" aria-busy={busy}>
+        <MarketplaceGrid busy={busy}>
           {entries.map((entry) => {
             const { id, name, source, installs } = entry;
             const skill = installedMarketplaceSkill(installed, entry);
             return (
-              <ResourceRow
+              <MarketplaceCard
                 key={source + "/" + id}
                 data-skill-marketplace-entry={id}
                 icon={<BookOpenIcon aria-hidden="true" />}
                 name={name}
+                source={source}
                 description={t("安装次数 {0}", locale, [number.format(installs)])}
                 status={skill && t(MARKETPLACE_PLUGIN_STATE[skill.enabled], locale)}
                 actions={
@@ -135,14 +136,14 @@ export function SkillsMarketplace({
                     onManage={onManage}
                     onInstalled={(items) => {
                       onInstalled(items);
-                      setNotice("技能已安装，可在插件设置中启用。");
+                      setNotice("技能已安装，可在技能设置中启用。");
                     }}
                   />
                 }
               />
             );
           })}
-        </ul>
+        </MarketplaceGrid>
       )}
     </section>
   );

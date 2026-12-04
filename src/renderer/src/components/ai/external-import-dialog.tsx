@@ -1,6 +1,6 @@
 // @env browser
-import { Checkbox } from "@base-ui/react/checkbox";
 import { CheckIcon, FolderOpenIcon, MinusIcon, RotateCwIcon } from "lucide-react";
+import { Checkbox } from "radix-ui";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { EXTERNAL_IMPORT_OPTIONS, IMPORT_SOURCE_LABELS } from "@renderer/lib/constants";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { importSummary } from "@renderer/lib/import-summary";
@@ -52,13 +53,12 @@ function SelectionRow({
   return (
     <Checkbox.Root
       aria-label={label}
-      checked={checked}
-      indeterminate={mixed}
+      checked={mixed ? "indeterminate" : checked}
       disabled={disabled}
-      onCheckedChange={onChange}
+      onCheckedChange={(state) => onChange(state === true)}
       className="group flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring data-disabled:cursor-default data-disabled:text-muted-foreground data-disabled:hover:bg-transparent"
     >
-      <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-muted-foreground/50 group-data-checked:border-brand group-data-checked:bg-brand group-data-checked:text-background group-data-disabled:opacity-50 group-data-indeterminate:border-brand group-data-indeterminate:bg-brand group-data-indeterminate:text-background">
+      <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-muted-foreground/50 group-data-disabled:opacity-50 group-data-[state=checked]:border-brand group-data-[state=checked]:bg-brand group-data-[state=checked]:text-background group-data-[state=indeterminate]:border-brand group-data-[state=indeterminate]:bg-brand group-data-[state=indeterminate]:text-background">
         <Checkbox.Indicator>
           {mixed ? <MinusIcon className="size-3" /> : <CheckIcon className="size-3" />}
         </Checkbox.Indicator>
@@ -273,16 +273,13 @@ export function ExternalImportDialog({
               {t("仅用户配置", locale)}
             </Button>
           )}
-          <Button
-            size="icon-sm"
-            variant="ghost"
+          <IconButton
             disabled={locked || scanning}
-            aria-label={t("重新扫描", locale)}
-            title={t("重新扫描", locale)}
+            label={t("重新扫描", locale)}
             onClick={() => rescan(project)}
           >
-            <RotateCwIcon />
-          </Button>
+            <RotateCwIcon aria-hidden="true" />
+          </IconButton>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain rounded-xl border bg-muted/20 p-2">
           {scanning && (

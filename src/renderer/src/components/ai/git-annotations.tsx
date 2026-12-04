@@ -87,6 +87,7 @@ export function GitAnnotationEditor({
       }}
     >
       <DialogContent
+        aria-describedby={descriptionId}
         showCloseButton={false}
         initialFocus={() => rowsByIndex.current.get(endpoint)}
         finalFocus={() =>

@@ -17,7 +17,6 @@ import type { ExtensionManagementTarget, MarketplaceTab } from "@renderer/lib/ty
 import type { Locale } from "@shared/contract";
 import type { ImportedPluginInfo } from "@shared/imports";
 
-import { PluginMarketplace } from "./PluginMarketplace";
 import { SkillsMarketplace } from "./SkillsMarketplace";
 
 export function MarketplaceView({
@@ -33,11 +32,12 @@ export function MarketplaceView({
   onTabChange(tab: MarketplaceTab): void;
   onManage(target: ExtensionManagementTarget): void;
 }): JSX.Element {
-  const [plugins, setPlugins] = useState<ImportedPluginInfo[]>([]);
+  const [installedSkills, setInstalledSkills] = useState<ImportedPluginInfo[]>();
   const [inventoryError, setInventoryError] = useState("");
   const [visited, setVisited] = useState<MarketplaceTab[]>([tab]);
   const scrollPositions = useRef<Partial<Record<MarketplaceTab, number>>>({});
   if (!visited.includes(tab)) setVisited([...visited, tab]);
+  const visitedSkills = visited.includes("skills");
 
   useLayoutEffect(() => {
     scrollContainer.current?.scrollTo({ top: scrollPositions.current[tab] ?? 0 });
@@ -46,7 +46,7 @@ export function MarketplaceView({
   const loadInventory = useCallback((isActive = (): boolean => true): void => {
     void window.pi.importedPlugins().then(
       (items) => {
-        if (isActive()) setPlugins(items);
+        if (isActive()) setInstalledSkills(items.filter(({ source }) => source === "skill"));
       },
       (error: unknown) => {
         if (isActive()) setInventoryError(String(error));
@@ -54,18 +54,18 @@ export function MarketplaceView({
     );
   }, []);
   useEffect(() => {
+    if (!visitedSkills) return;
     let live = true;
     loadInventory(() => live);
     return () => {
       live = false;
     };
-  }, [loadInventory]);
-  const managePlugin = (id: string): void => onManage({ section: "imports", id });
+  }, [loadInventory, visitedSkills]);
   return (
     <Tabs
       value={tab}
       onValueChange={(value) => {
-        if (value === "plugins" || value === "skills" || value === "mcp") {
+        if (value === "skills" || value === "mcp") {
           scrollPositions.current[tab] = scrollContainer.current?.scrollTop ?? 0;
           onTabChange(value);
         }
@@ -74,45 +74,39 @@ export function MarketplaceView({
       data-marketplace
     >
       <TabsList aria-label={t("扩展市场", locale)}>
-        <TabsTrigger value="plugins">{t("插件", locale)}</TabsTrigger>
         <TabsTrigger value="skills">{t("技能", locale)}</TabsTrigger>
         <TabsTrigger value="mcp">MCP</TabsTrigger>
       </TabsList>
-      {tab !== "mcp" && inventoryError && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-xs wrap-anywhere text-destructive">
-            {localizeError(inventoryError, locale)}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setInventoryError("");
-              loadInventory();
-            }}
-          >
-            {t("重试", locale)}
-          </Button>
-        </div>
-      )}
-      <TabsPanel value="plugins" keepMounted>
-        {visited.includes("plugins") && (
-          <PluginMarketplace
-            locale={locale}
-            installed={plugins}
-            onInstalled={setPlugins}
-            onManage={managePlugin}
-          />
-        )}
-      </TabsPanel>
       <TabsPanel value="skills" keepMounted>
-        {visited.includes("skills") && (
+        {inventoryError ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-xs wrap-anywhere text-destructive">
+              {localizeError(inventoryError, locale)}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInventoryError("");
+                loadInventory();
+              }}
+            >
+              {t("重试", locale)}
+            </Button>
+          </div>
+        ) : installedSkills ? (
           <SkillsMarketplace
             locale={locale}
-            installed={plugins}
-            onInstalled={setPlugins}
-            onManage={managePlugin}
+            installed={installedSkills}
+            onInstalled={(items) =>
+              setInstalledSkills(items.filter(({ source }) => source === "skill"))
+            }
+            onManage={(id) => onManage({ section: "skills", id })}
           />
+        ) : (
+          <output className="block text-sm text-muted-foreground">
+            {t("正在读取已安装技能…", locale)}
+          </output>
         )}
       </TabsPanel>
       <TabsPanel value="mcp" keepMounted>

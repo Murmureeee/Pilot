@@ -1,5 +1,4 @@
 // @env browser
-import { Field } from "@base-ui/react/field";
 import { BookmarkIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type JSX, type RefObject } from "react";
 
@@ -54,6 +53,7 @@ export function MemoryDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scopeId = useId();
+  const noteId = useId();
   const note = useRef<HTMLTextAreaElement>(null);
   const diff = useRef<HTMLDivElement>(null);
   const done = useRef<HTMLButtonElement>(null);
@@ -181,10 +181,15 @@ export function MemoryDialog({
                     </SelectContent>
                   </Select>
                 </div>
-                <Field.Root className="grid gap-1.5">
-                  <Field.Label className="text-sm font-medium">{t("约定内容", locale)}</Field.Label>
-                  <Field.Control
-                    render={<Textarea ref={note} rows={3} maxLength={MEMORY_TEXT_LIMIT} />}
+                <div className="grid gap-1.5">
+                  <label htmlFor={noteId} className="text-sm font-medium">
+                    {t("约定内容", locale)}
+                  </label>
+                  <Textarea
+                    ref={note}
+                    id={noteId}
+                    rows={3}
+                    maxLength={MEMORY_TEXT_LIMIT}
                     value={text}
                     onChange={(event) => {
                       setText(event.currentTarget.value);
@@ -192,7 +197,7 @@ export function MemoryDialog({
                     }}
                     disabled={pending}
                   />
-                </Field.Root>
+                </div>
               </>
             )}
             {error && (

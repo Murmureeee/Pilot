@@ -10,10 +10,20 @@ export function effectiveModelCapabilities(
   overrides?: Partial<ModelCapabilities>,
 ): ModelCapabilities {
   const contextWindow = overrides?.contextWindow ?? automatic.contextWindow;
+  const contextWindowSource =
+    overrides?.contextWindow === undefined ? automatic.contextWindowSource : "override";
+  const thinkingLevels = overrides?.thinkingLevels ?? automatic.thinkingLevels;
+  const supportsThinking =
+    overrides?.supportsThinking ??
+    (overrides?.thinkingLevels
+      ? overrides.thinkingLevels.some((level) => level !== "off")
+      : automatic.supportsThinking);
   return {
     contextWindow,
+    ...(contextWindowSource && { contextWindowSource }),
     maxTokens: Math.min(overrides?.maxTokens ?? automatic.maxTokens, contextWindow),
     supportsImages: overrides?.supportsImages ?? automatic.supportsImages,
-    supportsThinking: overrides?.supportsThinking ?? automatic.supportsThinking,
+    supportsThinking,
+    ...(supportsThinking && thinkingLevels && { thinkingLevels }),
   };
 }

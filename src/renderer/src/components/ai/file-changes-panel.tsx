@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { FILE_CHANGES_TREE_MIN_WIDTH } from "@renderer/lib/constants";
 import { changesForReply, fileChangeLabel, summarizeChanges } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
@@ -178,25 +178,20 @@ export function FileChangesPanel({
           {stats && <DiffStats stats={stats} />}
         </div>
         <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
+          <IconButton
             size="icon-xs"
-            aria-label={t("收起所有差异", locale)}
-            title={t("收起所有差异", locale)}
+            label={t("收起所有差异", locale)}
             disabled={review.expanded.length === 0}
             onClick={collapseFiles}
           >
             <ChevronsDownUpIcon aria-hidden="true" />
-          </Button>
-          <Button
+          </IconButton>
+          <IconButton
             ref={navigatorToggle}
-            type="button"
             variant={showNavigator ? "secondary" : "ghost"}
             size="icon-xs"
             disabled={changes.length === 0}
-            aria-label={navigatorLabel}
-            title={navigatorLabel}
+            label={navigatorLabel}
             aria-expanded={showNavigator}
             aria-controls={showNavigator ? navigatorId : undefined}
             onClick={() => {
@@ -205,7 +200,7 @@ export function FileChangesPanel({
             }}
           >
             <FolderTreeIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
         </div>
       </div>
       <div

@@ -8,8 +8,8 @@ import {
   AttachmentMedia,
   AttachmentTitle,
 } from "@renderer/components/ui/attachment";
-import { Button } from "@renderer/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@renderer/components/ui/dialog";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ImageAttachment } from "@shared/contract";
 
@@ -48,16 +48,15 @@ export function ImageAttachments({
                 }
               />
               {remove && (
-                <Button
-                  type="button"
+                <IconButton
                   size="icon-xs"
                   variant="secondary"
                   className="absolute inset-e-1 inset-bs-1 shadow-sm"
-                  aria-label={t("移除图片 {0}", locale, [name])}
+                  label={t("移除图片 {0}", locale, [name])}
                   onClick={() => remove(index)}
                 >
-                  <XIcon />
-                </Button>
+                  <XIcon aria-hidden="true" />
+                </IconButton>
               )}
             </Attachment>
             <DialogContent

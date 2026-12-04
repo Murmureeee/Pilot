@@ -1,7 +1,7 @@
 // @env browser
-import { Popover } from "@base-ui/react/popover";
 import { cn } from "cn";
 import { CheckIcon } from "lucide-react";
+import { Popover } from "radix-ui";
 import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode, type RefObject } from "react";
 
 import type { ComposerSuggestion } from "@renderer/lib/types";
@@ -15,27 +15,21 @@ export function ComposerSuggestionPopover({
 }): JSX.Element {
   return (
     <Popover.Root open>
+      <Popover.Anchor virtualRef={anchor} />
       <Popover.Portal>
-        <Popover.Positioner
-          anchor={anchor}
-          positionMethod="fixed"
+        <Popover.Content
           side="top"
           align="start"
           sideOffset={7}
-          collisionPadding={8}
-          collisionAvoidance={{ side: "none", align: "none" }}
-          className="z-50"
+          avoidCollisions={false}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          role="presentation"
+          data-composer-suggestions
+          className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
         >
-          <Popover.Popup
-            initialFocus={false}
-            finalFocus={false}
-            role="presentation"
-            data-composer-suggestions
-            className="w-(--anchor-width) overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
-          >
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
+          {children}
+        </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   );
@@ -73,7 +67,7 @@ export function ComposerSuggestions({
   return (
     <div
       ref={list}
-      className="max-h-[min(21rem,50dvh,calc(var(--available-height,100dvh)-2px))] overflow-y-auto overscroll-contain p-1"
+      className="max-h-[min(21rem,50dvh,calc(var(--radix-popover-content-available-height,100dvh)-2px))] overflow-y-auto overscroll-contain p-1"
     >
       <div id={id} role="listbox" aria-label={label}>
         {options.map(

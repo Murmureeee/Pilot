@@ -17,6 +17,7 @@ import { PermissionCard } from "@renderer/components/ai/permission-card";
 import { PlanBar } from "@renderer/components/ai/plan-card";
 import { PlanReviewCard } from "@renderer/components/ai/plan-review-card";
 import { ProjectTrustCard } from "@renderer/components/ai/project-trust-card";
+import { QuestionCard } from "@renderer/components/ai/question-card";
 import {
   SettingsRecoveryNotice,
   StorageUpgradeNotice,
@@ -36,7 +37,12 @@ import {
 } from "@renderer/components/ui/message-scroller";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type { ChatRow, ComposerShortcuts, WorkbenchCommand } from "@renderer/lib/types";
+import type {
+  ChatRow,
+  ComposerShortcuts,
+  VerificationIndicator,
+  WorkbenchCommand,
+} from "@renderer/lib/types";
 import {
   selectCurrentRun,
   selectPlanReview,
@@ -73,6 +79,7 @@ export function ChatView({
   shortcutRef,
   showStopHint,
   commands,
+  verificationByTask,
   onRetrySubtask,
 }: {
   workingDirectory: string | null;
@@ -80,6 +87,7 @@ export function ChatView({
   shortcutRef: Ref<ComposerShortcuts>;
   showStopHint: boolean;
   commands: readonly WorkbenchCommand[];
+  verificationByTask: ReadonlyMap<string, VerificationIndicator>;
   onRetrySubtask(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
@@ -94,7 +102,8 @@ export function ChatView({
   const permission = useAgentStore((s) => s.pendingPermissions[0]);
   const projectTrust = useAgentStore((s) => s.pendingProjectTrust);
   const planReview = useAgentStore(selectPlanReview);
-  const dockBlocked = Boolean(permission || projectTrust || planReview);
+  const question = useAgentStore((s) => s.pendingQuestion);
+  const dockBlocked = Boolean(permission || projectTrust || planReview || question);
   const activeRun = useAgentStore(selectCurrentRun);
   const workspaceBusy = useAgentStore((state) => selectWorkspaceRun(state) !== null);
   const interruptedRun = useAgentStore((s) => s.interruptedRun);
@@ -327,6 +336,7 @@ export function ChatView({
                               <AssistantReply
                                 onRetrySubtask={dockBlocked ? undefined : onRetrySubtask}
                                 messages={row.messages}
+                                verificationByTask={verificationByTask}
                                 sessionId={sessionId}
                                 composerId={composerId}
                                 projectDirectory={projectDirectory}
@@ -459,6 +469,9 @@ export function ChatView({
         )}
         {projectTrust && activeRun && (
           <ProjectTrustCard key={projectTrust.requestId} request={projectTrust} run={activeRun} />
+        )}
+        {question && activeRun && (
+          <QuestionCard key={question.requestId} request={question} run={activeRun} />
         )}
         {composerId && planReview?.proposal && (
           <PlanReviewCard

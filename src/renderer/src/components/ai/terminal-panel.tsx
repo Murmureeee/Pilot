@@ -21,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { DEFAULT_TERMINAL_SIZE, TERMINAL_STATUS_LABELS } from "@renderer/lib/constants";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -244,22 +245,16 @@ export default function TerminalPanel({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
               disabled={!workingDirectory || opening}
-              aria-label={openLabel}
-              title={openLabel}
+              label={openLabel}
               onClick={() => void open()}
             >
               <PlusIcon aria-hidden="true" />
-            </Button>
+            </IconButton>
             {selected.status === "running" && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={stopLabel}
-                title={stopLabel}
+              <IconButton
+                label={stopLabel}
                 onClick={() =>
                   void window.pi
                     .sessionStopTerminal(composerId, selected.id)
@@ -267,15 +262,13 @@ export default function TerminalPanel({
                 }
               >
                 <SquareIcon aria-hidden="true" />
-              </Button>
+              </IconButton>
             )}
             <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="ghost" size="icon-sm" />}
-                aria-label={t("更多操作", locale)}
-                title={t("更多操作", locale)}
-              >
-                <EllipsisIcon aria-hidden="true" />
+              <DropdownMenuTrigger asChild>
+                <IconButton label={t("更多操作", locale)}>
+                  <EllipsisIcon aria-hidden="true" />
+                </IconButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={copy}>

@@ -27,6 +27,43 @@ async function mergeSettingsInput(current: Settings, input: SettingsInput): Prom
   return (await prepareSettingsInput(input))(current);
 }
 
+it("preserves native provider endpoints and separates credentials when the URL changes", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-native-endpoint-"));
+  const claude = {
+    id: "claude",
+    kind: "anthropic" as const,
+    name: "Claude",
+    modelId: "claude-model",
+  };
+  const gemini = {
+    id: "gemini",
+    kind: "gemini" as const,
+    name: "Gemini",
+    modelId: "gemini-model",
+  };
+  const installed = {
+    providers: [{ ...claude, apiKey: "fixture-ciphertext" }],
+    activeProviderId: "claude",
+  };
+  const update = { providers: [claude, gemini], activeProviderId: "gemini" };
+  const merged = await mergeSettingsInput(installed, update);
+  expect(merged.providers[0]).toMatchObject({ apiKey: "fixture-ciphertext" });
+  expect(merged.providers[1].baseUrl).toBeUndefined();
+  const custom = await mergeSettingsInput(merged, {
+    ...update,
+    providers: [
+      { ...claude, baseUrl: " https://relay.example.test " },
+      { ...gemini, baseUrl: "https://google-relay.example.test/v1beta" },
+    ],
+  });
+  saveSettings(profile.path, custom);
+  expect(loadSettings(profile.path).providers).toMatchObject([
+    { ...claude, baseUrl: "https://relay.example.test" },
+    { ...gemini, baseUrl: "https://google-relay.example.test/v1beta" },
+  ]);
+  expect(custom.providers[0].apiKey).toBeUndefined();
+});
+
 it("merges a scoped provider edit and preferences into the latest catalog", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-scoped-provider-"));
   const initial = loadSettings(profile.path);
@@ -412,6 +449,27 @@ describe("tool environment settings", () => {
 });
 
 describe("saved models and thinking levels", () => {
+  it("changes only the active provider and rejects activation without a saved model", async () => {
+    const primary = { id: "primary", kind: "faux" as const, name: "Primary", modelId: "default" };
+    const secondary = { ...primary, id: "secondary", apiKey: "encrypted", modelId: "other" };
+    const empty = { ...primary, id: "empty", modelId: "" };
+    const current: Settings = {
+      providers: [primary, secondary, empty],
+      activeProviderId: primary.id,
+      persona: "saved while switching",
+    };
+    const activate = await prepareSettingsChange({
+      kind: "activate-provider",
+      providerId: secondary.id,
+    });
+    expect(activate(current)).toEqual({ ...current, activeProviderId: secondary.id });
+    const activateEmpty = await prepareSettingsChange({
+      kind: "activate-provider",
+      providerId: empty.id,
+    });
+    expect(() => activateEmpty(current)).toThrow(/至少一个模型/);
+  });
+
   it("migrates legacy single-model providers and persists a multi-model selection", async () => {
     using appData = mkdtempDisposableSync(join(tmpdir(), "pilot-model-settings-"));
     const provider = {
@@ -433,6 +491,7 @@ describe("saved models and thinking levels", () => {
         name: "legacy",
         automatic: {
           contextWindow: 128000,
+          contextWindowSource: "estimated",
           maxTokens: 8192,
           supportsImages: false,
           supportsThinking: false,
@@ -525,6 +584,7 @@ describe("saved models and thinking levels", () => {
     const publicModel = toPublicSettings(loaded).providers[0].models[0];
     expect(effectiveModelCapabilities(publicModel.automatic, publicModel.overrides)).toEqual({
       contextWindow: 8192,
+      contextWindowSource: "override",
       maxTokens: 4096,
       supportsImages: false,
       supportsThinking: true,
@@ -539,6 +599,7 @@ describe("saved models and thinking levels", () => {
     expect(restored.overrides).toBeUndefined();
     expect(restored.automatic).toEqual({
       contextWindow: 32_768,
+      contextWindowSource: "provider",
       maxTokens: 4096,
       supportsImages: true,
       supportsThinking: true,

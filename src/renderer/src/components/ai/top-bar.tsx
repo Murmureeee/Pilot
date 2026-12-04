@@ -30,6 +30,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { openWorkbenchSettings } from "@renderer/hooks/use-workbench-commands";
 import { COMPOSER_SHORTCUTS, REVIEW_SHORTCUTS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
@@ -125,18 +126,15 @@ export function TopBar({
             onComposerShortcut(shortcut);
           }}
         >
-          <DropdownMenuTrigger
-            render={
-              <button
-                ref={menuTrigger}
-                type="button"
-                className="app-titlebar-control w-7 data-popup-open:bg-sidebar-foreground/8"
-                aria-label={menuLabel}
-                title={menuLabel}
-              />
-            }
-          >
-            <MenuIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
+          <DropdownMenuTrigger asChild>
+            <IconButton
+              ref={menuTrigger}
+              className="app-titlebar-control w-7 aria-expanded:bg-sidebar-foreground/8"
+              label={menuLabel}
+              side="bottom"
+            >
+              <MenuIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
+            </IconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-56">
             <DropdownMenuGroup>
@@ -175,7 +173,8 @@ export function TopBar({
                   <DropdownMenuGroup>
                     <Item label={sidebarLabel} shortcut="Ctrl+Shift+S" onRun={onToggleSidebar} />
                     <Item
-                      label={t(reviewOpen ? "关闭审查面板" : "打开审查面板", locale)}
+                      label={t(reviewOpen ? "隐藏标签页" : "显示标签页", locale)}
+                      shortcut={REVIEW_SHORTCUTS.toggle.keys}
                       disabled={!canReview}
                       onRun={() => activateReview(undefined, menuTrigger.current ?? undefined)}
                     />
@@ -311,38 +310,35 @@ export function TopBar({
           </DropdownMenuContent>
         </DropdownMenu>
         <span aria-hidden="true" className="mx-1.5 h-3.5 w-px shrink-0 bg-sidebar-border" />
-        <button
-          type="button"
+        <IconButton
           className="app-titlebar-control w-7"
           disabled={!canBack(nav)}
           onClick={() => void navBack()}
-          aria-label={t("后退 (Ctrl+[)", locale)}
-          title={t("后退 (Ctrl+[)", locale)}
+          label={t("后退 (Ctrl+[)", locale)}
+          side="bottom"
         >
           <ArrowLeftIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
           className="app-titlebar-control w-7"
           disabled={!canForward(nav)}
           onClick={() => void navForward()}
-          aria-label={t("前进 (Ctrl+])", locale)}
-          title={t("前进 (Ctrl+])", locale)}
+          label={t("前进 (Ctrl+])", locale)}
+          side="bottom"
         >
           <ArrowRightIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
+        </IconButton>
+        <IconButton
           className="app-titlebar-control w-7"
           onClick={onToggleSidebar}
           id="sidebar-toggle"
-          aria-label={sidebarLabel}
+          label={sidebarLabel}
           aria-expanded={!collapsed}
           aria-controls="sidebar-panel"
-          title={sidebarLabel}
+          side="bottom"
         >
           <SidebarIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
-        </button>
+        </IconButton>
       </div>
 
       <Dialog open={dialog !== null} onOpenChange={(open) => !open && setDialog(null)}>

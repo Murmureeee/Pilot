@@ -60,13 +60,11 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
   `MessageScroller`、`Trace`、`CodeBlock` 等本地组件。现有实现覆盖不了时，手写前先查官方组件和 registry。
   对话、输入框、模型选择、工具步骤、确认、子代理、终端及引用优先查 AI Elements。
   [Pilot 组件规则](./docs/DESIGN.md#5-组件规则) · [shadcn/ui 组件](https://ui.shadcn.com/docs/components) · [AI Elements](https://ui.shadcn.com/docs/ai-elements)
-- **按项目配置取用源码。** 查 `components.json` 的 `base-rhea`、Tailwind CSS 和 `@renderer/` 别名，
-  选 Base UI 版本。用官方 CLI 的 `docs`、`search` 或 `view` 查看当前需要的组件。添加或更新前先通过
+- **按项目配置取用源码。** 查 `components.json` 的 `radix-rhea`、Tailwind CSS 和 `@renderer/` 别名。
+  用官方 CLI 的 `docs`、`search` 或 `view` 查看 Radix 版本的组件。添加或更新前先通过
   `add --dry-run` 和适用的 `--diff` 核对文件、依赖及主题变量，按需合入所需源码并保留 Pilot 的客制化。
   引入后检查别名、键盘焦点、亮暗主题与窄窗表现。[组件配置](./components.json) · [shadcn CLI](https://ui.shadcn.com/docs/cli)
-- **没有 `asChild`**：自定义触发器用 `render={<button .../>}`，children 写在组件内。
-- `DropdownMenuLabel`（Menu.GroupLabel）**必须包在 `DropdownMenuGroup` 内**，否则运行时抛
-  `MenuGroupContext is missing`。
+- **触发器复用已有控件。** 用 Radix 的 `asChild` 将交互绑定到实际的按钮或链接，保留该控件的焦点和可访问名称。
 - 渲染层**禁止 import pi 类型/模块**——一切走 `src/shared/contract.ts` 的 `UiAgentEvent` 契约。
 - 渲染层报错看主进程日志 `[renderer]` 前缀转发（console-message 已接入）；
   dev 挂载成功的正面证据是 `[app] mounted`。
@@ -98,8 +96,6 @@ pnpm exec electron . --smoke        # 7. 冒烟（期望 SMOKE_RESULT ok:true）
 | 排查故障或性能回退 | `diagnosing-bugs` | 复现问题，定位原因并复核修复 |
 | 编写或调整自动化测试 | `vitest`、`e2e-testing-patterns` | 分别处理 Vitest 单元与集成测试、Electron 端到端场景 |
 | 维护依赖和锁文件 | `pnpm` | 按仓库的 Electron 流程处理依赖和锁文件 |
-
-以 Radix 为默认底座的 `ui-styling` 留给采用该底座的项目。Vue、品牌和演示稿技能按对应项目或交付物启用。
 
 ## UI 设计规范（牢记，写代码前过一遍）
 

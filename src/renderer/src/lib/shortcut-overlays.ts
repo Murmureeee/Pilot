@@ -5,6 +5,6 @@ export function popupOwnsShortcut(event: KeyboardEvent): boolean {
   // A popup can close before the keydown bubbles to the application listener.
   return (
     event.composedPath().some((node) => node instanceof Element && node.matches(POPUP_SELECTOR)) ||
-    document.querySelector(POPUP_SELECTOR + "[data-open]") !== null
+    document.querySelector(POPUP_SELECTOR + '[data-state="open"]') !== null
   );
 }

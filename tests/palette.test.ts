@@ -139,6 +139,39 @@ describe("pending palette actions", () => {
     expect(pendingActionFocusSelector(selected, { ...target, id: "stale" })).toBeUndefined();
   });
 
+  it("opens the exact question listed for its chat", () => {
+    const session = chat("question-chat", 1);
+    const questionRun: ActiveRun = {
+      ...approval,
+      sessionId: session.id,
+      approvalKind: "question",
+      questionRequestId: "question-1",
+    };
+    const [{ target }] = listPendingActions([session], [questionRun]);
+    expect(target).toEqual({ kind: "question", sessionId: session.id, id: "question-1" });
+    const state = {
+      ...initialAgentUiState(),
+      status: "waiting_approval" as const,
+      sessionId: session.id,
+      sessions: [session],
+      activeRuns: [questionRun],
+      pendingQuestion: {
+        type: "question_request" as const,
+        requestId: "question-1",
+        callId: "call",
+        question: "Which file?",
+        options: [],
+      },
+    };
+    expect(pendingActionFocusSelector(state, target)).toBe("[data-question-card]");
+    expect(
+      pendingActionFocusSelector(
+        { ...state, activeRuns: [{ ...questionRun, questionRequestId: "question-2" }] },
+        target,
+      ),
+    ).toBeUndefined();
+  });
+
   it("focuses a restored plan only at the version listed in the palette", () => {
     const session = { ...chat("plan", 1), planMode };
     const state = { ...initialAgentUiState(), sessionId: session.id, sessions: [session] };

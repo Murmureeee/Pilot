@@ -8,6 +8,8 @@ import type { ToolResultMessage } from "@earendil-works/pi-ai";
 
 import type { FailedRun, InterruptedRun, ToolApproval } from "@shared/contract";
 
+import { ASK_QUESTION_TOOL_NAME } from "../../shared/constants";
+import { QUESTION_INTERRUPTED } from "./constants";
 import type { ApprovedToolResult, RecordedApproval, RunCheckpoint } from "./types";
 
 export function interruptedRunOf(
@@ -67,7 +69,10 @@ export function completeToolResults(
       content: [
         {
           type: "text",
-          text: "Pilot was interrupted before this result was recorded. Its effects are unknown. Verify the current state before repeating the operation.",
+          text:
+            call.name === ASK_QUESTION_TOOL_NAME
+              ? QUESTION_INTERRUPTED
+              : "Pilot was interrupted before this result was recorded. Its effects are unknown. Verify the current state before repeating the operation.",
         },
       ],
       isError: true,

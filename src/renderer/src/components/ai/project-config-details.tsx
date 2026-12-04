@@ -1,4 +1,5 @@
 // @env browser
+import { CableIcon } from "lucide-react";
 import { useEffect, useRef, useState, type JSX, type RefObject } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -31,6 +32,7 @@ import type {
 import { PROJECT_CONFIG_FILE } from "../../../../shared/project-config";
 import { McpOAuthControl } from "./mcp-oauth-control";
 import { PluginPackageDialog } from "./plugin-package-dialog";
+import { InstalledExtensionList, ResourceRow } from "./resource-row";
 
 const TRUST_LABELS: Record<ProjectTrustState, string> = {
   "not-needed": "没有需要信任的项目配置",
@@ -78,38 +80,60 @@ export function ProjectConfigEntries({
       {section !== "permissions" && config.mcpServers.length > 0 && (
         <section className="grid min-w-0 gap-1">
           {section === "all" && <h3 className="text-sm font-medium">{t("MCP 服务", locale)}</h3>}
-          <ul className="divide-y divide-border">
-            {config.mcpServers.map(({ name, file, transport, cwd, envNames, policy }) => (
-              <li key={name} className="grid min-w-0 gap-0.5 py-1.5">
-                <p className="text-sm wrap-anywhere">
-                  <bdi>{name}</bdi>
-                </p>
-                <ProjectConfigSource file={file} />
-                <code className="text-xs wrap-anywhere break-all whitespace-pre-wrap">
-                  {transport.type === "http"
-                    ? transport.url
-                    : [transport.command, ...transport.args.map((arg) => JSON.stringify(arg))].join(
-                        " ",
-                      )}
-                </code>
-                {cwd && (
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {t("工作目录", locale)} <bdi className="font-mono">{cwd}</bdi>
+          {section === "mcp" ? (
+            <InstalledExtensionList>
+              {config.mcpServers.map(({ name, file, transport, policy }) => (
+                <ResourceRow
+                  key={name}
+                  variant="installed"
+                  icon={<CableIcon />}
+                  name={<bdi>{name}</bdi>}
+                  description={transport.type === "http" ? "Streamable HTTP" : "stdio"}
+                  detail={<ProjectConfigSource file={file} />}
+                  status={
+                    <span className="text-muted-foreground">
+                      {t(policy === "confirm" ? "确认工具调用" : "沿用会话权限", locale)}
+                    </span>
+                  }
+                  actions={mcpActions?.(name)}
+                />
+              ))}
+            </InstalledExtensionList>
+          ) : (
+            <ul className="divide-y divide-border">
+              {config.mcpServers.map(({ name, file, transport, cwd, envNames, policy }) => (
+                <li key={name} className="grid min-w-0 gap-0.5 py-1.5">
+                  <p className="text-sm wrap-anywhere">
+                    <bdi>{name}</bdi>
                   </p>
-                )}
-                {envNames.length > 0 && (
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {t("环境变量与请求头", locale)}{" "}
-                    <bdi className="font-mono">{envNames.join(", ")}</bdi>
+                  <ProjectConfigSource file={file} />
+                  <code className="text-xs wrap-anywhere break-all whitespace-pre-wrap">
+                    {transport.type === "http"
+                      ? transport.url
+                      : [
+                          transport.command,
+                          ...transport.args.map((arg) => JSON.stringify(arg)),
+                        ].join(" ")}
+                  </code>
+                  {cwd && (
+                    <p className="text-xs wrap-anywhere text-muted-foreground">
+                      {t("工作目录", locale)} <bdi className="font-mono">{cwd}</bdi>
+                    </p>
+                  )}
+                  {envNames.length > 0 && (
+                    <p className="text-xs wrap-anywhere text-muted-foreground">
+                      {t("环境变量与请求头", locale)}{" "}
+                      <bdi className="font-mono">{envNames.join(", ")}</bdi>
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {t(policy === "confirm" ? "确认工具调用" : "沿用会话权限", locale)}
                   </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {t(policy === "confirm" ? "确认工具调用" : "沿用会话权限", locale)}
-                </p>
-                {mcpActions?.(name)}
-              </li>
-            ))}
-          </ul>
+                  {mcpActions?.(name)}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
       {section !== "mcp" && config.toolRules.length > 0 && (
@@ -229,10 +253,10 @@ function ProjectExtensions({
   const locale = useLocale();
   return (
     <section className="grid min-w-0 gap-1">
-      <h3 className="text-sm font-medium">{t("项目扩展", locale)}</h3>
+      <h3 className="text-sm font-medium">{t("项目声明的技能", locale)}</h3>
       <ProjectConfigSource />
       <p className="text-xs text-muted-foreground">
-        {t("确认安装后，扩展会出现在本机插件设置中，默认停用。", locale)}
+        {t("确认安装后，可在设置的技能列表中启用。", locale)}
       </p>
       <ul className="divide-y divide-border">
         {extensions.map(({ id, source, status, installedRevision }) => (
@@ -309,6 +333,7 @@ function ProjectConfigDialogBody({
     }
   };
   const needsTrust = config?.trust === "changed" || config?.trust === "untrusted";
+  const declaredSkills = config?.extensions.filter(({ source }) => source.skill) ?? [];
   return (
     <DialogContent
       showCloseButton={false}
@@ -320,7 +345,7 @@ function ProjectConfigDialogBody({
       <DialogHeader>
         <DialogTitle>{t("项目配置", locale)}</DialogTitle>
         <DialogDescription>
-          {t("查看此项目声明的扩展、MCP 服务、授权规则和验证命令。", locale)}
+          {t("查看此项目声明的技能、MCP 服务、授权规则和验证命令。", locale)}
         </DialogDescription>
       </DialogHeader>
       <div
@@ -347,10 +372,10 @@ function ProjectConfigDialogBody({
               )}
             </div>
             <ProjectConfigEntries config={config} />
-            {config.extensions.length > 0 && (
+            {declaredSkills.length > 0 && (
               <ProjectExtensions
                 composerId={composerId}
-                extensions={config.extensions}
+                extensions={declaredSkills}
                 onInstalled={refresh}
               />
             )}

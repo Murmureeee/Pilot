@@ -1,21 +1,31 @@
 // @env browser
-import { Toast } from "@base-ui/react/toast";
+import { create } from "zustand";
 
 import { currentLocale, localizeError, t } from "./i18n";
+import type { FeedbackNotice } from "./types";
 
-export const feedback = Toast.createToastManager();
+let nextId = 0;
+export const useFeedback = create<{ notice: FeedbackNotice | null }>(() => ({ notice: null }));
+
+export function dismissFeedback(id: number): void {
+  if (useFeedback.getState().notice?.id === id) useFeedback.setState({ notice: null });
+}
 
 export function showFeedback(message: string): void {
-  feedback.add({ title: t(message, currentLocale()), type: "success" });
+  useFeedback.setState({
+    notice: { id: ++nextId, title: t(message, currentLocale()), type: "success" },
+  });
 }
 
 export function showFeedbackError(message: string, cause: unknown): void {
   const locale = currentLocale();
   const reason = cause instanceof Error ? cause.message : String(cause);
-  feedback.add({
-    title: t(message, locale),
-    description: localizeError(reason, locale),
-    type: "error",
-    priority: "high",
+  useFeedback.setState({
+    notice: {
+      id: ++nextId,
+      title: t(message, locale),
+      description: localizeError(reason, locale),
+      type: "error",
+    },
   });
 }

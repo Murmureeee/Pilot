@@ -9,6 +9,7 @@ import {
   PROMPT_TEMPLATE_LIMIT,
   PROMPT_TEMPLATE_NAME_PATTERN,
   PROMPT_TEMPLATE_TEXT_LIMIT,
+  PROVIDER_KINDS,
   THINKING_LEVELS,
   VERIFICATION_COMMAND_LIMIT,
 } from "../../shared/constants";
@@ -84,7 +85,7 @@ export const toolRuleSchema = z.object({
 
 const provider = z.looseObject({
   id: z.string().min(1),
-  kind: z.enum(["anthropic", "openai-compatible", "openai-responses", "faux"]),
+  kind: z.enum(PROVIDER_KINDS),
   name: z.string(),
   baseUrl: optionalText,
   modelId: z.string().default(""),

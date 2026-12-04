@@ -2,7 +2,7 @@
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef, type JSX } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -52,7 +52,7 @@ export function ChatFindBar({
           before.getClientRects().length
             ? before
             : document.querySelector<HTMLElement>(
-                "main :is([data-permission-card], [data-plan-review], [data-composer-editor])",
+                "main :is([data-composer-request], [data-composer-editor])",
               );
         restore?.focus({ preventScroll: true });
       });
@@ -96,29 +96,15 @@ export function ChatFindBar({
           {query.trim() &&
             (count ? t("{0} / {1}", locale, [index + 1, count]) : t("没有匹配", locale))}
         </output>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={!count}
-          onClick={() => onStep(-1)}
-          aria-label={previous}
-          title={previous}
-        >
-          <ChevronUpIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={!count}
-          onClick={() => onStep(1)}
-          aria-label={next}
-          title={next}
-        >
-          <ChevronDownIcon />
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={close} title={close}>
-          <XIcon />
-        </Button>
+        <IconButton disabled={!count} onClick={() => onStep(-1)} label={previous}>
+          <ChevronUpIcon aria-hidden="true" />
+        </IconButton>
+        <IconButton disabled={!count} onClick={() => onStep(1)} label={next}>
+          <ChevronDownIcon aria-hidden="true" />
+        </IconButton>
+        <IconButton onClick={onClose} label={close}>
+          <XIcon aria-hidden="true" />
+        </IconButton>
       </div>
       {snippet && (
         <p

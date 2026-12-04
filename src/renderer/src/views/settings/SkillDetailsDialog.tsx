@@ -68,6 +68,8 @@ export function SkillDetailsDialog({
   open,
   onClose,
   finalFocus,
+  canDelete,
+  removeInstalled,
   onDeleted,
 }: {
   composerId: string;
@@ -75,6 +77,8 @@ export function SkillDetailsDialog({
   open: boolean;
   onClose(): void;
   finalFocus(): HTMLElement | null;
+  canDelete: boolean;
+  removeInstalled?(): Promise<SkillMeta[]>;
   onDeleted(next: SkillMeta[]): void;
 }): JSX.Element {
   const locale = useLocale();
@@ -88,7 +92,9 @@ export function SkillDetailsDialog({
     setDeleting(true);
     setDeleteError(null);
     try {
-      const next = await window.pi.skillsDelete(composerId, id, directory);
+      const next = await (removeInstalled
+        ? removeInstalled()
+        : window.pi.skillsDelete(composerId, id, directory));
       setConfirmOpen(false);
       onDeleted(next);
     } catch (cause) {
@@ -129,7 +135,7 @@ export function SkillDetailsDialog({
               setConfirmOpen(next);
             }}
           >
-            <DialogTrigger render={<Button variant="outline" size="sm" />}>
+            <DialogTrigger disabled={!canDelete} render={<Button variant="outline" size="sm" />}>
               {t("删除技能…", locale)}
             </DialogTrigger>
             <DialogContent

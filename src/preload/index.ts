@@ -285,6 +285,8 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.settingsTestProvider, ref) as Promise<ProviderTestResult>,
   permissionRespond: (run, requestId, decision) =>
     ipcRenderer.invoke(IPC.toolPermissionRespond, run, requestId, decision),
+  questionRespond: (run, requestId, response) =>
+    ipcRenderer.invoke(IPC.toolQuestionRespond, run, requestId, response),
   projectTrustRespond: (run, requestId, decision) =>
     ipcRenderer.invoke(IPC.toolProjectTrustRespond, run, requestId, decision),
   onAgentEvent: (callback: (event: UiAgentEvent) => void) => {

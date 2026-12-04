@@ -5,6 +5,7 @@ import { useId, useRef, useState, type JSX } from "react";
 
 import { LocalProviderPresets } from "@renderer/components/ai/local-provider-presets";
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import {
   Select,
@@ -14,17 +15,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
-import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
-import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { PROVIDER_ENDPOINT_PLACEHOLDERS, PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
+import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { PROVIDER_KINDS } from "@shared/constants";
 import type { ProviderKind, ProviderTestResult } from "@shared/contract";
-import { isLocalOpenAiProvider, isOpenAiProvider } from "@shared/providers";
+import { isHttpProviderBaseUrl, isLocalOpenAiProvider, isOpenAiProvider } from "@shared/providers";
 
 import { ModelCapabilitiesDialog } from "./ModelCapabilitiesDialog";
 import { ModelCatalogDialog } from "./ModelCatalogDialog";
 import type { DraftModel, DraftProvider, ModelCatalogState, ProviderEditorProps } from "./types";
 
 export function ProviderEditor({
-  heading,
   draft,
   active,
   toInput,
@@ -36,9 +37,12 @@ export function ProviderEditor({
   const uid = useId();
   const [modelInput, setModelInput] = useState("");
   const [catalog, setCatalog] = useState<ModelCatalogState | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalogTrigger = useRef<HTMLButtonElement>(null);
   const [test, setTest] = useState<ProviderTestResult | "loading" | null>(null);
   const testRequest = useRef(0);
   const openAi = isOpenAiProvider(draft.kind);
+  const invalidEndpoint = Boolean(draft.baseUrl.trim() && !isHttpProviderBaseUrl(draft.baseUrl));
   const inputId = modelInput.trim();
   const canAdd = Boolean(inputId && !draft.models.some(({ id }) => id === inputId));
 
@@ -63,6 +67,7 @@ export function ProviderEditor({
       connectionChanged
         ? {
             ...patch,
+            ...(patch.kind !== undefined && { apiKeyInput: "" }),
             models: draft.models.map(({ id, name, overrides }) => ({ id, name, overrides })),
           }
         : patch,
@@ -78,6 +83,7 @@ export function ProviderEditor({
   const showCatalog = async (): Promise<void> => {
     const loading = { state: "loading" } as const;
     setCatalog(loading);
+    setCatalogOpen(true);
     try {
       const models = await window.pi.modelCatalog(toInput(draft));
       setCatalog((current) => (current === loading ? { state: "loaded", models } : current));
@@ -102,38 +108,32 @@ export function ProviderEditor({
   };
 
   return (
-    <section className="settings-card" aria-labelledby={uid + "-heading"}>
-      <div className="settings-row gap-x-3">
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          id={uid + "-heading"}
-          className="min-w-0 flex-1 text-base font-semibold wrap-anywhere"
-        >
-          {displayProviderName(draft, locale) || t("新提供方", locale)}
-        </h2>
-        <div className="flex items-center gap-1.5">
-          {!active && (
+    <section className="grid min-w-0 gap-4" aria-labelledby={uid + "-connection-heading"}>
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 id={uid + "-connection-heading"} className="min-w-0 flex-1 text-sm font-medium">
+            {t("连接设置", locale)}
+          </h3>
+          {active ? (
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              {t("当前提供方", locale)}
+            </span>
+          ) : (
             <Button variant="outline" size="sm" disabled={!draft.modelId} onClick={onActivate}>
               {t("设为当前提供方", locale)}
             </Button>
           )}
           {onRemove && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <IconButton
               className="text-muted-foreground hover:text-destructive"
-              aria-label={t("删除提供方", locale)}
-              title={t("删除提供方", locale)}
+              label={t("删除提供方", locale)}
               onClick={onRemove}
             >
-              <TrashIcon />
-            </Button>
+              <TrashIcon aria-hidden="true" />
+            </IconButton>
           )}
         </div>
-      </div>
-      <div className="grid gap-3.5 p-4">
-        <h3 className="text-sm font-medium">{t("连接设置", locale)}</h3>
         <div className="settings-fields">
           <label className="grid gap-1.5 text-xs text-muted-foreground">
             {t("名称", locale)}
@@ -155,29 +155,37 @@ export function ProviderEditor({
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {(Object.keys(PROVIDER_KIND_LABELS) as ProviderKind[]).map((kind) => (
-                    <SelectItem key={kind} value={kind}>
-                      {t(PROVIDER_KIND_LABELS[kind], locale)}
-                    </SelectItem>
-                  ))}
+                  {PROVIDER_KINDS.filter((kind) => kind !== "faux" || draft.kind === "faux").map(
+                    (kind) => (
+                      <SelectItem key={kind} value={kind}>
+                        {t(PROVIDER_KIND_LABELS[kind], locale)}
+                      </SelectItem>
+                    ),
+                  )}
                 </SelectGroup>
               </SelectContent>
             </Select>
           </div>
         </div>
-        {openAi && (
+        {draft.kind !== "faux" && (
           <div className="grid gap-1.5 text-xs text-muted-foreground">
-            <label htmlFor={uid + "-endpoint"}>Base URL</label>
+            <label htmlFor={uid + "-endpoint"}>
+              {openAi ? "Base URL" : t("Base URL（可选）", locale)}
+            </label>
             <Input
               id={uid + "-endpoint"}
+              aria-label="Base URL"
+              aria-invalid={invalidEndpoint}
+              aria-describedby={invalidEndpoint ? uid + "-endpoint-error" : undefined}
               value={draft.baseUrl}
-              placeholder={
-                draft.kind === "openai-responses"
-                  ? "https://api.openai.com/v1"
-                  : "http://localhost:11434/v1"
-              }
+              placeholder={PROVIDER_ENDPOINT_PLACEHOLDERS[draft.kind]}
               onChange={(event) => changeEndpoint({ baseUrl: event.target.value })}
             />
+            {invalidEndpoint && (
+              <p id={uid + "-endpoint-error"} className="text-destructive">
+                {t("请输入 HTTP 或 HTTPS 地址。", locale)}
+              </p>
+            )}
             {draft.kind === "openai-compatible" && (
               <LocalProviderPresets onSelect={(baseUrl) => changeEndpoint({ baseUrl })} />
             )}
@@ -198,19 +206,23 @@ export function ProviderEditor({
           </label>
         )}
       </div>
-      <div className="grid gap-3 border-t border-border/70 p-4">
+      <div className="grid gap-3 border-t border-border/70 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t("模型列表", locale)}</h3>
           <Button
+            ref={catalogTrigger}
             variant="outline"
             size="sm"
-            disabled={openAi && !draft.baseUrl.trim()}
+            disabled={invalidEndpoint || (openAi && !draft.baseUrl.trim())}
             onClick={() => void showCatalog()}
           >
             <DownloadIcon data-icon="inline-start" />
-            {t(openAi ? "读取模型列表" : "浏览模型", locale)}
+            {t(draft.kind === "faux" ? "浏览模型" : "读取模型列表", locale)}
           </Button>
         </div>
+        <p className="text-xs text-muted-foreground">
+          {t("仅已保存的模型会出现在当前提供方的对话模型列表中。", locale)}
+        </p>
         {draft.models.length > 0 ? (
           <div className="max-h-56 [scrollbar-width:thin] overflow-y-auto overscroll-contain rounded-xl border p-1">
             {draft.models.map((model) => {
@@ -249,15 +261,13 @@ export function ProviderEditor({
                       )
                     }
                   />
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
+                  <IconButton
                     className="mt-0.5 text-muted-foreground hover:text-destructive"
-                    aria-label={t("移除模型 {0}", locale, [model.id])}
+                    label={t("移除模型 {0}", locale, [model.id])}
                     onClick={() => replaceModels(draft.models.filter(({ id }) => id !== model.id))}
                   >
-                    <XIcon />
-                  </Button>
+                    <XIcon aria-hidden="true" />
+                  </IconButton>
                 </div>
               );
             })}
@@ -309,12 +319,15 @@ export function ProviderEditor({
       </div>
       {catalog && (
         <ModelCatalogDialog
+          open={catalogOpen}
           catalog={catalog}
+          trigger={catalogTrigger}
           savedModels={draft.models}
-          onClose={() => setCatalog(null)}
+          onClose={() => setCatalogOpen(false)}
+          onClosed={() => setCatalog(null)}
           onApply={(models) => {
             replaceModels(models);
-            setCatalog(null);
+            setCatalogOpen(false);
           }}
         />
       )}

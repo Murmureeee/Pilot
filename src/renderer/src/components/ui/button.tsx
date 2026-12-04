@@ -1,6 +1,7 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { Slot } from "radix-ui";
+import type { ComponentProps, JSX, MouseEvent } from "react";
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate] outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -41,13 +42,34 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  asChild = false,
+  type = "button",
+  disabled,
+  focusableWhenDisabled = false,
+  onClick,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ComponentProps<"button"> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    focusableWhenDisabled?: boolean;
+  }): JSX.Element {
+  const Component = asChild ? Slot.Root : "button";
   return (
-    <ButtonPrimitive
+    <Component
       data-slot="button"
+      type={asChild ? undefined : type}
+      disabled={!focusableWhenDisabled && disabled}
+      aria-disabled={focusableWhenDisabled && disabled ? true : undefined}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      onClick={(event: MouseEvent<HTMLButtonElement>) => {
+        if (disabled) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onClick?.(event);
+      }}
     />
   );
 }

@@ -39,6 +39,7 @@ import type {
   MessageBranchAction,
   MessageRollbackPreview,
   PermissionDecision,
+  QuestionResponse,
   PlanDecision,
   PromptInput,
   PromptMention,
@@ -60,12 +61,7 @@ import type { ProjectTrustDecision } from "@shared/project-config";
 import type { UsageReport } from "@shared/usage";
 
 import { compactFocus } from "../../shared/compact-command";
-import {
-  APP_NAME,
-  DEFAULT_THINKING_LEVEL,
-  MAX_CONCURRENT_RUNS,
-  PLAN_PROPOSAL_MAX_LENGTH,
-} from "../../shared/constants";
+import { APP_NAME, MAX_CONCURRENT_RUNS, PLAN_PROPOSAL_MAX_LENGTH } from "../../shared/constants";
 import { imagesFromMessageParts } from "../../shared/image-attachments";
 import { draftFromMessageParts, promptFromDraft, visibleMessageText } from "../../shared/mentions";
 import { applyMessageEvent } from "../../shared/message-events";
@@ -132,6 +128,7 @@ import type {
   RecordedFileChange,
 } from "../workspace/types";
 import {
+  QUESTION_EXPIRED,
   APPROVED_PLAN_INSTRUCTIONS,
   PROJECT_INSTRUCTION_PRIORITY,
   SKILL_CATALOG_INSTRUCTIONS,
@@ -145,6 +142,7 @@ import {
   prepareMessageRollback,
   recoverMessageRollbackFiles,
 } from "./message-rollback";
+import { selectModelThinkingLevel } from "./model-capabilities";
 import { resolveModel } from "./models";
 import { ProjectInstructionScopes, loadProjectInstructions } from "./project-instructions";
 import { failedRunOf, interruptedRunOf } from "./recovery";
@@ -267,6 +265,21 @@ export class AgentHost {
 
   respondPermission(ref: RunRef, requestId: string, decision: PermissionDecision): void {
     this.selectedRun(ref)?.respondPermission(requestId, decision);
+  }
+
+  respondQuestion(ref: RunRef, requestId: string, response: QuestionResponse): void {
+    const run = this.selectedRun(ref);
+    if (!run) throw new Error(QUESTION_EXPIRED);
+    run.respondQuestion(requestId, response);
+  }
+
+  respondNotificationPermission(
+    ref: RunRef,
+    requestId: string,
+    decision: Extract<PermissionDecision, "once" | "deny">,
+  ): void {
+    const run = this.runs.get(ref.sessionId)?.run;
+    if (run?.state.runId === ref.runId) run.respondPermission(requestId, decision);
   }
 
   respondProjectTrust(ref: RunRef, requestId: string, decision: ProjectTrustDecision): void {
@@ -483,7 +496,11 @@ export class AgentHost {
       cached.environment.commandShell === toolEnvironment.commandShell
     ) {
       cached.instructions = instructions;
-      cached.agent.state.thinkingLevel = settings.thinkingLevel ?? DEFAULT_THINKING_LEVEL;
+      cached.agent.state.thinkingLevel = selectModelThinkingLevel(
+        cached.agent.state.model,
+        settings.thinkingLevels,
+        settings.thinkingLevel,
+      );
       return cached;
     }
 
@@ -504,7 +521,11 @@ export class AgentHost {
         model,
         tools,
         messages,
-        thinkingLevel: settings.thinkingLevel ?? DEFAULT_THINKING_LEVEL,
+        thinkingLevel: selectModelThinkingLevel(
+          model,
+          settings.thinkingLevels,
+          settings.thinkingLevel,
+        ),
       },
       streamFn,
       getApiKey: () => apiKey,
@@ -512,7 +533,13 @@ export class AgentHost {
 
     if (!meta && !this.sessionId) this.startSession(workingDirectory);
     const compactions = this.deps.store.compactions(sessionId);
-    view.messages = toUiMessages(agent.state.messages, "s", undefined, compactions);
+    view.messages = toUiMessages(
+      agent.state.messages,
+      "s",
+      undefined,
+      compactions,
+      this.deps.store.messageHistory(sessionId).tasks,
+    );
     // id 计数只数 UI 可见消息（user/assistant），与事件侧计数保持一致
     view.nextId = view.messages.filter(({ role }) => role !== "system").length;
     view.usage = transcriptUsage(agent.state.messages, compactions);
@@ -603,8 +630,11 @@ export class AgentHost {
 
   updateSessionSettings(id: string, input: SessionSettingsInput): void {
     this.checkComposerId(id);
-    if (input.model && !hasSavedModel(this.deps.getSettings().providers, input.model)) {
-      throw new Error("请从已保存的模型中选择。");
+    if (input.model) {
+      const settings = this.deps.getSettings();
+      const chosen = resolveSessionModel(settings, input.model);
+      if (chosen?.providerId !== input.model.providerId || chosen.modelId !== input.model.modelId)
+        throw new Error("请从当前提供方已保存的模型中选择。");
     }
     const changes: SessionSettings = {};
     if (input.model !== undefined) changes.model = input.model ?? undefined;
@@ -2061,7 +2091,13 @@ export class AgentHost {
         view && !checkpoint
           ? view.messages
           : this.sessionId
-            ? toUiMessages(storedMessages, "s", undefined, compactions)
+            ? toUiMessages(
+                storedMessages,
+                "s",
+                undefined,
+                compactions,
+                this.deps.store.messageHistory(this.sessionId).tasks,
+              )
             : [],
       status: ownRun?.state.status ?? "idle",
       activeRuns: [...this.runs.values()].map(({ run }) => run.state),
@@ -2072,6 +2108,7 @@ export class AgentHost {
       failedRun: this.sessionId ? (failedRunOf(this.sessionId, checkpoint) ?? null) : null,
       pendingPermissions: ownRun?.pendingPermissions ?? [],
       pendingProjectTrust: ownRun?.pendingProjectTrust ?? null,
+      pendingQuestion: ownRun?.pendingQuestion ?? null,
       error: view?.error ?? null,
       settings,
       sessionStorageUpgrade: this.deps.store.storageUpgrade(),

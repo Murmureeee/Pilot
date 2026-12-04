@@ -4,7 +4,7 @@ import type {
   McpRegistryConnection,
   SkillMarketplaceEntry,
 } from "@shared/discovery";
-import type { GitPluginSource, ImportedPluginInfo } from "@shared/imports";
+import type { ImportedPluginInfo } from "@shared/imports";
 
 export const MARKETPLACE_PLUGIN_STATE = {
   none: "已停用",
@@ -23,22 +23,6 @@ function repositoryKey(location: string): string {
     : (url?.href ?? location);
 }
 
-export function installedMarketplacePlugin(
-  plugins: readonly ImportedPluginInfo[],
-  origin: GitPluginSource,
-): ImportedPluginInfo | undefined {
-  const matches = plugins.filter(
-    ({ packageSource }) =>
-      packageSource?.kind === "git" &&
-      repositoryKey(packageSource.location) === repositoryKey(origin.location) &&
-      (packageSource.path ?? "") === (origin.path ?? "") &&
-      packageSource.ref === origin.ref &&
-      packageSource.sha === origin.sha &&
-      packageSource.skill === origin.skill,
-  );
-  return matches.length === 1 ? matches[0] : undefined;
-}
-
 export function installedMarketplaceSkill(
   plugins: readonly ImportedPluginInfo[],
   { id, source }: SkillMarketplaceEntry,
@@ -51,8 +35,9 @@ export function installedMarketplaceSkill(
   const skill = normalized(id.slice(source.length + 1));
   const repository = repositoryKey("https://github.com/" + source);
   const matches = plugins.filter(
-    ({ source: format, packageSource }) =>
+    ({ source: format, packageSource, standaloneSkillId }) =>
       format === "skill" &&
+      standaloneSkillId &&
       packageSource?.kind === "git" &&
       repositoryKey(packageSource.location) === repository &&
       packageSource.skill &&

@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { ArrowLeftIcon, SquareTerminalIcon } from "lucide-react";
 import { useCallback, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
-import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -13,7 +13,8 @@ import { APP_NAME } from "@shared/constants";
 
 export function SidebarPanel({
   width,
-  animateWidth,
+  overlay,
+  resizing,
   onResize,
   onDragStart,
   onDragEnd,
@@ -22,7 +23,8 @@ export function SidebarPanel({
   feedback,
 }: {
   width: number;
-  animateWidth: boolean;
+  overlay: boolean;
+  resizing: boolean;
   onResize(width: number): void;
   onDragStart(): void;
   onDragEnd(width: number): void;
@@ -69,12 +71,13 @@ export function SidebarPanel({
     <aside
       id="sidebar-panel"
       inert={collapsed}
+      data-open={!collapsed}
+      data-resizing={resizing ? "" : undefined}
       className={cn(
-        "relative flex h-full max-w-[max(220px,calc(100vw-400px))] shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-sidebar-border",
-        animateWidth &&
-          "motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out",
+        "workbench-pane absolute inset-y-0 flex max-w-[max(220px,calc(100vw-400px))] shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-sidebar-border",
+        overlay ? "workbench-sidebar-overlay pointer-events-auto left-0" : "right-0",
       )}
-      style={{ width: collapsed ? 0 : width }}
+      style={{ width }}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 pr-3 pl-4">
         <h2 className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-tight">
@@ -89,16 +92,13 @@ export function SidebarPanel({
           <span className="truncate">{inChat ? APP_NAME : t("设置", locale)}</span>
         </h2>
         {!inChat && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <IconButton
             className="rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent"
             onClick={() => setView("chat")}
-            aria-label={backLabel}
-            title={backLabel}
+            label={backLabel}
           >
             <ArrowLeftIcon strokeWidth={1.7} aria-hidden="true" />
-          </Button>
+          </IconButton>
         )}
       </div>
 

@@ -16,6 +16,7 @@ describe("IPC contract", () => {
   it("addresses subtask stop separately from parent abort", () => {
     expect(IPC.agentStopSubtask).toBe("agent:stop-subtask");
     expect(IPC.agentAbort).toBe("agent:abort");
+    expect(IPC.toolQuestionRespond).toBe("tool:question-respond");
   });
 
   it("separates scheduled task maintenance from execution", () => {

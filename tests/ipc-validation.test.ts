@@ -240,6 +240,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.settingsMcpOAuthSignOut]: [{ id: sessionId, revision: "a".repeat(64) }],
   [IPC.settingsMcpRemove]: [sessionId],
   [IPC.toolPermissionRespond]: [run, sessionId, "once"],
+  [IPC.toolQuestionRespond]: [run, sessionId, { kind: "text", text: "Use the short version" }],
   [IPC.toolProjectTrustRespond]: [run, sessionId, "trust"],
 };
 
@@ -415,6 +416,20 @@ describe("IPC argument validation", () => {
     expect(parseIpcArgs(IPC.settingsSave, [input])).toEqual([input]);
   });
 
+  it("accepts native Gemini and custom Claude endpoints for provider operations", () => {
+    const claude = { ...draft, kind: "anthropic", baseUrl: "https://relay.example.test" };
+    const gemini = { ...draft, id: "gemini", kind: "gemini", baseUrl: undefined };
+    for (const provider of [claude, gemini]) {
+      expect(parseIpcArgs(IPC.settingsModelCatalog, [provider])).toEqual([provider]);
+      expect(parseIpcArgs(IPC.settingsTestProvider, [provider])).toEqual([provider]);
+    }
+    const input = { ...settings, providers: [claude, gemini] };
+    expect(parseIpcArgs(IPC.settingsSave, [input])).toEqual([input]);
+    expect(() =>
+      parseIpcArgs(IPC.settingsModelCatalog, [{ ...gemini, baseUrl: "file:///models" }]),
+    ).toThrow(/Invalid IPC arguments/);
+  });
+
   it("accepts the directory the composer used for a prompt or file search", () => {
     const args = ["review the selected file", "E:/projects/Pilot"];
     expect(parseIpcArgs(IPC.agentPrompt, args)).toEqual(args);
@@ -489,6 +504,9 @@ describe("IPC argument validation", () => {
 
   it.each([
     [IPC.toolPermissionRespond, [run, sessionId, "later"]],
+    [IPC.toolQuestionRespond, [run, sessionId, { kind: "option", optionId: "" }]],
+    [IPC.toolQuestionRespond, [run, sessionId, { kind: "skip", text: "unexpected" }]],
+    [IPC.toolQuestionRespond, [run, "stale", { kind: "skip" }]],
     [IPC.agentAbort, [{ sessionId }]],
     [IPC.agentResume, [{ sessionId, runId: "other" }]],
     [IPC.agentClearQueue, [{ ...run, runId: "stale" }]],
@@ -625,6 +643,11 @@ describe("IPC argument validation", () => {
   it("validates scoped provider edits and rejects unauthorized settings fields", () => {
     const edit = { kind: "save-provider", provider: draft, makeDefault: true };
     expect(parseIpcArgs(IPC.settingsSave, [edit])).toEqual([edit]);
+    const activate = { kind: "activate-provider", providerId: draft.id };
+    expect(parseIpcArgs(IPC.settingsSave, [activate])).toEqual([activate]);
+    expect(() => parseIpcArgs(IPC.settingsSave, [{ ...activate, provider: draft }])).toThrow(
+      /Invalid IPC arguments/,
+    );
     expect(() =>
       parseIpcArgs(IPC.settingsSave, [
         { ...edit, provider: { ...draft, apiKey: "fixture-only", modelId: false } },

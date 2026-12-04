@@ -13,6 +13,7 @@ import type {
   PermissionDecision,
   PermissionFilePreview,
   ProviderKind,
+  SubtaskTrace,
   ThemeSetting,
   VerificationKind,
   VerificationStatus,
@@ -49,6 +50,7 @@ export const FEEDBACK_TIMEOUT_MS = 4000;
 
 export const SESSION_STATUS_LABELS: Record<SessionRowStatus, string> = {
   approval: "等待审批",
+  question: "等待回答",
   plan: "等待确认计划",
   running: "运行中",
   stopping: "正在停止",
@@ -62,7 +64,7 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsSection, string> = {
   general: "常规",
   appearance: "外观",
   permissions: "权限",
-  providers: "模型与提供方",
+  providers: "供应商",
   persona: "个性化",
   shortcuts: "快捷键",
   archived: "已归档的聊天",
@@ -72,7 +74,6 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsSection, string> = {
   marketplace: "扩展市场",
   skills: "技能",
   mcp: "MCP 服务",
-  imports: "插件",
 };
 
 export const SETTINGS_SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
@@ -87,10 +88,9 @@ export const SETTINGS_SECTION_DESCRIPTIONS: Record<SettingsSection, string> = {
   usage: "按天、项目和模型查看已保存的 token 和费用。",
   data: "本地存储、数据备份和诊断日志。",
   about: "版本信息、应用更新和反馈渠道。",
-  marketplace: "浏览和预览可安装的插件、技能和 MCP 服务。",
+  marketplace: "发现可安装的技能和 MCP 服务。",
   skills: "查看本机和当前项目的技能。已启用的技能会在任务需要时读取。",
   mcp: "连接外部工具服务。可手动添加，也可从 Codex 或 Claude Code 导入，工具调用遵循权限设置。",
-  imports: "预览、安装和管理插件，或从 Codex 和 Claude Code 导入现有组件。",
 };
 
 export const EXTERNAL_EDITOR_LABELS: Record<ExternalEditor["kind"], string> = {
@@ -104,6 +104,7 @@ export const EXTERNAL_EDITOR_LABELS: Record<ExternalEditor["kind"], string> = {
 export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[]> = {
   scheduledTasks: ["调度", "立即运行", "执行记录"],
   general: [
+    "可用思考强度",
     "发送方式",
     "Enter",
     "桌面通知",
@@ -134,6 +135,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "提供方",
     "API Key",
     "模型列表",
+    "模型用途",
     "模型能力",
     "辅助模型",
     "子代理模型",
@@ -143,7 +145,6 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "输出上限（tokens）",
     "图像输入",
     "思考支持",
-    "可用思考强度",
     "Anthropic",
     "OpenAI",
   ],
@@ -175,7 +176,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "脱敏诊断",
   ],
   about: ["版本", "软件更新", "检查更新", "自动下载更新", "更新记录", "反馈问题"],
-  marketplace: ["插件市场", "skills.sh", "MCP Registry", "管理来源"],
+  marketplace: ["skills.sh", "MCP Registry", "管理来源"],
   skills: ["导入技能目录", "打开技能目录", "查看技能", "项目技能", "删除技能", "发现技能"],
   mcp: [
     "添加 MCP 服务",
@@ -187,16 +188,6 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "MCP 登录",
     "OAuth 客户端 ID",
   ],
-  imports: [
-    "Codex",
-    "Claude Code",
-    "插件组件",
-    "Pi Packages",
-    "Git",
-    "ZIP",
-    "安装插件",
-    "检查更新",
-  ],
 };
 
 export const SEND_KEY_LABELS: Record<SendKey, string> = {
@@ -205,6 +196,7 @@ export const SEND_KEY_LABELS: Record<SendKey, string> = {
 };
 
 export const REVIEW_SHORTCUTS = {
+  toggle: { label: "显示或隐藏标签页", keys: "Ctrl+Shift+B" },
   changes: { label: "打开或关闭变更页签", keys: "Ctrl+Shift+D" },
   verification: { label: "打开验证页签", keys: "Ctrl+Shift+T" },
   terminal: { label: "打开终端页签", keys: "Ctrl+`" },
@@ -232,6 +224,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { label: "后退", keys: "Ctrl+[" },
       { label: "前进", keys: "Ctrl+]" },
       { label: "显示或隐藏侧边栏", keys: "Ctrl+Shift+S" },
+      REVIEW_SHORTCUTS.toggle,
       REVIEW_SHORTCUTS.changes,
       REVIEW_SHORTCUTS.verification,
       REVIEW_SHORTCUTS.terminal,
@@ -395,6 +388,7 @@ export const DIAGNOSTIC_EVENT_LABELS: Record<DiagnosticEventName, string> = {
   "show-project-entry-error": "项目打开提示失败",
   "task-notification-show": "桌面通知发送失败",
   "task-notification-open": "从通知打开会话失败",
+  "task-notification-respond": "从通知处理审批失败",
   "task-notification-unread": "未读状态保存失败",
   mounted: "界面已加载",
   console: "界面控制台事件",
@@ -429,10 +423,18 @@ export const DIAGNOSTIC_REASON_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
-  anthropic: "Anthropic",
+  anthropic: "Anthropic Messages",
   "openai-compatible": "OpenAI 兼容（Chat Completions）",
   "openai-responses": "OpenAI Responses",
+  gemini: "Gemini",
   faux: "Faux 测试（无需 key）",
+};
+
+export const PROVIDER_ENDPOINT_PLACEHOLDERS: Record<Exclude<ProviderKind, "faux">, string> = {
+  "openai-compatible": "http://localhost:11434/v1",
+  "openai-responses": "https://api.openai.com/v1",
+  anthropic: "https://api.anthropic.com",
+  gemini: "https://generativelanguage.googleapis.com/v1beta",
 };
 
 export const EXTERNAL_IMPORT_OPTIONS: Record<
@@ -495,7 +497,7 @@ export const SIDEBAR_ROW_CLASS =
 export const SIDEBAR_ROW_TITLE_CLASS =
   "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset";
 export const SIDEBAR_ROW_ACTIONS_CLASS =
-  "mr-1 flex w-0 shrink-0 items-center gap-0.5 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-has-[:focus-visible]:w-auto group-has-[:focus-visible]:overflow-visible group-has-[[data-popup-open]]:w-auto group-has-[[data-popup-open]]:overflow-visible";
+  "mr-1 flex w-0 shrink-0 items-center gap-0.5 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-has-[:focus-visible]:w-auto group-has-[:focus-visible]:overflow-visible group-has-[[aria-expanded=true]]:w-auto group-has-[[aria-expanded=true]]:overflow-visible";
 export const RAIL_EXPAND_THRESHOLD = 80;
 
 export const REVIEW_TWO_COLUMN_WIDTH = 900;
@@ -506,10 +508,12 @@ export const REVIEW_CARD_INSET = 64;
 export const REVIEW_PANEL_ID = "review-panel";
 export const REVIEW_TRIGGER_ID = "review-trigger";
 export const REVIEW_TABS = [
-  { value: "changes", label: "变更" },
+  { value: "start", label: "新标签页" },
   { value: "files", label: "文件" },
-  { value: "verification", label: "验证" },
+  { value: "changes", label: "变更" },
   { value: "terminal", label: "终端" },
+  { value: "subagents", label: "子智能体" },
+  { value: "verification", label: "验证" },
   { value: "preview", label: "预览" },
 ] as const;
 export const DEFAULT_TERMINAL_SIZE = { columns: 80, rows: 24 } as const;
@@ -534,6 +538,14 @@ export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   failed: "失败",
   stopped: "已停止",
   interrupted: "已中断",
+};
+export const SUBTASK_STATUS_LABELS: Record<SubtaskTrace["status"], string> = {
+  running: "运行中",
+  success: "已完成",
+  error: "失败",
+  stopped: "已停止",
+  interrupted: "已中断",
+  timed_out: "超时",
 };
 export const GIT_CHANGE_AREAS = ["staged", "unstaged", "untracked"] as const;
 export const GIT_ANNOTATION_EXCERPT_LENGTH = 2000;

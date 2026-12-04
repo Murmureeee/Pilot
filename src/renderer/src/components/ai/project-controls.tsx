@@ -3,10 +3,11 @@ import { cn } from "cn";
 import {
   CheckIcon,
   ChevronDownIcon,
-  FileDiffIcon,
   FolderIcon,
   FolderOpenIcon,
   GitBranchIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
 } from "lucide-react";
 import type { JSX } from "react";
 
@@ -20,14 +21,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
-import { REVIEW_PANEL_ID, REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
+import { IconButton } from "@renderer/components/ui/icon-button";
+import { REVIEW_PANEL_ID, REVIEW_SHORTCUTS, REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { selectProjectBinding, useAgentStore } from "@renderer/stores/agent";
 import { activateReview } from "@renderer/stores/review";
-import type { ProjectGitHead, VerificationStatus } from "@shared/contract";
-
-import { ChangeCount, VerificationMark } from "./review-indicators";
+import type { ProjectGitHead } from "@shared/contract";
 
 export function ProjectChip({
   projectDirectory,
@@ -149,30 +149,31 @@ export function ProjectBranch({ head }: { head: ProjectGitHead }): JSX.Element {
   );
 }
 
-export function ReviewToggle({
-  open,
-  count,
-  verificationStatus,
-}: {
-  open: boolean;
-  count?: number;
-  verificationStatus?: VerificationStatus;
-}): JSX.Element {
+export function ReviewToggle({ open }: { open: boolean }): JSX.Element {
   const locale = useLocale();
+  const label = t(open ? "隐藏标签页" : "显示标签页", locale);
+  const Icon = open ? PanelRightCloseIcon : PanelRightOpenIcon;
   return (
-    <Button
+    <IconButton
       id={REVIEW_TRIGGER_ID}
-      size="sm"
       variant={open ? "secondary" : "ghost"}
+      label={label}
+      side="bottom"
+      align="end"
+      tooltip={
+        <>
+          {label}
+          <kbd data-slot="kbd" className="bg-background/15 px-1.5 font-mono text-xs">
+            {REVIEW_SHORTCUTS.toggle.keys}
+          </kbd>
+        </>
+      }
       aria-expanded={open}
+      aria-keyshortcuts="Control+Shift+B Meta+Shift+B"
       aria-controls={open ? REVIEW_PANEL_ID : undefined}
-      title={t(open ? "关闭审查面板" : "打开审查面板", locale)}
       onClick={(event) => activateReview(undefined, event.currentTarget)}
     >
-      <FileDiffIcon data-icon="inline-start" />
-      {t("审查", locale)}
-      {count !== undefined && <ChangeCount count={count} />}
-      {verificationStatus && <VerificationMark status={verificationStatus} />}
-    </Button>
+      <Icon aria-hidden="true" />
+    </IconButton>
   );
 }

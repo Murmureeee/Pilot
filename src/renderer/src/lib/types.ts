@@ -88,6 +88,13 @@ export interface ComposerSuggestion {
 
 export type ComposerToolbarMenu = "permissions" | "model" | "thinking";
 
+export type FeedbackNotice = {
+  id: number;
+  title: string;
+  description?: string;
+  type: "success" | "error";
+};
+
 export type ComposerShortcut =
   | "focus-composer"
   | "find-chat"
@@ -104,7 +111,7 @@ export interface ComposerShortcuts {
 }
 
 export interface PendingActionTarget {
-  kind: "approval" | "trust" | "plan";
+  kind: "approval" | "trust" | "question" | "plan";
   sessionId: string;
   id: string;
 }
@@ -118,7 +125,7 @@ export type ComposerAction =
       draft: ComposerDraft;
       composerId: string;
       workingDirectory: string;
-      onInserted(): void;
+      onInserted?(): void;
     };
 
 export interface ComposerModelControlsProps {
@@ -166,6 +173,15 @@ export type WorkspaceReferenceLoad =
   | { reference: WorkspaceReferenceTab; preview: WorkspaceReferencePreview }
   | { reference: WorkspaceReferenceTab; error: string };
 
+export type WorkspaceDirectoryPreview = Extract<WorkspaceReferencePreview, { kind: "directory" }>;
+
+export type WorkspaceDirectoryLoad = { preview: WorkspaceDirectoryPreview } | { error: string };
+
+export interface WorkspaceTreeActions {
+  workingDirectory: string;
+  onOpenFile(path: string, trigger: HTMLButtonElement): void;
+}
+
 export type SettingsSection =
   | "scheduledTasks"
   | "general"
@@ -180,16 +196,21 @@ export type SettingsSection =
   | "about"
   | "marketplace"
   | "skills"
-  | "mcp"
-  | "imports";
+  | "mcp";
 
-export type MarketplaceTab = "plugins" | "skills" | "mcp";
-export type ExtensionManagementTarget = { section: "imports" | "mcp"; id: string };
+export type MarketplaceTab = "skills" | "mcp";
+export type ExtensionManagementTarget = { section: MarketplaceTab; id: string };
 
 export type SendKey = "enter" | "mod-enter";
 
+export interface QuestionDraft {
+  selection: string;
+  text: string;
+}
+
 export type SessionRowStatus =
   | "approval"
+  | "question"
   | "plan"
   | "running"
   | "stopping"
@@ -290,23 +311,43 @@ export interface FileChangesStore {
   cancelUndo(id: string): void;
 }
 
-export type ReviewTab = "changes" | "files" | "verification" | "terminal" | "preview";
+export type ReviewTab =
+  | "start"
+  | "changes"
+  | "files"
+  | "verification"
+  | "terminal"
+  | "subagents"
+  | "preview";
 
-export interface ReviewStore {
+export interface ReviewTabSet {
+  tab: ReviewTab;
+  tabs: readonly ReviewTab[];
+}
+
+export interface ReviewStore extends ReviewTabSet {
   composerId: string | null;
   open: boolean;
-  tab: ReviewTab;
+  savedTabs: ReadonlyMap<string, ReviewTabSet>;
   focusRequest: number;
   trigger: HTMLElement | null;
-  show(composerId: string, tab?: ReviewTab, trigger?: HTMLElement): void;
+  verificationTarget?: { runId: string };
+  show(
+    composerId: string,
+    tab?: ReviewTab,
+    trigger?: HTMLElement,
+    verificationRunId?: string,
+  ): void;
   selectTab(tab: ReviewTab): void;
+  openTab(tab: ReviewTab): void;
+  closeTab(tab: ReviewTab): void;
   close(): void;
 }
 
 export type ReviewResizeRange = { min: number; max: number };
 export type VerificationIndicator = Pick<
   VerificationRun,
-  "runId" | "startedAt" | "revision" | "status"
+  "runId" | "startedAt" | "revision" | "status" | "kind" | "task" | "trigger" | "rerunOf"
 >;
 
 export interface GitReview {

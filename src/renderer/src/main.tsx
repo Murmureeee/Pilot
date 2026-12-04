@@ -1,12 +1,11 @@
 // @env browser
-import { Toast } from "@base-ui/react/toast";
+import { Toast } from "radix-ui";
 import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./App";
 import { AppErrorBoundary } from "./components/app-error-boundary";
 import { FEEDBACK_TIMEOUT_MS } from "./lib/constants";
-import { feedback } from "./lib/feedback";
 import { restoreLocale, watchLocale } from "./lib/i18n";
 
 import "./assets/main.css";
@@ -17,7 +16,7 @@ restoreLocale();
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      <Toast.Provider toastManager={feedback} timeout={FEEDBACK_TIMEOUT_MS} limit={1}>
+      <Toast.Provider duration={FEEDBACK_TIMEOUT_MS}>
         <App />
       </Toast.Provider>
     </AppErrorBoundary>

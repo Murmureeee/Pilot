@@ -1,5 +1,4 @@
 // @env browser
-import { Field } from "@base-ui/react/field";
 import { useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -62,10 +61,10 @@ export function PromptTemplateDialog({
           }}
         >
           {parameters.map((name) => (
-            <Field.Root key={name} name={name} className="grid gap-1.5">
-              <Field.Label className="text-sm wrap-anywhere">{name}</Field.Label>
-              <Field.Control render={<Textarea rows={2} required />} />
-            </Field.Root>
+            <label key={name} className="grid gap-1.5">
+              <span className="text-sm wrap-anywhere">{name}</span>
+              <Textarea name={name} rows={2} required />
+            </label>
           ))}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" type="button" />}>

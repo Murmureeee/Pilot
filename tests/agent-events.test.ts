@@ -28,6 +28,36 @@ function applyRunEvent(state: AgentUiState, event: AgentRunEvent): AgentUiState 
 }
 
 describe("agent-events adapter", () => {
+  it("tracks question waits without showing a background chat's question", () => {
+    const status = {
+      type: "status",
+      status: "waiting_approval",
+      approvalKind: "question",
+      questionRequestId: "q1",
+    } as const;
+    const request = {
+      type: "question_request",
+      requestId: "q1",
+      callId: "c1",
+      question: "Which file?",
+      options: [{ id: "1", label: "README.md" }],
+    } satisfies AgentRunEvent;
+    const initial = initialRunUiState();
+    const background = applyRunEvent({ ...initial, sessionId: "other" }, status);
+    expect(background.activeRuns[0]).toMatchObject({ questionRequestId: "q1" });
+    expect(applyRunEvent(background, request).pendingQuestion).toBeNull();
+
+    const waiting = applyRunEvent(applyRunEvent(initial, status), request);
+    expect(waiting.pendingQuestion).toEqual(request);
+    expect(applyRunEvent(waiting, { type: "question_resolved", requestId: "stale" })).toBe(waiting);
+    expect(
+      applyRunEvent(waiting, { type: "question_resolved", requestId: "q1" }).pendingQuestion,
+    ).toBeNull();
+    const stopping = applyRunEvent(waiting, { type: "status", status: "stopping" });
+    expect(stopping.pendingQuestion).toBeNull();
+    expect(stopping.activeRuns[0]).not.toHaveProperty("questionRequestId");
+  });
+
   it("applies project trust requests only to their run and ignores stale resolutions", () => {
     const initial = initialRunUiState();
     const request = {

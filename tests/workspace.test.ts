@@ -46,18 +46,26 @@ describe("workspace reference search", () => {
   });
 });
 
-it("previews local references and refuses paths outside their configured workspace", () => {
+it("previews the root and local references within their configured workspace", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-workspace-preview-"));
   const base = realpathSync(fixture.path);
   const root = join(base, "workspace");
   const outside = join(base, "other");
   mkdirSync(join(root, "src"), { recursive: true });
+  mkdirSync(join(root, "node_modules"));
   mkdirSync(outside);
   const file = join(root, "src", "说明 文档.txt");
   writeFileSync(file, "第一行\n第二行\n");
   writeFileSync(join(root, "src", "asset.dat"), Buffer.from([0, 255]));
+  writeFileSync(join(root, ".git"), "gitdir: test-worktree");
   writeFileSync(join(outside, "sample.txt"), "outside");
   symlinkSync(outside, join(root, "external"), "junction");
+  expect(previewWorkspaceReference(root, { path: ".", workingDirectory: root })).toEqual({
+    kind: "directory",
+    path: ".",
+    entries: [{ kind: "directory", path: "src" }],
+    truncated: false,
+  });
   expect(previewWorkspaceReference(root, { path: file, workingDirectory: root })).toEqual({
     kind: "file",
     path: "src/说明 文档.txt",

@@ -14,6 +14,7 @@ const chinese = {
   lang: "zh-CN",
   search: "搜索",
   command: "打开预览页签",
+  launcher: "更多打开方式",
   tab: "预览",
   address: "本机开发服务器地址",
   screenshot: "将截图加入草稿",
@@ -25,6 +26,7 @@ const english = {
   lang: "en",
   search: "Search",
   command: "Open the Preview tab",
+  launcher: "More ways to open",
   tab: "Preview",
   address: "Local development server URL",
   screenshot: "Attach screenshot to draft",
@@ -32,12 +34,24 @@ const english = {
   errors: "Add console errors to draft",
 };
 
-async function openPanel(page, words) {
+async function openPanel(page, words, fromLauncher = false) {
   await page.locator("[data-composer-editor]").waitFor();
-  await page.keyboard.press("Control+k");
-  const search = page.getByRole("textbox", { name: words.search, exact: true });
-  await search.fill(words.command);
-  await search.press("Enter");
+  if (fromLauncher) {
+    await page.locator("#review-trigger").press("Enter");
+    const review = page.locator("[data-review-layout]");
+    if (!(await review.locator('[data-review-open="files"]').isVisible()))
+      await review.locator("[data-review-new-tab]").press("Enter");
+    await review.getByRole("button", { name: words.launcher, exact: true }).press("Enter");
+    await page
+      .getByRole("menuitem", { name: words.tab, exact: true })
+      .and(page.locator('[data-review-open="preview"]'))
+      .press("Enter");
+  } else {
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("textbox", { name: words.search, exact: true });
+    await search.fill(words.command);
+    await search.press("Enter");
+  }
   const activeTab = page.getByRole("tab", { name: words.tab, exact: true, selected: true });
   await activeTab.and(page.locator(":focus")).waitFor();
   const preview = page.getByRole("tabpanel", { name: words.tab, exact: true });
@@ -79,7 +93,7 @@ async function verifyLayouts(page, app, address) {
             document.documentElement.classList.contains("dark") === dark,
           [words.lang, theme === "dark"],
         );
-        const { preview, input } = await openPanel(page, words);
+        const { preview, input } = await openPanel(page, words, true);
         await input.fill(address);
         await input.press("Enter");
         const screenshot = preview.getByRole("button", { name: words.screenshot });

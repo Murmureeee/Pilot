@@ -6,6 +6,63 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.workbench-pane[data-open="false"],
+.workbench-sidebar-backdrop[data-open="false"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.workbench-tabs-split {
+  width: var(--tabs-width);
+}
+
+.workbench-tabs-split[data-open="false"] {
+  width: 0;
+}
+
+.workbench-tabs-overlay[data-open="false"] {
+  translate: 100% 0;
+}
+
+.workbench-sidebar-overlay[data-open="false"] {
+  translate: -100% 0;
+}
+
+.workbench-sidebar-backdrop[data-open="false"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workbench-sidebar-slot:not([data-resizing]) {
+    transition: width 200ms ease-out;
+  }
+
+  .workbench-pane:not([data-resizing]),
+  .workbench-sidebar-backdrop {
+    transition:
+      width 200ms ease-out,
+      translate 200ms ease-out,
+      opacity 200ms ease-out,
+      visibility 0s;
+  }
+
+  .workbench-pane[data-open="false"]:not([data-resizing]),
+  .workbench-sidebar-backdrop[data-open="false"] {
+    /* Be focusable on the first opening frame while leaving the exit visible. */
+    transition-delay: 0s, 0s, 0s, 200ms;
+  }
+
+  @starting-style {
+    .workbench-tabs-split[data-open="true"] {
+      width: 0;
+    }
+
+    .workbench-tabs-overlay[data-open="true"] {
+      translate: 100% 0;
+    }
+  }
+}
+
 /* Trace 的运行态标题引用 shimmer，但组件带进来时没有附带样式定义，这里补上：
    一道正文色的高光从左到右扫过灰色文字。减少动态效果时保持静止的灰色文字。 */
 @utility shimmer {
@@ -20,6 +77,24 @@
     background-clip: text;
     -webkit-text-fill-color: transparent;
     animation: shimmer 2.4s linear infinite;
+  }
+}
+
+@keyframes trace-expand {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+  }
+}
+
+@keyframes trace-collapse {
+  from {
+    height: var(--radix-collapsible-content-height);
+  }
+  to {
+    height: 0;
   }
 }
 
@@ -106,6 +181,9 @@ button.workspace-reference:focus-visible {
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
   --primary: #28394d;
+  --thinking: #6141b4;
+  --thinking-track-start: #819cf5;
+  --thinking-track-end: #6841d4;
   --primary-foreground: #f7fafc;
   --secondary: #edf2f7;
   --secondary-foreground: #25364a;
@@ -145,6 +223,9 @@ button.workspace-reference:focus-visible {
   --popover: #202b37;
   --popover-foreground: var(--foreground);
   --primary: #b4c8dc;
+  --thinking: #c3afff;
+  --thinking-track-start: #667ed0;
+  --thinking-track-end: #9677ef;
   --primary-foreground: #182430;
   --secondary: #273548;
   --secondary-foreground: #edf3fa;
@@ -188,6 +269,9 @@ button.workspace-reference:focus-visible {
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-thinking: var(--thinking);
+  --color-thinking-track-start: var(--thinking-track-start);
+  --color-thinking-track-end: var(--thinking-track-end);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);

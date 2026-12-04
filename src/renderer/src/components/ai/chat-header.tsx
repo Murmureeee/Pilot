@@ -18,10 +18,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { useProjectGitHead } from "@renderer/hooks/use-project-git-head";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { selectActiveSession, selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
-import type { SessionMeta, VerificationStatus } from "@shared/contract";
+import type { SessionMeta } from "@shared/contract";
 
 const TITLE_CLASS = "min-w-0 truncate text-[13px] font-medium";
 
@@ -87,12 +88,10 @@ function SessionMenu({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button ref={trigger} variant="ghost" size="icon-sm" aria-label={label} title={label} />
-          }
-        >
-          <EllipsisIcon />
+        <DropdownMenuTrigger asChild>
+          <IconButton ref={trigger} label={label} side="bottom">
+            <EllipsisIcon aria-hidden="true" />
+          </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroup>
@@ -167,8 +166,6 @@ export function ChatHeader({
   projectDirectory,
   reviewOpen,
   canReview,
-  changeCount,
-  verificationStatus,
 }: {
   title: string;
   composerId: string | null;
@@ -176,8 +173,6 @@ export function ChatHeader({
   projectDirectory: string | null;
   reviewOpen: boolean;
   canReview: boolean;
-  changeCount?: number;
-  verificationStatus?: VerificationStatus;
 }): JSX.Element {
   const session = useAgentStore(selectActiveSession) ?? null;
   const worktree = useAgentStore((state) => state.worktree);
@@ -193,13 +188,7 @@ export function ChatHeader({
       {head && <ProjectBranch head={head} />}
       {composerId && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {canReview && (
-            <ReviewToggle
-              open={reviewOpen}
-              count={changeCount}
-              verificationStatus={verificationStatus}
-            />
-          )}
+          {canReview && <ReviewToggle open={reviewOpen} />}
           <SessionMenu key={composerId} composerId={composerId} session={session} />
         </div>
       )}

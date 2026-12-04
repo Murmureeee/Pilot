@@ -189,7 +189,13 @@ export function ExternalEditorSettings({
           {saved && (
             <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
           )}
-          <Button type="submit" size="sm" disabled={!dirty || saving}>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={!dirty || saving}
+            focusableWhenDisabled={saving || saved}
+            className="aria-disabled:opacity-50"
+          >
             {saving ? t("保存中…", locale) : t("保存", locale)}
           </Button>
         </div>

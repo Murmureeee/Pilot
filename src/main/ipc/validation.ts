@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import {
+  QUESTION_RESPONSE_MAX_LENGTH,
   CONVERSATION_QUERY_LENGTH,
   EXECUTION_APPROVAL_MODES,
   GIT_BRANCH_NAME_LIMIT,
@@ -10,12 +11,14 @@ import {
   LOG_LEVELS,
   MEMORY_TEXT_LIMIT,
   PLAN_PROPOSAL_MAX_LENGTH,
+  PROVIDER_KINDS,
   SUPPORTED_LOCALES,
   THINKING_LEVELS,
   WORKSPACE_QUERY_LENGTH,
 } from "../../shared/constants";
 import { IPC, VERIFICATION_KINDS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
+import { isHttpProviderBaseUrl } from "../../shared/providers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
 import { scheduledTaskInput } from "../scheduled-tasks/schema";
 import {
@@ -124,18 +127,27 @@ const modelCapabilities = z.strictObject({
   maxTokens: z.number().int().positive().optional(),
   supportsImages: z.boolean().optional(),
   supportsThinking: z.boolean().optional(),
+  thinkingLevels: z.array(z.enum(THINKING_LEVELS)).max(THINKING_LEVELS.length).optional(),
 });
 const provider = z.strictObject({
   id,
-  kind: z.enum(["anthropic", "openai-compatible", "openai-responses", "faux"]),
+  kind: z.enum(PROVIDER_KINDS),
   name: z.string(),
-  baseUrl: z.string().optional(),
+  baseUrl: z
+    .string()
+    .refine((value) => !value.trim() || isHttpProviderBaseUrl(value))
+    .optional(),
   modelId: z.string(),
   models: z
     .array(
       modelCapabilities.extend({
         id: nonBlank,
         name: z.string(),
+        contextWindowSource: z.enum(["provider", "catalog"]).optional(),
+        anthropicThinkingMode: z.enum(["adaptive", "budget"]).optional(),
+        thinkingEffortMap: z
+          .partialRecord(z.enum(THINKING_LEVELS), z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/))
+          .optional(),
         overrides: modelCapabilities.optional(),
         cost: z
           .strictObject({
@@ -209,6 +221,7 @@ const settingsChange = z.discriminatedUnion("kind", [
     makeDefault: z.boolean().optional(),
   }),
   z.strictObject({ kind: z.literal("remove-provider"), providerId: id }),
+  z.strictObject({ kind: z.literal("activate-provider"), providerId: id }),
 ]);
 
 const importKind = z.enum(["skill", "plugin", "mcp"]);
@@ -512,6 +525,18 @@ const inputs = {
     runRef,
     z.uuid(),
     z.enum(["once", "session", "global", "deny"]),
+  ]),
+  [IPC.toolQuestionRespond]: z.tuple([
+    runRef,
+    z.uuid(),
+    z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("option"), optionId: z.string().min(1).max(1) }),
+      z.strictObject({
+        kind: z.literal("text"),
+        text: z.string().max(QUESTION_RESPONSE_MAX_LENGTH),
+      }),
+      z.strictObject({ kind: z.literal("skip") }),
+    ]),
   ]),
   [IPC.toolProjectTrustRespond]: z.tuple([runRef, z.uuid(), z.enum(["trust", "skip"])]),
 } satisfies Record<IpcChannel, z.ZodType<unknown[]>>;

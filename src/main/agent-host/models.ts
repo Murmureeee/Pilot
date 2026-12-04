@@ -14,6 +14,7 @@ import {
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { streamSimple as anthropicStreamSimple } from "@earendil-works/pi-ai/api/anthropic-messages";
+import { streamSimple as geminiStreamSimple } from "@earendil-works/pi-ai/api/google-generative-ai";
 import { streamSimple as chatCompletionsStreamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import { streamSimple as responsesStreamSimple } from "@earendil-works/pi-ai/api/openai-responses";
 
@@ -23,6 +24,8 @@ import { visibleMessageText } from "../../shared/mentions";
 import { isLocalOpenAiProvider } from "../../shared/providers";
 import type { ProviderConfig } from "../settings/types";
 import {
+  CODEX_CATALOG_CLIENT_VERSION,
+  CODEX_CATALOG_TIMEOUT_MS,
   COMPACTION_SUMMARY_PROMPT,
   DEFAULT_MODEL_CAPABILITIES,
   DEFAULT_MODEL_PRICING,
@@ -37,7 +40,9 @@ import {
   bundledModelEntries,
   bundledOpenAiPricing,
   normalizeEndpointModels,
+  withBundledModelCapabilities,
 } from "./model-capabilities";
+import { fetchNativeProviderCatalog, nativeProviderBaseUrl } from "./provider-catalog";
 import { messageText } from "./session-store";
 import { PLAN_TOOL_NAME } from "./tools/constants";
 import { readPlanSteps } from "./tools/plan";
@@ -175,20 +180,53 @@ function resolveFaux(cfg: ProviderConfig): ResolvedModel {
   return { model: applyModelCapabilities(cfg, model), streamFn };
 }
 
-function resolveAnthropic(
+function resolveNativeModel(
   cfg: ProviderConfig,
   apiKey: string,
   request?: typeof globalThis.fetch,
 ): ResolvedModel {
-  const model = bundledModel(cfg);
-  if (!model) throw new Error(`未知 anthropic 模型: ${cfg.modelId}`);
+  const known = bundledModel(cfg);
+  const baseUrl = nativeProviderBaseUrl(cfg);
+  const model = {
+    reasoning: false,
+    input: ["text"] as Model<Api>["input"],
+    cost: DEFAULT_MODEL_PRICING,
+    contextWindow: DEFAULT_MODEL_CAPABILITIES.contextWindow,
+    maxTokens: DEFAULT_MODEL_CAPABILITIES.maxTokens,
+    ...known,
+    id: cfg.kind === "gemini" ? cfg.modelId.replace(/^models\//, "") : cfg.modelId,
+    name: known?.name ?? cfg.modelId,
+    provider: known?.provider ?? cfg.id,
+    baseUrl,
+  };
+  if (cfg.kind === "gemini") {
+    const streamFn: StreamFn = (m, context, options) => {
+      // The pi Gemini SDK uses its own transport and rejects injected fetch functions.
+      const { fetch: _fetch, ...geminiOptions } = options ?? {};
+      return geminiStreamSimple(m as Model<"google-generative-ai">, context, {
+        ...geminiOptions,
+        apiKey,
+      });
+    };
+    const gemini: Model<"google-generative-ai"> = {
+      ...model,
+      api: "google-generative-ai",
+      compat: undefined,
+    };
+    return { model: applyModelCapabilities(cfg, gemini), streamFn };
+  }
   const streamFn: StreamFn = (m, context, options) =>
     anthropicStreamSimple(m as Model<"anthropic-messages">, context, {
       ...options,
       apiKey,
       fetch: options?.fetch ?? request,
     });
-  return { model: applyModelCapabilities(cfg, model), streamFn };
+  const anthropic = { ...model, api: "anthropic-messages" } as Model<"anthropic-messages">;
+  const mode = cfg.models?.find(({ id }) => id === cfg.modelId)?.anthropicThinkingMode;
+  if (mode) {
+    anthropic.compat = { ...anthropic.compat, forceAdaptiveThinking: mode === "adaptive" };
+  }
+  return { model: applyModelCapabilities(cfg, anthropic), streamFn };
 }
 
 function resolveOpenAi(
@@ -283,8 +321,9 @@ export function resolveModel(
     case "faux":
       return resolveFaux(cfg);
     case "anthropic":
-      if (!apiKey) throw new Error("anthropic provider 未配置 API key");
-      return resolveAnthropic(cfg, apiKey, request);
+    case "gemini":
+      if (!apiKey) throw new Error(`${cfg.kind} provider 未配置 API key`);
+      return resolveNativeModel(cfg, apiKey, request);
     case "openai-compatible":
     case "openai-responses": {
       // The OpenAI client requires a nonempty key even for servers with authentication disabled.
@@ -295,6 +334,38 @@ export function resolveModel(
     default:
       throw new Error(`未知 provider kind: ${String(cfg.kind)}`);
   }
+}
+
+/** Some Responses gateways only report model capabilities on the versioned catalog. */
+async function enrichResponsesCatalog(
+  entries: ModelCatalogEntry[],
+  url: string,
+  headers: Record<string, string> | undefined,
+  request: typeof globalThis.fetch,
+): Promise<ModelCatalogEntry[]> {
+  const catalogUrl = new URL(url);
+  catalogUrl.searchParams.set("client_version", CODEX_CATALOG_CLIENT_VERSION);
+  let additional: ModelCatalogEntry[];
+  try {
+    const response = await request(catalogUrl.href, {
+      headers,
+      signal: AbortSignal.timeout(CODEX_CATALOG_TIMEOUT_MS),
+    });
+    if (!response.ok) return entries;
+    additional = normalizeEndpointModels(await response.json());
+  } catch {
+    return entries;
+  }
+  const byId = new Map(additional.map((entry) => [entry.id, entry]));
+  return entries.map((entry) => {
+    const details = byId.get(entry.id);
+    if (!details) return entry;
+    return {
+      ...details,
+      ...entry,
+      ...(details.cost && { cost: { ...details.cost, ...entry.cost } }),
+    };
+  });
 }
 
 /** 模型目录（FR-5.2）：Anthropic 走 pi-ai catalog；OpenAI 兼容端点探测 GET /models。 */
@@ -311,25 +382,47 @@ export async function listModels(
         name: "Faux 演示（无需 key）",
       }));
     case "anthropic":
-      return bundledModelEntries(cfg);
+    case "gemini": {
+      if (!apiKey && !cfg.baseUrl?.trim()) return bundledModelEntries(cfg);
+      if (!apiKey) throw new Error(`${cfg.kind} provider 未配置 API key`);
+      const entries = (await fetchNativeProviderCatalog(cfg, apiKey, request)).filter(
+        ({ id, name }) => !id.includes(apiKey) && !name.includes(apiKey),
+      );
+      if (entries.length === 0) throw new Error("端点返回了空模型目录");
+      return entries;
+    }
     case "openai-compatible":
     case "openai-responses": {
       const baseUrl = cfg.baseUrl?.trim();
       if (!baseUrl) throw new Error("OpenAI 端点必须提供 baseUrl");
       const url = `${baseUrl.replace(/\/+$/, "")}/models`;
+      const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined;
       const response = await request(url, {
-        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+        headers,
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) {
         throw new Error(`获取模型目录失败：HTTP ${response.status}`);
       }
-      const json = (await response.json()) as { data?: unknown } | null;
-      const entries = normalizeEndpointModels(Array.isArray(json) ? json : json?.data).filter(
+      const payload: unknown = await response.json();
+      const entries = normalizeEndpointModels(payload).filter(
         ({ id, name }) => !apiKey || (!id.includes(apiKey) && !name.includes(apiKey)),
       );
       if (entries.length === 0) throw new Error("端点返回了空模型目录");
-      return entries;
+      const codexFormat =
+        payload !== null &&
+        typeof payload === "object" &&
+        "models" in payload &&
+        Array.isArray(payload.models);
+      if (
+        cfg.kind === "openai-responses" &&
+        !codexFormat &&
+        entries.some((entry) => entry.contextWindow === undefined)
+      ) {
+        const enriched = await enrichResponsesCatalog(entries, url, headers, request);
+        return enriched.map((entry) => withBundledModelCapabilities(cfg, entry));
+      }
+      return entries.map((entry) => withBundledModelCapabilities(cfg, entry));
     }
     default:
       throw new Error(`未知 provider kind: ${String(cfg.kind)}`);

@@ -40,6 +40,10 @@ const locales = [
     light: "亮色",
     dark: "暗色",
     tabs: ["变更", "文件", "验证", "终端"],
+    subagents: "子智能体",
+    reviewOpenMenu: "更多打开方式",
+    showTabs: "显示标签页",
+    hideTabs: "隐藏标签页",
     back: "返回对话",
     plan: "等待确认计划",
     editPlan: "编辑计划",
@@ -59,6 +63,10 @@ const locales = [
     light: "Light",
     dark: "Dark",
     tabs: ["Changes", "Files", "Verify", "Terminal"],
+    subagents: "Subagents",
+    reviewOpenMenu: "More ways to open",
+    showTabs: "Show tabs",
+    hideTabs: "Hide tabs",
     back: "Back to chat",
     plan: "Plan awaiting confirmation",
     editPlan: "Edit plan",
@@ -92,6 +100,13 @@ async function resize(page, window, { width, height }, zoom = 1) {
       Math.abs(innerWidth - expectedWidth) <= 1 && Math.abs(innerHeight - expectedHeight) <= 1,
     [width / zoom, height / zoom],
   );
+}
+
+async function waitForReviewTransition(review) {
+  await review.evaluate(async (panel) => {
+    const transitions = panel.getAnimations().filter((animation) => animation instanceof CSSTransition);
+    await Promise.allSettled(transitions.map((animation) => animation.finished));
+  });
 }
 
 async function assertFits(locator) {
@@ -128,12 +143,12 @@ async function openSettings(page, locale, section) {
   const navigation = page.getByRole("navigation", { name: locale.settings, exact: true });
   await navigation.getByRole("searchbox").fill("");
   await button(navigation, section).click();
-  await page.getByRole("heading", { name: section, exact: true }).waitFor();
+  await page.getByRole("heading", { name: section, exact: true }).and(page.locator(":focus")).waitFor();
 }
 
 export async function verifyFirstRun(page, window, app, model, project) {
   await resize(page, window, wide);
-  await openSettings(page, locales[0], "模型与提供方");
+  await openSettings(page, locales[0], "供应商");
   const row = page.locator('[data-provider-row="faux-default"]');
   const edit = button(row, "编辑…");
   await edit.press("Enter");
@@ -311,6 +326,23 @@ export async function verifyApprovals(page, window, model, project) {
 export async function verifySettings(page) {
   await page.keyboard.press("Control+,");
   const search = page.getByRole("searchbox", { name: "搜索设置" });
+  await search.fill("可用思考强度");
+  await search.press("Enter");
+  await page.getByRole("heading", { name: "常规", exact: true }).and(page.locator(":focus")).waitFor();
+  const thinking = page.locator("[data-thinking-level-settings]");
+  const levels = button(thinking, "可用思考强度");
+  await levels.press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "最高", exact: true, checked: true }).press("Enter");
+  await page.keyboard.press("Escape");
+  await levels.and(page.locator(":focus")).waitFor();
+  await button(thinking, "保存").press("Enter");
+  await button(thinking, "已保存").and(page.locator(":focus")).waitFor();
+  assert.ok(!(await page.evaluate(() => window.pi.settingsGet())).thinkingLevels.includes("max"));
+  await levels.press("Enter");
+  await page.getByRole("menuitem", { name: "恢复默认", exact: true }).press("Enter");
+  await button(thinking, "保存").press("Enter");
+  await button(thinking, "已保存").waitFor();
+  assert.ok((await page.evaluate(() => window.pi.settingsGet())).thinkingLevels.includes("max"));
   await search.fill("自定义指令");
   await search.press("Enter");
   await page.getByRole("heading", { name: "个性化", exact: true }).waitFor();
@@ -403,12 +435,17 @@ export async function verifyDiagnostics(page, window, app, profile, scratch) {
           });
           await page.waitForFunction((title) =>
             [...document.querySelectorAll("section")].some(
-              (node) => node.getAttribute("aria-label") === title && node.scrollTop > 0,
+              (node) => node.getAttribute("aria-label") === title &&
+                node.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 1,
             ), copy.title);
+          const scrollTop = await list.evaluate((node) => node.scrollTop);
           await page.keyboard.press("Tab");
-          await button(dialog, copy.refresh).and(page.locator(":focus-visible")).waitFor();
+          const refresh = button(dialog, copy.refresh).and(page.locator(":focus-visible"));
+          await refresh.waitFor();
           await page.keyboard.press("Enter");
+          await refresh.and(page.locator(":not([aria-disabled='true'])")).waitFor();
           await list.getByText(copy.event, { exact: true }).first().waitFor();
+          assert.ok(Math.abs((await list.evaluate((node) => node.scrollTop)) - scrollTop) <= 1);
         }
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
@@ -447,7 +484,7 @@ export async function verifyDiagnostics(page, window, app, profile, scratch) {
   assert.ok(!json.includes(diagnosticSecret));
   assert.ok(!json.includes(profile));
   const { runtime, events: saved } = JSON.parse(json);
-  assert.equal(runtime.platform, "win32");
+  assert.equal(runtime.platform, process.platform);
   assert.match(runtime.electron, /^\d+\.\d+\.\d+$/);
   assert.match(runtime.node, /^\d+\.\d+\.\d+$/);
   const fixtureEvents = saved.filter(({ time }) => time === diagnosticTime);
@@ -739,7 +776,7 @@ export async function verifyBackupRestored(page, app, fixture, keepKeys) {
   const { source, destination, id, oldId, plugin, skill } = fixture;
   const profile = keepKeys ? source : destination;
   const result = page.getByRole("dialog", { name: "已恢复数据备份" });
-  await result.getByText("请在「模型与提供方」重新填写 " + (keepKeys ? 1 : 3) + " 项失效密钥。").waitFor();
+  await result.getByText("请在「供应商」重新填写 " + (keepKeys ? 1 : 3) + " 项失效密钥。").waitFor();
   await result.getByText("请在「MCP 服务」重新填写凭据或登录（1 项）。").waitFor();
   await button(result, "知道了").click();
   await result.waitFor({ state: "hidden" });
@@ -868,24 +905,59 @@ export async function verifyStorageUpgradeNotice(page, window, app, profile, fix
 }
 
 async function verifyReviewLayout(page, locale, overlay) {
-  const trigger = page.locator("#review-trigger");
+  const toggle = page.locator("#review-trigger");
+  const trigger = toggle.and(button(page, locale.showTabs));
+  await trigger.hover();
+  const tooltip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: locale.showTabs });
+  await tooltip.locator("kbd").filter({ hasText: /^Ctrl\+Shift\+B$/ }).waitFor();
   await trigger.click();
   const review = page.locator("[data-review-layout]");
   await review.waitFor();
+  assert.equal(await toggle.getAttribute("aria-label"), locale.hideTabs);
   assert.equal(await review.getAttribute("data-review-layout"), overlay ? "overlay" : "split");
   assert.equal(await page.locator("main").evaluate((node) => node.inert), overlay);
+  await waitForReviewTransition(review);
   const [changes, files, validation, terminal] = locale.tabs;
-  await assertFits(review.getByRole("tab", { name: new RegExp("^" + changes) }));
-  await assertFits(review.getByRole("tab", { name: files, exact: true }));
-  await assertFits(review.getByRole("tab", { name: validation, exact: true }));
-  await assertFits(review.getByRole("tab", { name: terminal, exact: true }));
+  const newTab = review.locator("[data-review-new-tab]");
+  const selected = review.locator('[data-review-tab][aria-selected="true"]');
+  await assertFits(newTab);
   if (overlay) await assertFits(button(review, locale.back));
-  await page.waitForFunction(() =>
-    document.activeElement?.matches('[role="tab"][aria-selected="true"]'),
-  );
+  await selected.and(page.locator(":focus")).waitFor();
+  await newTab.press("Enter");
+  await selected.and(review.locator('[data-review-tab="start"]')).and(page.locator(":focus")).waitFor();
+  for (const [value, name] of [
+    ["files", files],
+    ["changes", changes],
+    ["terminal", terminal],
+    ["subagents", locale.subagents],
+  ]) {
+    await assertFits(button(review, name).and(review.locator(`[data-review-open="${value}"]`)));
+  }
+  const more = button(review, locale.reviewOpenMenu);
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: validation, exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await more.and(page.locator(":focus")).waitFor();
+  await review.locator('[data-review-open="files"]').press("Enter");
+  const filesTab = selected.and(review.getByRole("tab", { name: files, exact: true }));
+  await filesTab.and(page.locator(":focus")).waitFor();
+  await assertFits(filesTab);
+  await review.locator('[data-review-close-tab="files"]').press("Enter");
+  await filesTab.waitFor({ state: "hidden" });
+  await selected.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await review.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.id === "review-trigger");
+}
+
+async function openReviewChanges(page) {
+  const changes = page.locator('[data-review-tab="changes"]');
+  if (await changes.isVisible()) {
+    if ((await changes.getAttribute("aria-selected")) !== "true") await changes.press("Enter");
+  } else {
+    await page.keyboard.press("Control+Shift+d");
+  }
+  await changes.and(page.locator('[aria-selected="true"]')).waitFor();
 }
 
 async function verifyFindLayout(page) {
@@ -897,6 +969,7 @@ async function verifyFindLayout(page) {
   for (const tab of await palette.getByRole("button", { pressed: false }).all()) await assertFits(tab);
   await page.keyboard.press("Escape");
   await palette.waitFor({ state: "hidden" });
+  await page.locator("#review-trigger:focus").waitFor();
 
   await page.keyboard.press("Control+f");
   const bar = page.locator("[data-chat-find]");
@@ -1424,8 +1497,7 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
 export async function verifyRestoredAfterTurnVerification(page, model, sessionId) {
   await page.evaluate((id) => window.pi.sessionLoad(id), sessionId);
   await page.getByText("The fixture file is fixed.", { exact: true }).waitFor();
-  await page.locator("#review-trigger").press("Enter");
-  await page.getByRole("tab", { name: /^Verify/ }).press("Enter");
+  await page.keyboard.press("Control+Shift+t");
   const panel = page.locator("[data-verification-panel]");
   await panel.locator('[data-after-turn-verification="enabled"]').waitFor();
   const state = () => page.evaluate((id) => window.pi.sessionVerification(id), sessionId);
@@ -1758,6 +1830,7 @@ function terminalStatus(page, status) {
 async function assertTerminalFits(page) {
   const screen = page.locator("[data-terminal-screen]");
   await screen.waitFor();
+  await waitForReviewTransition(page.locator('[data-review-layout][data-open="true"]'));
   await page.waitForFunction(() => {
     const viewport = document.querySelector("[data-terminal-screen] .xterm-screen");
     const wrapper = viewport?.closest("[data-terminal-screen]");
@@ -2085,6 +2158,7 @@ export async function verifyPlanDraft(page, window, model, project) {
     "grep",
     "update_plan",
     "propose_plan",
+    "ask_question",
     "run_subtask",
   ]);
   await editor(page).fill(planningDraft);
@@ -2410,6 +2484,17 @@ export async function verifySubtasks(page, window, model, project) {
   await evidenceLink.waitFor();
   assert.equal((await snapshot()).sessionId, sessionId);
 
+  const review = page.locator("[data-review-layout]");
+  await page.locator("#review-trigger").press("Enter");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  const subagents = review.locator("[data-subagents-panel]");
+  const row = subagents.locator('[data-subagent-row="fixture-subtask"]');
+  await row.locator('[data-subagent-status="running"]').waitFor();
+  await row.press("Enter");
+  const detail = subagents.locator('[data-subagent-detail="fixture-subtask"]');
+  const subagentsBack = detail.locator("[data-subagents-back]");
+  await subagentsBack.and(page.locator(":focus")).waitFor();
+
   childReply.write({ content: conclusion });
   childReply.finish("stop", tokenUsage(31, 7));
   const parentReply = await model.nextCompletion();
@@ -2418,6 +2503,12 @@ export async function verifySubtasks(page, window, model, project) {
   assert.ok(!JSON.stringify(parentReply.input.messages).includes(evidence));
   parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)" });
   parentReply.finish("stop", tokenUsage(12, 4));
+  await detail.locator('[data-subagent-status="success"]').waitFor();
+  await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
+  await subagentsBack.press("Enter");
+  await row.and(page.locator(":focus")).waitFor();
+  await row.press("Escape");
+  await review.waitFor({ state: "hidden" });
   await page.getByText(answer, { exact: true }).waitFor();
   await waitForIdle(page);
   await waitForUsage(71, 19, 16);
@@ -2438,10 +2529,11 @@ export async function verifySubtasks(page, window, model, project) {
         await subtask.press("Space");
         await subtask.and(page.locator(':focus-visible[aria-expanded="true"]')).waitFor();
         await subtask.evaluate(async (trigger) => {
-          const transitions = trigger.closest("[data-slot=trace-collapsible]")
+          const animations = trigger.closest("[data-slot=trace-collapsible]")
             .getAnimations({ subtree: true })
-            .filter((animation) => animation instanceof CSSTransition);
-          await Promise.allSettled(transitions.map((animation) => animation.finished));
+            .filter((animation) => animation instanceof CSSTransition ||
+              (animation instanceof CSSAnimation && animation.animationName === "trace-expand"));
+          await Promise.allSettled(animations.map((animation) => animation.finished));
         });
         await subtask.scrollIntoViewIfNeeded();
         await assertFits(subtask);
@@ -2501,7 +2593,7 @@ export async function verifySubtasks(page, window, model, project) {
   await trace.getByText(evidence, { exact: false }).waitFor();
   assert.equal(readFileSync(notesPath, "utf8"), notes);
   const preview = page.locator("[data-workspace-reference-panel]");
-  const closeReview = button(page, "Close review panel");
+  const closeReview = button(page.locator("[data-review-layout]"), "Hide tabs");
   const directory = button(page, "Browse reference folder");
   await directory.press("Enter");
   const nested = button(preview, "nested");
@@ -3006,6 +3098,28 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   const gitB = await page.evaluate((id) => window.pi.sessionGitChanges(id), b);
   assert.ok(gitB.checkpoint.files.some(({ path }) => path === output));
   assert.ok(!existsSync(join(projectC, output)));
+
+  const sidebar = page.getByRole("navigation", { name: "Chats", exact: true });
+  const projectsSection = sidebar.getByRole("region", { name: "Projects", exact: true });
+  const projectSection = projectsSection.getByRole("region", { name: projectB, exact: true });
+  const pinned = sidebar.getByRole("region", { name: "Pinned", exact: true });
+  await pinned.waitFor({ state: "hidden" });
+  await row(b).press("Tab");
+  const pin = button(projectSection, "Pin chat");
+  await pin.and(page.locator(":focus")).waitFor();
+  await pin.press("Enter");
+  await pinned.locator('[data-session-id="' + b + '"]').and(page.locator(":focus")).waitFor();
+  await projectSection.getByText("No chats", { exact: true }).waitFor();
+  assert.equal(await row(b).count(), 1);
+  await projectSection.locator("[data-project-directory]").press("Enter");
+  await row(b).press("Tab");
+  const unpin = button(pinned, "Unpin");
+  await unpin.and(page.locator(":focus")).waitFor();
+  await unpin.press("Enter");
+  await projectSection.locator('[data-session-id="' + b + '"]').and(page.locator(":focus")).waitFor();
+  await pinned.waitFor({ state: "hidden" });
+  assert.equal((await snapshot()).sessionId, b);
+
   for (const directory of projects) {
     const pid = Number(readFileSync(join(scratch, basename(directory) + ".pid"), "utf8"));
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
@@ -3260,7 +3374,7 @@ export async function verifyRestoredProjectConfiguration(page, app, model, id, o
   await send(page, "Ask again after trust was revoked");
   const card = page.locator("[data-project-trust-card]");
   await card.getByText("Trust this project's configuration?", { exact: true }).waitFor();
-  await button(card, "Stop the task").press("Enter");
+  await button(card, "Stop task").press("Enter");
   await card.waitFor({ state: "hidden" });
   await button(page, "Send").waitFor();
 }
@@ -3452,15 +3566,11 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   const en = locales[1];
   const zh = locales[0];
   const actions = page.locator("[data-git-branch-actions]");
-  const openChanges = async (locale) => {
-    if (!(await actions.isVisible())) {
-      if (await page.locator("[data-review-layout]").isVisible())
-        await page.getByRole("tab", { name: new RegExp("^" + locale.tabs[0]) }).press("Enter");
-      else await page.keyboard.press("Control+Shift+d");
-    }
+  const openChanges = async () => {
+    if (!(await actions.isVisible())) await openReviewChanges(page);
     await actions.waitFor();
   };
-  await openChanges(en);
+  await openChanges();
   const branches = gitBranchActions(page);
   const dialog = page.getByRole("dialog", { name: "Create or switch branches" });
   await chooseGitBranchAction(page, branches, "Branches…");
@@ -3484,7 +3594,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
       for (const theme of ["light", "dark"]) {
         await selectAppearance(page, current, locale, theme);
         current = locale;
-        await openChanges(locale);
+        await openChanges();
         const branchMenu = gitBranchActions(page, locale);
         await chooseGitBranchAction(page, branchMenu, locale === zh ? "推送…" : "Push…");
         const preview = page.getByRole("dialog", { name: locale === zh ? "预览推送" : "Preview push" });
@@ -3509,7 +3619,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
 
   await resize(page, window, wide);
   await selectAppearance(page, current, en, "light");
-  await openChanges(en);
+  await openChanges();
   await chooseGitBranchAction(page, branches, "Push…");
   const preview = page.getByRole("dialog", { name: "Preview push" });
   await preview.getByText(latest.slice(0, 12), { exact: true }).waitFor();
@@ -3565,14 +3675,8 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
       current.composerDraft.join("") === draft;
   }, [opened.composerId, existingDraft]);
 
-  const openChanges = async (locale) => {
-    const trigger = page.locator("#review-trigger");
-    if (await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
-    const tab = page.getByRole("tab", { name: new RegExp("^" + locale.tabs[0]) });
-    if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
-  };
   const openComment = async (path, locale) => {
-    await openChanges(locale);
+    await openReviewChanges(page);
     const file = page.locator('[data-git-file="module/' + path + '"]');
     const toggle = file.locator("[data-git-diff-toggle]");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
@@ -3610,7 +3714,7 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
 
   const en = locales[1];
   await selectAppearance(page, current, en, "light");
-  await openChanges(en);
+  await openReviewChanges(page);
   git("add", "module/" + amended);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const file = page.locator('[data-git-area="staged"] [data-git-file="module/' + amended + '"]');
@@ -3716,11 +3820,13 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const parameters = section.locator("#external-editor-args");
   const en = locales[1];
   const reference = button(page, amended + ":2–3");
-  const preview = page.locator("[data-workspace-reference-panel]");
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const preview = review.locator("[data-workspace-reference-panel]");
   const openPreview = async locale => {
     if (!(await preview.isVisible())) await reference.press("Enter");
     const action = button(preview, locale === en ? "Open in editor" : "在编辑器中打开");
     await action.waitFor();
+    await waitForReviewTransition(review);
     return action;
   };
   const openGeneral = async locale => {
@@ -3747,6 +3853,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const search = page.getByRole("searchbox", { name: "Search settings" });
   await search.fill("External editor");
   await search.press("Enter");
+  await page.getByRole("heading", { name: "General", exact: true }).and(page.locator(":focus")).waitFor();
   assert.match(await picker.innerText(), /VS Code/);
   await picker.press("Space");
   for (const name of ["VS Code", "Cursor", "JetBrains", "Custom command"])
@@ -3765,8 +3872,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   await save();
   await page.keyboard.press("Control+l");
   await checkLaunch(await openPreview(en), 2);
-  const changes = page.getByRole("tab", { name: /^Changes/ });
-  await changes.press("Enter");
+  await openReviewChanges(page);
   const file = page.locator('[data-git-file="module/' + amended + '"]');
   const toggle = file.locator("[data-git-diff-toggle]");
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.press("Enter");
@@ -3829,16 +3935,23 @@ export async function verifyRestoredExternalEditor(page, fixture) {
   await page.keyboard.press("Control+l");
 }
 
-async function chooseUtilityModel(page, option) {
-  await openSettings(page, locales[1], "Models & providers");
-  await page.getByRole("tab", { name: "Model preferences", exact: true }).press("Enter");
-  const trigger = button(page, "Auxiliary model");
+async function chooseUtilityModel(page, option, role = "Auxiliary model") {
+  await openSettings(page, locales[1], "Providers");
+  const trigger = button(page.locator('[data-provider-row="aux-model-fixture"]'), "Model roles…");
   await trigger.press("Enter");
-  const item = page.getByRole("menuitemradio", { name: option });
+  const dialog = page.getByRole("dialog", { name: "Model roles for Utility provider", exact: true });
+  const search = dialog.getByRole("textbox", { name: "Search models", exact: true });
+  await search.and(page.locator(":focus")).waitFor();
+  if (role !== "Auxiliary model") await button(dialog, role).press("Enter");
+  await search.fill("vision");
+  await dialog.getByText("No matching models", { exact: true }).waitFor();
+  await search.fill("utility");
+  const item = button(dialog, option);
   await item.press("Enter");
+  await button(dialog, "Save").press("Enter");
+  await dialog.getByText("Saved", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
   await trigger.and(page.locator(":focus")).waitFor();
-  await button(page.getByRole("main"), "Save").press("Enter");
-  await page.getByRole("main").getByText("Saved", { exact: true }).waitFor();
   await page.keyboard.press("Control+l");
   await editor(page).and(page.locator(":focus")).waitFor();
 }
@@ -3866,6 +3979,10 @@ export async function verifyAuxiliaryModels(page, window, model) {
           ],
         },
         {
+          id: "empty-model-fixture", kind: "openai-compatible", name: "Unconfigured provider",
+          baseUrl, modelId: "", models: [],
+        },
+        {
           id: "aux-model-fixture", kind: "openai-compatible", name: "Utility provider",
           baseUrl, modelId: utilityModelId, models: [{ id: utilityModelId, name: "Small utility model" }],
         },
@@ -3876,7 +3993,44 @@ export async function verifyAuxiliaryModels(page, window, model) {
   await page.reload();
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await editor(page).waitFor();
+
+  await openSettings(page, en, "Providers");
+  const conversation = page.getByRole("radio", { name: "Conversation provider", exact: true });
+  const utility = page.getByRole("radio", { name: "Utility provider", exact: true });
+  const empty = page.getByRole("radio", { name: "Unconfigured provider", exact: true });
+  await conversation.and(page.locator('[aria-checked="true"]')).waitFor();
+  assert.ok(await empty.isDisabled());
+  await conversation.focus();
+  for (const [key, target, providerId] of [
+    ["ArrowDown", utility, "aux-model-fixture"],
+    ["ArrowUp", conversation, "primary-model-fixture"],
+  ]) {
+    // Radix moves focus asynchronously and selects the next radio while the arrow key is held.
+    await page.keyboard.down(key);
+    try {
+      await target.and(page.locator('[aria-checked="true"]:focus')).waitFor();
+      assert.equal((await page.evaluate(() => window.pi.settingsGet())).activeProviderId, providerId);
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+  await page.locator('[data-provider-row="aux-model-fixture"]').getByText("Utility provider", { exact: true }).click();
+  await utility.and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.reload();
+  await openSettings(page, en, "Providers");
+  await utility.and(page.locator('[aria-checked="true"]')).waitFor();
+  await conversation.press("Space");
+  await conversation.and(page.locator('[aria-checked="true"]:focus')).waitFor();
+
   await chooseUtilityModel(page, /Small utility model/);
+  await chooseUtilityModel(page, /Small utility model/, "Subagent model");
+  const assignments = await page.evaluate(() => window.pi.settingsGet());
+  assert.deepEqual(assignments.auxiliaryModel, { providerId: "aux-model-fixture", modelId: model.utilityModelId });
+  assert.deepEqual(assignments.subtaskModel, assignments.auxiliaryModel);
+  await chooseUtilityModel(page, "Follow current conversation", "Subagent model");
+  const reset = await page.evaluate(() => window.pi.settingsGet());
+  assert.equal(reset.subtaskModel, null);
+  assert.deepEqual(reset.auxiliaryModel, assignments.auxiliaryModel);
 
   let locale = en;
   for (const [size, zoom] of [[wide, 1], [narrow, 1], [narrow, 1.5]]) {
@@ -3885,15 +4039,29 @@ export async function verifyAuxiliaryModels(page, window, model) {
       for (const theme of ["light", "dark"]) {
         await selectAppearance(page, locale, next, theme);
         locale = next;
-        await openSettings(page, locale, locale === en ? "Models & providers" : "模型与提供方");
-        await page.getByRole("tab", { name: locale === en ? "Model preferences" : "模型偏好", exact: true }).press("Enter");
-        const trigger = button(page, locale === en ? "Auxiliary model" : "辅助模型");
+        await openSettings(page, locale, locale === en ? "Providers" : "供应商");
+        const row = page.locator('[data-provider-row="aux-model-fixture"]');
+        const edit = button(row, locale === en ? "Edit…" : "编辑…");
+        const trigger = button(row, locale === en ? "Model roles…" : "模型用途…");
         await trigger.scrollIntoViewIfNeeded();
+        await assertFits(edit);
         await assertFits(trigger);
+        const [rowBox, editBox, rolesBox] = await Promise.all([
+          row.boundingBox(), edit.boundingBox(), trigger.boundingBox(),
+        ]);
+        assert.ok(rowBox && editBox && rolesBox, "Expected both provider row actions");
+        assert.ok(
+          Math.abs(editBox.y - rolesBox.y) <= 1 &&
+            (editBox.x + editBox.width <= rolesBox.x + 1 || rolesBox.x + rolesBox.width <= editBox.x + 1) &&
+            Math.abs(editBox.y + editBox.height / 2 - (rowBox.y + rowBox.height / 2)) <= 1,
+          "Provider row actions should sit side by side in the vertical center",
+        );
         await trigger.press("Enter");
-        const selected = page.getByRole("menuitemradio", { checked: true, name: /Small utility model/ });
+        const dialog = page.getByRole("dialog", { name: /Utility provider/ });
+        const selected = dialog.getByRole("button", { pressed: true, name: /Small utility model/ });
+        await selected.scrollIntoViewIfNeeded();
         await assertFits(selected);
-        await selected.getByText("Utility provider", { exact: true }).waitFor();
+        await dialog.getByText("Utility provider", { exact: true }).waitFor();
         await page.keyboard.press("Escape");
         await trigger.and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Control+l");
@@ -4043,20 +4211,9 @@ function preparePluginFixture(fixture) {
   ], { cwd: root });
 }
 
-function installedDesktopPlugin(page) {
-  return page.locator("[data-installed-plugin]").filter({ hasText: desktopPlugin });
-}
-
-async function choosePluginAction(page, row, action) {
-  const trigger = button(row, "Actions for " + desktopPlugin);
-  await trigger.press("Enter");
-  await page.getByRole("menuitem", { name: action, exact: true }).press("Enter");
-  return trigger;
-}
-
-async function enableDesktopPlugin(page, row, fixture, version) {
-  await button(row, "Enable components").press("Enter");
-  await row.getByText("Enabled", { exact: true }).waitFor();
+async function enableDesktopPlugin(page, fixture, id, version) {
+  const plugins = await page.evaluate((id) => window.pi.toggleImportedPlugin(id, true), id);
+  assert.equal(plugins.find((plugin) => plugin.id === id)?.enabled, "all");
   const servers = await page.evaluate(() => window.pi.mcpList());
   const server = servers.find(({ name }) => name === desktopMcp);
   assert.equal(server?.status, "connected", server?.error);
@@ -4066,8 +4223,7 @@ async function enableDesktopPlugin(page, row, fixture, version) {
   return processInfo.pid;
 }
 
-export async function verifyPluginPackages(page, window, app, model, fixture) {
-  const en = locales[1];
+export async function verifyPluginPackages(page, model, fixture) {
   preparePluginFixture(fixture);
   await page.evaluate(async ({ baseUrl, modelId }) => {
     localStorage.setItem("pilot-locale", "en");
@@ -4078,83 +4234,22 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
   }, { baseUrl: model.baseUrl, modelId: model.modelId });
   await page.reload();
   await page.waitForFunction(() => document.documentElement.lang === "en");
-  const row = installedDesktopPlugin(page);
-  let locale = en;
-  let contrast = Infinity;
-  for (const [size, zoom] of [[wide, 1], [narrow, 1], [narrow, 1.5]]) {
-    await resize(page, window, size, zoom);
-    for (const next of locales) {
-      for (const theme of ["light", "dark"]) {
-        await selectAppearance(page, locale, next, theme);
-        locale = next;
-        const english = locale === en;
-        await openSettings(page, locale, english ? "Plugins" : "插件");
-        const trigger = button(page, english ? "Install plugin…" : "安装插件…");
-        await trigger.scrollIntoViewIfNeeded();
-        await assertFits(trigger);
-        await trigger.press("Enter");
-        const dialog = page.getByRole("dialog", { name: english ? "Install plugin" : "安装插件" });
-        const field = dialog.getByRole("textbox", { name: english ? "Git repository URL" : "Git 地址" });
-        await field.and(page.locator(":focus-visible")).waitFor();
-        for (const label of english ? ["Choose folder…", "Choose ZIP archive…"] : ["选择插件文件夹…", "选择 ZIP 压缩包…"])
-          await assertFits(button(dialog, label));
-        await field.fill(fixture.root);
-        await field.press("Enter");
-        await dialog.getByRole("heading", { name: desktopPlugin }).and(page.locator(":focus-visible")).waitFor();
-        await assertFits(dialog);
-        await assertFits(button(dialog, english ? "Confirm installation" : "确认安装"));
-        assert.ok(await dialog.locator("[data-plugin-review]").evaluate((area) => area.scrollWidth <= area.clientWidth + 1));
-        contrast = Math.min(contrast, await minimumTextContrast(dialog, "h2, h3, p, li, summary"));
-        await page.keyboard.press("Escape");
-        await dialog.waitFor({ state: "hidden" });
-        await trigger.and(page.locator(":focus-visible")).waitFor();
-        await page.keyboard.press("Control+l");
-        await editor(page).and(page.locator(":focus")).waitFor();
-        console.log("Checked plugin preview at " + size.width + " × " + size.height + " " +
-          zoom * 100 + "% " + locale.lang + " " + theme);
-      }
-    }
+  const source = { kind: "git", location: pathToFileURL(fixture.root).href };
+  for (const localSource of [source, { kind: "directory", location: fixture.root }, { kind: "zip", location: fixture.archive }]) {
+    const preview = await page.evaluate((input) => window.pi.previewPluginPackage(input), localSource);
+    assert.equal(preview.name, desktopPlugin);
+    assert.ok(preview.skills.includes(desktopSkill));
+    assert.ok(preview.scripts.includes("scripts/fixture.cjs"));
+    assert.ok(preview.unsupported.length > 0);
   }
-  assert.ok(contrast >= 4.5, "Plugin preview text must meet the contrast requirement");
-  console.log("Plugin preview text minimum contrast " + contrast.toFixed(2) + ":1");
-  await resize(page, window, wide);
-  await openSettings(page, en, "Plugins");
-  const install = button(page, "Install plugin…");
-  const dialog = page.getByRole("dialog", { name: "Install plugin" });
-  for (const [label, property, path] of [
-    ["Choose folder…", "openDirectory", fixture.root],
-    ["Choose ZIP archive…", "openFile", fixture.archive],
-  ]) {
-    await app.evaluate(({ dialog }, { expected, selected }) => {
-      const original = dialog.showOpenDialog;
-      dialog.showOpenDialog = async (options) => {
-        dialog.showOpenDialog = original;
-        if (!options.properties.includes(expected)) throw new Error("Unexpected picker mode");
-        return { canceled: false, filePaths: [selected] };
-      };
-    }, { expected: property, selected: path });
-    await install.press("Enter");
-    await button(dialog, label).press("Enter");
-    await dialog.getByRole("heading", { name: desktopPlugin }).waitFor();
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden" });
-  }
-  await install.press("Enter");
-  const field = dialog.getByRole("textbox", { name: "Git repository URL" });
-  await field.fill("missing-plugin");
-  await field.press("Enter");
-  await dialog.getByRole("alert").filter({ hasText: /Could not read the plugin source/ }).waitFor();
-  await field.fill(fixture.root);
-  await field.press("Enter");
-  for (const text of [desktopSkill, desktopTemplate, "scripts/fixture.cjs", "Hooks"])
-    await dialog.getByText(text, { exact: true }).waitFor();
-  await dialog.getByText(/^Version 1\.0\.0 · [a-f0-9]{12}$/).waitFor();
-  await dialog.getByText(/\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/fixture.cjs/).waitFor();
+  const preview = await page.evaluate((input) => window.pi.previewPluginPackage(input), source);
+  assert.equal(preview.version, "1.0.0");
+  assert.match(preview.revision, /^[a-f0-9]{40}$/);
+  assert.ok(preview.servers.some(({ args }) => args.includes("${CLAUDE_PLUGIN_ROOT}/scripts/fixture.cjs")));
   assert.ok(!existsSync(fixture.marker));
-  await button(dialog, "Confirm installation").press("Enter");
-  await dialog.waitFor({ state: "hidden" });
-  await row.getByText("Version 1.0.0", { exact: true }).waitFor();
-  await row.getByText("Off", { exact: true }).waitFor();
+  const [plugin] = await page.evaluate(({ source, token }) =>
+    window.pi.installPluginPackage(source, token), { source, token: preview.token });
+  assert.equal(plugin.enabled, "none");
   assert.ok(!existsSync(fixture.marker));
   assert.deepEqual(await page.evaluate(async () => {
     const { settings, composerId } = await window.pi.getSnapshot();
@@ -4165,7 +4260,7 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
     };
   }), { templates: [], services: ["disabled"], skills: [false] });
 
-  const pid = await enableDesktopPlugin(page, row, fixture, "1.0.0");
+  const pid = await enableDesktopPlugin(page, fixture, plugin.id, "1.0.0");
   await page.keyboard.press("Control+l");
   await chooseSlash(page, desktopTemplate);
   const parameters = page.getByRole("dialog", { name: "Fill template parameters" });
@@ -4188,50 +4283,37 @@ export async function verifyPluginPackages(page, window, app, model, fixture) {
   response.finish();
   await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
 
-  await openSettings(page, en, "Plugins");
-  const update = page.getByRole("dialog", { name: "Check for plugin updates" });
-  const actions = await choosePluginAction(page, row, "Check for updates…");
-  await update.getByText("The plugin is up to date.").waitFor();
-  await page.keyboard.press("Escape");
-  await update.waitFor({ state: "hidden" });
-  await actions.and(page.locator(":focus")).waitFor();
+  const unchanged = await page.evaluate((id) => window.pi.previewPluginPackage(id), plugin.id);
+  assert.equal(unchanged.current, true);
   writePluginVersion(fixture, "2.0.0");
-  await choosePluginAction(page, row, "Check for updates…");
-  await update.getByText(/^Version 2\.0\.0 · [a-f0-9]{12}$/).waitFor();
-  const change = update.locator("summary").filter({ hasText: /Modified scripts\/fixture\.cjs/ });
-  await change.press("Enter");
-  await update.getByText("Previous version excerpt").waitFor();
-  await update.getByText("New version excerpt").waitFor();
+  const oldPreview = await page.evaluate((id) => window.pi.previewPluginPackage(id), plugin.id);
+  assert.equal(oldPreview.version, "2.0.0");
+  assert.ok(oldPreview.previous?.changes.some(({ path, kind, before, after }) =>
+    path === "scripts/fixture.cjs" && kind === "modified" && before && after));
   writePluginVersion(fixture, "3.0.0");
-  await button(update, "Install update").press("Enter");
-  await update.getByRole("alert").filter({ hasText: /content or installation changed/ }).waitFor();
-  await button(update, "Refresh preview").press("Enter");
-  await update.getByText(/^Version 3\.0\.0 · [a-f0-9]{12}$/).waitFor();
-  await button(update, "Install update").press("Enter");
-  await update.waitFor({ state: "hidden" });
-  await row.getByText("Version 3.0.0", { exact: true }).waitFor();
-  await row.getByText("Off", { exact: true }).waitFor();
+  await assert.rejects(page.evaluate(({ id, token }) => window.pi.installPluginPackage(id, token),
+    { id: plugin.id, token: oldPreview.token }));
+  const freshPreview = await page.evaluate((id) => window.pi.previewPluginPackage(id), plugin.id);
+  assert.equal(freshPreview.version, "3.0.0");
+  const [updated] = await page.evaluate(({ id, token }) => window.pi.installPluginPackage(id, token),
+    { id: plugin.id, token: freshPreview.token });
+  assert.equal(updated.id, plugin.id);
+  assert.equal(updated.version, "3.0.0");
+  assert.equal(updated.enabled, "none");
   assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
   assert.equal(JSON.parse(readFileSync(fixture.marker, "utf8")).version, "1.0.0");
 }
 
 export async function verifyRestoredPluginPackages(page, fixture, profile) {
-  await openSettings(page, locales[1], "Plugins");
-  const row = installedDesktopPlugin(page);
-  await row.getByText("Version 3.0.0", { exact: true }).waitFor();
-  await row.getByText("Off", { exact: true }).waitFor();
-  const pid = await enableDesktopPlugin(page, row, fixture, "3.0.0");
-  const remove = page.getByRole("dialog", { name: "Uninstall plugin" });
-  const trigger = await choosePluginAction(page, row, "Uninstall");
-  await remove.waitFor();
-  await page.keyboard.press("Escape");
-  await remove.waitFor({ state: "hidden" });
-  await trigger.and(page.locator(":focus")).waitFor();
-  await choosePluginAction(page, row, "Uninstall");
-  await button(remove, "Confirm uninstall").press("Enter");
-  await remove.waitFor({ state: "hidden" });
-  await row.waitFor({ state: "hidden" });
-  await page.getByRole("heading", { name: "Installed plugins" }).and(page.locator(":focus")).waitFor();
+  const [plugin] = await page.evaluate(() => window.pi.importedPlugins());
+  assert.equal(plugin.version, "3.0.0");
+  assert.equal(plugin.enabled, "none");
+  const pid = await enableDesktopPlugin(page, fixture, plugin.id, "3.0.0");
+  await openSettings(page, locales[1], "Skills");
+  await page.getByRole("switch", { name: desktopSkill, checked: true }).waitFor();
+  await openSettings(page, locales[1], "MCP servers");
+  await page.getByRole("switch", { name: "Enable " + desktopMcp, checked: true }).waitFor();
+  assert.deepEqual(await page.evaluate((id) => window.pi.uninstallPlugin(id), plugin.id), []);
   assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
   for (const name of ["imported-plugins", "imported-plugin-data", "skills"])
     assert.deepEqual(readdirSync(join(profile, name)), []);
@@ -4245,14 +4327,14 @@ export async function verifyRestoredPluginPackages(page, fixture, profile) {
 function discoveryLabels(locale) {
   return locale === locales[1]
     ? {
-        market: "Extensions Marketplace", plugins: "Plugins", skills: "Skills",
-        source: "Official Claude Code marketplace", query: "Search MCP servers by name",
+        market: "Extensions Marketplace", skills: "Skills",
+        query: "Search MCP servers by name",
         manageSources: "Manage sources…", sources: "Manage sources",
         configure: "Preview MCP installation", previewMcp: "Preview install…",
       }
     : {
-        market: "扩展市场", plugins: "插件", skills: "技能",
-        source: "Claude Code 官方市场", query: "按名称搜索 MCP 服务",
+        market: "扩展市场", skills: "技能",
+        query: "按名称搜索 MCP 服务",
         manageSources: "管理来源…", sources: "管理来源",
         configure: "预览安装 MCP 服务", previewMcp: "预览安装…",
       };
@@ -4263,21 +4345,6 @@ const standaloneSkill = "fixture-standalone";
 
 function writeDiscoveryMarket(root) {
   execFileSync("git", ["init", "-q", "--template=", root]);
-  const plugin = join(root, "plugins", "catalog-notes");
-  const skill = join(plugin, "skills", "catalog-notes");
-  mkdirSync(join(root, ".claude-plugin"), { recursive: true });
-  mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
-  mkdirSync(skill, { recursive: true });
-  writeFileSync(join(root, ".claude-plugin", "marketplace.json"), JSON.stringify({
-    name: "fixture-market", owner: { name: "Catalog owner" },
-    plugins: [
-      { name: "catalog-notes", displayName: "Catalog notes", description: "Notes fixture", author: { name: "Fixture author" },
-        version: "1.2.0", source: "./plugins/catalog-notes" },
-      { name: "catalog-npm", source: { source: "npm", package: "fixture-plugin" } },
-    ],
-  }));
-  writeFileSync(join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "catalog-notes", version: "1.2.0" }));
-  writeFileSync(join(skill, "SKILL.md"), "---\nname: Catalog notes skill\n---\nReview notes.");
   const standalone = join(root, "skills", standaloneSkill);
   mkdirSync(join(standalone, "scripts"), { recursive: true });
   writeFileSync(join(standalone, "SKILL.md"), "---\nname: " + standaloneSkill + "\ndescription: Verify the marketplace skill.\n---\nFixture instructions.\n");
@@ -4293,14 +4360,9 @@ function writeDiscoveryMarket(root) {
 async function mockDiscoverySources(app, root) {
   await app.evaluate(({ session }, { remote, customRegistry, standaloneSkill }) => {
     const gitConfigIndex = Number(process.env.GIT_CONFIG_COUNT ?? "0");
-    for (const [index, location] of [
-      "https://github.com/Fixture/skills.git",
-      "https://github.com/anthropics/claude-plugins-official.git",
-    ].entries()) {
-      process.env["GIT_CONFIG_KEY_" + (gitConfigIndex + index)] = "url." + remote + ".insteadOf";
-      process.env["GIT_CONFIG_VALUE_" + (gitConfigIndex + index)] = location;
-    }
-    process.env.GIT_CONFIG_COUNT = String(gitConfigIndex + 2);
+    process.env["GIT_CONFIG_KEY_" + gitConfigIndex] = "url." + remote + ".insteadOf";
+    process.env["GIT_CONFIG_VALUE_" + gitConfigIndex] = "https://github.com/Fixture/skills.git";
+    process.env.GIT_CONFIG_COUNT = String(gitConfigIndex + 1);
     const partition = session.fromPartition("pilot-network", { cache: false });
     const original = partition.fetch.bind(partition);
     const receipts = { searches: [], skills: [], connections: [] };
@@ -4387,24 +4449,20 @@ export async function verifyDiscovery(page, window, app, root) {
         assert.equal(await shortcut.getAttribute("aria-label"), labels.market);
         await shortcut.press("Enter");
         await page.getByRole("heading", { name: labels.market, exact: true }).waitFor();
-        await selectMarketplaceTab(page, labels.plugins);
-        const market = page.locator('[data-discovery="plugins"]');
-        const sourcesTrigger = button(market, labels.manageSources);
-        await sourcesTrigger.scrollIntoViewIfNeeded();
-        await assertFits(sourcesTrigger);
-        await sourcesTrigger.press("Enter");
-        const sources = page.getByRole("dialog", { name: labels.sources, exact: true });
-        await sources.getByText(labels.source, { exact: true }).waitFor();
-        await assertFits(sources);
-        await page.keyboard.press("Escape");
-        await sources.waitFor({ state: "hidden" });
-        await sourcesTrigger.and(page.locator(":focus")).waitFor();
+        assert.equal(await page.getByRole("tab", { name: /^(Plugins|插件)$/ }).count(), 0);
         await selectMarketplaceTab(page, labels.skills);
         const skillQuery = page.locator("#skill-marketplace-query");
         await skillQuery.scrollIntoViewIfNeeded();
         await assertFits(skillQuery);
         await selectMarketplaceTab(page, "MCP");
         const registry = page.locator('[data-discovery="mcp"]');
+        const sourcesTrigger = button(registry, labels.manageSources);
+        await sourcesTrigger.press("Enter");
+        const sources = page.getByRole("dialog", { name: labels.sources, exact: true });
+        await assertFits(sources);
+        await page.keyboard.press("Escape");
+        await sources.waitFor({ state: "hidden" });
+        await sourcesTrigger.and(page.locator(":focus")).waitFor();
         const query = registry.getByRole("searchbox", { name: labels.query });
         await button(registry, locale === en ? "Search" : "搜索").and(page.locator(":enabled")).waitFor();
         await query.scrollIntoViewIfNeeded();
@@ -4412,6 +4470,13 @@ export async function verifyDiscovery(page, window, app, root) {
         await query.fill("fixture");
         await query.press("Enter");
         const http = registry.locator('[data-registry-entry="io.github.Fixture/http"]');
+        await http.waitFor();
+        const grid = registry.locator("[data-marketplace-grid]");
+        const columns = await grid.evaluate((element) =>
+          getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length,
+        );
+        if (size === wide) assert.ok(columns > 1, "The wide market shows multiple columns");
+        if (zoom === 1.5) assert.equal(columns, 1, "The zoomed narrow market has one column");
         await button(http, labels.previewMcp).press("Enter");
         const edit = page.getByRole("dialog", { name: labels.configure });
         await assertFits(edit);
@@ -4430,61 +4495,23 @@ export async function verifyDiscovery(page, window, app, root) {
   await resize(page, window, wide);
 
   await openSettings(page, en, "Extensions Marketplace");
-  await selectMarketplaceTab(page, "Plugins");
-  const market = page.locator('[data-discovery="plugins"]');
-  const managePluginSources = button(market, "Manage sources…");
-  await managePluginSources.press("Enter");
-  const pluginSources = page.getByRole("dialog", { name: "Manage sources", exact: true });
-  const address = pluginSources.getByRole("textbox", { name: "Add a Git marketplace" });
-  await address.fill("missing-marketplace");
-  await address.press("Enter");
-  await pluginSources.getByRole("alert").filter({ hasText: /Could not load the marketplace/ }).waitFor();
-  await address.fill(root);
-  await address.press("Enter");
-  await pluginSources.getByText("fixture-market", { exact: true }).waitFor();
-  await page.keyboard.press("Escape");
-  await pluginSources.waitFor({ state: "hidden" });
-  await managePluginSources.and(page.locator(":focus")).waitFor();
-  await market.locator("#plugin-marketplace-source").getByText("fixture-market", { exact: true }).waitFor();
-  await button(market, "Refresh marketplace").and(page.locator(":enabled")).waitFor();
-  const plugin = market.locator('[data-marketplace-entry="catalog-notes"]');
-  await plugin.getByText("Catalog notes", { exact: true }).waitFor();
-  await plugin.and(page.locator("[data-resource-row]")).waitFor();
-  const blocked = market.locator('[data-marketplace-entry="catalog-npm"]');
-  await blocked.getByText("Installation from this source is unavailable.").waitFor();
-  const filter = market.getByRole("searchbox", { name: "Filter marketplace plugins" });
-  await filter.fill("Fixture author");
-  await blocked.waitFor({ state: "hidden" });
-  await selectMarketplaceTab(page, "Skills");
-  await selectMarketplaceTab(page, "Plugins");
-  assert.equal(await filter.inputValue(), "Fixture author");
-  await plugin.waitFor();
-  await blocked.waitFor({ state: "hidden" });
-  await button(plugin, "Preview install…").press("Enter");
-  const preview = page.getByRole("dialog", { name: "Install plugin" });
-  await preview.getByText("Catalog notes skill", { exact: true }).waitFor();
-  await preview.getByText("plugins/catalog-notes", { exact: true }).waitFor();
-  assert.deepEqual(await discoveredSkills(page), []);
-  await page.keyboard.press("Escape");
-  await preview.waitFor({ state: "hidden" });
-  await button(plugin, "Preview install…").and(page.locator(":focus")).waitFor();
-  assert.deepEqual(await discoveredSkills(page), []);
-  await button(plugin, "Preview install…").press("Enter");
-  await preview.getByText("Catalog notes skill", { exact: true }).waitFor();
-  await button(preview, "Confirm installation").press("Enter");
-  await preview.waitFor({ state: "hidden" });
-  await plugin.getByText("Off", { exact: true }).waitFor();
-  await button(plugin, "Manage").and(page.locator(":focus")).waitFor();
-  await button(plugin, "Manage").press("Enter");
-  await page.locator("[data-installed-plugin]:focus").filter({ hasText: "catalog-notes" }).waitFor();
-
+  const navigation = page.getByRole("navigation", { name: "Settings", exact: true });
+  const settingsSearch = navigation.getByRole("searchbox", { name: "Search settings" });
+  await settingsSearch.fill("no-matching-fixture-setting");
+  await navigation.getByRole("status").getByText("No matching settings").waitFor();
+  await button(navigation, "Clear search").press("Enter");
+  await settingsSearch.and(page.locator(":focus")).waitFor();
+  assert.equal(await settingsSearch.inputValue(), "");
+  await settingsSearch.fill("Connect external tool servers");
+  await settingsSearch.press("Enter");
+  await page.getByRole("heading", { name: "MCP servers", exact: true }).and(page.locator(":focus")).waitFor();
   await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "Skills");
   const skillQuery = page.locator("#skill-marketplace-query");
   await skillQuery.fill(standaloneSkill);
   await skillQuery.press("Enter");
   const skillResult = page.locator("[data-skill-marketplace-entry]").filter({ hasText: standaloneSkill });
-  await skillResult.and(page.locator("[data-resource-row]")).waitFor();
+  await skillResult.and(page.locator("[data-marketplace-card]")).waitFor();
   await selectMarketplaceTab(page, "MCP");
   await selectMarketplaceTab(page, "Skills");
   assert.equal(await skillQuery.inputValue(), standaloneSkill);
@@ -4493,16 +4520,16 @@ export async function verifyDiscovery(page, window, app, root) {
   const skillPreview = page.getByRole("dialog", { name: "Install skill" });
   await skillPreview.getByRole("heading", { name: standaloneSkill, exact: true }).waitFor();
   await skillPreview.getByText("scripts/fixture.cjs", { exact: true }).waitFor();
-  assert.deepEqual(await discoveredSkills(page), ["Catalog notes skill"]);
+  assert.deepEqual(await discoveredSkills(page), []);
   await page.keyboard.press("Escape");
   await skillPreview.waitFor({ state: "hidden" });
   await button(skillResult, "Preview install…").and(page.locator(":focus")).waitFor();
-  assert.deepEqual(await discoveredSkills(page), ["Catalog notes skill"]);
+  assert.deepEqual(await discoveredSkills(page), []);
   await button(skillResult, "Preview install…").press("Enter");
   await skillPreview.getByRole("heading", { name: standaloneSkill, exact: true }).waitFor();
   await button(skillPreview, "Confirm installation").press("Enter");
   await skillPreview.waitFor({ state: "hidden" });
-  assert.deepEqual(await discoveredSkills(page), ["Catalog notes skill", standaloneSkill]);
+  assert.deepEqual(await discoveredSkills(page), [standaloneSkill]);
   const installedDirectory = await page.evaluate(async (name) => {
     const { composerId } = await window.pi.getSnapshot();
     return (await window.pi.skillsList(composerId)).find((skill) => skill.name === name)?.directory;
@@ -4512,9 +4539,12 @@ export async function verifyDiscovery(page, window, app, root) {
   assert.equal(reference.replaceAll("\r\n", "\n"), "Fixture skill reference.\n");
   await skillResult.getByText("Off", { exact: true }).waitFor();
   await button(skillResult, "Manage").press("Enter");
-  await page.locator("[data-installed-plugin]:focus").filter({ hasText: standaloneSkill }).waitFor();
-  await button(page.locator("[data-installed-plugin]:focus"), "Enable components").press("Enter");
-  await button(page.locator("[data-installed-plugin]").filter({ hasText: standaloneSkill }), "Disable components").waitFor();
+  const installedSkill = page.locator("[data-managed-skill]").filter({ hasText: standaloneSkill });
+  await installedSkill.and(page.locator(":focus")).waitFor();
+  const skillSwitch = installedSkill.getByRole("switch", { name: standaloneSkill });
+  assert.equal(await skillSwitch.getAttribute("aria-checked"), "false");
+  await skillSwitch.press("Space");
+  await installedSkill.getByRole("switch", { name: standaloneSkill, checked: true }).waitFor();
 
   await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "MCP");
@@ -4530,10 +4560,10 @@ export async function verifyDiscovery(page, window, app, root) {
   await query.press("Enter");
   const http = registry.locator('[data-registry-entry="io.github.Fixture/http"]');
   await http.getByText("HTTP discovery fixture", { exact: true }).waitFor();
-  await http.and(page.locator("[data-resource-row]")).waitFor();
+  await http.and(page.locator("[data-marketplace-card]")).waitFor();
   await button(registry, "Load more").press("Enter");
   await registry.getByText("No supported connection is available for this entry.").waitFor();
-  await selectMarketplaceTab(page, "Plugins");
+  await selectMarketplaceTab(page, "Skills");
   await selectMarketplaceTab(page, "MCP");
   assert.equal(await query.inputValue(), "fixture");
   await registry.getByText("No supported connection is available for this entry.").waitFor();
@@ -4621,11 +4651,7 @@ export async function verifyDiscovery(page, window, app, root) {
   assert.deepEqual(receipts.skills, [standaloneSkill]);
 
   await openSettings(page, en, "Skills");
-  for (const name of ["Catalog notes skill", standaloneSkill]) {
-    const skill = page.getByRole("switch", { name });
-    await skill.waitFor();
-    assert.equal(await skill.getAttribute("aria-checked"), String(name === standaloneSkill));
-  }
+  await page.getByRole("switch", { name: standaloneSkill, checked: true }).waitFor();
   const shortcut = page.locator("[data-marketplace-shortcut]");
   await shortcut.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Hide Extensions Marketplace", exact: true }).click();
@@ -4674,32 +4700,27 @@ export async function verifyRestoredDiscovery(page, app, root) {
   await openSettings(page, en, "Skills");
   await shortcut.press("Enter");
   await page.getByRole("heading", { name: "Extensions Marketplace", exact: true }).waitFor();
-  await selectMarketplaceTab(page, "Plugins");
-  const market = page.locator('[data-discovery="plugins"]');
-  const source = market.locator("#plugin-marketplace-source");
-  await source.and(page.locator(":enabled")).waitFor();
-  await source.press("Enter");
-  await page.getByRole("option", { name: "fixture-market", exact: true }).press("Enter");
-  await button(market, "Browse marketplace").press("Enter");
-  await market.locator('[data-marketplace-entry="catalog-notes"]').waitFor();
-  const managePluginSources = button(market, "Manage sources…");
-  await managePluginSources.press("Enter");
-  const pluginSources = page.getByRole("dialog", { name: "Manage sources", exact: true });
-  const fixtureName = pluginSources.getByText("fixture-market", { exact: true });
-  await fixtureName.waitFor();
-  await button(pluginSources, /^Remove source(?: |$)/).press("Enter");
-  await fixtureName.waitFor({ state: "hidden" });
-  const sources = await page.evaluate(() => window.pi.pluginMarketplaces());
-  assert.equal(sources.length, 1);
-  assert.match(sources[0].location, /anthropics\/claude-plugins-official/);
-  await page.keyboard.press("Escape");
-  await pluginSources.waitFor({ state: "hidden" });
-  await managePluginSources.and(page.locator(":focus")).waitFor();
+  assert.equal(await page.getByRole("tab", { name: "Plugins", exact: true }).count(), 0);
   await openSettings(page, en, "Skills");
-  for (const name of ["Catalog notes skill", standaloneSkill])
-    await page.getByRole("switch", { name }).waitFor();
+  await page.getByRole("switch", { name: standaloneSkill, checked: true }).waitFor();
+  await button(page, "View skill " + standaloneSkill).press("Enter");
+  const skillDetails = page.getByRole("dialog", { name: standaloneSkill, exact: true });
+  await button(skillDetails, "Delete skill…").press("Enter");
+  const confirmation = page.getByRole("dialog", { name: "Delete skill “" + standaloneSkill + "”?" });
+  await button(confirmation, "Delete skill").press("Enter");
+  await confirmation.waitFor({ state: "hidden" });
+  assert.deepEqual(await discoveredSkills(page), []);
   await button(page, "Discover skills").press("Enter");
   await page.getByRole("tab", { name: "Skills", exact: true, selected: true }).waitFor();
+  const skillQuery = page.locator("#skill-marketplace-query");
+  await skillQuery.fill(standaloneSkill);
+  await skillQuery.press("Enter");
+  const skillResult = page.locator("[data-skill-marketplace-entry]").filter({ hasText: standaloneSkill });
+  await button(skillResult, "Preview install…").press("Enter");
+  const preview = page.getByRole("dialog", { name: "Install skill", exact: true });
+  await button(preview, "Confirm installation").press("Enter");
+  await preview.waitFor({ state: "hidden" });
+  assert.deepEqual(await discoveredSkills(page), [standaloneSkill]);
   await openSettings(page, en, "MCP servers");
   await button(page, "Discover MCP servers").press("Enter");
   await page.getByRole("tab", { name: "MCP", exact: true, selected: true }).waitFor();
@@ -5196,7 +5217,7 @@ export async function verifyImageDraft(page, window, model, project, files) {
   await assertFits(preview.locator("[data-image-preview]"));
   await page.keyboard.press("Escape");
   await preview.waitFor({ state: "hidden" });
-  assert.equal(await previewButton.evaluate((element) => element === document.activeElement), true);
+  await previewButton.and(page.locator(":focus")).waitFor();
   await resize(page, window, wide);
 
   const snapshot = await page.evaluate(() => window.pi.getSnapshot());
@@ -5229,7 +5250,7 @@ export async function verifyImageConversation(page, model, project) {
   await warning.waitFor({ state: "hidden" });
   await models.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-popup-open][aria-label="Choose a model"]'));
+  await page.waitForFunction(() => !document.querySelector('[aria-expanded="true"][aria-label="Choose a model"]'));
   await editor(page).click();
   await editor(page).press("Control+End");
   await page.keyboard.insertText(" Compare the images.");
@@ -5285,7 +5306,7 @@ export async function verifyImageConversation(page, model, project) {
   await warning.waitFor();
   await models.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector('[data-popup-open][aria-label="Choose a model"]'));
+  await page.waitForFunction(() => !document.querySelector('[aria-expanded="true"][aria-label="Choose a model"]'));
   await button(page, "View image keep-in-draft.png").waitFor();
   assert.equal(await button(page, "Send").isDisabled(), true);
   await button(page, "Remove image keep-in-draft.png").press("Enter");

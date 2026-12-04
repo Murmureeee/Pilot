@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import {
   SIDEBAR_ROW_ACTIONS_CLASS,
   SIDEBAR_ROW_CLASS,
@@ -109,26 +110,13 @@ export function ProjectRow({
           )}
         </button>
         <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={newChatLabel}
-            title={newChatLabel}
-            disabled={choosing}
-            onClick={onNewChat}
-          >
+          <IconButton size="icon-xs" label={newChatLabel} disabled={choosing} onClick={onNewChat}>
             <SquarePenIcon aria-hidden="true" />
-          </Button>
+          </IconButton>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={menuLabel}
-                  title={menuLabel}
-                  aria-busy={pending || undefined}
-                />
+                <IconButton size="icon-xs" label={menuLabel} aria-busy={pending || undefined} />
               }
             >
               <EllipsisIcon aria-hidden="true" />
@@ -150,7 +138,7 @@ export function ProjectRow({
                       <span>{t("从最近项目移除", locale)}</span>
                       {hasChats && (
                         <span className="text-xs text-muted-foreground">
-                          {t("聊天保留在「其他项目」中。", locale)}
+                          {t("项目和聊天仍可在侧栏访问。", locale)}
                         </span>
                       )}
                     </span>

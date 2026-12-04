@@ -1,6 +1,25 @@
 // @env node
+import type { NotificationAction } from "electron";
+
 import type { Locale } from "../../shared/contract";
-import type { NoticeKind } from "./types";
+import type { NoticeKind, NotificationPermissionDecision } from "./types";
+
+export const APPROVAL_SUMMARY_LIMIT = 100;
+export const APPROVAL_DECISIONS: readonly NotificationPermissionDecision[] = ["once", "deny"];
+export const APPROVAL_ACTIONS = {
+  zh: [
+    { type: "button", text: "本次允许" },
+    { type: "button", text: "拒绝" },
+  ],
+  "zh-TW": [
+    { type: "button", text: "本次允許" },
+    { type: "button", text: "拒絕" },
+  ],
+  en: [
+    { type: "button", text: "Allow once" },
+    { type: "button", text: "Deny" },
+  ],
+} satisfies Record<Locale, NotificationAction[]>;
 
 export const TASK_NOTICE_TITLES = {
   zh: { approval: "等待审批", plan: "等待确认计划", success: "任务已完成", failed: "任务失败" },

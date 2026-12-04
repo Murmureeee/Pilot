@@ -9,11 +9,10 @@ import {
   LoaderCircleIcon,
   PencilIcon,
   PinIcon,
-  PinOffIcon,
   ScrollTextIcon,
   Trash2Icon,
 } from "lucide-react";
-import type { JSX } from "react";
+import { useRef, type JSX, type PointerEvent } from "react";
 
 import {
   ContextMenu,
@@ -22,6 +21,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@renderer/components/ui/context-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import {
   SESSION_STATUS_LABELS,
   SIDEBAR_ROW_ACTIONS_CLASS,
@@ -29,17 +29,58 @@ import {
   SIDEBAR_ROW_TITLE_CLASS,
 } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
-import { relativeTime } from "@renderer/lib/relative-time";
 import type { SessionRowStatus } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
-import { LOCALE_DETAILS } from "@shared/constants";
 import type { SessionMeta } from "@shared/contract";
 
-const ROW_ACTION =
-  "hover:bg-foreground/10 hover:text-foreground text-muted-foreground rounded-sm p-1 transition-colors";
+function SessionTitle({ title, unread }: { title: string; unread?: boolean }): JSX.Element {
+  const animation = useRef<Animation>(null);
+  const text = useRef<HTMLSpanElement>(null);
 
-/** 状态位始终占位，标题才能在有无状态的行之间对齐。 */
-function SessionStatusMark({ status }: { status: SessionRowStatus | null }): JSX.Element {
+  const startScroll = (event: PointerEvent<HTMLSpanElement>): void => {
+    if (event.pointerType !== "mouse" || !text.current) return;
+    const viewport = event.currentTarget;
+    const overflow = text.current.scrollWidth - viewport.clientWidth;
+    if (overflow <= 1) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      viewport.title = title;
+      return;
+    }
+    viewport.dataset.scrolling = "";
+    animation.current?.cancel();
+    animation.current = text.current.animate(
+      [{ transform: "translateX(0)" }, { transform: `translateX(-${overflow}px)` }],
+      { delay: 260, duration: Math.max(450, Math.min(6000, overflow * 23)), fill: "both" },
+    );
+  };
+
+  return (
+    <span
+      data-session-title-viewport
+      className="group/title min-w-0 flex-1 overflow-hidden"
+      onPointerEnter={startScroll}
+      onPointerLeave={(event) => {
+        animation.current?.cancel();
+        animation.current = null;
+        delete event.currentTarget.dataset.scrolling;
+        event.currentTarget.removeAttribute("title");
+      }}
+    >
+      <span
+        ref={text}
+        data-session-title-text
+        className={cn(
+          "block truncate group-data-scrolling/title:w-max group-data-scrolling/title:overflow-visible",
+          unread && "font-medium",
+        )}
+      >
+        {title}
+      </span>
+    </span>
+  );
+}
+
+function SessionStatusMark({ status }: { status: SessionRowStatus }): JSX.Element {
   const locale = useLocale();
   const spinning = status === "running" || status === "stopping";
   return (
@@ -65,7 +106,8 @@ function SessionStatusMark({ status }: { status: SessionRowStatus | null }): JSX
               aria-hidden="true"
               className={cn(
                 "size-2 rounded-full",
-                (status === "approval" || status === "plan") && "bg-amber-500",
+                (status === "approval" || status === "question" || status === "plan") &&
+                  "bg-amber-500",
                 status === "failed" && "bg-destructive",
                 status === "interrupted" && "border border-muted-foreground",
                 status === "unread" && "bg-brand",
@@ -84,6 +126,7 @@ export function SessionRow({
   current,
   status,
   nested,
+  onPin,
   onRename,
   onPersona,
   onDelete,
@@ -92,11 +135,13 @@ export function SessionRow({
   current: boolean;
   status: SessionRowStatus | null;
   nested: boolean;
+  onPin(session: SessionMeta): void;
   onRename(session: SessionMeta): void;
   onPersona(session: SessionMeta): void;
   onDelete(session: SessionMeta): void;
 }): JSX.Element {
   const locale = useLocale();
+  const pinned = session.pinned && !session.archived;
   return (
     <ContextMenu key={session.id}>
       <ContextMenuTrigger
@@ -108,68 +153,35 @@ export function SessionRow({
               className={cn(SIDEBAR_ROW_TITLE_CLASS, nested && "pl-7")}
               data-session-id={session.id}
               aria-current={current ? "page" : undefined}
-              title={
-                session.title +
-                "\n" +
-                new Date(session.updatedAt).toLocaleString(LOCALE_DETAILS[locale].htmlLang)
-              }
             >
-              <SessionStatusMark status={status} />
-              <span className={cn("min-w-0 truncate", session.unread && "font-medium")}>
-                {session.title}
-              </span>
-              {session.pinned && !session.archived && (
-                <PinIcon
-                  className="size-3 shrink-0 text-muted-foreground"
-                  aria-label={t("置顶", locale)}
-                />
-              )}
-              {/* 只认键盘焦点：鼠标点开会话后焦点留在行上，不该一直把时间换成按钮。 */}
-              <span className="ms-auto shrink-0 text-xs text-muted-foreground group-hover:hidden group-has-[:focus-visible]:hidden">
-                {relativeTime(session.updatedAt, locale)}
-              </span>
+              {status && <SessionStatusMark status={status} />}
+              <SessionTitle title={session.title} unread={session.unread} />
             </button>
             <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
               {!session.archived && (
-                <button
-                  type="button"
-                  aria-label={session.pinned ? t("取消置顶", locale) : t("置顶聊天", locale)}
-                  title={session.pinned ? t("取消置顶", locale) : t("置顶聊天", locale)}
-                  onClick={() =>
-                    void useAgentStore.getState().setSessionPinned(session.id, !session.pinned)
-                  }
-                  className={ROW_ACTION}
+                <IconButton
+                  size="icon-xs"
+                  label={t(pinned ? "取消置顶" : "置顶聊天", locale)}
+                  onClick={() => onPin(session)}
+                  className="text-muted-foreground"
                 >
-                  {session.pinned ? (
-                    <PinOffIcon className="size-3.5" />
-                  ) : (
-                    <PinIcon className="size-3.5" />
-                  )}
-                </button>
+                  <PinIcon aria-hidden="true" className={pinned ? "fill-current" : undefined} />
+                </IconButton>
               )}
-              {session.archived ? (
-                <button
-                  type="button"
-                  aria-label={t("取消归档", locale)}
-                  title={t("取消归档", locale)}
-                  onClick={() =>
-                    void useAgentStore.getState().setSessionArchived(session.id, false)
-                  }
-                  className={ROW_ACTION}
-                >
-                  <ArchiveRestoreIcon className="size-3.5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label={t("归档聊天", locale)}
-                  title={t("归档聊天", locale)}
-                  onClick={() => void useAgentStore.getState().setSessionArchived(session.id, true)}
-                  className={ROW_ACTION}
-                >
-                  <ArchiveIcon className="size-3.5" />
-                </button>
-              )}
+              <IconButton
+                size="icon-xs"
+                label={t(session.archived ? "取消归档" : "归档聊天", locale)}
+                onClick={() =>
+                  void useAgentStore.getState().setSessionArchived(session.id, !session.archived)
+                }
+                className="text-muted-foreground"
+              >
+                {session.archived ? (
+                  <ArchiveRestoreIcon aria-hidden="true" />
+                ) : (
+                  <ArchiveIcon aria-hidden="true" />
+                )}
+              </IconButton>
             </div>
           </div>
         }
@@ -179,11 +191,7 @@ export function SessionRow({
           <PencilIcon className="size-4" /> {t("重命名", locale)}
         </ContextMenuItem>
         {!session.archived && (
-          <ContextMenuItem
-            onClick={() =>
-              void useAgentStore.getState().setSessionPinned(session.id, !session.pinned)
-            }
-          >
+          <ContextMenuItem onClick={() => onPin(session)}>
             <PinIcon className="size-4" />{" "}
             {session.pinned ? t("取消置顶", locale) : t("置顶", locale)}
           </ContextMenuItem>

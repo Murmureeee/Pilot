@@ -12,7 +12,7 @@ import {
   OPENAI_RESPONSES_MIN_TOKENS,
   THINKING_LEVELS,
 } from "../../shared/constants";
-import { hasSavedModel, isOpenAiProvider } from "../../shared/providers";
+import { hasSavedModel, isHttpProviderBaseUrl, isOpenAiProvider } from "../../shared/providers";
 import { selectThinkingLevel } from "../../shared/thinking";
 import { automaticModelCapabilities } from "../agent-host/model-capabilities";
 import { SETTINGS_FILE_NAME, SETTINGS_FORMAT_VERSION, SETTINGS_SAVE_BLOCKED } from "../constants";
@@ -133,6 +133,15 @@ export async function prepareSettingsChange(
   const credential = change.kind === "save-provider" ? change.provider.apiKey : undefined;
   const apiKey = credential ? await encryptSecret(credential) : undefined;
   return (current) => {
+    if (change.kind === "activate-provider") {
+      const provider = current.providers.find(({ id }) => id === change.providerId);
+      if (
+        !provider?.modelId ||
+        !getProviderModels(provider).some(({ id }) => id === provider.modelId)
+      )
+        throw new Error("当前提供方需要至少一个模型。");
+      return { ...current, activeProviderId: provider.id };
+    }
     let providers = current.providers.map(({ apiKey: _storedKey, ...provider }) => provider);
     let activeProviderId = current.activeProviderId;
     if (change.kind === "save-provider") {
@@ -173,7 +182,8 @@ function mergeSettingsInput(current: Settings, input: SettingsInput): Settings {
         : normalizeWorkingDirectory(input.workingDirectory);
   const merged: ProviderConfig[] = input.providers.map((p) => {
     const prev = current.providers.find((x) => x.id === p.id);
-    const sameConnection = prev?.kind === p.kind && prev.baseUrl?.trim() === p.baseUrl?.trim();
+    const baseUrl = p.baseUrl?.trim() || undefined;
+    const sameConnection = prev?.kind === p.kind && (prev.baseUrl?.trim() || undefined) === baseUrl;
     const preserved = sameConnection && prev ? getProviderModels(prev) : [];
     const models = normalizeModelCatalog(p.models ?? [...preserved, { id: p.modelId }]);
     const modelId = models.find(({ id }) => id === p.modelId.trim())?.id ?? models[0]?.id ?? "";
@@ -181,7 +191,7 @@ function mergeSettingsInput(current: Settings, input: SettingsInput): Settings {
       id: p.id,
       kind: p.kind,
       name: p.name,
-      baseUrl: p.baseUrl,
+      baseUrl,
       modelId,
       models,
       apiKey: p.apiKey ?? (sameConnection ? prev?.apiKey : undefined),
@@ -310,6 +320,9 @@ export function validateSettingsInput(input: SettingsInput): string | undefined 
     }
     if (isOpenAiProvider(p.kind) && !p.baseUrl?.trim()) {
       return "OpenAI 端点必须提供 baseUrl";
+    }
+    if (p.baseUrl?.trim() && !isHttpProviderBaseUrl(p.baseUrl)) {
+      return "请输入 HTTP 或 HTTPS 地址。";
     }
     if (
       p.kind === "openai-responses" &&

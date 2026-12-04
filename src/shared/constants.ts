@@ -24,6 +24,8 @@ export const HOOK_COMMAND_LIMIT = 4000;
 export const HOOK_TRACE_TOOL = "pilot_hook";
 export const TURN_HOOK_TRACE_TOOL = "pilot_turn_hook";
 
+export const ASK_QUESTION_TOOL_NAME = "ask_question";
+export const QUESTION_RESPONSE_MAX_LENGTH = 2_000;
 export const RUN_SUBTASK_TOOL_NAME = "run_subtask";
 export const MEMORY_TEXT_LIMIT = 12_000;
 export const VERIFICATION_COMMAND_LIMIT = 4_096;
@@ -36,6 +38,14 @@ export const MENTION_CONTEXT_HEADING =
 export const DEFAULT_THINKING_LEVEL = "medium";
 export const OPENAI_RESPONSES_MIN_TOKENS = 16;
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export const GEMINI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high"] as const;
+export const PROVIDER_KINDS = [
+  "openai-compatible",
+  "openai-responses",
+  "anthropic",
+  "gemini",
+  "faux",
+] as const;
 export const LOG_LEVELS = ["off", "error", "warn", "info", "debug"] as const;
 export const DEFAULT_LOG_LEVEL = "info";
 export const DEFAULT_EXTERNAL_EDITOR = { kind: "vscode" } as const;
@@ -58,6 +68,7 @@ export const DIAGNOSTIC_EVENTS = {
     "show-project-entry-error",
     "task-notification-show",
     "task-notification-open",
+    "task-notification-respond",
     "task-notification-unread",
   ],
   renderer: [

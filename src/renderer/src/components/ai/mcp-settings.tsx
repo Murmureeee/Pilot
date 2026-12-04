@@ -7,7 +7,7 @@ import {
   ExternalImportResult,
 } from "@renderer/components/ai/external-import-dialog";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
-import { ResourceRow } from "@renderer/components/ai/resource-row";
+import { InstalledExtensionList, ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -25,6 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import {
   Select,
@@ -367,7 +368,7 @@ export function McpSettings({
             </Button>
           </div>
           <ExternalImportResult report={report} locale={locale} />
-          <div className="settings-list" aria-busy={busy}>
+          <div aria-busy={busy}>
             {servers.length === 0 && busy && (
               <p role="status" className="py-4 text-sm text-muted-foreground">
                 {t("正在读取 MCP 状态…", locale)}
@@ -380,7 +381,7 @@ export function McpSettings({
               />
             )}
             {servers.length > 0 && (
-              <ul>
+              <InstalledExtensionList>
                 {servers.map((server) => (
                   <ResourceRow
                     key={server.id}
@@ -389,9 +390,17 @@ export function McpSettings({
                     tabIndex={server.id === focusId ? -1 : undefined}
                     aria-label={server.name}
                     className="focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    variant="installed"
                     icon={<CableIcon />}
                     name={server.name}
                     description={server.transport.type === "stdio" ? "stdio" : "Streamable HTTP"}
+                    detail={
+                      server.transport.type === "http" ? (
+                        <bdi>{URL.parse(server.transport.url)?.host || t("本机", locale)}</bdi>
+                      ) : (
+                        t("本机", locale)
+                      )
+                    }
                     status={
                       <>
                         {server.status === "connected" &&
@@ -438,17 +447,13 @@ export function McpSettings({
                             }
                           />
                           <DropdownMenu>
-                            <DropdownMenuTrigger
-                              disabled={busy}
-                              render={
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t("{0} 的操作", locale, [server.name])}
-                                />
-                              }
-                            >
-                              <EllipsisIcon aria-hidden="true" />
+                            <DropdownMenuTrigger asChild>
+                              <IconButton
+                                disabled={busy}
+                                label={t("{0} 的操作", locale, [server.name])}
+                              >
+                                <EllipsisIcon aria-hidden="true" />
+                              </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuGroup>
@@ -485,7 +490,7 @@ export function McpSettings({
                     )}
                   </ResourceRow>
                 ))}
-              </ul>
+              </InstalledExtensionList>
             )}
           </div>
           {composerId && <ProjectConfigSettingsSection composerId={composerId} section="mcp" />}

@@ -1,5 +1,5 @@
 // @env browser
-import { useState, type JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { Textarea } from "@renderer/components/ui/textarea";
@@ -31,8 +31,16 @@ export function PersonalizationSettings({
   const savePersona = useAgentStore((s) => s.savePersona);
   const [draft, setDraft] = useState(savedInstructions);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const hasChanges = draft !== savedInstructions;
+
+  const change = (value: string): void => {
+    setDraft(value);
+    setSaved(false);
+    setError(null);
+  };
 
   const save = async (): Promise<void> => {
     setSaving(true);
@@ -40,6 +48,7 @@ export function PersonalizationSettings({
     try {
       await savePersona(draft.trim());
       setDraft(draft.trim());
+      setSaved(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -62,27 +71,37 @@ export function PersonalizationSettings({
           </p>
         </div>
         <Textarea
+          ref={field}
           id="custom-instructions"
           aria-describedby="custom-instructions-help"
           className="min-h-40 rounded-2xl bg-card px-4 py-3 leading-6"
           value={draft}
           disabled={saving}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => change(event.currentTarget.value)}
           rows={8}
         />
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {saved && (
+            <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
+          )}
           <Button
             variant="ghost"
             size="sm"
             disabled={saving || !hasChanges}
             onClick={() => {
-              setDraft(savedInstructions);
-              setError(null);
+              field.current?.focus({ preventScroll: true });
+              change(savedInstructions);
             }}
           >
             {t("撤销修改", locale)}
           </Button>
-          <Button size="sm" disabled={saving || !hasChanges} onClick={() => void save()}>
+          <Button
+            size="sm"
+            disabled={saving || !hasChanges}
+            focusableWhenDisabled={saving || saved}
+            className="aria-disabled:opacity-50"
+            onClick={() => void save()}
+          >
             {t(saving ? "保存中…" : "保存", locale)}
           </Button>
         </div>

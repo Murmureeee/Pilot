@@ -6,6 +6,7 @@ import type {
   FailedRun,
   InterruptedRun,
   PermissionRequest,
+  QuestionRequest,
   SessionMeta,
   UsageTotals,
   UiAgentEvent,
@@ -33,6 +34,7 @@ export interface AgentUiState {
   recentProjects: string[];
   pendingPermissions: PermissionRequest[];
   pendingProjectTrust: ProjectTrustRequest | null;
+  pendingQuestion: QuestionRequest | null;
 }
 
 export function initialAgentUiState(): AgentUiState {
@@ -53,6 +55,7 @@ export function initialAgentUiState(): AgentUiState {
     recentProjects: [],
     pendingPermissions: [],
     pendingProjectTrust: null,
+    pendingQuestion: null,
   };
 }
 
@@ -98,7 +101,7 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
       };
     }
     if (event.type === "status") {
-      const { approvalKind: _approvalKind, ...run } = active;
+      const { approvalKind: _approvalKind, questionRequestId: _questionRequestId, ...run } = active;
       const approvalKind = event.status === "waiting_approval" ? event.approvalKind : undefined;
       return {
         ...state,
@@ -109,6 +112,7 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
                 ...run,
                 status: event.status,
                 ...(approvalKind && { approvalKind }),
+                ...(event.questionRequestId && { questionRequestId: event.questionRequestId }),
               }),
         workspaceRunIds:
           event.status === "idle" && state.workspaceRunIds.includes(active.runId)
@@ -123,6 +127,11 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
                 event.status === "waiting_approval" ? state.pendingPermissions : [],
               pendingProjectTrust:
                 event.status === "waiting_approval" ? state.pendingProjectTrust : null,
+              pendingQuestion:
+                approvalKind === "question" &&
+                event.questionRequestId === state.pendingQuestion?.requestId
+                  ? state.pendingQuestion
+                  : null,
               steerCount: event.status === "idle" ? 0 : state.steerCount,
             }
           : {}),
@@ -169,6 +178,14 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
           ({ requestId }) => requestId !== event.requestId,
         ),
       };
+    case "question_request": {
+      const { run: _run, ...request } = event;
+      return { ...state, pendingQuestion: request };
+    }
+    case "question_resolved":
+      return state.pendingQuestion?.requestId === event.requestId
+        ? { ...state, pendingQuestion: null }
+        : state;
     case "project_trust_request": {
       const { run: _run, ...request } = event;
       return { ...state, pendingProjectTrust: request };

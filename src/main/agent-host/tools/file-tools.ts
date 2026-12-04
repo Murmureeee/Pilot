@@ -8,10 +8,8 @@ import { int, bool, obj, opt, str } from "@earendil-works/pi-schema";
 
 import { readFileSnapshot, recordFileChange, textSnapshot } from "../../workspace/file-changes";
 import { TOOL_LABELS } from "./constants";
-import { truncate } from "./output";
+import { readTextPage } from "./read-text-page";
 import type { FileEdit, ResolveToolPath } from "./types";
-
-const MAX_READ_BYTES = 2 * 1024 * 1024;
 
 const readFileParams = obj({
   path: str({ description: "要读取的文件路径（绝对路径或相对于当前目录）" }),
@@ -25,34 +23,24 @@ export function createReadFileTool(resolvePath: ResolveToolPath): AgentTool<type
     label: TOOL_LABELS.read_file,
     description: "读取一个文本文件的内容（UTF-8）。大文件可用 offset/limit 按行分段。",
     parameters: readFileParams,
-    execute: async (_id, params): Promise<AgentToolResult> => {
+    execute: async (_id, params, signal): Promise<AgentToolResult> => {
+      signal?.throwIfAborted();
+      const { offset = 1, limit } = params;
+      if (!Number.isSafeInteger(offset) || offset < 1)
+        throw new Error("offset 必须是从 1 开始的整数");
+      if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1))
+        throw new Error("limit 必须是正整数");
       const abs = resolvePath(params.path);
       const stat = statSync(abs);
       if (stat.isDirectory()) throw new Error(`路径是目录而非文件: ${abs}`);
-      if (stat.size > MAX_READ_BYTES) {
-        throw new Error(
-          `文件过大（${stat.size} 字节 > ${MAX_READ_BYTES}），请用 offset/limit 分段读取`,
-        );
-      }
-      const raw = readFileSync(abs, "utf-8").replace(/\r(?!\n)/gu, "\n");
-      const lines = raw.split("\n");
-      const start = Math.max(0, (params.offset ?? 1) - 1);
-      const end = params.limit ? start + params.limit : lines.length;
-      const selected = lines.slice(start, end);
-      const text = selected.join("\n");
-      const visible = text.slice(0, MAX_READ_BYTES);
-      const lastLine = raw.endsWith("\n") || !raw ? lines.length - 1 : lines.length;
-      const visibleLines =
-        text.length > MAX_READ_BYTES
-          ? visible.split("\n").length - Number(visible.endsWith("\n"))
-          : selected.length;
-      const endLine = Math.min(start + visibleLines, lastLine);
+      if (!stat.isFile()) throw new Error(`路径不是普通文件: ${abs}`);
+      const { text, endLine } = await readTextPage(abs, offset, limit, signal);
       return {
-        content: [{ type: "text", text: truncate(text, MAX_READ_BYTES) }],
+        content: [{ type: "text", text }],
         details:
-          endLine > start
-            ? { pilotFileRanges: [{ path: abs, startLine: start + 1, endLine }] }
-            : {},
+          endLine === undefined
+            ? {}
+            : { pilotFileRanges: [{ path: abs, startLine: offset, endLine }] },
       };
     },
   };

@@ -6,6 +6,7 @@ import type {
   IMAGE_ATTACHMENT_MIME_TYPES,
   DIAGNOSTIC_EVENTS,
   LOG_LEVELS,
+  PROVIDER_KINDS,
   SUPPORTED_LOCALES,
   THINKING_LEVELS,
 } from "./constants";
@@ -170,6 +171,7 @@ export const IPC = {
   settingsMcpOAuthSignOut: "settings:mcp-oauth-sign-out",
   settingsMcpRemove: "settings:mcp-remove",
   toolPermissionRespond: "tool:permission-respond",
+  toolQuestionRespond: "tool:question-respond",
   toolProjectTrustRespond: "tool:project-trust-respond",
 } as const;
 
@@ -429,6 +431,7 @@ export interface UiMessage {
   parts: UiPart[];
   streaming?: boolean;
   timing?: AssistantTiming;
+  taskId?: string;
 }
 
 export interface TranscriptLocation {
@@ -467,7 +470,8 @@ export type RunBlocker = { kind: "workspace"; run: RunRef } | { kind: "capacity"
 export interface ActiveRun extends RunRef {
   planning?: true;
   status: Exclude<AgentStatus, "idle">;
-  approvalKind?: "project_trust";
+  approvalKind?: "project_trust" | "question";
+  questionRequestId?: string;
   workingDirectory: string | null;
   retry?: ModelRetryProgress;
   modelCapabilities?: ModelCapabilities;
@@ -547,6 +551,19 @@ export interface PermissionRequest {
   rule?: ToolRule;
 }
 
+export interface QuestionRequest {
+  type: "question_request";
+  requestId: string;
+  callId: string;
+  question: string;
+  options: { id: string; label: string }[];
+}
+
+export type QuestionResponse =
+  | { kind: "option"; optionId: string }
+  | { kind: "text"; text: string }
+  | { kind: "skip" };
+
 export type UsageTotals = {
   input: number;
   output: number;
@@ -559,6 +576,7 @@ export type AgentRunEvent =
       type: "status";
       status: AgentStatus;
       approvalKind?: ActiveRun["approvalKind"];
+      questionRequestId?: string;
       result?: Exclude<SessionRunResult, "interrupted">;
       interruptedRun?: InterruptedRun;
       failedRun?: FailedRun;
@@ -602,6 +620,8 @@ export type AgentRunEvent =
   | { type: "permission_resolved"; requestId: string; callId: string; approval: ToolApproval }
   | ProjectTrustRequest
   | { type: "project_trust_resolved"; requestId: string }
+  | QuestionRequest
+  | { type: "question_resolved"; requestId: string }
   | { type: "error"; message: string };
 
 export type SessionNavigation = "record" | "reset" | "reveal";
@@ -1038,7 +1058,7 @@ export interface StartVerification {
   projectRevision?: string;
 }
 
-export type ProviderKind = "anthropic" | "openai-compatible" | "openai-responses" | "faux";
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
 /** 确认模式使用授权规则，完全访问放行常规操作，只读模式阻止写入与命令。危险命令始终需要单次确认。 */
 export type ApprovalMode = (typeof EXECUTION_APPROVAL_MODES)[number];
@@ -1058,9 +1078,11 @@ export interface SkillMeta {
 
 export interface ModelCapabilities {
   contextWindow: number;
+  contextWindowSource?: "provider" | "catalog" | "estimated" | "override";
   maxTokens: number;
   supportsImages: boolean;
   supportsThinking: boolean;
+  thinkingLevels?: ThinkingLevel[];
 }
 
 /** USD per million tokens. */
@@ -1076,6 +1098,8 @@ export interface ModelCatalogEntry extends Partial<ModelCapabilities> {
   name: string;
   cost?: Partial<ModelPricing>;
   overrides?: Partial<ModelCapabilities>;
+  thinkingEffortMap?: Partial<Record<ThinkingLevel, string>>;
+  anthropicThinkingMode?: "adaptive" | "budget";
 }
 
 export interface PublicModelCatalogEntry extends ModelCatalogEntry {
@@ -1182,6 +1206,7 @@ export interface SettingsInput {
 export type SettingsChange =
   | { kind: "preferences"; values: Omit<SettingsInput, "providers" | "activeProviderId"> }
   | { kind: "save-provider"; provider: ProviderInput; makeDefault?: boolean }
+  | { kind: "activate-provider"; providerId: string }
   | { kind: "remove-provider"; providerId: string };
 
 export interface Snapshot {
@@ -1202,6 +1227,7 @@ export interface Snapshot {
   failedRun: FailedRun | null;
   pendingPermissions: PermissionRequest[];
   pendingProjectTrust: ProjectTrustRequest | null;
+  pendingQuestion?: QuestionRequest | null;
   error: string | null;
   settings: PublicSettings;
   sessionStorageUpgrade?: StorageUpgrade;

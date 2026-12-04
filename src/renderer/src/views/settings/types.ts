@@ -7,7 +7,6 @@ import type {
   PromptTemplate,
   ProviderInput,
   ProviderKind,
-  SettingsInput,
 } from "@shared/contract";
 
 export type PromptTemplateChange =
@@ -35,14 +34,16 @@ export type ModelCatalogState =
   | { state: "error"; error: string };
 
 export interface ModelCatalogDialogProps {
+  open: boolean;
   catalog: ModelCatalogState;
+  trigger: RefObject<HTMLButtonElement | null>;
   savedModels: readonly DraftModel[];
   onApply(models: DraftModel[]): void;
   onClose(): void;
+  onClosed(): void;
 }
 
 export interface ProviderEditorProps {
-  heading: RefObject<HTMLHeadingElement | null>;
   draft: DraftProvider;
   active: boolean;
   toInput(draft: DraftProvider): ProviderInput;
@@ -56,8 +57,3 @@ export interface ProviderEditorState {
   draft: DraftProvider;
   makeDefault: boolean;
 }
-
-export type ModelPreferencesDraft = Pick<
-  SettingsInput,
-  "thinkingLevels" | "auxiliaryModel" | "subtaskModel"
->;
