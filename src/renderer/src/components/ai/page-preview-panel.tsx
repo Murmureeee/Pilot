@@ -39,6 +39,7 @@ export function PagePreviewPanel({
   const [loadError, setLoadError] = useState("");
   const [reportError, setReportError] = useState("");
   const [messages, setMessages] = useState(false);
+  const restoringActionsFocus = useRef(false);
   const view = useRef<WebviewTag>(null);
   const bindView = useCallback(
     (element: HTMLElement | null): (() => void) | undefined => {
@@ -225,11 +226,25 @@ export function PagePreviewPanel({
             {messages && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild disabled={sending || !canEdit}>
-                  <IconButton label={t("更多操作", locale)}>
+                  <IconButton
+                    label={t("更多操作", locale)}
+                    onFocus={(event) => {
+                      if (restoringActionsFocus.current) event.preventDefault();
+                    }}
+                  >
                     <EllipsisIcon aria-hidden="true" />
                   </IconButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent
+                  align="end"
+                  onCloseAutoFocus={() => {
+                    // Keep the next Escape available to close the preview after focus returns.
+                    restoringActionsFocus.current = true;
+                    queueMicrotask(() => {
+                      restoringActionsFocus.current = false;
+                    });
+                  }}
+                >
                   <DropdownMenuItem onClick={() => void append(false)}>
                     <TerminalIcon aria-hidden="true" />
                     {t("将控制台错误加入草稿", locale)}
