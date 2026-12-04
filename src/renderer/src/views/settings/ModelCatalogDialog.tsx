@@ -135,6 +135,13 @@ export function ModelCatalogDialog({
                       {model.name !== model.id && (
                         <span className="truncate text-xs text-muted-foreground">{model.id}</span>
                       )}
+                      {model.contextWindow !== undefined && (
+                        <span className="text-xs text-muted-foreground">
+                          {t("目录上下文 {0} tokens", locale, [
+                            model.contextWindow.toLocaleString(locale),
+                          ])}
+                        </span>
+                      )}
                     </span>
                     {checked && <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
                   </label>

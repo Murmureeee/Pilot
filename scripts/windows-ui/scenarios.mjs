@@ -133,7 +133,7 @@ async function openSettings(page, locale, section) {
 
 export async function verifyFirstRun(page, window, app, model, project) {
   await resize(page, window, wide);
-  await openSettings(page, locales[0], "模型与提供方");
+  await openSettings(page, locales[0], "供应商");
   const row = page.locator('[data-provider-row="faux-default"]');
   const edit = button(row, "编辑…");
   await edit.press("Enter");
@@ -311,6 +311,23 @@ export async function verifyApprovals(page, window, model, project) {
 export async function verifySettings(page) {
   await page.keyboard.press("Control+,");
   const search = page.getByRole("searchbox", { name: "搜索设置" });
+  await search.fill("可用思考强度");
+  await search.press("Enter");
+  await page.getByRole("heading", { name: "常规", exact: true }).and(page.locator(":focus")).waitFor();
+  const thinking = page.locator("[data-thinking-level-settings]");
+  const levels = button(thinking, "可用思考强度");
+  await levels.press("Enter");
+  await page.getByRole("menuitemcheckbox", { name: "最高", exact: true, checked: true }).press("Enter");
+  await page.keyboard.press("Escape");
+  await levels.and(page.locator(":focus")).waitFor();
+  await button(thinking, "保存").press("Enter");
+  await button(thinking, "已保存").and(page.locator(":focus")).waitFor();
+  assert.ok(!(await page.evaluate(() => window.pi.settingsGet())).thinkingLevels.includes("max"));
+  await levels.press("Enter");
+  await page.getByRole("menuitem", { name: "恢复默认", exact: true }).press("Enter");
+  await button(thinking, "保存").press("Enter");
+  await button(thinking, "已保存").waitFor();
+  assert.ok((await page.evaluate(() => window.pi.settingsGet())).thinkingLevels.includes("max"));
   await search.fill("自定义指令");
   await search.press("Enter");
   await page.getByRole("heading", { name: "个性化", exact: true }).waitFor();
@@ -744,7 +761,7 @@ export async function verifyBackupRestored(page, app, fixture, keepKeys) {
   const { source, destination, id, oldId, plugin, skill } = fixture;
   const profile = keepKeys ? source : destination;
   const result = page.getByRole("dialog", { name: "已恢复数据备份" });
-  await result.getByText("请在「模型与提供方」重新填写 " + (keepKeys ? 1 : 3) + " 项失效密钥。").waitFor();
+  await result.getByText("请在「供应商」重新填写 " + (keepKeys ? 1 : 3) + " 项失效密钥。").waitFor();
   await result.getByText("请在「MCP 服务」重新填写凭据或登录（1 项）。").waitFor();
   await button(result, "知道了").click();
   await result.waitFor({ state: "hidden" });
@@ -3834,16 +3851,23 @@ export async function verifyRestoredExternalEditor(page, fixture) {
   await page.keyboard.press("Control+l");
 }
 
-async function chooseUtilityModel(page, option) {
-  await openSettings(page, locales[1], "Models & providers");
-  await page.getByRole("tab", { name: "Model preferences", exact: true }).press("Enter");
-  const trigger = button(page, "Auxiliary model");
+async function chooseUtilityModel(page, option, role = "Auxiliary model") {
+  await openSettings(page, locales[1], "Providers");
+  const trigger = button(page.locator('[data-provider-row="aux-model-fixture"]'), "Model roles…");
   await trigger.press("Enter");
-  const item = page.getByRole("menuitemradio", { name: option });
+  const dialog = page.getByRole("dialog", { name: "Model roles for Utility provider", exact: true });
+  const search = dialog.getByRole("textbox", { name: "Search models", exact: true });
+  await search.and(page.locator(":focus")).waitFor();
+  if (role !== "Auxiliary model") await button(dialog, role).press("Enter");
+  await search.fill("vision");
+  await dialog.getByText("No matching models", { exact: true }).waitFor();
+  await search.fill("utility");
+  const item = button(dialog, option);
   await item.press("Enter");
+  await button(dialog, "Save").press("Enter");
+  await dialog.getByText("Saved", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
   await trigger.and(page.locator(":focus")).waitFor();
-  await button(page.getByRole("main"), "Save").press("Enter");
-  await page.getByRole("main").getByText("Saved", { exact: true }).waitFor();
   await page.keyboard.press("Control+l");
   await editor(page).and(page.locator(":focus")).waitFor();
 }
@@ -3882,6 +3906,14 @@ export async function verifyAuxiliaryModels(page, window, model) {
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await editor(page).waitFor();
   await chooseUtilityModel(page, /Small utility model/);
+  await chooseUtilityModel(page, /Small utility model/, "Subagent model");
+  const assignments = await page.evaluate(() => window.pi.settingsGet());
+  assert.deepEqual(assignments.auxiliaryModel, { providerId: "aux-model-fixture", modelId: model.utilityModelId });
+  assert.deepEqual(assignments.subtaskModel, assignments.auxiliaryModel);
+  await chooseUtilityModel(page, "Follow current conversation", "Subagent model");
+  const reset = await page.evaluate(() => window.pi.settingsGet());
+  assert.equal(reset.subtaskModel, null);
+  assert.deepEqual(reset.auxiliaryModel, assignments.auxiliaryModel);
 
   let locale = en;
   for (const [size, zoom] of [[wide, 1], [narrow, 1], [narrow, 1.5]]) {
@@ -3890,15 +3922,19 @@ export async function verifyAuxiliaryModels(page, window, model) {
       for (const theme of ["light", "dark"]) {
         await selectAppearance(page, locale, next, theme);
         locale = next;
-        await openSettings(page, locale, locale === en ? "Models & providers" : "模型与提供方");
-        await page.getByRole("tab", { name: locale === en ? "Model preferences" : "模型偏好", exact: true }).press("Enter");
-        const trigger = button(page, locale === en ? "Auxiliary model" : "辅助模型");
+        await openSettings(page, locale, locale === en ? "Providers" : "供应商");
+        const trigger = button(
+          page.locator('[data-provider-row="aux-model-fixture"]'),
+          locale === en ? "Model roles…" : "模型用途…",
+        );
         await trigger.scrollIntoViewIfNeeded();
         await assertFits(trigger);
         await trigger.press("Enter");
-        const selected = page.getByRole("menuitemradio", { checked: true, name: /Small utility model/ });
+        const dialog = page.getByRole("dialog", { name: /Utility provider/ });
+        const selected = dialog.getByRole("button", { pressed: true, name: /Small utility model/ });
+        await selected.scrollIntoViewIfNeeded();
         await assertFits(selected);
-        await selected.getByText("Utility provider", { exact: true }).waitFor();
+        await dialog.getByText("Utility provider", { exact: true }).waitFor();
         await page.keyboard.press("Escape");
         await trigger.and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Control+l");

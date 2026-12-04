@@ -1,5 +1,5 @@
 // @env browser
-import { BotIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { BotIcon, CheckIcon, PlusIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { ListEmpty } from "@renderer/components/ai/list-empty";
@@ -13,28 +13,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@renderer/components/ui/dropdown-menu";
-import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
 import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
-import { levelLabel } from "@renderer/lib/thinking-level";
 import { useAgentStore } from "@renderer/stores/agent";
-import { THINKING_LEVELS } from "@shared/constants";
 import type { ProviderInput, PublicSettings } from "@shared/contract";
-import { hasSavedModel, isOpenAiProvider, modelCatalogInput } from "@shared/providers";
+import { isOpenAiProvider, modelCatalogInput } from "@shared/providers";
 
-import { AuxiliaryModelSetting } from "./AuxiliaryModelSetting";
 import { ProviderEditor } from "./ProviderEditor";
-import { SettingsGroup } from "./SettingsGroup";
-import type { DraftProvider, ModelPreferencesDraft, ProviderEditorState } from "./types";
+import { ProviderModelRoles } from "./ProviderModelRoles";
+import type { DraftProvider, ProviderEditorState } from "./types";
 
 function toProviderInput(draft: DraftProvider): ProviderInput {
   return {
@@ -55,7 +42,6 @@ function toDraft(provider: PublicSettings["providers"][number]): DraftProvider {
 export function ProviderSettings({ settings }: { settings: PublicSettings }): JSX.Element {
   const locale = useLocale();
   const saveSettings = useAgentStore((state) => state.saveSettings);
-  const [tab, setTab] = useState("providers");
   const [editing, setEditing] = useState<ProviderEditorState | null>(null);
   const [confirm, setConfirm] = useState<"back" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -159,89 +145,91 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
 
   return (
     <>
-      <Tabs value={tab} onValueChange={setTab} className="grid min-w-0 gap-5">
-        <TabsList aria-label={t("模型与提供方", locale)}>
-          <TabsTrigger value="providers" disabled={busy}>
-            {t("提供方管理", locale)}
-          </TabsTrigger>
-          <TabsTrigger value="preferences" disabled={busy}>
-            {t("模型偏好", locale)}
-          </TabsTrigger>
-        </TabsList>
-        <TabsPanel value="providers" className="min-w-0">
-          <div className="grid min-w-0 gap-3">
-            <div className="flex justify-end">
-              <Button
-                ref={addButton}
-                size="sm"
-                onClick={(event) => open(undefined, event.currentTarget)}
-              >
-                <PlusIcon data-icon="inline-start" /> {t("添加提供方", locale)}
-              </Button>
-            </div>
-            {settings.providers.length === 0 ? (
-              <ListEmpty
-                title={t("尚未配置 Provider", locale)}
-                description={t("添加提供方后可配置模型。", locale)}
-              />
-            ) : (
-              <InstalledExtensionList>
-                {settings.providers.map((provider) => {
-                  const active = provider.id === settings.activeProviderId;
-                  const host = provider.baseUrl && URL.parse(provider.baseUrl)?.host;
-                  return (
-                    <ResourceRow
-                      key={provider.id}
-                      variant="installed"
-                      data-provider-row={provider.id}
-                      icon={<BotIcon />}
-                      name={displayProviderName(provider, locale) || provider.id}
-                      description={
-                        <span className="flex flex-wrap gap-x-2">
-                          <span>{t(PROVIDER_KIND_LABELS[provider.kind], locale)}</span>
-                          {host && <bdi>{host}</bdi>}
-                        </span>
-                      }
-                      detail={t("共有 {0} 个模型", locale, [provider.models.length])}
-                      actions={
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-disabled={active || undefined}
-                            disabled={busy || !provider.models.length}
-                            focusableWhenDisabled
-                            onClick={() => void activate(provider.id)}
-                          >
-                            {active && <CheckIcon data-icon="inline-start" aria-hidden="true" />}
-                            {t(active ? "当前提供方" : "设为当前提供方", locale)}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={(event) => open(provider, event.currentTarget)}
-                          >
-                            {t("编辑…", locale)}
-                          </Button>
-                        </>
-                      }
-                    />
-                  );
-                })}
-              </InstalledExtensionList>
-            )}
-            {error && !editing && (
-              <p role="alert" className="text-sm wrap-anywhere text-destructive">
-                {localizeError(error, locale)}
-              </p>
-            )}
-          </div>
-        </TabsPanel>
-        <TabsPanel value="preferences" keepMounted className="min-w-0">
-          <ModelPreferences settings={settings} />
-        </TabsPanel>
-      </Tabs>
+      <div className="grid min-w-0 gap-3">
+        <div className="flex justify-end">
+          <Button
+            ref={addButton}
+            size="sm"
+            onClick={(event) => open(undefined, event.currentTarget)}
+          >
+            <PlusIcon data-icon="inline-start" /> {t("添加提供方", locale)}
+          </Button>
+        </div>
+        {settings.providers.length === 0 ? (
+          <ListEmpty
+            title={t("尚未配置 Provider", locale)}
+            description={t("添加提供方后可配置模型。", locale)}
+          />
+        ) : (
+          <InstalledExtensionList>
+            {settings.providers.map((provider) => {
+              const active = provider.id === settings.activeProviderId;
+              const host = provider.baseUrl && URL.parse(provider.baseUrl)?.host;
+              return (
+                <ResourceRow
+                  key={provider.id}
+                  variant="installed"
+                  data-provider-row={provider.id}
+                  icon={<BotIcon />}
+                  name={displayProviderName(provider, locale) || provider.id}
+                  description={
+                    <span className="flex flex-wrap gap-x-2">
+                      <span>{t(PROVIDER_KIND_LABELS[provider.kind], locale)}</span>
+                      {host && <bdi>{host}</bdi>}
+                    </span>
+                  }
+                  detail={
+                    <>
+                      <p>{t("共有 {0} 个模型", locale, [provider.models.length])}</p>
+                      {settings.auxiliaryModel?.providerId === provider.id && (
+                        <p className="mt-0.5 wrap-anywhere">
+                          <span className="block">{t("辅助模型", locale)}</span>
+                          <bdi>{settings.auxiliaryModel.modelId}</bdi>
+                        </p>
+                      )}
+                      {settings.subtaskModel?.providerId === provider.id && (
+                        <p className="mt-0.5 wrap-anywhere">
+                          <span className="block">{t("子代理模型", locale)}</span>
+                          <bdi>{settings.subtaskModel.modelId}</bdi>
+                        </p>
+                      )}
+                    </>
+                  }
+                  actions={
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-disabled={active || undefined}
+                        disabled={busy || !provider.models.length}
+                        focusableWhenDisabled
+                        onClick={() => void activate(provider.id)}
+                      >
+                        {active && <CheckIcon data-icon="inline-start" aria-hidden="true" />}
+                        {t(active ? "当前提供方" : "设为当前提供方", locale)}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={(event) => open(provider, event.currentTarget)}
+                      >
+                        {t("编辑…", locale)}
+                      </Button>
+                      <ProviderModelRoles provider={provider} settings={settings} disabled={busy} />
+                    </>
+                  }
+                />
+              );
+            })}
+          </InstalledExtensionList>
+        )}
+        {error && !editing && (
+          <p role="alert" className="text-sm wrap-anywhere text-destructive">
+            {localizeError(error, locale)}
+          </p>
+        )}
+      </div>
       <Dialog
         open={Boolean(editing)}
         onOpenChange={(nextOpen, details) => {
@@ -375,128 +363,5 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
         )}
       </Dialog>
     </>
-  );
-}
-
-function ModelPreferences({ settings }: { settings: PublicSettings }): JSX.Element {
-  const locale = useLocale();
-  const saveSettings = useAgentStore((state) => state.saveSettings);
-  const [draft, setDraft] = useState<ModelPreferencesDraft>({});
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const levels = draft.thinkingLevels ?? settings.thinkingLevels;
-  const auxiliary =
-    draft.auxiliaryModel === undefined ? settings.auxiliaryModel : draft.auxiliaryModel;
-  const subtask = draft.subtaskModel === undefined ? settings.subtaskModel : draft.subtaskModel;
-  const modelChanged = (
-    left: ModelPreferencesDraft["subtaskModel"],
-    right: ModelPreferencesDraft["subtaskModel"],
-  ): boolean => left?.providerId !== right?.providerId || left?.modelId !== right?.modelId;
-  const values: ModelPreferencesDraft = {};
-  if (JSON.stringify(levels) !== JSON.stringify(settings.thinkingLevels))
-    values.thinkingLevels = levels;
-  if (modelChanged(auxiliary, settings.auxiliaryModel)) values.auxiliaryModel = auxiliary;
-  if (modelChanged(subtask, settings.subtaskModel)) values.subtaskModel = subtask;
-  const dirty = Object.keys(values).length > 0;
-
-  const save = async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await saveSettings({ kind: "preferences", values });
-      setDraft({});
-      setSaved(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="grid min-w-0 gap-4">
-      <SettingsGroup id="model-preferences-heading" title={t("模型偏好", locale)}>
-        <div className="settings-list">
-          <AuxiliaryModelSetting
-            providers={settings.providers.map(toDraft)}
-            selection={auxiliary && hasSavedModel(settings.providers, auxiliary) ? auxiliary : null}
-            onChange={(auxiliaryModel) => setDraft({ ...draft, auxiliaryModel })}
-            disabled={busy}
-          />
-          <AuxiliaryModelSetting
-            providers={settings.providers.map(toDraft)}
-            selection={subtask}
-            purpose="subtask"
-            onChange={(subtaskModel) => setDraft({ ...draft, subtaskModel })}
-            disabled={busy}
-          />
-          <div className="settings-row gap-x-3">
-            <div className="min-w-0 flex-1 basis-48">
-              <h2 id="thinking-levels-heading" className="text-sm font-medium">
-                {t("可用思考强度", locale)}
-              </h2>
-              <p className="text-xs leading-5 text-muted-foreground">
-                {t("选择聊天面板显示的档位。实际生效取决于模型支持。", locale)}
-              </p>
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={busy} />}>
-                {t("已选 {0} 档", locale, [levels.length])}
-                <ChevronDownIcon data-icon="inline-end" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-40">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem
-                    onClick={() => setDraft({ ...draft, thinkingLevels: [...THINKING_LEVELS] })}
-                  >
-                    {t("恢复默认", locale)}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {THINKING_LEVELS.map((level) => {
-                    const checked = levels.includes(level);
-                    return (
-                      <DropdownMenuCheckboxItem
-                        key={level}
-                        checked={checked}
-                        disabled={checked && levels.length === 1}
-                        onCheckedChange={(selected) =>
-                          setDraft({
-                            ...draft,
-                            thinkingLevels: selected
-                              ? THINKING_LEVELS.filter(
-                                  (item) => item === level || levels.includes(item),
-                                )
-                              : levels.filter((item) => item !== level),
-                          })
-                        }
-                        closeOnClick={false}
-                      >
-                        {t(levelLabel(level), locale)}
-                      </DropdownMenuCheckboxItem>
-                    );
-                  })}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      </SettingsGroup>
-      {error && (
-        <p role="alert" className="text-sm wrap-anywhere text-destructive">
-          {localizeError(error, locale)}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {(dirty || saved) && (
-          <output className="text-xs text-muted-foreground">
-            {t(dirty ? "有未保存的改动" : "已保存", locale)}
-          </output>
-        )}
-        <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>
-          {t(busy ? "保存中…" : "保存", locale)}
-        </Button>
-      </div>
-    </div>
   );
 }

@@ -116,7 +116,7 @@ function CapabilityForm({
       : contextSource === "catalog"
         ? "上下文长度来自已知模型目录。"
         : contextSource === "estimated"
-          ? "提供方未报告上下文长度，当前值为估算。"
+          ? "当前目录未提供上下文长度。可刷新目录，或按供应商文档填写。"
           : undefined;
   const contextWindow = modelTokenLimit(Number(context));
   const maxTokens = modelTokenLimit(Number(output));

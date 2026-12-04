@@ -5,7 +5,6 @@ import type {
   PromptTemplate,
   ProviderInput,
   ProviderKind,
-  SettingsInput,
 } from "@shared/contract";
 
 export type PromptTemplateChange =
@@ -53,8 +52,3 @@ export interface ProviderEditorState {
   draft: DraftProvider;
   makeDefault: boolean;
 }
-
-export type ModelPreferencesDraft = Pick<
-  SettingsInput,
-  "thinkingLevels" | "auxiliaryModel" | "subtaskModel"
->;

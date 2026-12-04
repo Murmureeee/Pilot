@@ -1,7 +1,17 @@
 // @env browser
+import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@renderer/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -14,8 +24,10 @@ import { Switch } from "@renderer/components/ui/switch";
 import { COMMAND_SHELL_LABELS, SEND_KEY_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { loadSendKey, saveSendKey } from "@renderer/lib/preferences";
+import { levelLabel } from "@renderer/lib/thinking-level";
 import type { SendKey } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
+import { THINKING_LEVELS } from "@shared/constants";
 import type { CommandShell, PublicSettings } from "@shared/contract";
 
 import { DesktopBackgroundSettings } from "./DesktopBackgroundSettings";
@@ -285,6 +297,7 @@ export function GeneralSettings({
               </SelectContent>
             </Select>
           </SettingsItem>
+          <ThinkingLevelSettings savedLevels={settings.thinkingLevels} />
         </div>
       </SettingsGroup>
       <ToolEnvironmentForm settings={settings} isWindows={isWindows} />
@@ -292,6 +305,118 @@ export function GeneralSettings({
       <ExternalEditorSettings editor={settings.externalEditor} isWindows={isWindows} />
       <NotificationPreferences enabled={settings.notificationsEnabled} />
       <DesktopBackgroundSettings />
+    </div>
+  );
+}
+
+function ThinkingLevelSettings({
+  savedLevels,
+}: {
+  savedLevels: PublicSettings["thinkingLevels"];
+}): JSX.Element {
+  const locale = useLocale();
+  const saveSettings = useAgentStore((state) => state.saveSettings);
+  const [draft, setDraft] = useState<PublicSettings["thinkingLevels"]>();
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string>();
+  const levels = draft ?? savedLevels;
+  const changed =
+    levels.length !== savedLevels.length || levels.some((level, i) => level !== savedLevels[i]);
+
+  const select = (next: PublicSettings["thinkingLevels"]): void => {
+    setDraft(next);
+    setSaved(false);
+    setError(undefined);
+  };
+
+  const save = async (): Promise<void> => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      await saveSettings({ kind: "preferences", values: { thinkingLevels: levels } });
+      setDraft(undefined);
+      setSaved(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="settings-row items-start" data-thinking-level-settings>
+      <div className="min-w-0 flex-1 basis-52">
+        <label htmlFor="settings-thinking-levels" className="text-sm font-medium">
+          {t("可用思考强度", locale)}
+        </label>
+        <p
+          id="settings-thinking-levels-help"
+          className="mt-0.5 text-xs leading-5 text-muted-foreground"
+        >
+          {t("选择聊天面板显示的档位。实际生效取决于模型支持。", locale)}
+        </p>
+        {error && (
+          <p role="alert" className="text-xs wrap-anywhere text-destructive">
+            {localizeError(error, locale)}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              id="settings-thinking-levels"
+              aria-describedby="settings-thinking-levels-help"
+              size="sm"
+              variant="outline"
+              disabled={saving}
+            >
+              {t("已选 {0} 档", locale, [levels.length])}
+              <ChevronDownIcon data-icon="inline-end" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => select([...THINKING_LEVELS])}>
+                {t("恢复默认", locale)}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {THINKING_LEVELS.map((level) => {
+                const checked = levels.includes(level);
+                return (
+                  <DropdownMenuCheckboxItem
+                    key={level}
+                    checked={checked}
+                    disabled={checked && levels.length === 1}
+                    onCheckedChange={(enabled) =>
+                      select(
+                        THINKING_LEVELS.filter((item) =>
+                          item === level ? enabled : levels.includes(item),
+                        ),
+                      )
+                    }
+                    closeOnClick={false}
+                  >
+                    {t(levelLabel(level), locale)}
+                  </DropdownMenuCheckboxItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {(changed || saving || saved) && (
+          <Button
+            size="sm"
+            disabled={saving || !changed}
+            focusableWhenDisabled
+            className="aria-disabled:opacity-50"
+            onClick={() => void save()}
+          >
+            {t(saving ? "保存中…" : saved ? "已保存" : "保存", locale)}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

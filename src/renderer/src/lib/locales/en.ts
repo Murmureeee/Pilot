@@ -1712,7 +1712,7 @@ export const EN_MESSAGES: Record<string, string> = {
   已保存的授权: "Saved approvals",
   "{0} 条规则": "{0} rules",
   "1 条规则": "1 rule",
-  模型与提供方: "Models & providers",
+  供应商: "Providers",
   外观与语言: "Appearance and language",
   个性化: "Personalization",
   技能: "Skills",
@@ -1730,7 +1730,13 @@ export const EN_MESSAGES: Record<string, string> = {
   "添加提供方后可配置模型。": "Add a provider to configure its models.",
   "正在读取定时任务…": "Loading scheduled tasks…",
   还没有定时任务: "No scheduled tasks yet",
-  模型偏好: "Model preferences",
+  模型用途: "Model roles",
+  "目录上下文 {0} tokens": "Catalog context window {0} tokens",
+  "当前目录未提供上下文长度。可刷新目录，或按供应商文档填写。":
+    "The catalog has no context length for this model. Refresh it or enter the value from your provider’s documentation.",
+  "模型用途…": "Model roles…",
+  "「{0}」的模型用途": "Model roles for {0}",
+  当前选择: "Current selection",
   辅助模型: "Auxiliary model",
   子代理模型: "Subagent model",
   会话标题: "Conversation title",
@@ -1897,8 +1903,7 @@ export const EN_MESSAGES: Record<string, string> = {
   无法恢复备份: "Could not restore the backup",
   "本机数据已还原。请检查数据目录的访问权限，再重新导入备份。":
     "Your local data has been restored. Check access to the data directory and import the backup again.",
-  "请在「模型与提供方」重新填写 {0} 项失效密钥。":
-    "Re-enter {0} provider keys in Models and providers.",
+  "请在「供应商」重新填写 {0} 项失效密钥。": "Re-enter {0} provider keys in Models and providers.",
   "请在「MCP 服务」重新填写凭据或登录（{0} 项）。":
     "Re-enter credentials or sign in again for {0} MCP services.",
   "无法读取此备份包。请选择有效的 Pilot 备份。":

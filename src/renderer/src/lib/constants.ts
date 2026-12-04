@@ -62,7 +62,7 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsSection, string> = {
   general: "常规",
   appearance: "外观",
   permissions: "权限",
-  providers: "模型与提供方",
+  providers: "供应商",
   persona: "个性化",
   shortcuts: "快捷键",
   archived: "已归档的聊天",
@@ -102,6 +102,7 @@ export const EXTERNAL_EDITOR_LABELS: Record<ExternalEditor["kind"], string> = {
 export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[]> = {
   scheduledTasks: ["调度", "立即运行", "执行记录"],
   general: [
+    "可用思考强度",
     "发送方式",
     "Enter",
     "桌面通知",
@@ -132,6 +133,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "提供方",
     "API Key",
     "模型列表",
+    "模型用途",
     "模型能力",
     "辅助模型",
     "子代理模型",
@@ -141,7 +143,6 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "输出上限（tokens）",
     "图像输入",
     "思考支持",
-    "可用思考强度",
     "Anthropic",
     "OpenAI",
   ],
