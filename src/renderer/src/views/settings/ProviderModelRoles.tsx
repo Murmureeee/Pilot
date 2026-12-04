@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
 import { Input } from "@renderer/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { PublicSettings, SessionModelSelection } from "@shared/contract";
@@ -47,6 +48,7 @@ export function ProviderModelRoles({
   const [saved, setSaved] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const triggerLabel = t("模型用途…", locale);
   const subtask = role === "subtaskModel";
   const selection = draft[role] === undefined ? settings[role] : draft[role];
   const selectedProvider = settings.providers.find(({ id }) => id === selection?.providerId);
@@ -104,11 +106,22 @@ export function ProviderModelRoles({
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button ref={trigger} variant="outline" size="sm" disabled={disabled}>
-          {t("模型用途…", locale)}
-        </Button>
-      </DialogTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <Button
+              ref={trigger}
+              variant="ghost"
+              size="icon"
+              aria-label={triggerLabel}
+              disabled={disabled}
+            >
+              <SlidersHorizontalIcon aria-hidden="true" />
+            </Button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{triggerLabel}</TooltipContent>
+      </Tooltip>
       <DialogContent
         closeLabel={t("关闭", locale)}
         layout="scrollable"

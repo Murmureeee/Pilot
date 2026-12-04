@@ -3895,6 +3895,10 @@ export async function verifyAuxiliaryModels(page, window, model) {
           ],
         },
         {
+          id: "empty-model-fixture", kind: "openai-compatible", name: "Unconfigured provider",
+          baseUrl, modelId: "", models: [],
+        },
+        {
           id: "aux-model-fixture", kind: "openai-compatible", name: "Utility provider",
           baseUrl, modelId: utilityModelId, models: [{ id: utilityModelId, name: "Small utility model" }],
         },
@@ -3905,6 +3909,35 @@ export async function verifyAuxiliaryModels(page, window, model) {
   await page.reload();
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await editor(page).waitFor();
+
+  await openSettings(page, en, "Providers");
+  const conversation = page.getByRole("radio", { name: "Conversation provider", exact: true });
+  const utility = page.getByRole("radio", { name: "Utility provider", exact: true });
+  const empty = page.getByRole("radio", { name: "Unconfigured provider", exact: true });
+  await conversation.and(page.locator('[aria-checked="true"]')).waitFor();
+  assert.ok(await empty.isDisabled());
+  await conversation.focus();
+  for (const [key, target, providerId] of [
+    ["ArrowDown", utility, "aux-model-fixture"],
+    ["ArrowUp", conversation, "primary-model-fixture"],
+  ]) {
+    // Radix moves focus asynchronously and selects the next radio while the arrow key is held.
+    await page.keyboard.down(key);
+    try {
+      await target.and(page.locator('[aria-checked="true"]:focus')).waitFor();
+      assert.equal((await page.evaluate(() => window.pi.settingsGet())).activeProviderId, providerId);
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+  await page.locator('[data-provider-row="aux-model-fixture"]').getByText("Utility provider", { exact: true }).click();
+  await utility.and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.reload();
+  await openSettings(page, en, "Providers");
+  await utility.and(page.locator('[aria-checked="true"]')).waitFor();
+  await conversation.press("Space");
+  await conversation.and(page.locator('[aria-checked="true"]:focus')).waitFor();
+
   await chooseUtilityModel(page, /Small utility model/);
   await chooseUtilityModel(page, /Small utility model/, "Subagent model");
   const assignments = await page.evaluate(() => window.pi.settingsGet());
@@ -3923,12 +3956,22 @@ export async function verifyAuxiliaryModels(page, window, model) {
         await selectAppearance(page, locale, next, theme);
         locale = next;
         await openSettings(page, locale, locale === en ? "Providers" : "供应商");
-        const trigger = button(
-          page.locator('[data-provider-row="aux-model-fixture"]'),
-          locale === en ? "Model roles…" : "模型用途…",
-        );
+        const row = page.locator('[data-provider-row="aux-model-fixture"]');
+        const edit = button(row, locale === en ? "Edit…" : "编辑…");
+        const trigger = button(row, locale === en ? "Model roles…" : "模型用途…");
         await trigger.scrollIntoViewIfNeeded();
+        await assertFits(edit);
         await assertFits(trigger);
+        const [rowBox, editBox, rolesBox] = await Promise.all([
+          row.boundingBox(), edit.boundingBox(), trigger.boundingBox(),
+        ]);
+        assert.ok(rowBox && editBox && rolesBox, "Expected both provider row actions");
+        assert.ok(
+          Math.abs(editBox.y - rolesBox.y) <= 1 &&
+            (editBox.x + editBox.width <= rolesBox.x + 1 || rolesBox.x + rolesBox.width <= editBox.x + 1) &&
+            Math.abs(editBox.y + editBox.height / 2 - (rowBox.y + rowBox.height / 2)) <= 1,
+          "Provider row actions should sit side by side in the vertical center",
+        );
         await trigger.press("Enter");
         const dialog = page.getByRole("dialog", { name: /Utility provider/ });
         const selected = dialog.getByRole("button", { pressed: true, name: /Small utility model/ });

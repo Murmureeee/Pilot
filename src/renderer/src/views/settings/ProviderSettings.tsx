@@ -1,9 +1,9 @@
 // @env browser
-import { BotIcon, CheckIcon, PlusIcon } from "lucide-react";
-import { useRef, useState, type JSX } from "react";
+import { PencilIcon, PlusIcon } from "lucide-react";
+import { useId, useRef, useState, type JSX } from "react";
 
 import { ListEmpty } from "@renderer/components/ai/list-empty";
-import { InstalledExtensionList, ResourceRow } from "@renderer/components/ai/resource-row";
+import { InstalledExtensionList } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -13,6 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@renderer/components/ui/radio-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
 import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -47,11 +49,13 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const providerGroupId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLButtonElement>(null);
   const confirmCancel = useRef<HTMLButtonElement>(null);
   const editingId = editing?.draft.id;
+  const editLabel = t("编辑…", locale);
   const dirty = Boolean(
     editing &&
     (editing.baseline === null ||
@@ -161,68 +165,81 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
             description={t("添加提供方后可配置模型。", locale)}
           />
         ) : (
-          <InstalledExtensionList>
-            {settings.providers.map((provider) => {
-              const active = provider.id === settings.activeProviderId;
-              const host = provider.baseUrl && URL.parse(provider.baseUrl)?.host;
-              return (
-                <ResourceRow
-                  key={provider.id}
-                  variant="installed"
-                  data-provider-row={provider.id}
-                  icon={<BotIcon />}
-                  name={displayProviderName(provider, locale) || provider.id}
-                  description={
-                    <span className="flex flex-wrap gap-x-2">
-                      <span>{t(PROVIDER_KIND_LABELS[provider.kind], locale)}</span>
-                      {host && <bdi>{host}</bdi>}
-                    </span>
-                  }
-                  detail={
-                    <>
-                      <p>{t("共有 {0} 个模型", locale, [provider.models.length])}</p>
-                      {settings.auxiliaryModel?.providerId === provider.id && (
-                        <p className="mt-0.5 wrap-anywhere">
-                          <span className="block">{t("辅助模型", locale)}</span>
-                          <bdi>{settings.auxiliaryModel.modelId}</bdi>
-                        </p>
-                      )}
-                      {settings.subtaskModel?.providerId === provider.id && (
-                        <p className="mt-0.5 wrap-anywhere">
-                          <span className="block">{t("子代理模型", locale)}</span>
-                          <bdi>{settings.subtaskModel.modelId}</bdi>
-                        </p>
-                      )}
-                    </>
-                  }
-                  actions={
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-disabled={active || undefined}
-                        disabled={busy || !provider.models.length}
-                        focusableWhenDisabled
-                        onClick={() => void activate(provider.id)}
-                      >
-                        {active && <CheckIcon data-icon="inline-start" aria-hidden="true" />}
-                        {t(active ? "当前提供方" : "设为当前提供方", locale)}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={(event) => open(provider, event.currentTarget)}
-                      >
-                        {t("编辑…", locale)}
-                      </Button>
+          <RadioGroup
+            aria-label={t("当前提供方", locale)}
+            aria-busy={busy || undefined}
+            orientation="vertical"
+            value={settings.activeProviderId ?? ""}
+            onValueChange={(id) => void activate(id)}
+          >
+            <InstalledExtensionList className="divide-y divide-border/65 overflow-hidden">
+              {settings.providers.map((provider, index) => {
+                const active = provider.id === settings.activeProviderId;
+                const host = provider.baseUrl && URL.parse(provider.baseUrl)?.host;
+                const name = displayProviderName(provider, locale) || provider.id;
+                const controlId = providerGroupId + "-" + index;
+                return (
+                  <li
+                    key={provider.id}
+                    data-provider-row={provider.id}
+                    data-active={active || undefined}
+                    className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 data-active:bg-muted/45"
+                  >
+                    <RadioGroupItem
+                      id={controlId}
+                      aria-label={name}
+                      value={provider.id}
+                      disabled={provider.models.length === 0}
+                    />
+                    <label
+                      htmlFor={controlId}
+                      className="grid min-w-0 cursor-pointer gap-0.5 wrap-anywhere"
+                    >
+                      <span className="text-sm font-medium">
+                        <bdi>{name}</bdi>
+                      </span>
+                      <span className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
+                        <span>{t(PROVIDER_KIND_LABELS[provider.kind], locale)}</span>
+                        {host && <bdi>{host}</bdi>}
+                        <span>{t("共有 {0} 个模型", locale, [provider.models.length])}</span>
+                      </span>
+                      <span className="grid min-w-0 gap-0.5 text-xs text-muted-foreground empty:hidden">
+                        {settings.auxiliaryModel?.providerId === provider.id && (
+                          <span className="flex min-w-0 flex-wrap gap-x-1.5">
+                            <span>{t("辅助模型", locale)}</span>
+                            <bdi>{settings.auxiliaryModel.modelId}</bdi>
+                          </span>
+                        )}
+                        {settings.subtaskModel?.providerId === provider.id && (
+                          <span className="flex min-w-0 flex-wrap gap-x-1.5">
+                            <span>{t("子代理模型", locale)}</span>
+                            <bdi>{settings.subtaskModel.modelId}</bdi>
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={editLabel}
+                            disabled={busy}
+                            onClick={(event) => open(provider, event.currentTarget)}
+                          >
+                            <PencilIcon aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{editLabel}</TooltipContent>
+                      </Tooltip>
                       <ProviderModelRoles provider={provider} settings={settings} disabled={busy} />
-                    </>
-                  }
-                />
-              );
-            })}
-          </InstalledExtensionList>
+                    </div>
+                  </li>
+                );
+              })}
+            </InstalledExtensionList>
+          </RadioGroup>
         )}
         {error && !editing && (
           <p role="alert" className="text-sm wrap-anywhere text-destructive">
