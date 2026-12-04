@@ -100,47 +100,17 @@ export const EXTERNAL_EDITOR_LABELS: Record<ExternalEditor["kind"], string> = {
   custom: "自定义命令",
 };
 
-// 分区内设置项的名称，供导航搜索匹配；新增设置项时同步补上。
+// 搜索到这些分区级词条时聚焦页头。
 export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[]> = {
   scheduledTasks: ["调度", "立即运行", "执行记录"],
-  general: [
-    "可用思考强度",
-    "发送方式",
-    "Enter",
-    "桌面通知",
-    "后台运行",
-    "关闭窗口时留在托盘",
-    "全局快捷键",
-    "系统通知",
-    "任务栏提醒",
-    "默认工作目录",
-    "命令环境",
-    "PowerShell",
-    "Git Bash",
-    "外部编辑器",
-    ...Object.values(EXTERNAL_EDITOR_LABELS),
-  ],
-  appearance: ["主题", "亮色", "暗色", "跟随系统", "语言", "在左侧导航栏显示扩展市场"],
-  permissions: [
-    "默认权限模式",
-    "确认模式",
-    "只读",
-    "完全访问",
-    "已保存的授权",
-    "命令前缀",
-    "撤销规则",
-    "项目授权规则",
-  ],
+  general: [],
+  appearance: [],
+  permissions: ["项目授权规则"],
   providers: [
     "提供方",
     "API Key",
     "模型列表",
-    "模型用途",
     "模型能力",
-    "辅助模型",
-    "子代理模型",
-    "会话标题",
-    "压缩摘要",
     "上下文长度（tokens）",
     "输出上限（tokens）",
     "图像输入",
@@ -148,7 +118,7 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
     "Anthropic",
     "OpenAI",
   ],
-  persona: ["自定义指令", "提示词模板", "指令生效顺序", "AGENTS.md", "CLAUDE.md"],
+  persona: [],
   shortcuts: [
     "Ctrl",
     "Shift",
@@ -163,31 +133,82 @@ export const SETTINGS_SECTION_KEYWORDS: Record<SettingsSection, readonly string[
   ],
   archived: ["取消归档", "永久删除"],
   usage: ["Token", "费用", "按天", "按项目", "按模型"],
-  data: [
-    "应用数据目录",
-    "聊天记录目录",
-    "数据备份与恢复",
-    "导出备份",
-    "恢复备份",
-    "日志级别",
-    "日志目录",
-    "诊断事件",
-    "崩溃记录",
-    "脱敏诊断",
-  ],
-  about: ["版本", "软件更新", "检查更新", "自动下载更新", "更新记录", "反馈问题"],
+  data: [],
+  about: [],
   marketplace: ["skills.sh", "MCP Registry", "管理来源"],
-  skills: ["导入技能目录", "打开技能目录", "查看技能", "项目技能", "删除技能", "发现技能"],
-  mcp: [
-    "添加 MCP 服务",
-    "stdio",
-    "HTTP",
-    "发现 MCP 服务",
-    "MCP Registry",
-    "项目 MCP 服务",
-    "MCP 登录",
-    "OAuth 客户端 ID",
-  ],
+  skills: ["查看技能", "项目技能", "删除技能"],
+  mcp: ["stdio", "HTTP", "MCP Registry", "项目 MCP 服务", "MCP 登录", "OAuth 客户端 ID"],
+};
+
+// Each key identifies a focus target in the section. Aliases include option names
+// when selecting a search result should focus the setting without changing its value.
+export const SETTINGS_SEARCH_TARGETS: Partial<
+  Record<SettingsSection, Record<string, readonly string[]>>
+> = {
+  general: {
+    可用思考强度: [],
+    发送方式: ["Enter"],
+    桌面通知: ["系统通知", "任务栏提醒"],
+    后台运行: [],
+    关闭窗口时留在托盘: [],
+    全局快捷键: [],
+    默认工作目录: [],
+    命令环境: ["PowerShell", "Git Bash"],
+    外部编辑器: Object.values(EXTERNAL_EDITOR_LABELS),
+  },
+  appearance: {
+    主题: [],
+    亮色: [],
+    暗色: [],
+    跟随系统: [],
+    语言: [],
+    在左侧导航栏显示扩展市场: [],
+  },
+  permissions: {
+    默认权限模式: [],
+    确认模式: [],
+    只读: [],
+    完全访问: [],
+    已保存的授权: ["命令前缀", "撤销规则"],
+  },
+  providers: {
+    添加提供方: [],
+    模型用途: ["辅助模型", "子代理模型", "会话标题", "压缩摘要"],
+  },
+  persona: {
+    自定义指令: [],
+    提示词模板: [],
+    指令生效顺序: [],
+    项目指令: ["AGENTS.md", "CLAUDE.md"],
+  },
+  data: {
+    应用数据目录: [],
+    聊天记录目录: [],
+    数据备份与恢复: [],
+    导出备份: [],
+    恢复备份: [],
+    日志级别: [],
+    日志目录: [],
+    诊断事件: ["崩溃记录"],
+    脱敏诊断: [],
+  },
+  about: {
+    版本: [],
+    软件更新: ["检查更新"],
+    自动下载更新: [],
+    更新记录: [],
+    全部版本: [],
+    反馈问题: [],
+  },
+  skills: {
+    导入技能目录: [],
+    发现技能: [],
+    打开技能目录: [],
+  },
+  mcp: {
+    "添加 MCP 服务": [],
+    "发现 MCP 服务": [],
+  },
 };
 
 export const SEND_KEY_LABELS: Record<SendKey, string> = {

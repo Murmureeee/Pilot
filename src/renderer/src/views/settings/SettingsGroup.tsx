@@ -5,17 +5,24 @@ export function SettingsGroup({
   id,
   title,
   description,
+  searchTarget,
   children,
 }: {
   id: string;
   title: string;
   description?: string;
+  searchTarget?: string;
   children: ReactNode;
 }): JSX.Element {
   return (
     <section className="grid gap-3" aria-labelledby={id}>
       <div className="min-w-0">
-        <h2 id={id} className="text-sm font-semibold">
+        <h2
+          id={id}
+          data-settings-target={searchTarget}
+          tabIndex={searchTarget ? -1 : undefined}
+          className="rounded-sm text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           {title}
         </h2>
         {description && (

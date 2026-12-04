@@ -91,7 +91,11 @@ export function ExternalEditorSettings({
         <div className="settings-list">
           <SettingsItem label={t("编辑器", locale)} htmlFor="external-editor-kind">
             <Select value={draft.kind} items={items} disabled={saving} onValueChange={choose}>
-              <SelectTrigger id="external-editor-kind" className="max-w-full">
+              <SelectTrigger
+                id="external-editor-kind"
+                data-settings-target="外部编辑器"
+                className="max-w-full"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end" alignItemWithTrigger={false}>

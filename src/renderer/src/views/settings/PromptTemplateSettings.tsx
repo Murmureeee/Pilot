@@ -97,6 +97,7 @@ export function PromptTemplateSettings({
     <SettingsGroup
       id="settings-prompt-templates"
       title={t("提示词模板", locale)}
+      searchTarget="提示词模板"
       description={t("使用双花括号定义参数，例如 {{文件}}。从 / 菜单或命令面板调用模板。", locale)}
     >
       {templates.length > 0 && (

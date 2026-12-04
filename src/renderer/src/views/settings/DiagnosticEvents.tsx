@@ -112,7 +112,7 @@ export function DiagnosticEvents(): JSX.Element {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button data-settings-target="诊断事件" variant="outline" size="sm">
           {t("查看事件", locale)}
         </Button>
       </DialogTrigger>

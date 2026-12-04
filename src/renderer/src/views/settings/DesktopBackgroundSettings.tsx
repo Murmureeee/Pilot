@@ -62,7 +62,11 @@ export function DesktopBackgroundSettings(): JSX.Element {
   ] as const;
 
   return (
-    <SettingsGroup id="settings-desktop-background" title={t("后台运行", locale)}>
+    <SettingsGroup
+      id="settings-desktop-background"
+      title={t("后台运行", locale)}
+      searchTarget="后台运行"
+    >
       <div className="settings-list">
         {items.map(({ key, label, description, inactive }) => {
           const message = error?.setting === key ? error.message : inactive;
@@ -75,6 +79,7 @@ export function DesktopBackgroundSettings(): JSX.Element {
               >
                 <Switch
                   id={"settings-" + key}
+                  data-settings-target={label}
                   checked={prefs?.[key] ?? false}
                   aria-disabled={!prefs || saving !== undefined}
                   aria-busy={saving === key || undefined}

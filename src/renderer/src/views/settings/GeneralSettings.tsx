@@ -110,6 +110,7 @@ function ToolEnvironmentForm({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               ref={directoryPicker}
+              data-settings-target="默认工作目录"
               variant="outline"
               size="sm"
               disabled={picking || saving}
@@ -161,6 +162,7 @@ function ToolEnvironmentForm({
             >
               <SelectTrigger
                 id="command-shell"
+                data-settings-target="命令环境"
                 aria-describedby={shell === "bash" ? "command-shell-help" : undefined}
               >
                 <SelectValue>{COMMAND_SHELL_LABELS[shell]}</SelectValue>
@@ -236,6 +238,7 @@ function NotificationPreferences({ enabled }: { enabled: boolean }): JSX.Element
         >
           <Switch
             id="settings-desktop-notifications"
+            data-settings-target="桌面通知"
             aria-label={label}
             aria-busy={saving || undefined}
             checked={enabled}
@@ -281,6 +284,7 @@ export function GeneralSettings({
             >
               <SelectTrigger
                 id="settings-send-key"
+                data-settings-target="发送方式"
                 className="max-w-full"
                 title={t(SEND_KEY_LABELS[sendKey], locale)}
               >
@@ -367,6 +371,7 @@ function ThinkingLevelSettings({
           <DropdownMenuTrigger asChild>
             <Button
               id="settings-thinking-levels"
+              data-settings-target="可用思考强度"
               aria-describedby="settings-thinking-levels-help"
               size="sm"
               variant="outline"

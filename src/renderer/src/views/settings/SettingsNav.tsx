@@ -24,12 +24,9 @@ import { useRef, useState, type JSX } from "react";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { openWorkbenchSettings } from "@renderer/hooks/use-workbench-commands";
-import {
-  SETTINGS_SECTION_DESCRIPTIONS,
-  SETTINGS_SECTION_KEYWORDS,
-  SETTINGS_SECTION_LABELS,
-} from "@renderer/lib/constants";
+import { SETTINGS_SECTION_LABELS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
+import { matchSettings, normalizeSettingsQuery } from "@renderer/lib/settings-search";
 import type { SettingsSection } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 
@@ -77,19 +74,13 @@ export function SettingsNav(): JSX.Element {
   const section = useAgentStore((s) => s.settingsSection);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const search = query.trim().toLowerCase();
+  const search = normalizeSettingsQuery(query);
   const groups = SETTINGS_NAV.map((group) => ({
     ...group,
-    items: group.items.filter(({ id }) =>
-      [
-        SETTINGS_SECTION_LABELS[id],
-        SETTINGS_SECTION_DESCRIPTIONS[id],
-        ...SETTINGS_SECTION_KEYWORDS[id],
-      ].some(
-        (text) =>
-          text.toLowerCase().includes(search) || t(text, locale).toLowerCase().includes(search),
-      ),
-    ),
+    items: group.items.flatMap((item) => {
+      const match = matchSettings(item.id, search, locale);
+      return match ? [{ ...item, target: match.target }] : [];
+    }),
   })).filter((group) => group.items.length > 0);
 
   return (
@@ -109,7 +100,8 @@ export function SettingsNav(): JSX.Element {
           onKeyDown={(event) => {
             const first = groups[0]?.items[0];
             if (event.key === "Enter" && !event.nativeEvent.isComposing && search && first) {
-              openWorkbenchSettings(first.id);
+              event.preventDefault();
+              openWorkbenchSettings(first.id, first.target);
             }
           }}
           className="h-8 pr-8 pl-8 text-[13px] [&::-webkit-search-cancel-button]:hidden"
@@ -138,13 +130,13 @@ export function SettingsNav(): JSX.Element {
           <section key={group.label} className="grid gap-1.5">
             <h3 className="px-2.5 text-xs text-sidebar-foreground/70">{t(group.label, locale)}</h3>
             <div className="flex flex-col gap-0.5">
-              {group.items.map(({ id, icon: Icon }) => {
+              {group.items.map(({ id, icon: Icon, target }) => {
                 const selected = section === id;
                 return (
                   <button
                     key={id}
                     type="button"
-                    onClick={() => openWorkbenchSettings(id)}
+                    onClick={() => openWorkbenchSettings(id, target)}
                     aria-current={selected ? "page" : undefined}
                     className={cn(
                       "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors outline-none hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
@@ -156,8 +148,15 @@ export function SettingsNav(): JSX.Element {
                       className="size-4 shrink-0 text-sidebar-foreground/70"
                       strokeWidth={1.7}
                     />
-                    <span className="min-w-0 flex-1 truncate">
-                      {t(SETTINGS_SECTION_LABELS[id], locale)}
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate">
+                        {t(target ?? SETTINGS_SECTION_LABELS[id], locale)}
+                      </span>
+                      {target && (
+                        <span className="truncate text-xs text-sidebar-foreground/70">
+                          {t(SETTINGS_SECTION_LABELS[id], locale)}
+                        </span>
+                      )}
                     </span>
                     {selected && <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />}
                   </button>

@@ -62,6 +62,7 @@ interface AgentStore extends AgentUiState {
   view: View;
   /** 设置页当前分区（侧栏导航与设置内容共用） */
   settingsSection: SettingsSection;
+  settingsFocus: { target?: string } | null;
   marketplaceTab: MarketplaceTab;
   initialized: boolean;
   paletteOpen: boolean;
@@ -70,6 +71,7 @@ interface AgentStore extends AgentUiState {
   setPaletteOpen(open: boolean): void;
   setChatFind(find: ChatFind | null): void;
   setSettingsSection(section: SettingsSection): void;
+  openSettings(section?: SettingsSection, target?: string): void;
   openMarketplace(tab?: MarketplaceTab): void;
   setMarketplaceTab(tab: MarketplaceTab): void;
   /** 保存全局人设/自定义指令（"" = 清空） */
@@ -297,6 +299,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   projectError: null,
   view: "chat",
   settingsSection: "general",
+  settingsFocus: null,
   marketplaceTab: "skills",
   initialized: false,
   paletteOpen: false,
@@ -306,11 +309,18 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   setChatFind: (chatFind) => set({ chatFind }),
-  setSettingsSection: (section) => set({ settingsSection: section }),
+  setSettingsSection: (section) => set({ settingsSection: section, settingsFocus: null }),
+  openSettings: (section, target) =>
+    set((state) => ({
+      view: "settings",
+      settingsSection: section ?? state.settingsSection,
+      settingsFocus: { target },
+    })),
   openMarketplace: (tab) =>
     set((state) => ({
       view: "settings",
       settingsSection: "marketplace",
+      settingsFocus: null,
       marketplaceTab: tab ?? state.marketplaceTab,
     })),
   setMarketplaceTab: (marketplaceTab) => set({ marketplaceTab }),
@@ -380,7 +390,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     await window.pi.getSnapshot();
   },
 
-  setView: (view) => set({ view }),
+  setView: (view) => set({ view, settingsFocus: null }),
 
   prompt: async (input, workingDirectory, composerId) => {
     const { composerDraft, draftImages } = get();

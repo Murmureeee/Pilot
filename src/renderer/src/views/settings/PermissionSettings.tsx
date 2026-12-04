@@ -55,6 +55,7 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
       <SettingsGroup
         id="settings-approval-mode"
         title={t("默认权限模式", locale)}
+        searchTarget="默认权限模式"
         description={t(
           "没有单独选择模式的聊天都使用此模式，包括已有聊天。可在输入框为单个聊天单独选择。",
           locale,
@@ -69,6 +70,7 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
               <button
                 key={option}
                 type="button"
+                data-settings-target={APPROVAL_MODE_OPTIONS[option].label}
                 aria-pressed={selected}
                 aria-disabled={saving || undefined}
                 onClick={() => {
@@ -106,6 +108,7 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
       >
         <fieldset
           ref={rulesList}
+          data-settings-target="已保存的授权"
           aria-labelledby="settings-saved-rules"
           tabIndex={-1}
           className="settings-list min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"

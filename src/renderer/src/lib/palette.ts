@@ -20,6 +20,7 @@ export interface PaletteEntry {
   terms?: readonly string[];
   command?: WorkbenchCommand;
   section?: SettingsSection;
+  settingTarget?: string;
   hit?: SessionSearchHit;
   findQuery?: string;
   pending?: PendingActionTarget;

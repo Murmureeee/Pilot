@@ -63,6 +63,7 @@ import {
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
   verifySearchAndExport,
+  verifySettingLocations,
   verifySettings,
   verifyStreamingReply,
   verifyStorageUpgradeNotice,
@@ -308,6 +309,9 @@ async function runSettingsWorkbenchScenes() {
     await runScene("Edit, discard and remove a provider before configuring its replacement", () =>
       verifyFirstRun(page, window, app, model, project),
     );
+    await runScene("Locate settings by keyboard in each language", () =>
+      verifySettingLocations(page, window),
+    );
   }, project);
   await runAuxiliaryModelScenes();
   await runScheduledTaskScenes();
@@ -482,6 +486,9 @@ async function runCoreDesktopScenes() {
       verifyApprovals(page, window, model, project),
     );
     await runScene("Navigate settings and save", () => verifySettings(page));
+    await runScene("Locate settings by keyboard in each language", () =>
+      verifySettingLocations(page, window),
+    );
     await runScene("Wide and narrow workbench layouts", () => verifyLayouts(page, window));
     await runScene("Draft and edit a read-only plan", () =>
       verifyPlanDraft(page, window, model, project),

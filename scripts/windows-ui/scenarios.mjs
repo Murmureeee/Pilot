@@ -328,10 +328,10 @@ export async function verifySettings(page) {
   const search = page.getByRole("searchbox", { name: "搜索设置" });
   await search.fill("可用思考强度");
   await search.press("Enter");
-  await page.getByRole("heading", { name: "常规", exact: true }).and(page.locator(":focus")).waitFor();
   const thinking = page.locator("[data-thinking-level-settings]");
   const levels = button(thinking, "可用思考强度");
-  await levels.press("Enter");
+  await levels.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
   await page.getByRole("menuitemcheckbox", { name: "最高", exact: true, checked: true }).press("Enter");
   await page.keyboard.press("Escape");
   await levels.and(page.locator(":focus")).waitFor();
@@ -347,6 +347,7 @@ export async function verifySettings(page) {
   await search.press("Enter");
   await page.getByRole("heading", { name: "个性化", exact: true }).waitFor();
   const field = page.getByRole("textbox", { name: "自定义指令", exact: true });
+  await field.and(page.locator(":focus")).waitFor();
   await field.fill(instructions);
   const save = button(page, "保存");
   await save.click();
@@ -368,6 +369,103 @@ async function selectAppearance(page, current, locale, theme, focusTarget = "[da
   );
   await page.keyboard.press("Control+l");
   await page.waitForFunction((target) => document.activeElement?.matches(target), focusTarget);
+}
+
+async function assertFocusedSetting(page, key) {
+  const control = page.locator(`[data-settings-target="${key}"]`).and(page.locator(":focus"));
+  await control.waitFor();
+  await waitForReviewTransition(page.locator(".workbench-sidebar-slot"));
+  await assertFits(control);
+}
+
+export async function verifySettingLocations(page, window) {
+  const searchLocales = [
+    { ...locales[0], thinking: "可用思考强度", language: "语言" },
+    {
+      lang: "zh-TW",
+      name: "繁體中文",
+      settings: "設定",
+      appearance: "外觀",
+      theme: "主題",
+      light: "亮色",
+      dark: "暗色",
+      thinking: "可用思考強度",
+      language: "語言",
+    },
+    { ...locales[1], thinking: "Available thinking levels", language: "Language" },
+  ];
+  let current = locales[0];
+  for (const [size, zoom] of [[wide, 1], [narrow, 1.5]]) {
+    await resize(page, window, size, zoom);
+    for (const locale of searchLocales) {
+      for (const theme of ["light", "dark"]) {
+        await selectAppearance(page, current, locale, theme);
+        current = locale;
+        await page.keyboard.press("Control+,");
+        const navigation = page.getByRole("navigation", { name: locale.settings, exact: true });
+        const search = navigation.getByRole("searchbox");
+        await search.fill(locale.thinking);
+        await navigation.getByText(locale.thinking, { exact: true }).waitFor();
+        await search.press("Enter");
+        await assertFocusedSetting(page, "可用思考强度");
+        await page.keyboard.press("Enter");
+        const levels = page.getByRole("menuitemcheckbox").first();
+        await levels.waitFor();
+        await page.keyboard.press("Escape");
+        await levels.waitFor({ state: "hidden" });
+        await assertFocusedSetting(page, "可用思考强度");
+
+        await page.keyboard.press("Control+l");
+        await choosePalette(page, locale.language, new RegExp("^" + locale.language + "(?:\\s|$)"), locale.settings);
+        await assertFocusedSetting(page, "语言");
+        await page.keyboard.press("Enter");
+        const activeLanguage = page.getByRole("option", { name: locale.name, exact: true });
+        await activeLanguage.waitFor();
+        await page.keyboard.press("Escape");
+        await activeLanguage.waitFor({ state: "hidden" });
+        await assertFocusedSetting(page, "语言");
+        console.log("Checked settings search", size.width, size.height, zoom, locale.lang, theme);
+      }
+    }
+  }
+
+  await openSettings(page, current, "Personalization");
+  const projectInstructions = page.locator('[data-settings-target="项目指令"]');
+  const instructionOrder = page.locator("details").filter({ has: projectInstructions });
+  assert.equal(await instructionOrder.getAttribute("open"), null);
+  const search = page.getByRole("searchbox", { name: "Search settings", exact: true });
+  await search.fill("AGENTS.md");
+  await search.press("Enter");
+  await assertFocusedSetting(page, "项目指令");
+  assert.notEqual(await instructionOrder.getAttribute("open"), null);
+
+  await search.fill("Personalization");
+  await search.press("Enter");
+  const heading = page.locator("[data-settings-heading]").and(page.locator(":focus"));
+  await assertFits(heading.filter({ hasText: /^Personalization$/ }));
+  await search.fill("pilot-no-setting-for-this-query");
+  await page.getByText("No matching settings", { exact: true }).waitFor();
+  await search.press("Enter");
+  await search.and(page.locator(":focus")).waitFor();
+  await button(page, "Clear search").press("Enter");
+  await search.and(page.locator(":focus")).waitFor();
+  assert.equal(await search.inputValue(), "");
+
+  await page.keyboard.press("Control+l");
+  await choosePalette(page, "App data folder", /^App data folder/, "Settings");
+  await assertFocusedSetting(page, "应用数据目录");
+
+  await page.keyboard.press("Control+l");
+  await choosePalette(page, "Automatically download updates", /^Automatically download updates/, "Settings");
+  assert.equal(await page.locator('[data-settings-target="自动下载更新"]').count(), 0);
+  await assertFits(heading.filter({ hasText: /^About$/ }));
+  await selectAppearance(page, current, locales[0], "light");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "搜索" });
+  await button(palette, "全部").click();
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "hidden" });
+  await resize(page, window, wide);
 }
 
 const diagnosticSecret = "pilot-diagnostic-fixture-credential";
@@ -2395,7 +2493,7 @@ export async function verifySearchAndExport(page, app, model, project) {
 
 async function choosePalette(page, query, name, category = /^(All|全部)$/) {
   await page.keyboard.press("Control+k");
-  const palette = page.getByRole("dialog", { name: /^(Search|搜索)$/ });
+  const palette = page.getByRole("dialog", { name: /^(Search|搜索|搜尋)$/ });
   await button(palette, category).click();
   const search = palette.getByRole("textbox");
   await search.fill(query);
@@ -3857,7 +3955,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const search = page.getByRole("searchbox", { name: "Search settings" });
   await search.fill("External editor");
   await search.press("Enter");
-  await page.getByRole("heading", { name: "General", exact: true }).and(page.locator(":focus")).waitFor();
+  await assertFocusedSetting(page, "外部编辑器");
   assert.match(await picker.innerText(), /VS Code/);
   await picker.press("Space");
   for (const name of ["VS Code", "Cursor", "JetBrains", "Custom command"])
@@ -4865,8 +4963,8 @@ export async function verifyCommandsAndTemplates(page, app, model, originalProje
   await choosePalette(page, "theme-dark", /^Switch theme/);
   await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
 
-  await choosePalette(page, "Prompt templates", /^Personalization/, "Settings");
-  await page.waitForFunction(() => document.activeElement?.matches("[data-settings-heading]"));
+  await choosePalette(page, "Prompt templates", /^Prompt templates/, "Settings");
+  await assertFocusedSetting(page, "提示词模板");
   await button(page, "Add template").press("Enter");
   const create = page.getByRole("dialog", { name: "Add prompt template" });
   await assertFits(create);
@@ -4972,7 +5070,8 @@ export async function verifyRestoredPromptTemplates(page) {
   await editor(page).focus();
   const { settings } = await page.evaluate(() => window.pi.getSnapshot());
   assert.deepEqual(settings.promptTemplates, [{ name: templateName, text: templateText }]);
-  await choosePalette(page, "Prompt templates", /^Personalization/, "Settings");
+  await choosePalette(page, "Prompt templates", /^Prompt templates/, "Settings");
+  await assertFocusedSetting(page, "提示词模板");
   await page.getByText(templateText, { exact: true }).waitFor();
   await button(page, "Edit " + templateCommand).press("Enter");
   const edit = page.getByRole("dialog", { name: "Edit prompt template" });

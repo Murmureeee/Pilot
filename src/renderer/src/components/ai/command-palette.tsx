@@ -26,7 +26,6 @@ import {
   PERMISSION_ATTENTION_TEXT,
   SESSION_STATUS_LABELS,
   SETTINGS_SECTION_DESCRIPTIONS,
-  SETTINGS_SECTION_KEYWORDS,
   SETTINGS_SECTION_LABELS,
 } from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
@@ -40,6 +39,7 @@ import {
   type PaletteTab,
 } from "@renderer/lib/palette";
 import { relativeTime } from "@renderer/lib/relative-time";
+import { matchSettings, normalizeSettingsQuery } from "@renderer/lib/settings-search";
 import type { PendingActionTarget, SettingsSection, WorkbenchCommand } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -179,26 +179,23 @@ export function CommandPalette({
         label: session.title,
         detail: relativeTime(session.updatedAt, locale),
       }));
-    const settings = (Object.keys(SETTINGS_SECTION_LABELS) as SettingsSection[]).map(
-      (section): PaletteEntry => {
+    const entries = filterEntries([...actions, ...projectEntries, ...chats], query, tab);
+    if (tab === "all" || tab === "settings") {
+      const search = normalizeSettingsQuery(query);
+      for (const section of Object.keys(SETTINGS_SECTION_LABELS) as SettingsSection[]) {
+        const match = matchSettings(section, search, locale);
+        if (!match) continue;
         const label = SETTINGS_SECTION_LABELS[section];
-        const description = SETTINGS_SECTION_DESCRIPTIONS[section];
-        const terms = [label, description, ...SETTINGS_SECTION_KEYWORDS[section]];
-        return {
+        entries.push({
           kind: "settings",
           id: section,
           section,
-          label: t(label, locale),
-          detail: t(description, locale),
-          terms: [section, ...terms, ...terms.map((key) => t(key, locale))],
-        };
-      },
-    );
-    const entries = filterEntries(
-      [...actions, ...projectEntries, ...chats, ...settings],
-      query,
-      tab,
-    );
+          settingTarget: match.target,
+          label: t(match.target ?? label, locale),
+          detail: t(match.target ? label : SETTINGS_SECTION_DESCRIPTIONS[section], locale),
+        });
+      }
+    }
     if (!term || !currentSearch?.result) return entries;
     const matchingSessions = new Map(sessions.map((session) => [session.id, session]));
     for (const hit of currentSearch.result.hits) {
@@ -269,7 +266,7 @@ export function CommandPalette({
     } else if (entry.kind === "project") {
       await store.selectProject({ directory: entry.id });
     } else if (entry.section) {
-      openWorkbenchSettings(entry.section);
+      openWorkbenchSettings(entry.section, entry.settingTarget);
     } else {
       await entry.command?.run();
     }

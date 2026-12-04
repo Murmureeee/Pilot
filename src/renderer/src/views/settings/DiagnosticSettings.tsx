@@ -89,7 +89,11 @@ export function DiagnosticSettings(): JSX.Element {
               if (next && next !== level) void changeLevel(next);
             }}
           >
-            <SelectTrigger id="diagnostic-log-level" aria-describedby="diagnostic-log-limit">
+            <SelectTrigger
+              id="diagnostic-log-level"
+              data-settings-target="日志级别"
+              aria-describedby="diagnostic-log-limit"
+            >
               <SelectValue>{level && t(LOG_LEVEL_LABELS[level], locale)}</SelectValue>
             </SelectTrigger>
             <SelectContent align="end" alignItemWithTrigger={false}>
@@ -106,6 +110,7 @@ export function DiagnosticSettings(): JSX.Element {
         <div className="settings-row">
           <p className="min-w-0 flex-1 text-sm font-medium">{t("日志目录", locale)}</p>
           <Button
+            data-settings-target="日志目录"
             variant="outline"
             size="sm"
             onClick={() => void openLogs()}
@@ -125,6 +130,7 @@ export function DiagnosticSettings(): JSX.Element {
           description={t("将运行环境版本及本地保留的事件摘要保存为 JSON。", locale)}
         >
           <Button
+            data-settings-target="脱敏诊断"
             variant="outline"
             size="sm"
             aria-disabled={exporting}

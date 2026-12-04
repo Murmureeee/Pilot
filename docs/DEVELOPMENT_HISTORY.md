@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="settings-location-delivery"></a>
+
+- **设置项定位。** 设置侧栏和命令面板复用统一索引及现有 Input、Button 和 Select 控件。选择设置项后滚动、聚焦，折叠区按需展开。分区命中和控件不可用时回到页头。Windows 与 Linux Electron 验证了简中、繁中、英文共 12 组界面组合，覆盖亮暗主题、1100 × 750、720 × 480 下 150% 缩放、键盘选择与返回、空结果、折叠区和页头回退。Linux 有 765 项 Vitest 通过、4 项按环境跳过。Windows 八步验证通过，两组桌面场景通过。Windows 单测在一次并行运行中出现超时与时序断言失败，独立复跑通过。[设置设计](./DESIGN.md#212-设置视图) · [Windows 八步验证](https://github.com/Murmureeee/Pilot/actions/runs/47389774828/job/145239701282) · [核心桌面场景](https://github.com/Murmureeee/Pilot/actions/runs/47388839320/job/145236398254) · [集成桌面场景](https://github.com/Murmureeee/Pilot/actions/runs/47388839320/job/145236398162)
+
 - **中文用户手册。** 从手册目录可进入审批与审查、技能与 MCP 两篇专题。在 Linux Electron 简体中文界面使用隔离的 Git 项目、本地模型夹具和 stdio 服务，实测键盘允许与拒绝写入、从原回复查看差异、暂存并提交选中文件、运行验证并回看退出码，以及导入、启用和引用技能、连接 MCP 并在审批后收到工具结果。核对了两篇指南的导航、控件名称和相对链接，测试进程及临时目录已清理。[审批与审查](./guide/approval-and-review.md) · [技能与 MCP](./guide/skills-and-mcp.md) · [审批验收场景](../scripts/windows-ui/scenarios.mjs#L270)
 
 ### 2026-12-04

@@ -44,7 +44,9 @@ export function AppearanceSettings({
       >
         <fieldset
           aria-label={t("主题", locale)}
-          className="flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5"
+          data-settings-target="主题"
+          tabIndex={-1}
+          className="flex min-w-0 gap-0.5 rounded-lg bg-muted p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {(Object.keys(THEME_LABELS) as ThemeSetting[]).map((value) => {
             const Icon = THEME_ICONS[value];
@@ -52,6 +54,7 @@ export function AppearanceSettings({
               <button
                 key={value}
                 type="button"
+                data-settings-target={THEME_LABELS[value]}
                 aria-pressed={theme === value}
                 onClick={() => applyTheme(value)}
                 className={cn(
@@ -77,7 +80,7 @@ export function AppearanceSettings({
             if (value) setLocale(value);
           }}
         >
-          <SelectTrigger id="settings-language">
+          <SelectTrigger id="settings-language" data-settings-target="语言">
             <SelectValue>{LOCALE_DETAILS[locale].label}</SelectValue>
           </SelectTrigger>
           <SelectContent align="end" alignItemWithTrigger={false}>
@@ -97,6 +100,7 @@ export function AppearanceSettings({
       >
         <Switch
           id="settings-marketplace-shortcut"
+          data-settings-target="在左侧导航栏显示扩展市场"
           checked={marketplaceShortcut}
           onCheckedChange={onMarketplaceShortcutChange}
         />

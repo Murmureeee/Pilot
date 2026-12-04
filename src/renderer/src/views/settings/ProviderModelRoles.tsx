@@ -111,6 +111,9 @@ export function ProviderModelRoles({
           <DialogTrigger asChild>
             <Button
               ref={trigger}
+              data-settings-target={
+                provider.id === settings.activeProviderId ? "模型用途" : undefined
+              }
               variant="ghost"
               size="icon"
               aria-label={triggerLabel}

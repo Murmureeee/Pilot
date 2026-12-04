@@ -26,7 +26,7 @@
 
 - [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
 - [ ] **下一轮发送。** 用户可在当前回合为同一会话安排按序发送的后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)
-- [ ] **设置项定位。** 设置搜索目前打开分区并聚焦页头。补齐具体控件命中时的滚动与聚焦，保留分区命中路径。验收简中、繁中和英文，以及键盘选择、窄窗和折叠区域内的控件。[当前搜索入口](../src/renderer/src/hooks/use-workbench-commands.ts) · [设置设计](./DESIGN.md#212-设置视图) · [PI Desktop 全局搜索](https://docs.aiuo.net/guide/screenshots#global-search)
+- [x] **设置项定位。** 设置侧栏和命令面板可滚动并聚焦命中的控件，支持折叠区展开与分区页头回退。[设置设计](./DESIGN.md#212-设置视图) · [交付记录](./DEVELOPMENT_HISTORY.md#settings-location-delivery)
 - [ ] **计划验收。** 保留用户确认的目标、边界和验收条件。从原任务回看每条条件的状态、验证记录或代码差异，验收部分通过、验证失败、任务中断和重载。[计划审阅设计](./DESIGN.md#28-输入坞) · [PI Desktop Plan 与 Goal](https://docs.aiuo.net/spec/03-runtime/10-session-state-machine)
 - [ ] **长会话性能。** 补齐打开长会话、加载附件、切换会话耗时和刷新用量统计的可复现基线。根据结果试验最新消息优先、按页读取历史或推迟加载附件。改动后复核搜索定位、分叉、回退和旧转录读取。[已交付的流式渲染优化](./DEVELOPMENT_HISTORY.md#optimization-delivery) · [现有 Windows 性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 存储规格](https://docs.aiuo.net/spec/03-runtime/04-data-storage)
 

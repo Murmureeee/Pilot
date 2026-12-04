@@ -348,7 +348,13 @@ export function McpSettings({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={() => edit()} disabled={busy}>
+            <Button
+              data-settings-target="添加 MCP 服务"
+              size="sm"
+              onClick={() => edit()}
+              disabled={busy}
+              focusableWhenDisabled
+            >
               <PlusIcon data-icon="inline-start" />
               {t("添加 MCP 服务", locale)}
             </Button>
@@ -363,7 +369,12 @@ export function McpSettings({
                 void run(() => window.pi.mcpList());
               }}
             />
-            <Button variant="outline" size="sm" onClick={onDiscover}>
+            <Button
+              data-settings-target="发现 MCP 服务"
+              variant="outline"
+              size="sm"
+              onClick={onDiscover}
+            >
               <CompassIcon data-icon="inline-start" /> {t("发现 MCP 服务", locale)}
             </Button>
           </div>

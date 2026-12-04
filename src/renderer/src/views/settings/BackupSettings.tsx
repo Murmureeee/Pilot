@@ -85,13 +85,18 @@ export function BackupSettings(): JSX.Element {
       : new Intl.NumberFormat(LOCALE_DETAILS[locale].htmlLang).format(value);
 
   return (
-    <SettingsGroup id="settings-backup" title={t("数据备份与恢复", locale)}>
+    <SettingsGroup
+      id="settings-backup"
+      title={t("数据备份与恢复", locale)}
+      searchTarget="数据备份与恢复"
+    >
       <div className="settings-list">
         <SettingsItem
           label={t("数据备份", locale)}
           description={t("将聊天、草稿、设置、技能、授权规则和插件保存到一个备份包。", locale)}
         >
           <Button
+            data-settings-target="导出备份"
             size="sm"
             variant="outline"
             disabled={pending !== null}
@@ -106,6 +111,7 @@ export function BackupSettings(): JSX.Element {
         >
           <Button
             ref={restoreButton}
+            data-settings-target="恢复备份"
             size="sm"
             variant="outline"
             disabled={pending !== null}

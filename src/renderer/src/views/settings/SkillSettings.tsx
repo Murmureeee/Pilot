@@ -113,6 +113,7 @@ export function SkillSettings({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           ref={importButton}
+          data-settings-target="导入技能目录"
           size="sm"
           disabled={pending}
           onClick={() => void run(() => window.pi.skillsImport(locale, composerId))}
@@ -132,10 +133,11 @@ export function SkillSettings({
             void run(() => window.pi.skillsList(composerId));
           }}
         />
-        <Button variant="outline" size="sm" onClick={onDiscover}>
+        <Button data-settings-target="发现技能" variant="outline" size="sm" onClick={onDiscover}>
           <CompassIcon data-icon="inline-start" /> {t("发现技能", locale)}
         </Button>
         <Button
+          data-settings-target="打开技能目录"
           variant="ghost"
           size="sm"
           onClick={() =>

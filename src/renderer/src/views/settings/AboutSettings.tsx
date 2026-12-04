@@ -45,6 +45,7 @@ function AutoDownloadSetting(): JSX.Element | null {
       >
         <Switch
           id="settings-auto-download-updates"
+          data-settings-target="自动下载更新"
           aria-label={label}
           aria-description={description}
           aria-busy={saving || undefined}
@@ -72,13 +73,23 @@ export function AboutSettings({ appInfo }: { appInfo: AppInfo | null }): JSX.Ele
             label={t("版本", locale)}
             description={appInfo?.isDev ? t("开发模式", locale) : undefined}
           >
-            <span className="text-sm text-muted-foreground select-text">
+            <span
+              data-settings-target="版本"
+              tabIndex={-1}
+              className="rounded-sm text-sm text-muted-foreground outline-none select-text focus-visible:ring-2 focus-visible:ring-ring"
+            >
               {appInfo?.version ?? "…"}
             </span>
           </SettingsItem>
           <div className="settings-row">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t("软件更新", locale)}</p>
+              <h3
+                data-settings-target="软件更新"
+                tabIndex={-1}
+                className="rounded-sm text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {t("软件更新", locale)}
+              </h3>
               <div className="mt-1.5">
                 <UpdatePanel locale={locale} />
               </div>
@@ -93,6 +104,7 @@ export function AboutSettings({ appInfo }: { appInfo: AppInfo | null }): JSX.Ele
           {APP_LINKS.map((link) => (
             <a
               key={link.href}
+              data-settings-target={link.label}
               href={link.href}
               target="_blank"
               rel="noreferrer"

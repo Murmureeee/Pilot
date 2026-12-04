@@ -38,6 +38,7 @@ export function SettingsView({
   const sessionStorageUpgrade = useAgentStore((s) => s.sessionStorageUpgrade);
   const locale = useLocale();
   const section = useAgentStore((s) => s.settingsSection);
+  const focusRequest = useAgentStore((s) => s.settingsFocus);
   const marketplaceTab = useAgentStore((s) => s.marketplaceTab);
   const openMarketplace = useAgentStore((s) => s.openMarketplace);
   const setMarketplaceTab = useAgentStore((s) => s.setMarketplaceTab);
@@ -46,21 +47,59 @@ export function SettingsView({
   const scroller = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousSection = useRef(section);
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const handledFocus = useRef<typeof focusRequest>(null);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>();
   const [managementTarget, setManagementTarget] = useState<ExtensionManagementTarget>();
   if (managementTarget && managementTarget.section !== section) setManagementTarget(undefined);
   const workingDirectory = useAgentStore(selectProjectDirectory);
 
   useEffect(() => {
-    void window.pi.getAppInfo().then(setAppInfo);
+    void window.pi.getAppInfo().then(setAppInfo, () => setAppInfo(null));
   }, []);
 
   useLayoutEffect(() => {
     const sectionChanged = previousSection.current !== section;
     if (sectionChanged) scroller.current?.scrollTo(0, 0);
     previousSection.current = section;
-    if (section === "marketplace") heading.current?.focus({ preventScroll: true });
-  }, [section]);
+    if (focusRequest && focusRequest !== handledFocus.current) {
+      if (focusRequest.target && appInfo === undefined) return;
+      handledFocus.current = focusRequest;
+      const pane = scroller.current;
+      const target = focusRequest.target
+        ? pane?.querySelector<HTMLElement>(
+            '[data-settings-target="' + CSS.escape(focusRequest.target) + '"]',
+          )
+        : undefined;
+      if (pane && target && !target.matches(":disabled") && !target.closest("[hidden]")) {
+        for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+          if (parent instanceof HTMLDetailsElement && parent.firstElementChild !== target)
+            parent.open = true;
+          if (parent === pane) break;
+        }
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target) {
+          target.scrollIntoView({ block: "center" });
+          // The sidebar can still be resizing the settings pane after focus lands.
+          const observer = new ResizeObserver(() => {
+            if (document.activeElement !== target) {
+              observer.disconnect();
+              return;
+            }
+            const control = target.getBoundingClientRect();
+            const viewport = pane.getBoundingClientRect();
+            if (control.top < viewport.top || control.bottom > viewport.bottom)
+              target.scrollIntoView({ block: "center" });
+          });
+          observer.observe(pane);
+          return () => observer.disconnect();
+        }
+      }
+      scroller.current?.scrollTo(0, 0);
+      heading.current?.focus({ preventScroll: true });
+    } else if (section === "marketplace") {
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [appInfo, focusRequest, section]);
 
   return (
     <div
@@ -125,9 +164,9 @@ export function SettingsView({
 
         {section === "usage" && <UsageSettings />}
 
-        {section === "data" && <DataSettings appInfo={appInfo} />}
+        {section === "data" && <DataSettings appInfo={appInfo ?? null} />}
 
-        {section === "about" && <AboutSettings appInfo={appInfo} />}
+        {section === "about" && <AboutSettings appInfo={appInfo ?? null} />}
 
         {section === "marketplace" && (
           <MarketplaceView

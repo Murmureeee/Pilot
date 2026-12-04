@@ -8,7 +8,6 @@ import { useAgentStore } from "@renderer/stores/agent";
 import type { PromptTemplate } from "@shared/contract";
 
 import { PromptTemplateSettings } from "./PromptTemplateSettings";
-import { SettingsGroup } from "./SettingsGroup";
 
 const INSTRUCTION_ORDER = [
   { label: "应用内置指令", description: "安全与工具使用规则，始终优先。" },
@@ -73,6 +72,7 @@ export function PersonalizationSettings({
         <Textarea
           ref={field}
           id="custom-instructions"
+          data-settings-target="自定义指令"
           aria-describedby="custom-instructions-help"
           className="min-h-40 rounded-2xl bg-card px-4 py-3 leading-6"
           value={draft}
@@ -112,27 +112,40 @@ export function PersonalizationSettings({
         )}
       </div>
       <PromptTemplateSettings templates={templates} />
-      <SettingsGroup
-        id="settings-instruction-order"
-        title={t("指令生效顺序", locale)}
-        description={t("内容冲突时，排在前面的优先。", locale)}
-      >
-        <ol className="settings-list">
-          {INSTRUCTION_ORDER.map((item, index) => (
-            <li key={item.label} className="flex items-start gap-3 py-3.5">
-              <span className="mt-0.5 w-4 text-xs text-muted-foreground tabular-nums">
-                {index + 1}
-              </span>
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-sm font-medium">{t(item.label, locale)}</span>
-                <span className="text-xs leading-5 text-muted-foreground">
-                  {t(item.description, locale)}
+      <details>
+        <summary
+          data-settings-target="指令生效顺序"
+          className="w-fit cursor-pointer rounded-sm text-sm font-semibold ring-ring focus-visible:ring-2"
+        >
+          {t("指令生效顺序", locale)}
+        </summary>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          {t("内容冲突时，排在前面的优先。", locale)}
+        </p>
+        <ol className="settings-list mt-3">
+          {INSTRUCTION_ORDER.map((item, index) => {
+            const isProject = item.label === "项目指令";
+            return (
+              <li
+                key={item.label}
+                data-settings-target={isProject ? item.label : undefined}
+                tabIndex={isProject ? -1 : undefined}
+                className="flex items-start gap-3 rounded-sm py-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="mt-0.5 w-4 text-xs text-muted-foreground tabular-nums">
+                  {index + 1}
                 </span>
-              </div>
-            </li>
-          ))}
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-medium">{t(item.label, locale)}</span>
+                  <span className="text-xs leading-5 text-muted-foreground">
+                    {t(item.description, locale)}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ol>
-      </SettingsGroup>
+      </details>
     </div>
   );
 }

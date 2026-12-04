@@ -153,6 +153,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
         <div className="flex justify-end">
           <Button
             ref={addButton}
+            data-settings-target="添加提供方"
             size="sm"
             onClick={(event) => open(undefined, event.currentTarget)}
           >

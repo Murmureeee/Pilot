@@ -49,6 +49,7 @@ function StorageLocation({
         )}
       </div>
       <Button
+        data-settings-target={target === "settings" ? "应用数据目录" : "聊天记录目录"}
         variant="outline"
         size="sm"
         disabled={!path || opening}
