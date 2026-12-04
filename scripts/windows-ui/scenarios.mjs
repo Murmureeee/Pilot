@@ -4425,7 +4425,7 @@ async function mockDiscoverySources(app, root) {
 }
 
 async function selectMarketplaceTab(page, name) {
-  await page.getByRole("tab", { name, exact: true }).press("Enter");
+  await page.getByRole("tab", { name, exact: true }).click();
   await page.getByRole("tab", { name, exact: true, selected: true }).waitFor();
 }
 
