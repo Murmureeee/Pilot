@@ -6,6 +6,8 @@
 
 ### 2026-12-04
 
+- **Pilot v0.8.1 发布草稿。** 基于 `c3ce64e` 构建 Windows x64 安装包、Linux x64 AppImage 与 Debian `.deb`，校验三个安装包、Windows blockmap 和两份更新清单。Windows 通过两个桌面测试分片、干净安装、从 `0.1.0` 的签名 HTTPS 更新，以及从公开 `0.8.0` 到 `0.8.1` 的覆盖升级。升级后核对了原会话、设置和启用技能，并在原会话继续了一轮。Linux 两种安装包通过启动和更新验收。发布草稿等待公开发布。[候选提交](https://github.com/Murmureeee/Pilot/commit/c3ce64e2261acea0a63678e3967210e6bc549832) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47346070616)
+
 - **真实项目验收与中文入门。** 在 Windows 上用 Pilot 的隔离 Git 副本和本地 Qwen3 4B 复现命令预览回归，核对只读计划、单文件写入审批和测试命令的会话前缀授权。模型修复后，验证从退出码 1 变为 0，只提交了修复文件，原有 README 改动仍在。切换项目与重启后恢复原会话、草稿、上下文压缩记录和验证历史。本地代理注入一次模型流断开，点击「重试」后原会话收到完整回复。另用可控模型夹具通过 Electron 验收单区块撤销、运行时重复启动，以及关闭确认后停止任务。区块撤销保留了另一处任务改动、Git 索引与用户改动。开发版的 Windows 通知点击会启动缺少 Pilot 入口参数的 Electron，安装版原生通知跳转待实测。 [中文入门指南](./guide/first-project.md) · [指南提交](https://github.com/Murmureeee/Pilot/commit/e972dab3862ee0b819ac634f69c3de2ca048fb5f) · [日用版验收项](./PLAN.md#首个日用版验收)
 
 - **运行、会话搜索与验证历史。** 定时任务按自身工作区和并发名额判定。损坏会话与有效用量隔离。重复搜索 49 个会话只重读 1 份转录，已过期的检索会让位给新请求。300 条合成验证日志的摘要查询留存从 37.7 MiB 降至约 0.1 MiB。 [定时与统计](https://github.com/Murmureeee/Pilot/commit/b04d778) · [搜索](https://github.com/Murmureeee/Pilot/commit/447d5ee) · [验证历史](https://github.com/Murmureeee/Pilot/commit/0da2bff)
