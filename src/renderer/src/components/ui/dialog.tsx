@@ -43,6 +43,14 @@ function Dialog({
   const lifecycle = React.useRef({ open: shown, disablePointerDismissal, onOpenChangeComplete });
   React.useLayoutEffect(() => {
     lifecycle.current = { open: shown, disablePointerDismissal, onOpenChangeComplete };
+    return () => {
+      // A caller can dismiss the dialog by unmounting its root. Radix restores focus afterward.
+      lifecycle.current = {
+        open: false,
+        disablePointerDismissal: false,
+        onOpenChangeComplete: undefined,
+      };
+    };
   }, [shown, disablePointerDismissal, onOpenChangeComplete]);
   return (
     <DialogLifecycle.Provider value={lifecycle}>
