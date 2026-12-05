@@ -1,6 +1,6 @@
 // @env browser
 import type { LucideIcon } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import type {
   ComposerDraft,
@@ -112,7 +112,7 @@ export interface ComposerSuggestion {
   detail?: string;
   group?: string;
   shortcut?: string;
-  icon: LucideIcon;
+  icon: ReactNode;
   attached?: boolean;
   select(): void;
 }

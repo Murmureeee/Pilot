@@ -71,10 +71,7 @@ export function ComposerSuggestions({
     >
       <div id={id} role="listbox" aria-label={label}>
         {options.map(
-          (
-            { id: key, label: name, detail, group, shortcut, icon: Icon, attached, select },
-            index,
-          ) => (
+          ({ id: key, label: name, detail, group, shortcut, icon, attached, select }, index) => (
             <Fragment key={key}>
               {group && options[index - 1]?.group !== group && (
                 <div
@@ -99,13 +96,15 @@ export function ComposerSuggestions({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={select}
               >
-                <Icon
+                <span
                   aria-hidden="true"
                   className={cn(
-                    "size-3.5 shrink-0 text-muted-foreground",
+                    "size-3.5 shrink-0 text-muted-foreground [&>svg]:size-full",
                     !inlineDetails && "mt-0.5",
                   )}
-                />
+                >
+                  {icon}
+                </span>
                 <span
                   className={cn(
                     "flex min-w-0 flex-1",

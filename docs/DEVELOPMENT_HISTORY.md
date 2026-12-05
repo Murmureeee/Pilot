@@ -10,6 +10,8 @@
 
 ### 2026-12-06
 
+- **0.10.0 彩色文件图标与文件树选中状态。** 文件标签、目录树、搜索和 `@` 文件候选共用 VS Code 的 Seti 图标及内置语言映射，按完整文件名和扩展名匹配。构建输出包含 37,284 字节的字体和两份许可证声明。展开目录用箭头和文件夹图标表示，选中底色只留在当前文件行。Windows 的 `--subtasks`、`--composer-suggestions` 和 `--navigation-workbench` 均通过。复核 Seti 字体实际加载、亮暗配色、`css.d.ts`、`tsconfig.json`、`.gitignore`、Dockerfile、Rust 和未知类型。打开两个目录后移开指针和焦点，并切换当前文件，核对仅该文件行保留底色。复验覆盖 1100 × 750、720 × 480、150% 缩放、简中及英文。八步验证通过，Vitest 单 worker 共 784 项通过、3 项按环境跳过。[工作台规格](./spec/workbench-tabs.md#标签栏和文件) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 - **0.10.0 工作台 Markdown 视图。** `.md` 和 `.markdown` 文件复用 DropdownMenu、CodeBlock 和 Streamdown，支持源码、预览及并排显示。Windows Electron 在 1100 × 750 和 720 × 480（150% 缩放）验证左右及上下布局、两区独立滚动、键盘切换和焦点归还。复验暗色英文、亮色简中、标题、表格、代码块、相对文件链接、预览定位到源码行，以及各文件标签和会话分别恢复视图。导航、审查资源和子智能体场景全部通过。子智能体的缺失文件用例在按下证据入口前等待面板归还焦点，复跑通过。八步验证通过，Vitest 以单 worker 运行，72 个文件共 784 项通过、3 项按环境跳过。[标签页工作台规格](./spec/workbench-tabs.md#标签栏和文件) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
 
 ### 2026-12-05

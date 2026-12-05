@@ -35,7 +35,6 @@ import {
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
-import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
@@ -45,6 +44,7 @@ import type { VerificationStatus } from "@shared/contract";
 
 import { ReviewFileSearch } from "./review-file-search";
 import { ChangeCount, VerificationMark } from "./review-indicators";
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 const RESIZE_STEP = 16;
 
@@ -400,9 +400,7 @@ export function ReviewPanel({
                     ? file.path
                     : name!
                   : t(REVIEW_TABS.find((item) => item.value === staticTab)!.label, locale);
-                const Icon = staticTab
-                  ? REVIEW_ICONS[staticTab]
-                  : composerFileIcon(file!.path, "file");
+                const Icon = REVIEW_ICONS[staticTab ?? "files"];
                 const active = value === tab;
                 const dismiss = t("关闭标签页 {0}", locale, [label]);
                 return (
@@ -426,11 +424,11 @@ export function ReviewPanel({
                         }
                       }}
                     >
-                      <Icon
-                        className="size-3.5 shrink-0"
-                        aria-hidden="true"
-                        data-workspace-file-icon={file ? "" : undefined}
-                      />
+                      {file ? (
+                        <WorkspaceEntryIcon path={file.path} className="size-3.5" />
+                      ) : (
+                        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                      )}
                       <span className="truncate">{label}</span>
                       {value === "changes" && count !== undefined && <ChangeCount count={count} />}
                       {value === "verification" && showStatus && (

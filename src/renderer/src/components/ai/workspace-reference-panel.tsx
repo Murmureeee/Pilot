@@ -8,8 +8,6 @@ import {
   CopyIcon,
   EllipsisIcon,
   FileCodeIcon,
-  FileTextIcon,
-  FolderIcon,
   ListOrderedIcon,
   PanelRightIcon,
   RotateCwIcon,
@@ -61,6 +59,7 @@ import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract"
 
 import { ResourceRow } from "./resource-row";
 import { ReviewObjectHeader } from "./review-object-header";
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 import { WorkspaceFileTree, type WorkspaceFileTreeState } from "./workspace-file-tree";
 import { WorkspaceMarkdownPreview } from "./workspace-markdown-preview";
 
@@ -81,7 +80,6 @@ interface WorkspaceReadingState {
   appliedLines: WeakSet<WorkspaceReferenceTab>;
   lineOverrides: WeakMap<WorkspaceReferenceTab, number>;
   directories: WeakMap<WorkspaceReferenceTab, DirectoryTrail>;
-  selectedPath?: string;
 }
 
 interface WorkspaceReferencePanelProps {
@@ -386,7 +384,6 @@ function WorkspaceFiles({
   }, [active, preview, trail, treeOnly]);
 
   function openFile(path: string): void {
-    reading.selectedPath = path;
     setCompactTree(undefined);
     onOpenReference({ path, kind: "file" });
   }
@@ -416,7 +413,7 @@ function WorkspaceFiles({
 
   const editorLabel = t("在编辑器中打开", locale);
   const jumpLabel = t("定位行", locale);
-  const selectedPath = kind === "file" && path ? path : reading.selectedPath;
+  const selectedPath = kind === "file" ? path : undefined;
   const parent = trail?.parents.at(-1);
   const previewPath = preview?.kind === "file" ? preview.path : undefined;
 
@@ -652,12 +649,11 @@ function WorkspaceFiles({
           {preview?.kind === "directory" && reference && (
             <ul key={reference.path} className="px-3">
               {preview.entries.map((entry) => {
-                const Icon = entry.kind === "directory" ? FolderIcon : FileTextIcon;
                 return (
                   <ResourceRow
                     key={entry.path}
                     className="py-1"
-                    icon={<Icon />}
+                    icon={<WorkspaceEntryIcon path={entry.path} kind={entry.kind} />}
                     name={
                       <Button
                         variant="ghost"

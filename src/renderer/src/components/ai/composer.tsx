@@ -70,7 +70,6 @@ import {
   quickMemoryText,
   trimPrompt,
 } from "@renderer/lib/composer-shortcuts";
-import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import type { ComposerSelection } from "@renderer/lib/composer/types";
 import {
   APPROVAL_MODE_OPTIONS,
@@ -111,6 +110,7 @@ import { ComposerSuggestionPopover, ComposerSuggestions } from "./composer-sugge
 import { ContextUsage } from "./context-usage";
 import { ImageAttachments } from "./image-attachments";
 import { MemoryDialog } from "./memory-dialog";
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 // 语义色分级（AGENTS.md）：红 = 破坏性动作；amber 橙 = 风险提示（警觉但不吓退）；灰 = 常态
 type ModeTone = "neutral" | "amber";
@@ -440,12 +440,13 @@ export function Composer({
     const term = trigger.query.normalize("NFKC").toLowerCase();
     for (const command of matchedCommands) {
       const name = command.slashAliases?.find((alias) => alias === term) ?? command.slash;
+      const Icon = command.icon;
       options.push({
         id: command.id,
         label: t(command.label, locale),
         detail: command.description && t(command.description, locale),
         shortcut: "/" + name,
-        icon: command.icon,
+        icon: <Icon />,
         attached: command.checked,
         select: () => void runCommand(command, trigger.range.cloneRange()),
       });
@@ -467,7 +468,7 @@ export function Composer({
         [skill.description, skill.source === "installed" ? "" : skill.source]
           .filter(Boolean)
           .join(" · "),
-        BlocksIcon,
+        <BlocksIcon />,
         t("技能", locale),
         trigger.kind === "command" ? "/" + (skill.id.split("/").at(-1) ?? skill.id) : undefined,
       );
@@ -479,7 +480,7 @@ export function Composer({
         options.push({
           id: "working-directory",
           label: t(sessionId ? "关联项目…" : "打开项目…", locale),
-          icon: FolderIcon,
+          icon: <FolderIcon />,
           select: () => void pickDirectory(),
         });
     } else {
@@ -489,7 +490,7 @@ export function Composer({
         addMention(
           { type: kind, id: path, label, meta: { workingDirectory } },
           detail === label ? undefined : detail,
-          composerFileIcon(path, kind),
+          <WorkspaceEntryIcon path={path} kind={kind} className="size-full" />,
           mentionOpen ? t("工作目录", locale) : undefined,
         );
       }

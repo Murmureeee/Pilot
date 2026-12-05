@@ -3245,7 +3245,7 @@ async function waitForProjectDraft(page, directory) {
   }, directory);
 }
 
-async function searchReviewFile(page, review, path, iconClass) {
+async function searchReviewFile(page, review, path, iconId) {
   await review.locator("[data-review-new-tab]").press("Enter");
   const search = review.getByRole("combobox", {
     name: locales[1].workbenchSearch,
@@ -3255,7 +3255,7 @@ async function searchReviewFile(page, review, path, iconClass) {
   await search.fill(path);
   const result = review.getByRole("option").and(review.locator(`[title="${path}"]`));
   await result.waitFor();
-  if (iconClass) await result.locator(`[data-workspace-file-icon].${iconClass}`).waitFor();
+  if (iconId) await result.locator(`[data-workspace-file-icon="${iconId}"]`).waitFor();
   await search.press("ArrowDown");
   await result.and(page.getByRole("option", { selected: true })).waitFor();
   await search.press("Enter");
@@ -3384,15 +3384,19 @@ async function verifyMarkdownFileViews(page, window, project, reveal) {
 
 async function verifyReviewFilePresentation(page, window, project) {
   const files = [
-    ["fixture-appearance.ts", "lucide-file-code",
+    ["fixture-appearance.ts", "_typescript",
       "export const first: string = 'themed';\n" + "// preview context\n".repeat(76) +
       "export const last: number = 123;\n"],
-    ["fixture-appearance.tsx", "lucide-atom", "export const Logo = () => <span>Pilot</span>;\n"],
-    ["fixture-appearance.json", "lucide-file-json", '{"name":"Pilot","active":true,"version":9}\n'],
-    ["fixture-appearance.yaml", "lucide-file-cog", "active: true\n"],
-    ["fixture-appearance.md", "lucide-file-text", "# File icons\n"],
-    [".gitignore", "lucide-git-branch", "*.local\n"],
-    ["fixture-appearance.raw", "lucide-file", "Generic file\n"],
+    ["fixture-appearance.tsx", "_react", "export const Logo = () => <span>Pilot</span>;\n"],
+    ["fixture-appearance.json", "_json", '{"name":"Pilot","active":true,"version":9}\n'],
+    ["fixture-appearance.yaml", "_yml", "active: true\n"],
+    ["fixture-appearance.md", "_markdown", "# File icons\n"],
+    [".gitignore", "_git", "*.local\n"],
+    ["css.d.ts", "_typescript", 'declare module "*.css";\n'],
+    ["tsconfig.json", "_tsconfig", "{}\n"],
+    ["Dockerfile", "_docker", "FROM scratch\n"],
+    ["fixture-appearance.rs", "_rust", "fn main() {}\n"],
+    ["fixture-appearance.raw", "_default", "Generic file\n"],
   ];
   for (const [path, , content] of files) writeFileSync(join(project, path), content);
 
@@ -3423,11 +3427,20 @@ async function verifyReviewFilePresentation(page, window, project) {
   await reveal();
   for (const [path, icon] of files) {
     await searchReviewFile(page, review, path, icon);
-    await tab(path).locator("[data-workspace-file-icon]." + icon).waitFor();
+    await tab(path).locator(`[data-workspace-file-icon="${icon}"]`).waitFor();
   }
   await viewport.getByText("Generic file", { exact: true }).waitFor();
   assert.equal(await viewport.locator("[data-workspace-file-highlighted]").count(), 0);
   assert.equal(await review.locator("[data-workspace-markdown-view]").count(), 0);
+  const iconColors = () => tab(tsPath).or(tab(jsonPath)).locator("[data-workspace-file-icon]")
+    .evaluateAll(async (icons) => {
+      await document.fonts.ready;
+      if (![...document.fonts].some((font) => font.family.replaceAll('"', "") === "Seti File Icons" && font.status === "loaded"))
+        throw new Error("Bundled Seti font did not load");
+      return icons.map((icon) => getComputedStyle(icon).color);
+    });
+  const lightIcons = await iconColors();
+  assert.equal(new Set(lightIcons).size, 2, "File types should use distinct icon colors");
 
   await review.locator("[data-review-full-width]").press("Enter");
   await review.and(page.locator('[data-review-layout="full"]')).waitFor();
@@ -3438,9 +3451,40 @@ async function verifyReviewFilePresentation(page, window, project) {
   const treeToggle = button(filePanel, "File tree");
   if ((await treeToggle.getAttribute("aria-expanded")) === "false") await treeToggle.click();
   const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  await filter.clear();
+  const folders = [button(tree, "references"), button(tree, "examples")];
+  for (const folder of folders) {
+    if ((await folder.getAttribute("aria-expanded")) === "false") await folder.press("Enter");
+    await folder.and(page.locator('[aria-expanded="true"]')).waitFor();
+  }
+  const currentFile = tree.locator('[data-reference-entry][aria-current="true"]:visible');
+  for (const path of ["references/summary.txt", "examples/example.ts"]) {
+    const row = tree.locator(`[data-reference-entry="${path}"]:visible`);
+    await row.press("Enter");
+    await row.and(currentFile).waitFor();
+    await filter.focus();
+    await page.mouse.move(0, 0);
+    assert.equal(await currentFile.count(), 1);
+    for (const folder of folders) {
+      assert.equal(await folder.getAttribute("aria-expanded"), "true");
+      const background = await folder.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+        return getComputedStyle(element).backgroundColor;
+      });
+      assert.equal(background, "rgba(0, 0, 0, 0)", "Expanded directories should keep a clear background");
+    }
+    const highlighted = await tree.locator("[data-reference-entry]:visible").evaluateAll(async (rows) => {
+      const animations = rows.flatMap((element) => element.getAnimations());
+      await Promise.allSettled(animations.map((animation) => animation.finished));
+      return rows
+        .filter((element) => getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)")
+        .map((element) => element.getAttribute("data-reference-entry"));
+    });
+    assert.deepEqual(highlighted, [path], "Only the current file should keep the selected background");
+  }
   for (const [path, icon] of files) {
     await filter.fill(path);
-    await tree.locator('[data-reference-entry="' + path + '"]:visible [data-workspace-file-icon].' + icon).waitFor();
+    await tree.locator(`[data-reference-entry="${path}"]:visible [data-workspace-file-icon="${icon}"]`).waitFor();
   }
   await filter.clear();
 
@@ -3460,6 +3504,7 @@ async function verifyReviewFilePresentation(page, window, project) {
 
   await selectAppearance(page, en, en, "dark");
   await reveal();
+  assert.notDeepEqual(await iconColors(), lightIcons, "File icon colors should follow the theme");
   assert.notDeepEqual(await colors(jsonPath), lightJson, "JSON syntax colors should follow the app theme");
   assert.notDeepEqual(await colors(tsPath), lightTs, "TypeScript syntax colors should follow the app theme");
   await last.getByText("last", { exact: true }).waitFor();
@@ -3505,6 +3550,9 @@ export async function verifySubtasks(page, window, app, model, project) {
   const notesPath = join(project, "notes.txt");
   writeFileSync(notesPath, notes);
   mkdirSync(join(project, "references", "nested"), { recursive: true });
+  mkdirSync(join(project, "examples"));
+  writeFileSync(join(project, "examples", "example.ts"), "export const example = true;\n");
+  writeFileSync(join(project, "references", "summary.txt"), "Workspace reference summary\n");
   const nestedPath = "references/nested/notes.txt";
   writeFileSync(join(project, nestedPath), "嵌套文件预览\n" + "Nested note\n".repeat(120));
   writeFileSync(join(project, "empty.txt"), "");
@@ -6366,12 +6414,12 @@ async function assertComposerSuggestionAlignment(page) {
   await assertFits(popup);
 }
 
-async function assertComposerSuggestionRow(row, title, detail, iconClass) {
+async function assertComposerSuggestionRow(row, title, detail, iconSelector) {
   await row.waitFor();
-  const layout = await row.evaluate((element, { title, detail, iconClass }) => {
+  const layout = await row.evaluate((element, { title, detail, iconSelector }) => {
     const name = element.querySelector("[data-composer-suggestion-label]");
     const secondary = element.querySelector("[data-composer-suggestion-detail]");
-    const icon = element.querySelector("svg." + iconClass);
+    const icon = element.querySelector(iconSelector);
     const centerY = (node) => {
       const bounds = node.getBoundingClientRect();
       return bounds.top + bounds.height / 2;
@@ -6389,7 +6437,7 @@ async function assertComposerSuggestionRow(row, title, detail, iconClass) {
       ellipsis: styles.textOverflow === "ellipsis",
       clipped: secondary.scrollWidth > secondary.clientWidth,
     };
-  }, { title, detail, iconClass });
+  }, { title, detail, iconSelector });
   assert.ok(layout, "Each suggestion shows the expected icon, name and secondary text");
   assert.ok(layout.horizontal && layout.aligned, "Suggestion content shares a single line");
   assert.notEqual(layout.detailColor, layout.titleColor, "Suggestion detail uses muted text");
@@ -6427,14 +6475,14 @@ export async function verifyComposerSuggestions(page, window, project) {
     await field.press("End");
     const first = fileOption(firstName);
     const second = fileOption(secondName);
-    const clipped = await assertComposerSuggestionRow(first, firstName, firstPath, "lucide-file-text");
-    await assertComposerSuggestionRow(second, secondName, secondPath, "lucide-file-code");
+    const clipped = await assertComposerSuggestionRow(first, firstName, firstPath, '[data-workspace-file-icon="_markdown"]');
+    await assertComposerSuggestionRow(second, secondName, secondPath, '[data-workspace-file-icon="_typescript"]');
     if (zoom === 1.5) assert.ok(clipped, "The narrow composer truncates a long relative path");
     await assertComposerSuggestionAlignment(page);
     if (size === wide) {
       await resize(page, window, narrow);
       await assertComposerSuggestionAlignment(page);
-      assert.ok(await assertComposerSuggestionRow(first, firstName, firstPath, "lucide-file-text"));
+      assert.ok(await assertComposerSuggestionRow(first, firstName, firstPath, '[data-workspace-file-icon="_markdown"]'));
     }
     await field.press("ArrowDown");
     assert.equal(await second.getAttribute("aria-selected"), "true");
@@ -6452,7 +6500,7 @@ export async function verifyComposerSuggestions(page, window, project) {
     await field.fill("/init");
     await field.press("End");
     await init.locator("kbd").filter({ hasText: /^\/init$/ }).waitFor();
-    await assertComposerSuggestionRow(init, "Generate project instructions", "Draft a request to create or update AGENTS.md.", "lucide-file-plus");
+    await assertComposerSuggestionRow(init, "Generate project instructions", "Draft a request to create or update AGENTS.md.", "svg.lucide-file-plus");
     await assertComposerSuggestionAlignment(page);
     await field.press("Enter");
     await actions.waitFor({ state: "hidden" });

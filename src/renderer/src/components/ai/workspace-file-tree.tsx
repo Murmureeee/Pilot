@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { ChevronRightIcon, FolderIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon, FolderIcon, FolderOpenIcon, SearchIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -11,7 +11,6 @@ import {
 } from "@renderer/components/ui/collapsible";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
-import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   WorkspaceDirectoryLoad,
@@ -20,6 +19,8 @@ import type {
 } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { WORKSPACE_QUERY_LENGTH } from "@shared/constants";
+
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 const TREE_ROW = "h-7 w-full min-w-0 justify-start gap-1.5 font-normal";
 
@@ -116,6 +117,7 @@ function WorkspaceDirectory({
 function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): JSX.Element {
   const [open, setOpen] = useState(() => actions.expanded.has(path));
   const [visited, setVisited] = useState(open);
+  const Icon = open ? FolderOpenIcon : FolderIcon;
   return (
     <Collapsible
       asChild
@@ -132,12 +134,20 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
     >
       <li className="min-w-0">
         <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="sm" className={TREE_ROW + " group px-1.5"} title={path}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              TREE_ROW,
+              "group px-1.5 aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
+            )}
+            title={path}
+          >
             <ChevronRightIcon
               aria-hidden="true"
               className="text-muted-foreground group-data-[state=open]:rotate-90"
             />
-            <FolderIcon aria-hidden="true" className="text-muted-foreground" />
+            <Icon aria-hidden="true" className="text-muted-foreground" />
             <span className="truncate">{referenceName(path)}</span>
           </Button>
         </CollapsibleTrigger>
@@ -162,7 +172,6 @@ function DirectoryEntries({
         if (entry.kind === "directory") {
           return <DirectoryBranch key={entry.path} path={entry.path} {...actions} />;
         }
-        const Icon = composerFileIcon(entry.path, entry.kind);
         return (
           <li key={entry.path} className="min-w-0">
             <Button
@@ -174,7 +183,7 @@ function DirectoryEntries({
               data-reference-entry={entry.path}
               onClick={(event) => actions.onOpenFile(entry.path, event.currentTarget)}
             >
-              <Icon data-workspace-file-icon aria-hidden="true" className="text-muted-foreground" />
+              <WorkspaceEntryIcon path={entry.path} />
               <span className="truncate">{referenceName(entry.path)}</span>
             </Button>
           </li>
@@ -304,29 +313,22 @@ export function WorkspaceFileTree({
             </p>
           ) : results.length > 0 ? (
             <ul>
-              {results.map(({ path, kind }) => {
-                const Icon = composerFileIcon(path, kind);
-                return (
-                  <li key={path}>
-                    <Button
-                      size="sm"
-                      variant={path === selectedPath ? "secondary" : "ghost"}
-                      title={path}
-                      aria-current={path === selectedPath || undefined}
-                      data-reference-entry={path}
-                      className={TREE_ROW + " px-1.5"}
-                      onClick={(event) => onOpenFile(path, event.currentTarget)}
-                    >
-                      <Icon
-                        data-workspace-file-icon
-                        aria-hidden="true"
-                        className="text-muted-foreground"
-                      />
-                      <span className="truncate">{path}</span>
-                    </Button>
-                  </li>
-                );
-              })}
+              {results.map(({ path, kind }) => (
+                <li key={path}>
+                  <Button
+                    size="sm"
+                    variant={path === selectedPath ? "secondary" : "ghost"}
+                    title={path}
+                    aria-current={path === selectedPath || undefined}
+                    data-reference-entry={path}
+                    className={TREE_ROW + " px-1.5"}
+                    onClick={(event) => onOpenFile(path, event.currentTarget)}
+                  >
+                    <WorkspaceEntryIcon path={path} kind={kind} />
+                    <span className="truncate">{path}</span>
+                  </Button>
+                </li>
+              ))}
             </ul>
           ) : (
             <p role="status" className="px-2 py-2 text-xs text-muted-foreground">

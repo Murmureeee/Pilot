@@ -9,12 +9,13 @@ import {
   InputGroupInput,
 } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
-import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { openWorkspaceReference } from "@renderer/stores/review";
 import type { WorkspaceEntry } from "@shared/contract";
+
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 interface ReviewFileSearchProps {
   composerId: string;
@@ -172,33 +173,26 @@ function FileSearch({
           aria-label={t("文件搜索结果", locale)}
           className="grid max-h-48 min-w-0 content-start gap-0.5 overflow-auto overscroll-contain rounded-md border p-1 text-xs"
         >
-          {entries.map((entry, index) => {
-            const Icon = composerFileIcon(entry.path, entry.kind);
-            return (
-              <button
-                type="button"
-                key={entry.path}
-                id={listId + "-" + index}
-                role="option"
-                tabIndex={-1}
-                aria-selected={index === selection}
-                title={entry.path}
-                className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-start hover:bg-muted aria-selected:bg-accent aria-selected:text-accent-foreground"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => openEntry(entry)}
-              >
-                <Icon
-                  data-workspace-file-icon={entry.kind === "file" ? "" : undefined}
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                />
-                <span className="min-w-0 flex-1 truncate">{referenceName(entry.path)}</span>
-                {entry.path.includes("/") && (
-                  <span className="max-w-1/2 truncate text-muted-foreground">{entry.path}</span>
-                )}
-              </button>
-            );
-          })}
+          {entries.map((entry, index) => (
+            <button
+              type="button"
+              key={entry.path}
+              id={listId + "-" + index}
+              role="option"
+              tabIndex={-1}
+              aria-selected={index === selection}
+              title={entry.path}
+              className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-start hover:bg-muted aria-selected:bg-accent aria-selected:text-accent-foreground"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => openEntry(entry)}
+            >
+              <WorkspaceEntryIcon path={entry.path} kind={entry.kind} className="size-3.5" />
+              <span className="min-w-0 flex-1 truncate">{referenceName(entry.path)}</span>
+              {entry.path.includes("/") && (
+                <span className="max-w-1/2 truncate text-muted-foreground">{entry.path}</span>
+              )}
+            </button>
+          ))}
         </div>
       )}
       {openError && (
