@@ -5378,11 +5378,13 @@ export async function verifyDiscovery(page, window, app, root) {
   await openSettings(page, en, "Skills");
   await page.getByRole("switch", { name: standaloneSkill, checked: true }).waitFor();
   const shortcut = page.locator("[data-marketplace-shortcut]");
-  await shortcut.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Hide Extensions Marketplace", exact: true }).click();
+  const railOptions = page.getByRole("group", { name: "Customize navigation", exact: true });
+  await railOptions.click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Extensions Marketplace", exact: true, checked: true }).click();
   await shortcut.waitFor({ state: "hidden" });
+  await railOptions.and(page.locator(":focus")).waitFor();
   await openSettings(page, en, "Appearance");
-  await page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation", checked: false }).waitFor();
+  assert.equal(await page.locator("#settings-marketplace-shortcut").count(), 0);
 }
 
 export async function verifyRestoredDiscovery(page, app, root) {
@@ -5398,9 +5400,6 @@ export async function verifyRestoredDiscovery(page, app, root) {
   ]);
   const shortcut = page.locator("[data-marketplace-shortcut]");
   assert.equal(await shortcut.count(), 0);
-  await openSettings(page, en, "Appearance");
-  const shortcutSwitch = page.locator("#settings-marketplace-shortcut");
-  await page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation", checked: false }).waitFor();
   await openSettings(page, en, "Extensions Marketplace");
   await selectMarketplaceTab(page, "MCP");
   const registry = page.locator('[data-discovery="mcp"]');
@@ -5418,10 +5417,17 @@ export async function verifyRestoredDiscovery(page, app, root) {
   await page.keyboard.press("Escape");
   await registrySourcesDialog.waitFor({ state: "hidden" });
   await manageRegistrySources.and(page.locator(":focus")).waitFor();
-  await openSettings(page, en, "Appearance");
-  await shortcutSwitch.press("Space");
+  const railOptions = page.getByRole("group", { name: "Customize navigation", exact: true });
+  await railOptions.press("Shift+F10");
+  const marketplace = page.getByRole("menuitemcheckbox", { name: "Extensions Marketplace", exact: true });
+  await marketplace.and(page.locator('[aria-checked="false"]')).waitFor();
+  await marketplace.press("Enter");
   await shortcut.waitFor();
-  await page.getByRole("switch", { name: "Show Extensions Marketplace in the left navigation", checked: true }).waitFor();
+  await railOptions.and(page.locator(":focus")).waitFor();
+  await railOptions.click({ button: "right" });
+  await marketplace.and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await marketplace.waitFor({ state: "hidden" });
   await openSettings(page, en, "Skills");
   await shortcut.press("Enter");
   await page.getByRole("heading", { name: "Extensions Marketplace", exact: true }).waitFor();

@@ -1,6 +1,5 @@
 // @env browser
 import {
-  EyeOffIcon,
   LayoutGridIcon,
   MessageSquareIcon,
   SearchIcon,
@@ -12,8 +11,8 @@ import { useCallback, useRef, type JSX, type MouseEvent as ReactMouseEvent } fro
 import { UpdateRailButton } from "@renderer/components/ai/update-panel";
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
-  ContextMenuItem,
   ContextMenuTrigger,
 } from "@renderer/components/ui/context-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
@@ -28,12 +27,12 @@ export function AppRail({
   collapsed,
   onExpand,
   marketplaceShortcut,
-  onHideMarketplace,
+  onMarketplaceShortcutChange,
 }: {
   collapsed: boolean;
   onExpand(): void;
   marketplaceShortcut: boolean;
-  onHideMarketplace(): void;
+  onMarketplaceShortcutChange(visible: boolean): void;
 }): JSX.Element {
   const locale = useLocale();
   const view = useAgentStore((s) => s.view);
@@ -42,7 +41,7 @@ export function AppRail({
   const setPaletteOpen = useAgentStore((s) => s.setPaletteOpen);
   const section = useAgentStore((s) => s.settingsSection);
   const openMarketplace = useAgentStore((s) => s.openMarketplace);
-  const settingsButton = useRef<HTMLButtonElement>(null);
+  const railOptions = useRef<HTMLFieldSetElement>(null);
   const inMarketplace = view === "settings" && section === "marketplace";
 
   const startExpandDrag = useCallback(
@@ -110,40 +109,46 @@ export function AppRail({
         )}
 
         {marketplaceShortcut && (
-          <ContextMenu>
-            <ContextMenuTrigger
-              render={
-                <IconButton
-                  data-marketplace-shortcut
-                  variant="ghost"
-                  size="icon-lg"
-                  className={RAIL_CONTROL}
-                  onClick={() => openMarketplace()}
-                  aria-current={inMarketplace ? "page" : undefined}
-                  label={t("扩展市场", locale)}
-                />
-              }
-            >
-              <LayoutGridIcon strokeWidth={1.7} aria-hidden="true" />
-            </ContextMenuTrigger>
-            <ContextMenuContent className="min-w-40">
-              <ContextMenuItem
-                onClick={() => {
-                  onHideMarketplace();
-                  requestAnimationFrame(() => settingsButton.current?.focus());
-                }}
-              >
-                <EyeOffIcon aria-hidden="true" />
-                {t("隐藏扩展市场", locale)}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
+          <IconButton
+            data-marketplace-shortcut
+            variant="ghost"
+            size="icon-lg"
+            className={RAIL_CONTROL}
+            onClick={() => openMarketplace()}
+            aria-current={inMarketplace ? "page" : undefined}
+            label={t("扩展市场", locale)}
+          >
+            <LayoutGridIcon strokeWidth={1.7} aria-hidden="true" />
+          </IconButton>
         )}
 
-        <div className="mt-auto flex flex-col items-center gap-1">
+        <ContextMenu>
+          <ContextMenuTrigger
+            render={<fieldset ref={railOptions} />}
+            tabIndex={0}
+            aria-label={t("自定义导航栏", locale)}
+            aria-keyshortcuts="Shift+F10"
+            className="min-h-6 w-full flex-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
+          />
+          <ContextMenuContent
+            className="min-w-40"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              railOptions.current?.focus({ preventScroll: true });
+            }}
+          >
+            <ContextMenuCheckboxItem
+              checked={marketplaceShortcut}
+              onCheckedChange={onMarketplaceShortcutChange}
+            >
+              {t("扩展市场", locale)}
+            </ContextMenuCheckboxItem>
+          </ContextMenuContent>
+        </ContextMenu>
+
+        <div className="flex flex-col items-center gap-1">
           <UpdateRailButton locale={locale} />
           <IconButton
-            ref={settingsButton}
             variant="ghost"
             size="icon-lg"
             className={RAIL_CONTROL}

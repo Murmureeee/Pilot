@@ -330,7 +330,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 
 #### 2.12.2 扩展发现、预览和本机管理
 
-- 左侧应用导航默认显示市场图标，同「设置 → 集成 → 扩展市场」通往市场。右键图标可隐藏快捷入口，焦点回到设置图标。「设置 → 外观」的显示开关控制本机偏好，重启后继续生效。技能和 MCP 分区的发现按钮打开对应页签。[应用导航](../src/renderer/src/views/sidebar/AppRail.tsx) · [扩展市场](../src/renderer/src/views/settings/MarketplaceView.tsx)
+- 左侧应用导航默认显示市场图标，同「设置 → 集成 → 扩展市场」通往市场。右键导航栏空白处，或键盘聚焦「自定义导航栏」后按 `Shift+F10`，可在菜单中勾选或取消「扩展市场」。关闭菜单后焦点回到空白区，显示偏好保存在本机并在重启后恢复。技能和 MCP 分区的发现按钮打开对应页签。[应用导航](../src/renderer/src/views/sidebar/AppRail.tsx) · [扩展市场](../src/renderer/src/views/settings/MarketplaceView.tsx)
 - 市场首屏依次放置类别页签、查询和适用的来源选择、结果卡片网格。网格按内容区宽度增加列，窄窗收为一列，操作按阅读顺序进入键盘焦点。市场提供技能和 MCP 两个页签。来源地址及来源的添加、移除进入「管理来源」，结果刷新归在当前查询区域。关闭来源管理后返回原页签和触发入口。各页签首次进入时加载，切换时保留已浏览页签的查询、结果和滚动。
 - 两类结果共用卡片，顶部显示类型、名称和来源，正文显示目录提供的摘要或安装次数，底部显示状态和主要动作。未安装条目提供「预览安装…」，已匹配条目提供「管理」。同一 MCP 条目的多个连接方式在预览中选择，各自显示本机配置状态。完整说明、版本和连接方式在预览中按类别呈现。管理入口按 Git 来源和范围或 MCP 连接来源找到本机条目，并把焦点移到对应设置行。市场安装的技能在技能分区管理。[市场卡片](../src/renderer/src/views/settings/MarketplaceCard.tsx)
 - 技能从 skills.sh 按名称搜索，可查看来源和安装次数。MCP 可浏览或分页搜索内置官方 MCP Registry 和其他兼容 Registry。Registry 来源通过目录查询后保存。[技能市场](../src/renderer/src/views/settings/SkillsMarketplace.tsx) · [MCP Registry](../src/renderer/src/views/settings/McpRegistryDiscovery.tsx)

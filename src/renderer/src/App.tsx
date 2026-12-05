@@ -509,7 +509,7 @@ export default function App(): JSX.Element {
           collapsed={sidebarCollapsed}
           onExpand={expandSidebar}
           marketplaceShortcut={marketplaceShortcut}
-          onHideMarketplace={() => changeMarketplaceShortcut(false)}
+          onMarketplaceShortcutChange={changeMarketplaceShortcut}
         />
         <ProjectDropTarget>
           {compactSidebar && (
@@ -580,10 +580,7 @@ export default function App(): JSX.Element {
               ) : (
                 <>
                   {!sidebarOverlay && <FeedbackBar />}
-                  <SettingsView
-                    marketplaceShortcut={marketplaceShortcut}
-                    onMarketplaceShortcutChange={changeMarketplaceShortcut}
-                  />
+                  <SettingsView />
                 </>
               )}
             </main>

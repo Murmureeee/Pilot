@@ -162,7 +162,6 @@ export const SETTINGS_SEARCH_TARGETS: Partial<
     暗色: [],
     跟随系统: [],
     语言: [],
-    在左侧导航栏显示扩展市场: [],
   },
   permissions: {
     默认权限模式: [],

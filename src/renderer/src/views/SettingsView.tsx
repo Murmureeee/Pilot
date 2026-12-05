@@ -27,13 +27,7 @@ import { ShortcutSettings } from "./settings/ShortcutSettings";
 import { SkillSettings } from "./settings/SkillSettings";
 import { UsageSettings } from "./settings/UsageSettings";
 
-export function SettingsView({
-  marketplaceShortcut,
-  onMarketplaceShortcutChange,
-}: {
-  marketplaceShortcut: boolean;
-  onMarketplaceShortcutChange(visible: boolean): void;
-}): JSX.Element {
+export function SettingsView(): JSX.Element {
   const settings = useAgentStore((s) => s.settings);
   const sessionStorageUpgrade = useAgentStore((s) => s.sessionStorageUpgrade);
   const locale = useLocale();
@@ -135,12 +129,7 @@ export function SettingsView({
           )}
         </div>
 
-        {section === "appearance" && (
-          <AppearanceSettings
-            marketplaceShortcut={marketplaceShortcut}
-            onMarketplaceShortcutChange={onMarketplaceShortcutChange}
-          />
-        )}
+        {section === "appearance" && <AppearanceSettings />}
 
         {section === "permissions" && settings && <PermissionSettings settings={settings} />}
 
