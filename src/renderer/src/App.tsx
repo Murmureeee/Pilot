@@ -336,6 +336,9 @@ export default function App(): JSX.Element {
   );
   const referenceLoad = useReviewStore((state) => state.referenceLoad);
   const fileScrollPositions = useReviewStore((state) => state.fileScrollPositions);
+  const markdownReading = useReviewStore((state) =>
+    isFileReviewTab(state.fileTab) ? state.markdownFiles.get(state.fileTab) : undefined,
+  );
   const changeCount = useMemo(() => {
     if (git.view?.changes) return new Set(git.view.changes.map(({ path }) => path)).size;
     const replyId = toolReview ?? latestReply;
@@ -647,7 +650,12 @@ export default function App(): JSX.Element {
                     initialLoad={referenceLoad}
                     tabId={fileTab}
                     scrollPositions={fileScrollPositions}
-                    onOpenReference={(next) => void openWorkspaceReference(next)}
+                    markdownReading={markdownReading}
+                    onMarkdownViewChange={(markdownView) => {
+                      if (isFileReviewTab(fileTab))
+                        useReviewStore.getState().setMarkdownView(fileTab, markdownView);
+                    }}
+                    onOpenReference={openWorkspaceReference}
                     active={reviewOpen && tab === fileTab}
                     onAppendFile={
                       workingDirectory && canEdit

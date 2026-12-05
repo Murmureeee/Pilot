@@ -373,6 +373,13 @@ export type ReviewTab =
 export type FileReviewTab = `file:${string}`;
 export type ReviewPage = ReviewTab | FileReviewTab;
 
+export type MarkdownFileView = "source" | "preview" | "split";
+
+export interface MarkdownFileReading {
+  view: MarkdownFileView;
+  scrollTop: number;
+}
+
 export interface SubagentReading {
   scrollTop: number;
   stepsOpen?: boolean;
@@ -385,6 +392,7 @@ export interface ReviewTabSet {
   fileReferences: ReadonlyMap<FileReviewTab, WorkspaceReferenceTab>;
   directoryReference: WorkspaceReferenceTab | null;
   fileScrollPositions: Map<string, number>;
+  markdownFiles: ReadonlyMap<FileReviewTab, MarkdownFileReading>;
   fullWidth: boolean;
 }
 
@@ -408,6 +416,7 @@ export interface ReviewStore extends ReviewTabSet {
   selectTab(tab: string): void;
   openTab(tab: ReviewTab): void;
   openPreview(address: string): void;
+  setMarkdownView(tab: FileReviewTab, view: MarkdownFileView): void;
   closeTab(tab: ReviewPage): void;
   toggleFullWidth(): void;
   close(): void;

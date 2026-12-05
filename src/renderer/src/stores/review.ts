@@ -25,6 +25,7 @@ function initialScope(): ReviewTabSet {
     fileReferences: new Map(),
     directoryReference: null,
     fileScrollPositions: new Map(),
+    markdownFiles: new Map(),
     fullWidth: false,
   };
 }
@@ -77,10 +78,16 @@ function withOpenReference(state: ReviewTabSet, load: WorkspaceReferenceLoad): R
   }
   const id = fileTabId(reference.path);
   if (!state.tabs.includes(id)) state.fileScrollPositions.delete(id);
+  const markdown = state.markdownFiles.get(id);
+  const markdownFiles =
+    reference.line && markdown?.view === "preview"
+      ? new Map(state.markdownFiles).set(id, { ...markdown, view: "source" })
+      : state.markdownFiles;
   return {
     ...state,
     ...withOpenTab(state, id),
     fileReferences: new Map(state.fileReferences).set(id, reference),
+    markdownFiles,
   };
 }
 
@@ -91,9 +98,19 @@ function tabState({
   fileReferences,
   directoryReference,
   fileScrollPositions,
+  markdownFiles,
   fullWidth,
 }: ReviewTabSet): ReviewTabSet {
-  return { tab, tabs, fileTab, fileReferences, directoryReference, fileScrollPositions, fullWidth };
+  return {
+    tab,
+    tabs,
+    fileTab,
+    fileReferences,
+    directoryReference,
+    fileScrollPositions,
+    markdownFiles,
+    fullWidth,
+  };
 }
 
 export const useReviewStore = create<ReviewStore>((set) => ({
@@ -158,6 +175,17 @@ export const useReviewStore = create<ReviewStore>((set) => ({
       previewTarget: { address },
       focusRequest: state.focusRequest + 1,
     })),
+  setMarkdownView: (tab, view) =>
+    set((state) => {
+      if (!state.fileReferences.has(tab)) return state;
+      const reading = state.markdownFiles.get(tab);
+      return {
+        markdownFiles: new Map(state.markdownFiles).set(tab, {
+          view,
+          scrollTop: reading?.scrollTop ?? 0,
+        }),
+      };
+    }),
   closeTab: (tab) =>
     set((state) => {
       const index = state.tabs.indexOf(tab);
@@ -171,13 +199,18 @@ export const useReviewStore = create<ReviewStore>((set) => ({
               tabs,
             };
       const files = new Map(state.fileReferences);
-      if (isFileReviewTab(tab)) files.delete(tab);
+      const markdownFiles = new Map(state.markdownFiles);
+      if (isFileReviewTab(tab)) {
+        files.delete(tab);
+        markdownFiles.delete(tab);
+      }
       state.fileScrollPositions.delete(tab);
       const lastFile = tabs.find((item) => item === "files" || isFileReviewTab(item));
       const fileTab = tabs.includes(state.fileTab) ? state.fileTab : (lastFile ?? "files");
       return {
         ...remaining,
         fileReferences: files,
+        markdownFiles,
         ...withSelectedTab({ ...state, fileTab }, remaining.tab),
         directoryReference: tab === "files" ? null : state.directoryReference,
         referenceLoad: remaining.tab === state.tab ? state.referenceLoad : undefined,

@@ -3262,7 +3262,127 @@ async function searchReviewFile(page, review, path, iconClass) {
   await review.locator(`[data-review-file="${path}"][aria-selected="true"]`).waitFor();
 }
 
-async function verifyReviewFilePresentation(page, project) {
+async function verifyMarkdownFileViews(page, window, project, reveal) {
+  const doc = "fixture-markdown.md";
+  const other = "fixture-markdown-other.markdown";
+  const title = "Preview fixture heading";
+  const fence = String.fromCharCode(96).repeat(3);
+  const contents = [
+    "# " + title, "", "| Setting | Value |", "| --- | --- |", "| Engine | Pilot |", "",
+    fence + "ts", "const answer = 42;", fence, "",
+    "[Read the related file](./fixture-markdown-other.markdown)", "",
+    ...Array.from({ length: 75 }, (_, index) => "Preview paragraph " + (index + 1) + ".\n"),
+    "## End of preview fixture",
+  ].join("\n");
+  writeFileSync(join(project, doc), contents);
+  writeFileSync(join(project, other), "# Other Markdown file\n");
+
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const panel = review.getByRole("tabpanel");
+  const mode = panel.getByRole("button", { name: "Markdown view", exact: true })
+    .and(panel.locator("[data-workspace-markdown-view]"));
+  const source = panel.locator("[data-workspace-file-scroll]");
+  const preview = panel.locator("[data-workspace-markdown-preview]");
+  const tab = review.locator('[data-review-file="' + doc + '"]');
+  const item = (name) => page.getByRole("menuitemradio", { name, exact: true });
+  const choose = async (name) => {
+    await mode.press("Enter");
+    await item(name).press("Enter");
+    await mode.and(page.locator(":focus")).waitFor();
+  };
+  const checkMode = async (name) => {
+    await mode.press("Enter");
+    await item(name).and(page.getByRole("menuitemradio", { checked: true })).waitFor();
+    await page.keyboard.press("Escape");
+    await mode.and(page.locator(":focus")).waitFor();
+  };
+  const position = (viewport) => viewport.evaluate((node) => node.scrollTop);
+  const layout = () => Promise.all([source.boundingBox(), preview.boundingBox()]);
+
+  await searchReviewFile(page, review, doc);
+  await source.getByText(title).waitFor();
+  await preview.waitFor({ state: "hidden" });
+  await checkMode("Source code");
+  const treeToggle = button(panel, "File tree");
+  if ((await treeToggle.getAttribute("aria-expanded")) === "true") await treeToggle.press("Enter");
+  await source.evaluate(async (node) => {
+    node.scrollTop = 220;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  const sourceOffset = await position(source);
+  assert.ok(sourceOffset > 0, "The Markdown source fixture should scroll");
+
+  await choose("Preview");
+  await source.waitFor({ state: "hidden" });
+  await preview.getByRole("heading", { name: title, exact: true }).waitFor();
+  await preview.getByRole("table").getByRole("cell", { name: "Pilot", exact: true }).waitFor();
+  await preview.locator("pre").filter({ hasText: /answer\s*=\s*42/ }).waitFor();
+  const related = preview.getByRole("button", { name: "Read the related file", exact: true })
+    .or(preview.getByRole("link", { name: "Read the related file", exact: true }));
+  await related.press("Enter");
+  await review.locator('[data-review-file="' + other + '"][aria-selected="true"]').waitFor();
+  await source.getByText("Other Markdown file").waitFor();
+  await checkMode("Source code");
+
+  await tab.press("Enter");
+  await checkMode("Preview");
+  await preview.getByRole("heading", { name: "End of preview fixture", exact: true }).scrollIntoViewIfNeeded();
+  const previewOffset = await position(preview);
+  assert.ok(previewOffset > 0, "The rendered Markdown fixture should scroll");
+  await choose("Side by side");
+  await source.waitFor();
+  await preview.waitFor();
+  const [wideSource, widePreview] = await layout();
+  assert.ok(wideSource.x + wideSource.width <= widePreview.x + 1 &&
+    Math.abs(wideSource.y - widePreview.y) <= 1, "Wide Markdown should put source and preview in columns");
+  assert.ok(Math.abs((await position(source)) - sourceOffset) <= 1);
+  assert.ok(Math.abs((await position(preview)) - previewOffset) <= 1);
+
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  const [narrowSource, narrowPreview] = await layout();
+  assert.ok(narrowSource.y + narrowSource.height <= narrowPreview.y + 1 &&
+    Math.abs(narrowSource.x - narrowPreview.x) <= 1, "Narrow Markdown should stack source above preview");
+  await assertFits(mode);
+  await choose("Preview");
+  await button(panel, "More actions").press("Enter");
+  await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+  const lineDialog = page.getByRole("dialog", { name: "Go to line" });
+  await lineDialog.getByRole("spinbutton").fill("100");
+  await button(lineDialog, "Go to line").press("Enter");
+  await source.locator('[data-reference-line="100"]').waitFor();
+  await source.and(page.locator(":focus")).waitFor();
+  await preview.waitFor({ state: "hidden" });
+  await checkMode("Source code");
+
+  await choose("Preview");
+  await resize(page, window, wide);
+  const { sessionId } = await page.evaluate(() => window.pi.getSnapshot());
+  assert.ok(sessionId);
+  await page.evaluate((directory) => window.pi.sessionUseRecentProject(directory), project);
+  await waitForProjectDraft(page, project);
+  await reveal();
+  await searchReviewFile(page, review, doc);
+  await checkMode("Source code");
+  await page.locator('[data-session-id="' + sessionId + '"]').click();
+  await page.waitForFunction(async (id) => (await window.pi.getSnapshot()).sessionId === id, sessionId);
+  await reveal();
+  await tab.and(page.getByRole("tab", { selected: true })).waitFor();
+  await checkMode("Preview");
+
+  await selectAppearance(page, locales[1], locales[0], "light");
+  await reveal();
+  await preview.getByRole("heading", { name: title, exact: true }).waitFor();
+  const chineseMode = button(panel, "Markdown 视图");
+  await chineseMode.press("Enter");
+  await item("预览").and(page.getByRole("menuitemradio", { checked: true })).waitFor();
+  await item("并排显示").press("Enter");
+  await chineseMode.and(page.locator(":focus")).waitFor();
+  await source.waitFor();
+  await preview.waitFor();
+}
+
+async function verifyReviewFilePresentation(page, window, project) {
   const files = [
     ["fixture-appearance.ts", "lucide-file-code",
       "export const first: string = 'themed';\n" + "// preview context\n".repeat(76) +
@@ -3307,6 +3427,7 @@ async function verifyReviewFilePresentation(page, project) {
   }
   await viewport.getByText("Generic file", { exact: true }).waitFor();
   assert.equal(await viewport.locator("[data-workspace-file-highlighted]").count(), 0);
+  assert.equal(await review.locator("[data-workspace-markdown-view]").count(), 0);
 
   await review.locator("[data-review-full-width]").press("Enter");
   await review.and(page.locator('[data-review-layout="full"]')).waitFor();
@@ -3350,6 +3471,7 @@ async function verifyReviewFilePresentation(page, project) {
       throw new Error("Highlighted line is outside the file viewport after switching theme and tabs");
   });
   assert.ok(Math.abs((await viewport.evaluate((node) => node.scrollTop)) - before) <= 1);
+  await verifyMarkdownFileViews(page, window, project, reveal);
 }
 
 export async function verifySubtasks(page, window, app, model, project) {
@@ -3679,6 +3801,7 @@ export async function verifySubtasks(page, window, app, model, project) {
     await scroller.and(page.locator(":focus")).waitFor();
     await assertFits(scroller.locator('[data-reference-line="80"]'));
     await closeReview.press("Enter");
+    await button(page, "Jump to line 120").and(page.locator(":focus")).waitFor();
 
     unlinkSync(notesPath);
     await evidenceLink.press("Enter");
@@ -3701,7 +3824,7 @@ export async function verifySubtasks(page, window, app, model, project) {
   } finally {
     writeFileSync(notesPath, notes);
   }
-  await verifyReviewFilePresentation(page, project);
+  await verifyReviewFilePresentation(page, window, project);
 }
 
 export function seedSubagentHistory(profile, project) {

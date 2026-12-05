@@ -3,9 +3,11 @@ import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
   AtSignIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
   EllipsisIcon,
+  FileCodeIcon,
   FileTextIcon,
   FolderIcon,
   ListOrderedIcon,
@@ -38,6 +40,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
@@ -46,6 +50,8 @@ import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { highlightCode } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
+  MarkdownFileReading,
+  MarkdownFileView,
   WorkspaceLink,
   WorkspaceReferenceLoad,
   WorkspaceReferenceTab,
@@ -56,6 +62,7 @@ import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract"
 import { ResourceRow } from "./resource-row";
 import { ReviewObjectHeader } from "./review-object-header";
 import { WorkspaceFileTree, type WorkspaceFileTreeState } from "./workspace-file-tree";
+import { WorkspaceMarkdownPreview } from "./workspace-markdown-preview";
 
 interface DirectoryParent {
   reference: WorkspaceReferenceTab;
@@ -85,7 +92,9 @@ interface WorkspaceReferencePanelProps {
   tabId: string;
   scrollPositions: Map<string, number>;
   initialLoad?: WorkspaceReferenceLoad;
-  onOpenReference(reference: WorkspaceLink): void;
+  markdownReading?: MarkdownFileReading;
+  onMarkdownViewChange(view: MarkdownFileView): void;
+  onOpenReference(reference: WorkspaceLink, workingDirectory?: string): void;
   onAppendFile?(mention: PromptMention): void;
 }
 
@@ -93,6 +102,11 @@ const TREE_SIDE_WIDTH = 34 * 16;
 const MAX_HIGHLIGHT_CHARACTERS = 64 * 1024;
 const MAX_HIGHLIGHT_LINES = 2000;
 const MAX_HIGHLIGHT_LINE_LENGTH = 4096;
+const MARKDOWN_VIEW_LABELS: Record<MarkdownFileView, string> = {
+  source: "查看源代码",
+  preview: "预览",
+  split: "并排显示",
+} as const;
 const readingStates = new WeakMap<Map<string, number>, WorkspaceReadingState>();
 
 function getReadingState(scrollPositions: Map<string, number>): WorkspaceReadingState {
@@ -211,6 +225,8 @@ function WorkspaceFiles({
   tabId,
   scrollPositions,
   initialLoad,
+  markdownReading,
+  onMarkdownViewChange,
   onOpenReference,
   onAppendFile,
 }: WorkspaceReferencePanelProps & { workingDirectory: string }): JSX.Element {
@@ -249,6 +265,8 @@ function WorkspaceFiles({
     [scrollPositions, tabId],
   );
   const restoredFile = useRef<HTMLElement>(null);
+  const markdownScroll = useRef<HTMLDivElement>(null);
+  const restoredMarkdown = useRef<HTMLDivElement>(null);
   const directoryFocus = useRef<DirectoryTrail>(null);
   const appliedJump = useRef(0);
   const jumpReturnToFile = useRef(false);
@@ -270,6 +288,15 @@ function WorkspaceFiles({
   const line = reference ? (reading.lineOverrides.get(reference) ?? reference.line) : undefined;
   const text = preview?.kind === "file" ? preview.text : null;
   const lines = useMemo(() => (text ? text.replace(/\r\n?/g, "\n").split("\n") : []), [text]);
+  const canRenderMarkdown = Boolean(text && path && /\.(?:md|markdown)$/i.test(path));
+  const markdownView = canRenderMarkdown ? (markdownReading?.view ?? "source") : "source";
+  const showSource = markdownView !== "preview";
+  const showMarkdown = markdownView !== "source";
+  const referenceDirectory = reference?.workingDirectory;
+  const openMarkdownReference = useCallback(
+    (next: WorkspaceLink): void => onOpenReference(next, referenceDirectory),
+    [onOpenReference, referenceDirectory],
+  );
 
   useLayoutEffect(() => {
     const element = panel.current;
@@ -321,7 +348,24 @@ function WorkspaceFiles({
     }
     restoredFile.current = viewport;
     appliedJump.current = jumpRequest;
-  }, [active, treeOnly, reference, current, tabId, jumpRequest, reading, scrollPositions]);
+  }, [
+    active,
+    treeOnly,
+    reference,
+    current,
+    tabId,
+    jumpRequest,
+    reading,
+    scrollPositions,
+    showSource,
+  ]);
+
+  useLayoutEffect(() => {
+    const viewport = markdownScroll.current;
+    if (!active || treeOnly || !viewport || restoredMarkdown.current === viewport) return;
+    viewport.scrollTop = markdownReading?.scrollTop ?? 0;
+    restoredMarkdown.current = viewport;
+  }, [active, treeOnly, current, markdownReading, showMarkdown]);
 
   useLayoutEffect(() => {
     if (
@@ -431,6 +475,38 @@ function WorkspaceFiles({
                 <AtSignIcon aria-hidden="true" />
               </IconButton>
             )}
+            {canRenderMarkdown && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("Markdown 视图", locale)}
+                    title={t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
+                    data-workspace-markdown-view
+                  >
+                    <FileCodeIcon data-icon="inline-start" aria-hidden="true" />
+                    <span className="@max-[24rem]:sr-only">
+                      {t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
+                    </span>
+                    <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuRadioGroup value={markdownView}>
+                    {(Object.keys(MARKDOWN_VIEW_LABELS) as MarkdownFileView[]).map((view) => (
+                      <DropdownMenuRadioItem
+                        key={view}
+                        value={view}
+                        onSelect={() => onMarkdownViewChange(view)}
+                      >
+                        {t(MARKDOWN_VIEW_LABELS[view], locale)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {previewPath && (
               <Button
                 variant="ghost"
@@ -494,7 +570,7 @@ function WorkspaceFiles({
         <div
           ref={body}
           hidden={treeOnly}
-          className="flex min-h-0 min-w-0 flex-1 scrollbar-thin flex-col overflow-auto overscroll-contain"
+          className="@container flex min-h-0 min-w-0 flex-1 scrollbar-thin flex-col overflow-auto overscroll-contain"
         >
           {!reference && (
             <p className="px-3 py-4 text-xs text-muted-foreground">
@@ -518,29 +594,56 @@ function WorkspaceFiles({
           )}
           {preview?.kind === "file" &&
             (text ? (
-              <CodeBlock
+              <div
                 key={tabId}
-                size="sm"
-                className="min-h-0 flex-1 rounded-none bg-background ring-0"
+                data-markdown-split={markdownView === "split" ? "" : undefined}
+                className="group flex min-h-0 min-w-0 flex-1 flex-col data-markdown-split:grid data-markdown-split:grid-rows-2 @[40rem]:data-markdown-split:grid-cols-2 @[40rem]:data-markdown-split:grid-rows-1"
               >
-                <CodeBlockContent
-                  ref={bindFileScroll}
-                  data-workspace-file-scroll
-                  aria-label={t("文件内容", locale)}
-                  className="min-h-0 flex-1 overscroll-contain focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                  onScroll={(event) => {
-                    if (active && !treeOnly)
-                      scrollPositions.set(tabId, event.currentTarget.scrollTop);
-                  }}
-                >
-                  <FileText
-                    path={preview.path}
-                    lines={lines}
-                    line={line}
-                    active={active && !treeOnly}
-                  />
-                </CodeBlockContent>
-              </CodeBlock>
+                {showSource && (
+                  <CodeBlock
+                    size="sm"
+                    className="min-h-0 min-w-0 flex-1 rounded-none bg-background ring-0"
+                  >
+                    <CodeBlockContent
+                      ref={bindFileScroll}
+                      data-workspace-file-scroll
+                      aria-label={t("文件内容", locale)}
+                      className="min-h-0 flex-1 overscroll-contain focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                      onScroll={(event) => {
+                        if (active && !treeOnly)
+                          scrollPositions.set(tabId, event.currentTarget.scrollTop);
+                      }}
+                    >
+                      <FileText
+                        path={preview.path}
+                        lines={lines}
+                        line={line}
+                        active={active && !treeOnly}
+                      />
+                    </CodeBlockContent>
+                  </CodeBlock>
+                )}
+                {showMarkdown && (
+                  <div
+                    ref={markdownScroll}
+                    data-workspace-markdown-preview
+                    role="region"
+                    aria-label={t("预览", locale)}
+                    tabIndex={0}
+                    className="min-h-0 min-w-0 flex-1 scrollbar-thin overflow-auto overscroll-contain bg-background px-4 py-3 outline-none group-data-markdown-split:border-t focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @[40rem]:group-data-markdown-split:border-s @[40rem]:group-data-markdown-split:border-t-0"
+                    onScroll={(event) => {
+                      if (active && !treeOnly && markdownReading)
+                        markdownReading.scrollTop = event.currentTarget.scrollTop;
+                    }}
+                  >
+                    <WorkspaceMarkdownPreview
+                      path={preview.path}
+                      content={text}
+                      onOpenReference={openMarkdownReference}
+                    />
+                  </div>
+                )}
+              </div>
             ) : (
               <p className="px-3 py-4 text-xs text-muted-foreground">
                 {t(filePreviewMessage(preview), locale)}
@@ -630,6 +733,7 @@ function WorkspaceFiles({
               const next = Number(jumpValue);
               if (!reference || !Number.isInteger(next) || next < 1 || next > lines.length) return;
               reading.lineOverrides.set(reference, next);
+              if (markdownView === "preview") onMarkdownViewChange("source");
               jumpReturnToFile.current = true;
               setJumpRequest((value) => value + 1);
               setJumpOpen(false);
