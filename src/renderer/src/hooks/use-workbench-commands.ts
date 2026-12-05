@@ -243,7 +243,7 @@ export function useWorkbenchCommands({
     commands.push({
       id: "archive",
       label: "归档当前聊天",
-      description: "把聊天移到已归档列表",
+      description: "归档后可在设置中恢复",
       slash: "archive",
       icon: ArchiveIcon,
       run: () => archiveSession(sessionId, true),

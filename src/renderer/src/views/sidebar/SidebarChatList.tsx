@@ -12,7 +12,6 @@ import { showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { loadCollapsedProjects, saveCollapsedProjects } from "@renderer/lib/preferences";
 import { projectParents, sessionRowStatus } from "@renderer/lib/sidebar";
-import { referenceName } from "@renderer/lib/workspace-links";
 import { selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
 import type { SessionMeta } from "@shared/contract";
 
@@ -40,7 +39,7 @@ export function SidebarChatList(): JSX.Element {
   const nav = useRef<HTMLElement>(null);
   const openProject = useRef<HTMLButtonElement>(null);
 
-  const { active, archived, pinned, projects, parents, recent } = useMemo(() => {
+  const { active, pinned, projects, parents, recent } = useMemo(() => {
     const regular = sessions.filter((session) => !session.archived);
     const sessionsByProject = Map.groupBy(
       regular,
@@ -52,10 +51,6 @@ export function SidebarChatList(): JSX.Element {
     ].filter((directory) => directory !== null);
     return {
       active: sessionsByProject,
-      archived: Map.groupBy(
-        sessions.filter((session) => session.archived),
-        (session) => session.worktree?.projectDirectory ?? session.workingDirectory ?? null,
-      ),
       pinned: regular.filter((session) => session.pinned),
       projects: projectDirectories,
       parents: projectParents(projectDirectories),
@@ -97,12 +92,26 @@ export function SidebarChatList(): JSX.Element {
     setFocusRequest({ id: session.id });
   };
 
-  const focusRemovedProject = (directory: string): void => {
+  const focusProjectOrOpenProject = (directory: string | null | undefined): void => {
+    const row = directory
+      ? nav.current?.querySelector<HTMLButtonElement>(
+          '[data-project-directory="' + CSS.escape(directory) + '"]',
+        )
+      : null;
+    (row ?? openProject.current)?.focus({ preventScroll: true });
+  };
+
+  const archiveSession = async (session: SessionMeta): Promise<void> => {
+    await useAgentStore.getState().setSessionArchived(session.id, true);
+    if (!useAgentStore.getState().sessions.some((chat) => chat.id === session.id && chat.archived))
+      return;
     requestAnimationFrame(() => {
-      const row = nav.current?.querySelector<HTMLButtonElement>(
-        '[data-project-directory="' + CSS.escape(directory) + '"]',
-      );
-      (row ?? openProject.current)?.focus({ preventScroll: true });
+      if (!nav.current || document.activeElement !== document.body) return;
+      if (nav.current.closest("[inert]")) {
+        document.getElementById("sidebar-toggle")?.focus({ preventScroll: true });
+        return;
+      }
+      focusProjectOrOpenProject(session.worktree?.projectDirectory ?? session.workingDirectory);
     });
   };
 
@@ -119,6 +128,7 @@ export function SidebarChatList(): JSX.Element {
       )}
       nested={nested}
       onPin={(chat) => void pinSession(chat)}
+      onArchive={(chat) => void archiveSession(chat)}
       onRename={setRenameTarget}
       onDelete={setDeleteTarget}
       onPersona={setPersonaTarget}
@@ -179,7 +189,9 @@ export function SidebarChatList(): JSX.Element {
                   choosing={choosingProject}
                   onToggle={() => toggleProject(directory)}
                   onNewChat={() => void useAgentStore.getState().selectProject({ directory })}
-                  onRemoved={() => focusRemovedProject(directory)}
+                  onRemoved={() =>
+                    requestAnimationFrame(() => focusProjectOrOpenProject(directory))
+                  }
                 >
                   {chats.length > 0 ? (
                     chats.map((chat) => renderSession(chat, true))
@@ -199,31 +211,13 @@ export function SidebarChatList(): JSX.Element {
             {unlinked.map((chat) => renderSession(chat))}
           </section>
         )}
-        {sessions.length === 0 && recentProjects.length === 0 && (
+        {active.size === 0 && projects.length === 0 && (
           <output className="flex flex-col gap-0.5 px-2.5 py-1">
             <span className="text-[13px]">{t("还没有聊天", locale)}</span>
             <span className="text-xs leading-5 text-sidebar-foreground/70">
               {t("打开项目或发送第一条消息后，聊天会出现在这里。", locale)}
             </span>
           </output>
-        )}
-        {archived.size > 0 && (
-          <section aria-label={t("已归档", locale)}>
-            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">
-              {t("已归档", locale)}
-            </h3>
-            {[...archived].map(([directory, chats]) => (
-              <section key={directory ?? ""}>
-                <h4
-                  className="truncate px-2.5 py-1 text-xs text-muted-foreground"
-                  title={directory ?? undefined}
-                >
-                  {directory ? referenceName(directory) : t("未关联项目", locale)}
-                </h4>
-                {chats.map((chat) => renderSession(chat))}
-              </section>
-            ))}
-          </section>
         )}
       </nav>
       <SessionRenameDialog target={renameTarget} onClose={() => setRenameTarget(null)} />

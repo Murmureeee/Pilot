@@ -2636,25 +2636,41 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   await toggleSidebar.press("Enter");
   assert.equal(await page.locator("main").locator(darkNotice).count(), 1);
   await assertFloatingFeedback(darkNotice, header);
-  await button(header, "More actions").press("Enter");
-  await page.getByRole("menuitem", { name: "Archive", exact: true }).press("Enter");
+  await toggleSidebar.press("Enter");
+  await waitForReviewTransition(sidebar);
+  await row.focus();
+  await button(row.locator(".."), "Archive chat").press("Enter");
   const archived = await expectFeedback(page, "Chat archived");
   assert.deepEqual(await noticeStyle(archived), darkStyle);
   await darkNotice.waitFor({ state: "hidden" });
   await page.waitForFunction(async (id) =>
     (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && session.archived), sessionId);
+  await row.waitFor({ state: "detached" });
+  assert.equal(await sidebar.getByText("Archived", { exact: true }).count(), 0);
+  await sidebar.and(page.locator('[data-open="false"]')).waitFor();
+  await toggleSidebar.and(page.locator(":focus")).waitFor();
 
+  const archivedTitle = await page.evaluate(async (id) =>
+    (await window.pi.getSnapshot()).sessions.find((session) => session.id === id)?.title, sessionId);
+  assert.ok(archivedTitle);
   await openSettings(page, locales[1], "Archived chats");
-  await button(page, "Unarchive").press("Enter");
+  const archiveSearch = page.getByRole("textbox", { name: "Search archived chats", exact: true });
+  await archiveSearch.fill("no-matching-archive-fixture");
+  await page.getByText("No matching chats", { exact: true }).waitFor();
+  await archiveSearch.fill(archivedTitle);
+  const archivedRow = page.locator("main .settings-row").filter({ has: button(page, archivedTitle) });
+  await button(archivedRow, "Unarchive").press("Enter");
   const restored = await expectFeedback(page, "Chat restored");
   await assertFloatingFeedback(restored);
   await page.locator("main").locator(restored).waitFor();
   assert.deepEqual(await noticeStyle(restored), darkStyle);
   await page.waitForFunction(async (id) =>
     (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && !session.archived), sessionId);
+  await page.getByText("No archived chats", { exact: true }).waitFor();
 
   await page.keyboard.press("Control+l");
   await toggleSidebar.press("Enter");
+  await sidebar.locator(row).waitFor();
   const projectRow = page.getByRole("region", { name: project, exact: true });
   await button(projectRow, "Project actions for " + basename(project)).press("Enter");
   await page.getByRole("menuitem", { name: /^Remove from recent projects/ }).press("Enter");

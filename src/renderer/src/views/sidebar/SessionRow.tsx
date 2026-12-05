@@ -2,7 +2,6 @@
 import { cn } from "cn";
 import {
   ArchiveIcon,
-  ArchiveRestoreIcon,
   CircleIcon,
   CopyIcon,
   GitForkIcon,
@@ -125,6 +124,7 @@ export function SessionRow({
   status,
   nested,
   onPin,
+  onArchive,
   onRename,
   onPersona,
   onDelete,
@@ -134,12 +134,13 @@ export function SessionRow({
   status: SessionRowStatus | null;
   nested: boolean;
   onPin(session: SessionMeta): void;
+  onArchive(session: SessionMeta): void;
   onRename(session: SessionMeta): void;
   onPersona(session: SessionMeta): void;
   onDelete(session: SessionMeta): void;
 }): JSX.Element {
   const locale = useLocale();
-  const pinned = session.pinned && !session.archived;
+  const pinned = session.pinned;
   return (
     <ContextMenu key={session.id}>
       <ContextMenuTrigger
@@ -156,29 +157,21 @@ export function SessionRow({
               <SessionTitle title={session.title} unread={session.unread} />
             </button>
             <div className={SIDEBAR_ROW_ACTIONS_CLASS}>
-              {!session.archived && (
-                <IconButton
-                  size="icon-xs"
-                  label={t(pinned ? "取消置顶" : "置顶聊天", locale)}
-                  onClick={() => onPin(session)}
-                  className="text-muted-foreground"
-                >
-                  <PinIcon aria-hidden="true" className={pinned ? "fill-current" : undefined} />
-                </IconButton>
-              )}
               <IconButton
                 size="icon-xs"
-                label={t(session.archived ? "取消归档" : "归档聊天", locale)}
-                onClick={() =>
-                  void useAgentStore.getState().setSessionArchived(session.id, !session.archived)
-                }
+                label={t(pinned ? "取消置顶" : "置顶聊天", locale)}
+                onClick={() => onPin(session)}
                 className="text-muted-foreground"
               >
-                {session.archived ? (
-                  <ArchiveRestoreIcon aria-hidden="true" />
-                ) : (
-                  <ArchiveIcon aria-hidden="true" />
-                )}
+                <PinIcon aria-hidden="true" className={pinned ? "fill-current" : undefined} />
+              </IconButton>
+              <IconButton
+                size="icon-xs"
+                label={t("归档聊天", locale)}
+                onClick={() => onArchive(session)}
+                className="text-muted-foreground"
+              >
+                <ArchiveIcon aria-hidden="true" />
               </IconButton>
             </div>
           </div>
@@ -188,12 +181,9 @@ export function SessionRow({
         <ContextMenuItem onClick={() => onRename(session)}>
           <PencilIcon className="size-4" /> {t("重命名", locale)}
         </ContextMenuItem>
-        {!session.archived && (
-          <ContextMenuItem onClick={() => onPin(session)}>
-            <PinIcon className="size-4" />{" "}
-            {session.pinned ? t("取消置顶", locale) : t("置顶", locale)}
-          </ContextMenuItem>
-        )}
+        <ContextMenuItem onClick={() => onPin(session)}>
+          <PinIcon className="size-4" /> {t(pinned ? "取消置顶" : "置顶", locale)}
+        </ContextMenuItem>
         <ContextMenuItem
           onClick={() =>
             void useAgentStore.getState().setSessionUnread(session.id, !session.unread)
@@ -208,17 +198,8 @@ export function SessionRow({
         <ContextMenuItem onClick={() => void useAgentStore.getState().copySession(session.id)}>
           <CopyIcon className="size-4" /> {t("复制全文", locale)}
         </ContextMenuItem>
-        <ContextMenuItem
-          onClick={() =>
-            void useAgentStore.getState().setSessionArchived(session.id, !session.archived)
-          }
-        >
-          {session.archived ? (
-            <ArchiveRestoreIcon className="size-4" />
-          ) : (
-            <ArchiveIcon className="size-4" />
-          )}
-          {session.archived ? t("取消归档", locale) : t("归档", locale)}
+        <ContextMenuItem onClick={() => onArchive(session)}>
+          <ArchiveIcon className="size-4" /> {t("归档", locale)}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onClick={() => onPersona(session)}>
