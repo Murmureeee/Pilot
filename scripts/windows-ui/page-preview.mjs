@@ -208,6 +208,18 @@ export async function verifyPagePreview(page, app) {
       ),
     );
     assert.equal(snapshot.messages.length, 0);
+
+    const review = page.locator('[data-review-layout][data-open="true"]');
+    if (!(await review.isVisible())) await page.locator("#review-trigger").press("Enter");
+    await review.locator("[data-review-open-file]").press("Enter");
+    const launchSearch = review.getByRole("combobox", { name: "搜索文件或输入 URL", exact: true });
+    await launchSearch.and(page.locator(":focus")).waitFor();
+    const launcherAddress = address + "?from=launcher";
+    await launchSearch.fill(launcherAddress);
+    await launchSearch.press("Enter");
+    await review.getByRole("tab", { name: chinese.tab, exact: true, selected: true }).waitFor();
+    await preview.locator(`webview[src="${launcherAddress}"]`).waitFor();
+
     await verifyLayouts(page, app, address);
     assert.equal(foreignRequests, 0);
   } finally {

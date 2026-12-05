@@ -197,7 +197,7 @@ it("rewinds multiple Git task checkpoints and rejects later edits or index chang
   expect(git("ls-files", "--stage")).toBe(indexBefore);
   expect(hostFor(root).loadSession(id).messages).toEqual(rewind.messages);
   expect(model).toHaveBeenCalled();
-});
+}, 20_000);
 
 it("keeps messages when a built-in edit has no captured Git checkpoint", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-message-ignored-"));

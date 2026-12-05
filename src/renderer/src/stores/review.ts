@@ -6,9 +6,12 @@ import type { OpenFileChanges, ReviewStore, ReviewTab, ReviewTabSet } from "@ren
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
 
-const initialTabs: ReviewTabSet = { tab: "start", tabs: ["start"] };
+const initialTabs = { tab: "start", tabs: ["start"] } as const;
 
-function withOpenTab({ tab: active, tabs }: ReviewTabSet, tab: ReviewTab): ReviewTabSet {
+function withOpenTab(
+  { tab: active, tabs }: Pick<ReviewTabSet, "tab" | "tabs">,
+  tab: ReviewTab,
+): Pick<ReviewTabSet, "tab" | "tabs"> {
   if (tabs.includes(tab)) {
     return {
       tab,
@@ -21,34 +24,62 @@ function withOpenTab({ tab: active, tabs }: ReviewTabSet, tab: ReviewTab): Revie
   };
 }
 
+function scopeKey(composerId: string, workingDirectory: string | null): string {
+  return JSON.stringify([composerId, workingDirectory]);
+}
+
 export const useReviewStore = create<ReviewStore>((set) => ({
   composerId: null,
+  workingDirectory: null,
   open: false,
   ...initialTabs,
+  fullWidth: false,
   savedTabs: new Map(),
   focusRequest: 0,
   trigger: null,
   show: (composerId, tab, trigger, verificationRunId) =>
     set((state) => {
-      const sameChat = state.composerId === composerId;
+      const agent = useAgentStore.getState();
+      if (agent.composerId !== composerId) return state;
+      const workingDirectory = selectWorkingDirectory(agent);
+      const sameScope =
+        state.composerId === composerId && state.workingDirectory === workingDirectory;
       const savedTabs =
-        !sameChat && state.composerId
-          ? new Map(state.savedTabs).set(state.composerId, { tab: state.tab, tabs: state.tabs })
+        !sameScope && state.composerId
+          ? new Map(state.savedTabs).set(scopeKey(state.composerId, state.workingDirectory), {
+              tab: state.tab,
+              tabs: state.tabs,
+              fullWidth: state.fullWidth,
+            })
           : state.savedTabs;
-      const previous = sameChat ? state : (savedTabs.get(composerId) ?? initialTabs);
+      const previous = sameScope
+        ? state
+        : (savedTabs.get(scopeKey(composerId, workingDirectory)) ?? {
+            ...initialTabs,
+            fullWidth: false,
+          });
       return {
         composerId,
+        workingDirectory,
         savedTabs,
+        fullWidth: previous.fullWidth,
         verificationTarget: verificationRunId ? { runId: verificationRunId } : undefined,
+        previewTarget: sameScope ? state.previewTarget : undefined,
         open: true,
         ...(tab ? withOpenTab(previous, tab) : { tab: previous.tab, tabs: previous.tabs }),
         focusRequest: state.focusRequest + 1,
-        trigger: trigger ?? (sameChat && state.open ? state.trigger : null),
+        trigger: trigger ?? (sameScope && state.open ? state.trigger : null),
       };
     }),
   selectTab: (tab) => set((state) => (state.tabs.includes(tab) ? { tab } : state)),
   openTab: (tab) =>
     set((state) => ({ ...withOpenTab(state, tab), focusRequest: state.focusRequest + 1 })),
+  openPreview: (address) =>
+    set((state) => ({
+      ...withOpenTab(state, "preview"),
+      previewTarget: { address },
+      focusRequest: state.focusRequest + 1,
+    })),
   closeTab: (tab) =>
     set((state) => {
       const index = state.tabs.indexOf(tab);
@@ -61,16 +92,26 @@ export const useReviewStore = create<ReviewStore>((set) => ({
               tab: tab === state.tab ? (tabs[index] ?? tabs.at(-1)!) : state.tab,
               tabs,
             };
-      return { ...remaining, focusRequest: state.focusRequest + 1 };
+      return {
+        ...remaining,
+        previewTarget: tab === "preview" ? undefined : state.previewTarget,
+        focusRequest: state.focusRequest + 1,
+      };
     }),
+  toggleFullWidth: () => set((state) => ({ fullWidth: !state.fullWidth })),
   close: () => set({ open: false, trigger: null }),
 }));
 
 export function closeReview(): void {
-  const { trigger, composerId, close } = useReviewStore.getState();
+  const { trigger, composerId, workingDirectory, close } = useReviewStore.getState();
   close();
   requestAnimationFrame(() => {
-    if (useReviewStore.getState().open || useAgentStore.getState().composerId !== composerId)
+    const agent = useAgentStore.getState();
+    if (
+      useReviewStore.getState().open ||
+      agent.composerId !== composerId ||
+      selectWorkingDirectory(agent) !== workingDirectory
+    )
       return;
     if (trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({ preventScroll: true });
     if (document.activeElement !== trigger)
@@ -101,7 +142,10 @@ export function activateReview(tab?: ReviewTab, trigger?: HTMLElement): void {
     !(selectWorkingDirectory(agent) || agent.sessionId)
   )
     return;
-  const open = review.open && review.composerId === agent.composerId;
+  const open =
+    review.open &&
+    review.composerId === agent.composerId &&
+    review.workingDirectory === selectWorkingDirectory(agent);
   if (open && (!tab || (tab === "changes" && review.tab === tab))) closeReview();
   else review.show(agent.composerId, tab, trigger);
 }

@@ -370,15 +370,18 @@ export type ReviewTab =
 export interface ReviewTabSet {
   tab: ReviewTab;
   tabs: readonly ReviewTab[];
+  fullWidth: boolean;
 }
 
 export interface ReviewStore extends ReviewTabSet {
   composerId: string | null;
+  workingDirectory: string | null;
   open: boolean;
   savedTabs: ReadonlyMap<string, ReviewTabSet>;
   focusRequest: number;
   trigger: HTMLElement | null;
   verificationTarget?: { runId: string };
+  previewTarget?: { address: string };
   show(
     composerId: string,
     tab?: ReviewTab,
@@ -387,7 +390,9 @@ export interface ReviewStore extends ReviewTabSet {
   ): void;
   selectTab(tab: ReviewTab): void;
   openTab(tab: ReviewTab): void;
+  openPreview(address: string): void;
   closeTab(tab: ReviewTab): void;
+  toggleFullWidth(): void;
   close(): void;
 }
 

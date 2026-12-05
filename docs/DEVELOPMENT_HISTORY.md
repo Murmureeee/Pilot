@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="workbench-tabs-launcher-delivery"></a>
+
+- **0.10.0 标签页工作台第一批。** 共用标签栏和启动页复用 Radix Tabs、DropdownMenu 和 Pilot 的 Button、IconButton、InputGroup。「打开文件」可搜索当前工作目录中的文件和目录，也可将本机 URL 交给预览。四个入口依次为文件、子智能体、变更和终端。Windows Electron 的 `--navigation-workbench`、`--review-resources` 和 `--review-workbench` 场景通过，覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题及简中和英文，并核对全宽与收起、标签溢出、方向键循环、`Delete` 相邻关闭、`Esc` 取消与焦点归还、本机 URL、PowerShell 和 Git Bash 终端，以及子智能体证据入口。两个工作树使用同名异内容文件复核了会话和工作目录隔离及标签顺序恢复。八步验证通过，72 个 Vitest 测试文件共 783 项通过、3 项按环境跳过。[工作台设计](./DESIGN.md#210-审查面板) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-090-release"></a>
 
 - **Pilot v0.9.0 正式发布。** 发布提交 `1be91d3` 包含侧栏分组、排序、项目菜单和无项目新聊天。Windows 本机八步验证通过，783 项 Vitest 通过、3 项按环境跳过。提示卡位置测试在同一帧读取标题和定位点的尺寸。发布 CI 通过 Windows 两组桌面场景、新装、签名 HTTPS 更新、卸载及从公开 `v0.8.2` 覆盖升级。Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了公开最新版本、标签提交、三个安装包的下载入口与大小，以及两份更新清单和 Windows blockmap 的 SHA-256。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.9.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47508152735)

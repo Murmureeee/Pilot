@@ -5,9 +5,12 @@ import {
   BotIcon,
   EllipsisIcon,
   EyeIcon,
+  FileIcon,
   FolderOpenIcon,
   GitCompareArrowsIcon,
   ListChecksIcon,
+  MaximizeIcon,
+  MinimizeIcon,
   PanelRightCloseIcon,
   PlusIcon,
   TerminalIcon,
@@ -20,6 +23,7 @@ import {
   type CSSProperties,
   type JSX,
   type ReactNode,
+  type Ref,
 } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -38,6 +42,7 @@ import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
 import { closeReview, useReviewStore } from "@renderer/stores/review";
 import type { VerificationStatus } from "@shared/contract";
 
+import { ReviewFileSearch } from "./review-file-search";
 import { ChangeCount, VerificationMark } from "./review-indicators";
 
 const RESIZE_STEP = 16;
@@ -52,13 +57,35 @@ const REVIEW_ICONS = {
   preview: EyeIcon,
 } satisfies Record<ReviewTab, typeof PlusIcon>;
 
-function ReviewStart({ onOpen }: { onOpen(tab: ReviewTab): void }): JSX.Element {
+function ReviewStart({
+  composerId,
+  workingDirectory,
+  searchRef,
+  onCancelSearch,
+  onOpen,
+  onOpenPreview,
+}: {
+  composerId: string;
+  workingDirectory: string | null;
+  searchRef: Ref<HTMLInputElement>;
+  onCancelSearch(): void;
+  onOpen(tab: ReviewTab): void;
+  onOpenPreview(address: string): void;
+}): JSX.Element {
   const locale = useLocale();
   const more = t("更多打开方式", locale);
   return (
-    <div className="flex min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-      <div className="m-auto w-full max-w-xl py-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="@container-size min-h-0 flex-1 overflow-auto px-4">
+      <div className="mx-auto w-full max-w-xl pt-[clamp(2.5rem,24cqh,9.5rem)] pb-6 @max-[30rem]:pt-[clamp(1rem,12cqh,5rem)] @min-[30rem]:w-4/5">
+        <ReviewFileSearch
+          composerId={composerId}
+          workingDirectory={workingDirectory}
+          focusRef={searchRef}
+          onCancel={onCancelSearch}
+          onOpen={onOpen}
+          onOpenPreview={onOpenPreview}
+        />
+        <div className="mt-4 mb-2 flex items-center justify-between gap-2">
           <h2 className="text-xs font-medium text-muted-foreground">{t("打开", locale)}</h2>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -98,7 +125,7 @@ function ReviewStart({ onOpen }: { onOpen(tab: ReviewTab): void }): JSX.Element 
                   key={value}
                   variant="secondary"
                   data-review-open={value}
-                  className="h-auto min-h-16 min-w-0 flex-col items-start gap-2 px-3 py-2.5 text-start whitespace-normal"
+                  className="h-auto min-h-16 min-w-0 flex-col items-start gap-2 px-3 py-2.5 text-start whitespace-normal @max-[440px]:min-h-12 @max-[440px]:gap-1 @max-[440px]:py-2"
                   onClick={() => onOpen(value)}
                 >
                   <Icon aria-hidden="true" />
@@ -184,8 +211,11 @@ function ResizeHandle({
 }
 
 export function ReviewPanel({
+  composerId,
+  workingDirectory,
   open,
   overlay,
+  fullWidth,
   inert,
   resizingSidebar,
   width,
@@ -202,8 +232,11 @@ export function ReviewPanel({
   subagents,
   preview,
 }: {
+  composerId: string;
+  workingDirectory: string | null;
   open: boolean;
   overlay: boolean;
+  fullWidth: boolean;
   inert: boolean;
   resizingSidebar: boolean;
   width: number;
@@ -226,19 +259,34 @@ export function ReviewPanel({
   const selectTab = useReviewStore((state) => state.selectTab);
   const tabs = useReviewStore((state) => state.tabs);
   const openTab = useReviewStore((state) => state.openTab);
+  const openPreview = useReviewStore((state) => state.openPreview);
   const closeTab = useReviewStore((state) => state.closeTab);
+  const toggleFullWidth = useReviewStore((state) => state.toggleFullWidth);
   const tabList = useRef<HTMLDivElement>(null);
+  const openFileButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(false);
   const focusedRequest = useRef(0);
   const [resizing, setResizing] = useState(false);
   const closeLabel = t("隐藏标签页", locale);
   const backLabel = t("返回对话", locale);
+  const fillPane = overlay || fullWidth;
   const showStatus =
     verificationStatus &&
     verificationStatus !== "success" &&
     verificationStatus !== "stopped" &&
     verificationStatus !== "interrupted";
   const contents = {
-    start: <ReviewStart onOpen={openTab} />,
+    start: (
+      <ReviewStart
+        composerId={composerId}
+        workingDirectory={workingDirectory}
+        searchRef={searchInput}
+        onCancelSearch={() => openFileButton.current?.focus({ preventScroll: true })}
+        onOpen={openTab}
+        onOpenPreview={openPreview}
+      />
+    ),
     changes,
     files,
     verification,
@@ -263,7 +311,9 @@ export function ReviewPanel({
     const focused = document.activeElement;
     if (focusedRequest.current !== focusRequest || (overlay && focused === document.body)) {
       focusedRequest.current = focusRequest;
-      selected.focus({ preventScroll: true });
+      const next = focusSearch.current && tab === "start" ? searchInput.current : selected;
+      focusSearch.current = false;
+      next?.focus({ preventScroll: true });
     }
     const observer = new ResizeObserver(revealTab);
     observer.observe(list);
@@ -277,10 +327,10 @@ export function ReviewPanel({
       aria-label={t("标签页", locale)}
       data-open={open}
       data-resizing={resizing || resizingSidebar ? "" : undefined}
-      data-review-layout={overlay ? "overlay" : "split"}
+      data-review-layout={overlay ? "overlay" : fullWidth ? "full" : "split"}
       className={cn(
         "workbench-pane min-h-0 min-w-0 shrink-0 bg-background",
-        overlay ? "workbench-tabs-overlay absolute inset-0 z-10" : "workbench-tabs-split relative",
+        fillPane ? "workbench-tabs-overlay absolute inset-0 z-10" : "workbench-tabs-split relative",
       )}
       style={{ "--tabs-width": width + "px" } as CSSProperties}
       onKeyDown={(event) => {
@@ -295,7 +345,7 @@ export function ReviewPanel({
         closeReview();
       }}
     >
-      {!overlay && (
+      {!fillPane && (
         <ResizeHandle
           width={width}
           range={range}
@@ -314,9 +364,9 @@ export function ReviewPanel({
           }}
           className={cn(
             "absolute inset-y-0 right-0 flex min-h-0 flex-col",
-            !overlay && "border-s border-border",
+            !fillPane && "border-s border-border",
           )}
-          style={{ width: overlay ? "100%" : width }}
+          style={{ width: fillPane ? "100%" : width }}
         >
           <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/65 px-2">
             {overlay && (
@@ -327,7 +377,7 @@ export function ReviewPanel({
             <TabsList
               ref={tabList}
               aria-label={t("标签页", locale)}
-              className="flex-1 [scrollbar-width:none] border-b-0"
+              className="shrink [scrollbar-width:none] border-b-0"
             >
               {tabs.map((value) => {
                 const label = t(REVIEW_TABS.find((item) => item.value === value)!.label, locale);
@@ -381,6 +431,24 @@ export function ReviewPanel({
                 );
               })}
             </TabsList>
+            <Button
+              ref={openFileButton}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0"
+              data-review-open-file
+              onClick={() => {
+                if (tab === "start") searchInput.current?.focus({ preventScroll: true });
+                else {
+                  focusSearch.current = true;
+                  openTab("start");
+                }
+              }}
+            >
+              <FileIcon aria-hidden="true" data-icon="inline-start" />
+              {t("打开文件", locale)}
+            </Button>
             <IconButton
               label={t("新标签页", locale)}
               side="bottom"
@@ -389,9 +457,26 @@ export function ReviewPanel({
             >
               <PlusIcon aria-hidden="true" />
             </IconButton>
-            <IconButton label={closeLabel} side="bottom" onClick={closeReview}>
-              <PanelRightCloseIcon aria-hidden="true" />
-            </IconButton>
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
+              {!overlay && (
+                <IconButton
+                  label={t(fullWidth ? "并排" : "全宽", locale)}
+                  side="bottom"
+                  aria-pressed={fullWidth}
+                  data-review-full-width
+                  onClick={toggleFullWidth}
+                >
+                  {fullWidth ? (
+                    <MinimizeIcon aria-hidden="true" />
+                  ) : (
+                    <MaximizeIcon aria-hidden="true" />
+                  )}
+                </IconButton>
+              )}
+              <IconButton label={closeLabel} side="bottom" onClick={closeReview}>
+                <PanelRightCloseIcon aria-hidden="true" />
+              </IconButton>
+            </div>
           </header>
           {feedback}
           {tabs.map((value) => (

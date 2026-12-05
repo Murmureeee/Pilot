@@ -121,9 +121,14 @@ export default function App(): JSX.Element {
       : null,
   );
   const reviewAttached = useReviewStore(
-    (state) => composerId !== null && state.composerId === composerId,
+    (state) =>
+      composerId !== null &&
+      state.composerId === composerId &&
+      state.workingDirectory === workingDirectory,
   );
   const requestedOpen = useReviewStore((state) => state.open);
+  const fullWidth = useReviewStore((state) => state.fullWidth);
+  const previewTarget = useReviewStore((state) => state.previewTarget);
   const tab = useReviewStore((state) => state.tab);
   const canReview = Boolean(composerId && (workingDirectory || sessionId));
   const reviewOpen = view === "chat" && canReview && reviewAttached && requestedOpen;
@@ -142,7 +147,8 @@ export default function App(): JSX.Element {
     reviewOpen,
     preferredReviewWidth,
   );
-  const reviewOverlay = reviewOpen && layout.overlay;
+  const reviewCoversChat = reviewAttached && requestedOpen && (layout.overlay || fullWidth);
+  const reviewOverlay = reviewOpen && reviewCoversChat;
   const conversationVisible = view === "chat" && !sidebarOverlay && !reviewOverlay;
   const { showHint, press, clear } = useStopShortcut(conversationVisible ? stoppableRunId : null);
   const enabledComposerShortcuts = useMemo<Record<ComposerShortcut, boolean>>(
@@ -156,29 +162,35 @@ export default function App(): JSX.Element {
     [composerId, canEdit, canRecall, sessionId, stoppableRunId],
   );
 
-  const openChatFind = useCallback((query?: string, location?: TranscriptLocation): void => {
-    const store = useAgentStore.getState();
-    const { sessionId: activeSessionId, chatFind } = store;
-    if (!activeSessionId) return;
-    store.setView("chat");
-    setOpenSidebarScope(null);
-    if (window.innerWidth < REVIEW_TWO_COLUMN_WIDTH) useReviewStore.getState().close();
-    if (query !== undefined || chatFind?.sessionId !== activeSessionId)
-      store.setChatFind({ sessionId: activeSessionId, query: query ?? "", location });
-    requestAnimationFrame(() => {
-      if (useAgentStore.getState().sessionId !== activeSessionId) return;
-      const input = document.querySelector<HTMLInputElement>("[data-chat-find-input]");
-      input?.focus({ preventScroll: true });
-      if (query === undefined) input?.select();
-    });
-  }, []);
+  const openChatFind = useCallback(
+    (query?: string, location?: TranscriptLocation): void => {
+      const store = useAgentStore.getState();
+      const { sessionId: activeSessionId, chatFind } = store;
+      if (!activeSessionId) return;
+      store.setView("chat");
+      setOpenSidebarScope(null);
+      if (reviewCoversChat) useReviewStore.getState().close();
+      if (query !== undefined || chatFind?.sessionId !== activeSessionId)
+        store.setChatFind({ sessionId: activeSessionId, query: query ?? "", location });
+      requestAnimationFrame(() => {
+        if (useAgentStore.getState().sessionId !== activeSessionId) return;
+        const input = document.querySelector<HTMLInputElement>("[data-chat-find-input]");
+        input?.focus({ preventScroll: true });
+        if (query === undefined) input?.select();
+      });
+    },
+    [reviewCoversChat],
+  );
 
-  const editComposer = useCallback((action: ComposerAction): void => {
-    useAgentStore.getState().setView("chat");
-    setOpenSidebarScope(null);
-    if (window.innerWidth < REVIEW_TWO_COLUMN_WIDTH) useReviewStore.getState().close();
-    setComposerAction(action);
-  }, []);
+  const editComposer = useCallback(
+    (action: ComposerAction): void => {
+      useAgentStore.getState().setView("chat");
+      setOpenSidebarScope(null);
+      if (reviewCoversChat) useReviewStore.getState().close();
+      setComposerAction(action);
+    },
+    [reviewCoversChat],
+  );
 
   const retrySubtask = useCallback(
     (question: string): void => {
@@ -312,7 +324,10 @@ export default function App(): JSX.Element {
     state.review?.sessionId === sessionId ? state.review.replyId : undefined,
   );
   const reference = useWorkspaceReferenceStore((state) =>
-    state.reference?.sessionId === sessionId ? state.reference : null,
+    state.reference?.sessionId === (sessionId ?? composerId) &&
+    state.reference.workingDirectory === workingDirectory
+      ? state.reference
+      : null,
   );
   const changeCount = useMemo(() => {
     if (git.view?.changes) return new Set(git.view.changes.map(({ path }) => path)).size;
@@ -586,9 +601,12 @@ export default function App(): JSX.Element {
             </main>
             {reviewAttached && composerId && (
               <ReviewPanel
-                key={composerId}
+                key={JSON.stringify([composerId, workingDirectory])}
+                composerId={composerId}
+                workingDirectory={workingDirectory}
                 open={reviewOpen}
                 overlay={layout.overlay}
+                fullWidth={fullWidth}
                 inert={sidebarOverlay}
                 resizingSidebar={dragging}
                 width={layout.reviewWidth}
@@ -652,8 +670,8 @@ export default function App(): JSX.Element {
                 subagents={<SubagentsPanel />}
                 preview={
                   <PagePreviewPanel
-                    key={workingDirectory}
                     composerId={composerId}
+                    target={previewTarget}
                     canEdit={canEdit}
                     onAppend={(prompt) => editComposer({ prompt, composerId })}
                   />

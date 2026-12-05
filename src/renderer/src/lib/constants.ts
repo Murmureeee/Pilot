@@ -531,9 +531,9 @@ export const REVIEW_TRIGGER_ID = "review-trigger";
 export const REVIEW_TABS = [
   { value: "start", label: "新标签页" },
   { value: "files", label: "文件" },
+  { value: "subagents", label: "子智能体" },
   { value: "changes", label: "变更" },
   { value: "terminal", label: "终端" },
-  { value: "subagents", label: "子智能体" },
   { value: "verification", label: "验证" },
   { value: "preview", label: "预览" },
 ] as const;
