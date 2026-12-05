@@ -1325,6 +1325,70 @@ export async function verifyLayouts(page, window) {
   await page.keyboard.press("Control+l");
 }
 
+export async function verifyEditableShortcuts(page, window) {
+  const en = locales[1];
+  const action = page.locator('[data-keybinding-action="toggle-review"]');
+  const trigger = page.locator("#review-trigger");
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const capture = page.locator("[data-keybinding-capture]");
+  const openAction = async () => {
+    await page.keyboard.press("Control+,");
+    const navigation = page.getByRole("navigation", { name: en.settings, exact: true });
+    await navigation.getByRole("searchbox").fill("");
+    await button(navigation, "Keyboard shortcuts").click();
+    const search = page.getByRole("searchbox", { name: "Search shortcuts", exact: true });
+    await search.fill("Show or hide tabs");
+    await action.waitFor();
+  };
+  const edit = async () => {
+    await action.locator("[data-keybinding-edit]").first().press("Enter");
+    await capture.and(page.locator(":focus")).waitFor();
+  };
+  const returnToChat = async () => {
+    await page.keyboard.press("Control+l");
+    await editor(page).and(page.locator(":focus")).waitFor();
+  };
+  const verifyTrigger = async (binding, display) => {
+    await trigger.and(page.locator('[aria-keyshortcuts*="' + binding + '"]')).waitFor();
+    await trigger.hover();
+    await page.locator('[data-slot="tooltip-content"] kbd').filter({ hasText: display }).waitFor();
+    await page.mouse.move(0, 0);
+  };
+
+  await resize(page, window, wide);
+  await openAction();
+  await edit();
+  await capture.press("Control+Shift+U");
+  await button(page.getByRole("dialog"), "Save").press("Enter");
+  await capture.waitFor({ state: "hidden" });
+  await action.getByText("Ctrl+Shift+U", { exact: true }).waitFor();
+  await returnToChat();
+  await verifyTrigger("Control+Shift+U", "Ctrl+Shift+U");
+  await editor(page).press("Control+Shift+B");
+  assert.equal(await review.count(), 0, "The old shortcut should no longer open the workbench");
+  await editor(page).press("Control+Shift+U");
+  await review.waitFor();
+  await page.keyboard.press("Control+Shift+U");
+  await review.waitFor({ state: "hidden" });
+
+  await openAction();
+  await edit();
+  await capture.press("Control+K");
+  await page.locator("[data-keybinding-conflict]").waitFor();
+  assert.ok(await button(page.getByRole("dialog"), "Save").isDisabled());
+  await capture.press("Escape");
+  await capture.waitFor({ state: "hidden" });
+  await action.getByText("Ctrl+Shift+U", { exact: true }).waitFor();
+  await action.locator("[data-keybinding-reset]").press("Enter");
+  await action.getByText("Ctrl+Shift+B", { exact: true }).waitFor();
+  await returnToChat();
+  await verifyTrigger("Control+Shift+B", "Ctrl+Shift+B");
+  await editor(page).press("Control+Shift+B");
+  await review.waitFor();
+  await page.keyboard.press("Control+Shift+B");
+  await review.waitFor({ state: "hidden" });
+}
+
 export async function verifySidebarOrganization(page, window, project) {
   await resize(page, window, wide);
   await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
@@ -3450,6 +3514,21 @@ async function verifyReviewFilePresentation(page, window, project) {
   const tree = filePanel.locator("[data-workspace-file-tree]");
   const treeToggle = button(filePanel, "File tree");
   if ((await treeToggle.getAttribute("aria-expanded")) === "false") await treeToggle.click();
+  const header = filePanel.locator("header").first();
+  const heading = header.getByRole("heading", { name: "fixture-appearance.raw", exact: true });
+  const editorButton = button(header, "Open in editor");
+  const moreActions = button(header, "More actions");
+  const headerBounds = await Promise.all([heading, editorButton, moreActions, treeToggle]
+    .map(async (control) => {
+      await assertFits(control);
+      return control.boundingBox();
+    }));
+  assert.ok(headerBounds.every((bounds, index) =>
+    index === 0 || headerBounds[index - 1].x + headerBounds[index - 1].width <= bounds.x + 1
+  ), "The file path should precede the actions and the tree toggle should be farthest right");
+  await treeToggle.hover();
+  await page.locator('[data-slot="tooltip-content"]').getByText("Hide file tree", { exact: true }).waitFor();
+  await page.mouse.move(0, 0);
   const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
   await filter.clear();
   const folders = [button(tree, "references"), button(tree, "examples")];

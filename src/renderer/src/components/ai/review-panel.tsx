@@ -487,7 +487,12 @@ export function ReviewPanel({
                   )}
                 </IconButton>
               )}
-              <IconButton label={closeLabel} side="bottom" onClick={closeReview}>
+              <IconButton
+                label={closeLabel}
+                side="bottom"
+                shortcutAction="toggle-review"
+                onClick={closeReview}
+              >
                 <PanelRightCloseIcon aria-hidden="true" />
               </IconButton>
             </div>

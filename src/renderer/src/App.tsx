@@ -32,6 +32,7 @@ import {
   summarizeChanges,
 } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
+import { resolveKeybinding } from "@renderer/lib/keybindings";
 import { pendingActionFocusSelector } from "@renderer/lib/palette";
 import {
   loadMarketplaceShortcut,
@@ -54,7 +55,7 @@ import type {
   PromptTemplateRequest,
   ReviewTab,
 } from "@renderer/lib/types";
-import { isTerminalShortcut, windowShortcutAction } from "@renderer/lib/window-shortcuts";
+import { windowShortcutAction } from "@renderer/lib/window-shortcuts";
 import {
   selectCurrentRun,
   selectPlanReview,
@@ -63,6 +64,7 @@ import {
   useAgentStore,
 } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
+import { useKeybindingStore } from "@renderer/stores/keybindings";
 import {
   activateReview,
   closeReview,
@@ -389,7 +391,12 @@ export default function App(): JSX.Element {
     const onKey = (event: KeyboardEvent): void => {
       const store = useAgentStore.getState();
       if (event.key !== "Escape" || event.defaultPrevented) clear();
-      if (event.defaultPrevented || event.isComposing) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        (event.target instanceof Element && event.target.closest("[data-keybinding-capture]"))
+      )
+        return;
       if (event.key === "Escape") {
         if (event.repeat) return;
         if (
@@ -440,63 +447,71 @@ export default function App(): JSX.Element {
         void store.menuAction(windowAction);
         return;
       }
-      if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
-      const key = event.key.toLowerCase();
-      if (key === "l" && !event.shiftKey) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
+      const action = resolveKeybinding(event, useKeybindingStore.getState().overrides);
+      if (!action) return;
+      if (event.repeat) {
         event.preventDefault();
-        runComposerShortcut("focus-composer");
-      } else if (key === "f" && !event.shiftKey && store.view === "chat" && store.sessionId) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        runComposerShortcut("find-chat");
-      } else if (key === "k") {
-        event.preventDefault();
-        setPaletteOpen(!store.paletteOpen);
-      } else if (key === "n") {
-        event.preventDefault();
-        store.setView("chat");
-        void store.newSession();
-      } else if (key === "o") {
-        event.preventDefault();
-        void store.selectProject();
-      } else if (key === "[") {
-        event.preventDefault();
-        void store.navBack();
-      } else if (key === "]") {
-        event.preventDefault();
-        void store.navForward();
-      } else if (key === ",") {
-        event.preventDefault();
-        setCollapsed(false);
-        store.setView("settings");
-      } else if (key === "s" && event.shiftKey) {
-        event.preventDefault();
-        togglePanel();
-      } else if (isTerminalShortcut(event) && store.view === "chat" && canReview) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        const trigger = document.activeElement;
-        activateReview(
-          "terminal",
-          trigger instanceof HTMLElement &&
-            !document.getElementById(REVIEW_PANEL_ID)?.contains(trigger)
-            ? trigger
-            : undefined,
-        );
-      } else if (event.shiftKey && key === "b" && store.view === "chat" && canReview) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        activateReview();
-      } else if (
-        event.shiftKey &&
-        (key === "d" || key === "t") &&
-        store.view === "chat" &&
-        canReview
-      ) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        activateReview(key === "d" ? "changes" : "verification");
+        return;
+      }
+      if (action !== "command-palette" && (store.paletteOpen || popupOwnsShortcut(event))) return;
+      if (action === "command-palette" && !store.paletteOpen && popupOwnsShortcut(event)) return;
+      if (action === "find-chat" && (store.view !== "chat" || !store.sessionId)) return;
+      if (
+        (action === "toggle-review" ||
+          action === "changes" ||
+          action === "verification" ||
+          action === "terminal") &&
+        (store.view !== "chat" || !canReview)
+      )
+        return;
+
+      event.preventDefault();
+      switch (action) {
+        case "focus-composer":
+        case "find-chat":
+          runComposerShortcut(action);
+          break;
+        case "command-palette":
+          setPaletteOpen(!store.paletteOpen);
+          break;
+        case "new-chat":
+          store.setView("chat");
+          void store.newSession();
+          break;
+        case "open-project":
+          void store.selectProject();
+          break;
+        case "nav-back":
+          void store.navBack();
+          break;
+        case "nav-forward":
+          void store.navForward();
+          break;
+        case "settings":
+          setCollapsed(false);
+          store.setView("settings");
+          break;
+        case "sidebar":
+          togglePanel();
+          break;
+        case "toggle-review":
+          activateReview();
+          break;
+        case "changes":
+        case "verification":
+          activateReview(action);
+          break;
+        case "terminal": {
+          const trigger = document.activeElement;
+          activateReview(
+            "terminal",
+            trigger instanceof HTMLElement &&
+              !document.getElementById(REVIEW_PANEL_ID)?.contains(trigger)
+              ? trigger
+              : undefined,
+          );
+          break;
+        }
       }
     };
     window.addEventListener("keydown", onKey);

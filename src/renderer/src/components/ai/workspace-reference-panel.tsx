@@ -9,7 +9,8 @@ import {
   EllipsisIcon,
   FileCodeIcon,
   ListOrderedIcon,
-  PanelRightIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
   RotateCwIcon,
 } from "lucide-react";
 import {
@@ -44,6 +45,7 @@ import {
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { highlightCode } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -416,6 +418,10 @@ function WorkspaceFiles({
   const selectedPath = kind === "file" ? path : undefined;
   const parent = trail?.parents.at(-1);
   const previewPath = preview?.kind === "file" ? preview.path : undefined;
+  const name = path ? referenceName(path) : t("文件", locale);
+  const directory = path ? path.slice(0, Math.max(0, path.lastIndexOf("/"))) : undefined;
+  const pathPrefix = path && (directory || referenceName(workingDirectory));
+  const FileTreeIcon = showTree ? PanelRightCloseIcon : PanelRightOpenIcon;
 
   return (
     <div
@@ -423,18 +429,11 @@ function WorkspaceFiles({
       data-workspace-file-layout={compact ? "compact" : "side"}
       className="@container flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      <ReviewObjectHeader className="flex items-center gap-2">
-        <IconButton
-          label={t("文件树", locale)}
-          aria-controls={treeId}
-          aria-expanded={showTree}
-          onClick={toggleTree}
-        >
-          <PanelRightIcon aria-hidden="true" />
-        </IconButton>
+      <ReviewObjectHeader className="flex items-center gap-1.5 px-2 py-1.5">
         {parent && !treeOnly && (
           <IconButton
             label={t("返回上一级文件夹", locale)}
+            className="rounded-full"
             onClick={() =>
               changeDirectory({
                 reference: parent.reference,
@@ -446,20 +445,44 @@ function WorkspaceFiles({
             <ArrowLeftIcon aria-hidden="true" />
           </IconButton>
         )}
-        <h2
-          ref={heading}
-          tabIndex={-1}
-          aria-label={path ? referenceName(path) : undefined}
-          title={path}
-          className="min-w-0 flex-1 truncate text-[13px] font-medium outline-none"
-        >
-          {path ?? t("文件", locale)}
-        </h2>
+        <div className="flex min-w-0 flex-1">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <h2
+                ref={heading}
+                tabIndex={path ? 0 : -1}
+                aria-label={name}
+                className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {path && <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />}
+                {pathPrefix && (
+                  <span
+                    aria-hidden="true"
+                    className="flex max-w-1/2 min-w-0 gap-1 text-muted-foreground"
+                  >
+                    <span className="truncate">{pathPrefix}</span>
+                    <span>/</span>
+                  </span>
+                )}
+                <span dir="auto" className="truncate">
+                  {name}
+                </span>
+              </h2>
+            </TooltipTrigger>
+            {path && (
+              <TooltipContent side="bottom" align="start" className="wrap-anywhere">
+                {path}
+              </TooltipContent>
+            )}
+          </Tooltip>
+        </div>
         {!treeOnly && reference && kind === "file" && (
           <div className="flex shrink-0 items-center gap-1">
             {onAppendFile && previewPath && reference.workingDirectory && (
               <IconButton
                 label={t("加入消息草稿", locale)}
+                className="rounded-full"
+                variant="outline"
                 onClick={() =>
                   onAppendFile({
                     type: "file",
@@ -476,14 +499,15 @@ function WorkspaceFiles({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
+                    className="rounded-full"
                     aria-label={t("Markdown 视图", locale)}
                     title={t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
                     data-workspace-markdown-view
                   >
                     <FileCodeIcon data-icon="inline-start" aria-hidden="true" />
-                    <span className="@max-[24rem]:sr-only">
+                    <span className="@max-[32rem]:sr-only">
                       {t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
                     </span>
                     <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
@@ -506,8 +530,9 @@ function WorkspaceFiles({
             )}
             {previewPath && (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
+                className="rounded-full"
                 aria-label={editorLabel}
                 onClick={() =>
                   void window.pi
@@ -520,12 +545,17 @@ function WorkspaceFiles({
                 }
               >
                 <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
-                <span className="@max-[24rem]:sr-only">{editorLabel}</span>
+                <span className="@max-[32rem]:sr-only">{editorLabel}</span>
               </Button>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton ref={moreActions} label={t("更多操作", locale)}>
+                <IconButton
+                  ref={moreActions}
+                  label={t("更多操作", locale)}
+                  variant="outline"
+                  className="rounded-full"
+                >
                   <EllipsisIcon aria-hidden="true" />
                 </IconButton>
               </DropdownMenuTrigger>
@@ -562,6 +592,19 @@ function WorkspaceFiles({
             </DropdownMenu>
           </div>
         )}
+        <IconButton
+          label={t("文件树", locale)}
+          tooltip={t(showTree ? "隐藏文件树" : "显示文件树", locale)}
+          side="bottom"
+          align="end"
+          variant={showTree ? "secondary" : "outline"}
+          className="rounded-full"
+          aria-controls={treeId}
+          aria-expanded={showTree}
+          onClick={toggleTree}
+        >
+          <FileTreeIcon aria-hidden="true" />
+        </IconButton>
       </ReviewObjectHeader>
       <div className="flex min-h-0 min-w-0 flex-1">
         <div

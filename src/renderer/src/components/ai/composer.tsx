@@ -77,6 +77,7 @@ import {
   PERMISSION_ATTENTION_TEXT,
 } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { ariaKeyshortcuts, keybindingsFor } from "@renderer/lib/keybindings";
 import { loadSendKey } from "@renderer/lib/preferences";
 import type {
   ComposerShortcuts,
@@ -92,6 +93,7 @@ import {
   selectWorkspaceRun,
   useAgentStore,
 } from "@renderer/stores/agent";
+import { useKeybindingStore } from "@renderer/stores/keybindings";
 import { compactFocus } from "@shared/compact-command";
 import {
   APP_NAME,
@@ -162,6 +164,8 @@ export function Composer({
   commands: readonly WorkbenchCommand[];
 }): JSX.Element {
   const locale = useLocale();
+  const keybindingOverrides = useKeybindingStore((state) => state.overrides);
+  const focusKeys = keybindingsFor("focus-composer", keybindingOverrides);
   const status = useAgentStore((s) => s.status);
   const busy = status !== "idle";
   const settings = useAgentStore((s) => s.settings);
@@ -524,6 +528,12 @@ export function Composer({
   const shouldRunCommand = Boolean(standalone) || focus !== undefined;
   const memoryText = attachments.images.length ? undefined : quickMemoryText(draft);
   const sendLabel = t(memoryText ? "审阅记忆…" : "发送", locale);
+  const sendBinding =
+    loadSendKey() === "enter"
+      ? "Enter"
+      : navigator.platform.startsWith("Mac")
+        ? "Meta+Enter"
+        : "Control+Enter";
   const canSend =
     status !== "stopping" &&
     !composing &&
@@ -889,7 +899,7 @@ export function Composer({
           data-composer-editor
           className="composer-editor relative max-h-[min(14rem,38dvh)] min-h-[3.75rem] w-full overflow-y-auto px-4 pt-3.5 pb-2 text-sm leading-6 wrap-anywhere whitespace-pre-wrap outline-none"
           aria-label={t("消息", locale)}
-          aria-keyshortcuts="Control+L Shift+Tab ArrowUp"
+          aria-keyshortcuts={ariaKeyshortcuts([...focusKeys, "Shift+Tab", "ArrowUp"])}
           aria-placeholder={placeholder}
           aria-autocomplete="list"
           aria-controls={trigger ? inlineId : undefined}
@@ -1136,6 +1146,7 @@ export function Composer({
                 disabled={submitting || !canSend}
                 onClick={() => void send()}
                 label={sendLabel}
+                shortcutKeys={[sendBinding]}
               >
                 {memoryText === undefined ? (
                   <ArrowUpIcon aria-hidden="true" className="size-4" />

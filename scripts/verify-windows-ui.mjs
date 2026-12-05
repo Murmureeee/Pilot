@@ -31,6 +31,7 @@ import {
   verifyCredentialMigration,
   verifyDiagnostics,
   verifyDiscovery,
+  verifyEditableShortcuts,
   verifyExternalEditor,
   verifyFirstRun,
   verifyGitAnnotations,
@@ -742,6 +743,9 @@ async function runNavigationWorkbenchScenes() {
     );
     await runScene("Keep search fixed across sidebar states and window sizes", () =>
       verifyLayouts(page, window),
+    );
+    await runScene("Find, rebind and reset the workbench shortcut", () =>
+      verifyEditableShortcuts(page, window),
     );
     await runScene("Organize the sidebar and choose a new chat project", () =>
       verifySidebarOrganization(page, window, project),

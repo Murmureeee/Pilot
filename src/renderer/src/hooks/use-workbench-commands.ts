@@ -34,6 +34,7 @@ import {
   VERIFICATION_LABELS,
 } from "@renderer/lib/constants";
 import { setLocale, t, useLocale } from "@renderer/lib/i18n";
+import { keybindingLabel, type KeybindingAction } from "@renderer/lib/keybindings";
 import { applyTheme, useTheme } from "@renderer/lib/theme";
 import type {
   ComposerAction,
@@ -49,6 +50,7 @@ import {
   selectProjectDirectory,
   useAgentStore,
 } from "@renderer/stores/agent";
+import { useKeybindingStore } from "@renderer/stores/keybindings";
 import {
   EXECUTION_APPROVAL_MODES,
   LOCALE_DETAILS,
@@ -101,6 +103,9 @@ export function useWorkbenchCommands({
   requestTemplate(template: PromptTemplate, insert: (text: string) => void): void;
 }): WorkbenchCommand[] {
   const locale = useLocale();
+  const overrides = useKeybindingStore((state) => state.overrides);
+  const keyLabel = (action: KeybindingAction): string | undefined =>
+    keybindingLabel(action, overrides);
   const theme = useTheme();
   const composerId = useAgentStore((state) => state.composerId);
   const sessionId = useAgentStore((state) => state.sessionId);
@@ -122,7 +127,7 @@ export function useWorkbenchCommands({
       description: "在当前项目打开空白聊天，保留已有会话。",
       slash: "clear",
       slashAliases: ["new"],
-      shortcut: "Ctrl+N",
+      shortcut: keyLabel("new-chat"),
       icon: SquarePenIcon,
       run: async () => {
         setView("chat");
@@ -133,7 +138,7 @@ export function useWorkbenchCommands({
     {
       id: "open-settings",
       label: "打开设置",
-      shortcut: "Ctrl+,",
+      shortcut: keyLabel("settings"),
       icon: SettingsIcon,
       run: () => openWorkbenchSettings(),
     },
@@ -152,7 +157,7 @@ export function useWorkbenchCommands({
       id: "open-project",
       label: "打开项目…",
       description: "选择一个本地文件夹。",
-      shortcut: "Ctrl+O",
+      shortcut: keyLabel("open-project"),
       icon: FolderOpenIcon,
       run: () => selectProject(),
     });
@@ -264,7 +269,7 @@ export function useWorkbenchCommands({
         id: "diff",
         label: "打开变更页签",
         description: "查看当前项目或会话的文件改动。",
-        shortcut: REVIEW_SHORTCUTS.changes.keys,
+        shortcut: keyLabel("changes"),
         slash: "diff",
         icon: FileDiffIcon,
         run: () => openReview("changes"),
@@ -279,7 +284,7 @@ export function useWorkbenchCommands({
         id: "review-verification",
         label: REVIEW_SHORTCUTS.verification.label,
         description: "运行验证或查看历史结果。",
-        shortcut: REVIEW_SHORTCUTS.verification.keys,
+        shortcut: keyLabel("verification"),
         icon: ListChecksIcon,
         run: () => openReview("verification"),
       },
@@ -287,7 +292,7 @@ export function useWorkbenchCommands({
         id: "review-terminal",
         label: REVIEW_SHORTCUTS.terminal.label,
         description: "打开交互式 Shell 或查看 Agent 后台命令。",
-        shortcut: REVIEW_SHORTCUTS.terminal.keys,
+        shortcut: keyLabel("terminal"),
         icon: TerminalIcon,
         run: () => openReview("terminal"),
       },
@@ -342,7 +347,8 @@ export function useWorkbenchCommands({
     commands.push({
       id: shortcut,
       label,
-      shortcut: keys,
+      shortcut:
+        shortcut === "focus-composer" || shortcut === "find-chat" ? keyLabel(shortcut) : keys,
       icon: shortcutIcons[shortcut],
       run: () => runShortcut(shortcut),
     });
