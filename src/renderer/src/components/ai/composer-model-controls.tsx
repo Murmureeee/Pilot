@@ -358,7 +358,7 @@ export function ComposerModelControls({
                 <Slider.Root
                   value={[index]}
                   max={levels.length - 1}
-                  className="relative flex h-8 w-full cursor-pointer touch-none items-center px-0.5 select-none"
+                  className="relative mx-0.5 flex h-8 cursor-pointer touch-none items-center select-none"
                   onKeyDown={(event) => {
                     // Keep the existing single-level steps for Page keys and Shift+Arrow.
                     const { key, shiftKey } = event;
@@ -379,16 +379,24 @@ export function ComposerModelControls({
                   onValueCommit={([value]) => commitLevel(levels[value])}
                 >
                   <Slider.Track className="relative h-6 w-full overflow-hidden rounded-full bg-muted ring-1 ring-border/80 ring-inset">
-                    <Slider.Range className="absolute h-full rounded-full bg-linear-to-r from-thinking-track-start to-thinking-track-end" />
+                    {/* Radix insets the thumb center by half its width at either end. */}
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-x-3 inset-y-0 flex items-center justify-between"
                     >
+                      {index > 0 && (
+                        <Slider.Range
+                          className={cn(
+                            "absolute inset-y-0 -ms-3 bg-linear-to-r from-thinking-track-start to-thinking-track-end",
+                            index === levels.length - 1 && "-me-3",
+                          )}
+                        />
+                      )}
                       {levels.map((step, stepIndex) => (
                         <span
                           key={step}
                           className={cn(
-                            "size-[3px] rounded-full",
+                            "relative -mx-[1.5px] size-[3px] rounded-full",
                             stepIndex < index ? "bg-thinking-marker/70" : "bg-muted-foreground/45",
                           )}
                         />
