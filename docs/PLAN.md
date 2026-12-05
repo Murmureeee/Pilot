@@ -23,7 +23,7 @@
 ### 11. 会话与工作台改进
 **P1，剩余交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
-- [ ] **0.10.0 主目标 · 标签页工作台。** 共用标签栏、启动页、文件、变更和子智能体页的四批功能均已通过各自的 Windows 验收。下一步执行版本验收，用同一项目和两个工作树复验跨页引用、草稿、批注和提交，并补测可用的 Windows 与 Linux 环境。[布局、开发顺序与验收](./spec/workbench-tabs.md) · [第一批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-launcher-delivery) · [第二批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-files-delivery) · [第三批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-changes-delivery) · [第四批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-subagents-delivery)
+- [x] **0.10.0 主目标 · 标签页工作台。** Windows 用同一项目的两个工作树复验跨页引用、草稿、批注与提交的归属。Debian 12 x64 在 Xvfb 和 Openbox 下复验亮暗主题、宽窄布局、键盘交互和子智能体历史。[布局与验收](./spec/workbench-tabs.md) · [版本验收记录](./DEVELOPMENT_HISTORY.md#workbench-tabs-acceptance)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
 - [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
 - [ ] **下一轮发送。** 用户可在当前回合为同一会话安排按序发送的后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)
@@ -64,6 +64,8 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 - [ ] **Windows 安装版原生通知跳转。** 在 Windows 安装版让任务在后台等待审批，点击系统通知并核对原窗口恢复、原会话定位和审批仍可处理。开发版遇到的原生通知启动问题见真实项目记录。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [日用版验收路径](#首个日用版验收)
 
 ## 待评估方向
+
+- **标签页工作台重启恢复。** 0.10.0 的标签和阅读状态在应用本次运行期间保留。后续单独评估跨重启恢复，复验原会话、实际工作目录和文件仍可用，以及路径失效时的回退。[工作台规格](./spec/workbench-tabs.md#可行性与工程范围)
 
 退出应用后的系统调度、SSH 和容器项目、日语和韩语以及检索增强生成仍待明确范围和可验收结果。
 

@@ -10,6 +10,11 @@
 
 ### 2026-12-05
 
+<a name="workbench-tabs-acceptance"></a>
+
+- **0.10.0 标签页工作台版本验收。** Windows 在同一项目的两个工作树中打开相同相对路径的文件。第二个工作树的子智能体证据和对话引用复用 `result.txt:1` 文件标签，差异批注加入原草稿。第一个工作树保留自己的文件内容和空草稿，返回第二个工作树后恢复已展开差异及草稿。在界面中暂存、预览与确认提交，核对只有第二个工作树的 HEAD 前进，再复验测试工作树的合并和移除。`--worktrees`、`--review-workbench`、`--navigation-workbench` 和 `--subtasks` 均通过。相关场景覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文和键盘焦点。Windows 八步验证通过，Vitest 以 `VITEST_MAX_WORKERS=1` 运行，72 个测试文件共 784 项通过、3 项按环境跳过。[桌面场景入口](../scripts/verify-windows-ui.mjs)
+- **Linux 工作台复验。** 在 Debian 12 x64 容器从 `2fc797a` 安装锁定依赖并构建，使用 Electron 45.3.3、Xvfb 和 Openbox 运行 `verifyLayouts` 与 `verifySubagentHistory`。复核 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文，以及标签键盘操作、旧子任务回看、返回焦点和会话隔离。容器内以非特权用户使用 `--no-sandbox` 启动。原生 Linux 桌面集成留待对应环境复验。Windows 和 Linux 的测试进程及临时配置已清理。[标签页工作台规格](./spec/workbench-tabs.md#验收)
+
 <a name="workbench-tabs-subagents-delivery"></a>
 
 - **0.10.0 标签页工作台第四批。** 子智能体页复用 Button、IconButton、Collapsible 和已有工具轨迹，同一标签内呈现活跃和已结束列表及任务详情。Windows Electron 的 `--subtasks` 复核详情打开时任务从活跃转入已结束、失败和停止状态、模型、耗时、步骤、复制结论及证据打开文件行。用 12 条已结束记录在 720 × 480、150% 缩放的暗色英文窗口复核最近 10 条、展开更多、旧记录缺字段、状态色和返回时的滚动与焦点。另复核切到空会话后回到原会话恢复详情。导航与审查资源专项通过，审查资源首次在工作树模型夹具超时，同一构建复跑通过。测试进程和临时配置已清理。八步验证通过，Electron 冒烟、开发版挂载和单实例恢复通过。Vitest 在默认并行设置下两次出现既有 Git 或市场测试超时，限制为 4 个 worker 后 Git 测试仍超时。Git 相关测试单独运行 3 项通过，整套以 `VITEST_MAX_WORKERS=1` 运行，72 个测试文件共 784 项通过、3 项按环境跳过。[子智能体设计](./DESIGN.md#子智能体) · [桌面场景入口](../scripts/verify-windows-ui.mjs)

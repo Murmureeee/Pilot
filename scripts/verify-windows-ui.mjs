@@ -361,12 +361,13 @@ async function runGitWorktreeScene() {
   execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: worktreeProject });
   execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], { cwd: worktreeProject });
   execFileSync("git", ["config", "user.email", "pilot@example.invalid"], { cwd: worktreeProject });
+  execFileSync("git", ["config", "commit.gpgSign", "false"], { cwd: worktreeProject });
   execFileSync("git", ["config", "core.autocrlf", "false"], { cwd: worktreeProject });
   writeFileSync(join(worktreeProject, "initial.txt"), "Baseline\n");
   execFileSync("git", ["add", "initial.txt"], { cwd: worktreeProject });
   execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline"], { cwd: worktreeProject });
   await withApp(worktreeProfile, async (page, window) => {
-    await runScene("Create parallel worktrees, merge one, and archive and discard the other", () =>
+    await runScene("Review evidence, annotate and commit in one worktree, then merge and discard in isolation", () =>
       verifyGitWorktrees(page, window, model, worktreeProject),
     );
   }, worktreeProject);

@@ -3965,17 +3965,30 @@ export async function verifyGitWorktrees(page, window, model, project) {
   assert.deepEqual(runs.map(({ workingDirectory, status }) => [workingDirectory, status]), [
     [first.directory, "waiting_approval"], [second.directory, "waiting_approval"],
   ]);
-  const approve = async (reply) => {
+  const approveWrite = async () => {
     await button(card, "Allow once").press("Enter");
-    const completion = await model.nextCompletion();
-    completion.write({ content: reply });
+    return model.nextCompletion();
+  };
+  const finishWrite = async (completion, reply, link = "") => {
+    completion.write({ content: link ? reply + "\n\n" + link : reply });
     completion.finish();
     await page.getByText(reply, { exact: true }).waitFor();
     await page.waitForFunction(async () => (await window.pi.getSnapshot()).status === "idle");
   };
-  await approve("Second worktree complete.");
+  sendTool(await approveWrite(), "worktree-b-research", "run_subtask", {
+    question: "Read the new result file in this worktree.",
+  });
+  sendTool(await model.nextCompletion(), "worktree-b-evidence", "read_file", {
+    path: "result.txt", offset: 1, limit: 1,
+  });
+  const findings = await model.nextCompletion();
+  assert.match(JSON.stringify(findings.input.messages.at(-1)), /Second worktree/);
+  findings.write({ content: "The second worktree contains its own result." });
+  findings.finish();
+  await finishWrite(await model.nextCompletion(), "Second worktree complete.",
+    "[Review the result in chat](./result.txt#L1)");
   await page.locator('[data-session-id="' + a + '"]').click();
-  await approve("First worktree complete.");
+  await finishWrite(await approveWrite(), "First worktree complete.");
   assert.equal(readFileSync(join(first.directory, "result.txt"), "utf8"), "First worktree");
   assert.equal(readFileSync(join(second.directory, "result.txt"), "utf8"), "Second worktree");
   assert.ok(!existsSync(join(project, "result.txt")));
@@ -4023,6 +4036,21 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await currentTab.and(reviewPanel.locator('[data-review-tab="start"]')).waitFor();
   assert.equal(await reviewPanel.getByRole("tab").count(), 1);
   await openResult("Second worktree");
+  const resultFile = reviewPanel.locator('[data-review-file="result.txt"]');
+  await reviewPanel.locator("[data-review-new-tab]").press("Enter");
+  await reviewPanel.locator('[data-review-open="subagents"]:visible').press("Enter");
+  await reviewPanel.locator('[data-subagent-row="worktree-b-research"]').press("Enter");
+  const detail = reviewPanel.locator('[data-subagent-detail="worktree-b-research"]');
+  await button(detail.locator("[data-subtask-evidence]"), "result.txt:1").press("Enter");
+  const citedLine = resultPreview.locator('[data-reference-line="1"]');
+  await citedLine.getByText("Second worktree", { exact: true }).waitFor();
+  assert.equal(await resultFile.count(), 1);
+  await resultTab.press("Escape");
+  await reviewPanel.waitFor({ state: "hidden" });
+  await button(page, "Review the result in chat").press("Enter");
+  await resultTab.waitFor();
+  await citedLine.getByText("Second worktree", { exact: true }).waitFor();
+  assert.equal(await resultFile.count(), 1);
   await reviewPanel.locator("[data-review-new-tab]").press("Enter");
   await reviewPanel.locator('[data-review-open="terminal"]:visible').press("Enter");
   await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
@@ -4031,13 +4059,73 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await resultPreview.getByText("First worktree", { exact: true }).waitFor();
   await switchWorktreeChat(b);
   await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
-  await reviewPanel.locator('[data-review-file="result.txt"]').press("Enter");
+  await resultFile.press("Enter");
   await resultPreview.getByText("Second worktree", { exact: true }).waitFor();
+
+  const draft = "Review the result before sending.";
+  const comment = "Keep this evidence with the second worktree.";
+  await editor(page).fill(draft);
+  await openReviewChanges(page);
+  const changesTab = currentTab.and(reviewPanel.locator('[data-review-tab="changes"]'));
+  const change = reviewPanel.locator('[data-git-area="untracked"] [data-git-file="result.txt"]');
+  const changeToggle = change.locator("[data-git-diff-toggle]");
+  await changeToggle.press("Enter");
+  const annotation = button(change, "Comment on lines…");
+  await annotation.click();
+  const commentDialog = page.getByRole("dialog", { name: "Add diff comment", exact: true });
+  const newLine = button(commentDialog, "Select new line 1");
+  await newLine.press("Space");
+  await commentDialog.getByRole("textbox", { name: "Comment", exact: true }).fill(comment);
+  await button(commentDialog, "Save comment").press("Enter");
+  await commentDialog.waitFor({ state: "hidden" });
+  await button(reviewPanel, "Review comments (1)…").press("Enter");
+  const queue = page.getByRole("dialog", { name: "Diff comments", exact: true });
+  await queue.getByText(comment, { exact: true }).waitFor();
+  await button(queue, "Add to draft").press("Enter");
+  await queue.waitFor({ state: "hidden" });
+  await editor(page).and(page.locator(":focus")).waitFor();
+  await editor(page).getByText("result.txt:1", { exact: true }).waitFor();
+  assert.ok((await editor(page).innerText()).startsWith(draft));
+
+  await switchWorktreeChat(a);
+  await resultTab.waitFor();
+  await resultPreview.getByText("First worktree", { exact: true }).waitFor();
+  assert.equal((await snapshot()).composerDraft.length, 0);
+  assert.equal(await reviewPanel.locator('[data-review-tab="subagents"]').count(), 0);
+  await switchWorktreeChat(b);
+  await changesTab.waitFor();
+  await change.locator('[data-diff-line="added"]').getByText("Second worktree").waitFor();
+  assert.ok((await editor(page).innerText()).startsWith(draft));
+  await editor(page).getByText("result.txt:1", { exact: true }).waitFor();
+
+  const gitAt = (directory, ...args) =>
+    execFileSync("git", args, { cwd: directory, encoding: "utf8", windowsHide: true }).trim();
+  const firstHead = gitAt(first.directory, "rev-parse", "HEAD");
+  const projectHead = gitAt(project, "rev-parse", "HEAD");
+  await button(change, "Stage file").click();
+  const staged = reviewPanel.locator('[data-git-area="staged"] [data-git-file="result.txt"]');
+  const select = staged.locator("[data-git-select-file]");
+  await select.press("Space");
+  await select.and(staged.getByRole("checkbox", { checked: true })).waitFor();
+  await button(reviewPanel, "Preview commit").press("Enter");
+  const commit = page.getByRole("dialog", { name: "Preview commit", exact: true });
+  await commit.getByText("Commit to branch " + second.branch, { exact: true }).waitFor();
+  await commit.locator("[data-git-commit-patch]").getByText(/\+Second worktree/).waitFor();
+  const commitMessage = "Second worktree result";
+  await commit.getByRole("textbox", { name: "Commit message", exact: true }).fill(commitMessage);
+  await button(commit, "Confirm commit").press("Enter");
+  await commit.waitFor({ state: "hidden" });
+  await changesTab.and(page.locator(":focus")).waitFor();
+  assert.equal(gitAt(second.directory, "log", "-1", "--pretty=%s"), commitMessage);
+  assert.equal(gitAt(second.directory, "show", "HEAD:result.txt"), "Second worktree");
+  assert.equal(gitAt(second.directory, "status", "--porcelain"), "");
+  assert.equal(gitAt(first.directory, "rev-parse", "HEAD"), firstHead);
+  assert.equal(gitAt(first.directory, "status", "--porcelain"), "?? result.txt");
+  assert.equal(gitAt(project, "rev-parse", "HEAD"), projectHead);
+  assert.ok(!existsSync(join(project, "result.txt")));
   await switchWorktreeChat(a);
   await currentTab.press("Escape");
 
-  execFileSync("git", ["add", "result.txt"], { cwd: second.directory });
-  execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Second worktree result"], { cwd: second.directory });
   const worktreeTrigger = await show();
   const review = (branch) => button(dialog.getByRole("listitem").filter({ hasText: branch }), "Review worktree…");
   await review(second.branch).press("Enter");
