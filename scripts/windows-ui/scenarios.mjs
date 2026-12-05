@@ -98,6 +98,29 @@ async function expectFeedback(page, title, type = "success") {
   return notice;
 }
 
+async function assertMutedActivity(locator, animation) {
+  const page = locator.page();
+  await locator.waitFor();
+  try {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      await page.emulateMedia({ reducedMotion });
+      const { color, mutedForeground, animationName } = await locator.evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--muted-foreground)";
+        element.parentElement.append(probe);
+        const mutedForeground = getComputedStyle(probe).color;
+        probe.remove();
+        const style = getComputedStyle(element);
+        return { color: style.color, mutedForeground, animationName: style.animationName };
+      });
+      assert.equal(color, mutedForeground, `${animation} activity should use the muted foreground`);
+      assert.equal(animationName, reducedMotion === "reduce" ? "none" : animation);
+    }
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+}
+
 async function assertFloatingFeedback(notice, heading) {
   await assertFits(notice);
   const { card, slot, maxWidth, radius, shadow } = await notice.evaluate((element) => {
@@ -1697,7 +1720,8 @@ export async function verifyProjectHooks(page, window, model, project) {
 
   await send(page, "Read the Hook desktop fixture.");
   const first = await model.nextCompletion();
-  await page.locator("[data-reply-working]").getByText("Thinking…", { exact: true }).waitFor();
+  const thinking = page.locator("[data-reply-working]").getByText("Thinking…", { exact: true });
+  await assertMutedActivity(thinking, "shimmer");
   assert.equal(await page.locator("[data-run-status]").count(), 0);
   sendTool(first, "hook-read", "read_file", { path: "notes.txt" });
   const afterRead = await model.nextCompletion();
@@ -3691,7 +3715,7 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   await button(page, "Stop").press("Enter");
   await page.waitForFunction(async (id) =>
     (await window.pi.getSnapshot()).activeRuns.every(({ sessionId }) => sessionId !== id), c);
-  await status(b, "running").waitFor();
+  await assertMutedActivity(status(b, "running").locator("svg"), "spin");
   await row(b).click();
   await page.getByText("Only B is still streaming.", { exact: true }).waitFor();
   finalB.finish();

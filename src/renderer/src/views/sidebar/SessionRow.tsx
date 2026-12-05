@@ -99,10 +99,7 @@ function SessionStatusMark({ status }: { status: SessionRowStatus }): JSX.Elemen
           {spinning ? (
             <LoaderCircleIcon
               aria-hidden="true"
-              className={cn(
-                "size-3 motion-safe:animate-spin",
-                status === "running" ? "text-success" : "text-muted-foreground",
-              )}
+              className="size-3 text-muted-foreground motion-safe:animate-spin"
             />
           ) : (
             <span
