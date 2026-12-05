@@ -513,6 +513,7 @@ export const COMPOSER_SURFACE_CLASS =
 export const SIDEBAR_MIN_WIDTH = 220;
 export const SIDEBAR_MAX_WIDTH = 520;
 export const SIDEBAR_DEFAULT_WIDTH = 262;
+export const SIDEBAR_PREFERENCES_STORAGE_KEY = "pilot-sidebar-preferences";
 export const SIDEBAR_ROW_CLASS =
   "group flex items-center rounded-lg transition-colors hover:bg-sidebar-accent/65";
 export const SIDEBAR_ROW_TITLE_CLASS =

@@ -709,9 +709,12 @@ export interface SessionInstructionSources {
 export const SESSION_RUN_RESULTS = ["success", "failed", "stopped", "interrupted"] as const;
 export type SessionRunResult = (typeof SESSION_RUN_RESULTS)[number];
 
+export type NewSessionTarget = { directory: string } | { standalone: true };
+
 export interface SessionMeta extends SessionSettings {
   worktree?: ManagedWorktree;
   scheduled?: true;
+  standalone?: true;
   id: string;
   title: string;
   createdAt: number;
@@ -1216,6 +1219,7 @@ export interface Snapshot {
   draftImages: ImageAttachment[];
   draftSettings: SessionSettings;
   draftWorkingDirectory: string | null;
+  draftStandalone?: true;
   worktree?: ManagedWorktree;
   sessions: SessionMeta[];
   recentProjects: string[];

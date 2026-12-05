@@ -450,12 +450,13 @@ export class SessionStore {
     }
   }
 
-  newChatDraft(directory?: string | null): NewChatDraft | undefined {
+  newChatDraft(directory?: string | null, standalone?: true): NewChatDraft | undefined {
     return this.newChatDrafts.findLast(
       (draft) =>
         !this.getMeta(draft.id) &&
         !this.worktreeAt(draft.workingDirectory)?.removed &&
-        (directory === undefined || (draft.workingDirectory ?? null) === directory),
+        (directory === undefined ||
+          ((draft.workingDirectory ?? null) === directory && draft.standalone === standalone)),
     );
   }
 
@@ -540,7 +541,7 @@ export class SessionStore {
         return result === meta.lastRunResult ? meta : { ...meta, lastRunResult: result };
       })
       .map((meta) => {
-        const worktree = this.worktreeAt(meta.workingDirectory);
+        const worktree = meta.standalone ? undefined : this.worktreeAt(meta.workingDirectory);
         return worktree ? { ...meta, worktree } : meta;
       })
       .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -579,8 +580,10 @@ export class SessionStore {
     return this.index.recentProjects === undefined
       ? [
           ...new Set(
-            sessions.flatMap(({ workingDirectory, worktree }) =>
-              workingDirectory ? [worktree?.projectDirectory ?? workingDirectory] : [],
+            sessions.flatMap(({ workingDirectory, worktree, standalone }) =>
+              workingDirectory && !standalone
+                ? [worktree?.projectDirectory ?? workingDirectory]
+                : [],
             ),
           ),
         ]
@@ -591,7 +594,8 @@ export class SessionStore {
     return (
       this.index.recentProjects?.includes(workingDirectory) === true ||
       this.index.sessions.some(
-        (session) => this.projectOf(session.workingDirectory) === workingDirectory,
+        (session) =>
+          !session.standalone && this.projectOf(session.workingDirectory) === workingDirectory,
       )
     );
   }
@@ -648,16 +652,17 @@ export class SessionStore {
     workingDirectory?: string,
     id: string = randomUUID(),
     settings?: SessionSettings,
-    automation?: { title: string },
+    options?: { title?: string; standalone?: true },
   ): SessionMeta {
     this.assertSessionFormat(id);
     if (!this.getMeta(id)) this.checkDraftCollection();
     const meta: SessionMeta = {
       ...settings,
       id,
-      title: automation?.title ?? "新会话",
-      titleCustom: automation ? true : undefined,
-      scheduled: automation ? true : undefined,
+      title: options?.title ?? "新会话",
+      titleCustom: options?.title === undefined ? undefined : true,
+      scheduled: options?.title === undefined ? undefined : true,
+      standalone: options?.standalone,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       workingDirectory,
@@ -665,9 +670,10 @@ export class SessionStore {
     this.writeIndex({
       ...this.index,
       sessions: [...this.index.sessions, meta],
-      recentProjects: workingDirectory
-        ? this.projectOpened(this.projectOf(workingDirectory) ?? workingDirectory)
-        : this.index.recentProjects,
+      recentProjects:
+        workingDirectory && !meta.standalone
+          ? this.projectOpened(this.projectOf(workingDirectory) ?? workingDirectory)
+          : this.index.recentProjects,
     });
     return meta;
   }
@@ -684,11 +690,11 @@ export class SessionStore {
   bindProject(id: string, workingDirectory: string): void {
     const meta = this.getMeta(id);
     if (!meta) throw new Error("找不到该会话。");
-    if (meta.workingDirectory) throw new Error("该会话已关联项目。");
+    if (meta.workingDirectory && !meta.standalone) throw new Error("该会话已关联项目。");
     this.writeIndex({
       ...this.index,
       sessions: this.index.sessions.map((session) =>
-        session.id === id ? { ...session, workingDirectory } : session,
+        session.id === id ? { ...session, workingDirectory, standalone: undefined } : session,
       ),
       recentProjects: this.projectOpened(this.projectOf(workingDirectory) ?? workingDirectory),
     });
@@ -754,7 +760,9 @@ export class SessionStore {
     const transcript = checkpoint
       ? [...completeToolResults(messages, checkpoint.approvals), ...checkpoint.pending]
       : messages;
-    const meta = this.create(origin.workingDirectory);
+    const meta = this.create(origin.workingDirectory, undefined, undefined, {
+      standalone: origin.standalone,
+    });
     if (transcript.length > 0)
       this.save(meta.id, transcript, undefined, gitChanges, undefined, compactions);
     return this.rename(meta.id, `分叉：${origin.title.slice(0, 21)}`);
@@ -768,7 +776,9 @@ export class SessionStore {
     images?: ImageAttachment[],
   ): string {
     const settings = { model: origin.model, approvalMode: origin.approvalMode, planMode };
-    const { id } = this.create(origin.workingDirectory, undefined, settings);
+    const { id } = this.create(origin.workingDirectory, undefined, settings, {
+      standalone: origin.standalone,
+    });
     try {
       const compactions = this.compactions(origin.id).filter(
         ({ cutoff }) => cutoff <= messages.length,
@@ -812,12 +822,9 @@ export class SessionStore {
     const hits: SessionSearchResults["hits"] = [];
     if (!query.trim()) return { hits, hasMore: false };
     let scanned = 0;
-    for (const { id, workingDirectory, worktree } of this.list()) {
-      if (
-        project !== undefined &&
-        (workingDirectory ?? null) !== project &&
-        worktree?.projectDirectory !== project
-      )
+    for (const { id, workingDirectory, worktree, standalone } of this.list()) {
+      const directory = standalone ? null : (workingDirectory ?? null);
+      if (project !== undefined && directory !== project && worktree?.projectDirectory !== project)
         continue;
       await yieldToMain();
       if (signal?.aborted) return { hits: [], hasMore: false };

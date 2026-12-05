@@ -70,6 +70,7 @@ export interface NewChatDraft {
   draft: ComposerDraft;
   settings: SessionSettings;
   workingDirectory?: string;
+  standalone?: true;
 }
 
 export interface HostDeps {

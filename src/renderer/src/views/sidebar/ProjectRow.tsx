@@ -1,11 +1,15 @@
 // @env browser
 import { cn } from "cn";
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   ChevronRightIcon,
+  ClockIcon,
   EllipsisIcon,
   FolderIcon,
   FolderOpenIcon,
   ListMinusIcon,
+  PinIcon,
   SquarePenIcon,
 } from "lucide-react";
 import { useState, type JSX, type ReactNode } from "react";
@@ -28,6 +32,9 @@ import { t, useLocale } from "@renderer/lib/i18n";
 import type { ProjectRowAction } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 
+import { SIDEBAR_DROP_INDICATOR_CLASS } from "./constants";
+import type { SidebarRowOrder } from "./types";
+
 export function ProjectRow({
   directory,
   parent,
@@ -36,8 +43,12 @@ export function ProjectRow({
   expanded,
   hasChats,
   choosing,
+  pinned,
+  order,
   onToggle,
   onNewChat,
+  onResume,
+  onPin,
   onRemoved,
   children,
 }: {
@@ -48,8 +59,12 @@ export function ProjectRow({
   expanded: boolean;
   hasChats: boolean;
   choosing: boolean;
+  pinned: boolean;
+  order?: SidebarRowOrder;
   onToggle(): void;
   onNewChat(): void;
+  onResume(): void;
+  onPin(): void;
   onRemoved(): void;
   children: ReactNode;
 }): JSX.Element {
@@ -82,7 +97,15 @@ export function ProjectRow({
 
   return (
     <section aria-label={directory}>
-      <div className={cn(SIDEBAR_ROW_CLASS, current && "bg-sidebar-accent")}>
+      <div
+        {...order?.drag}
+        data-sidebar-drop={order?.placement}
+        className={cn(
+          SIDEBAR_ROW_CLASS,
+          current && "bg-sidebar-accent",
+          SIDEBAR_DROP_INDICATOR_CLASS,
+        )}
+      >
         <button
           type="button"
           data-project-directory={directory}
@@ -90,7 +113,7 @@ export function ProjectRow({
           aria-current={current ? "location" : undefined}
           title={directory}
           disabled={!hasChats && choosing}
-          onClick={hasChats ? onToggle : onNewChat}
+          onClick={hasChats ? onToggle : onResume}
           className={SIDEBAR_ROW_TITLE_CLASS}
         >
           <Icon
@@ -125,6 +148,24 @@ export function ProjectRow({
                   <FolderOpenIcon aria-hidden="true" />
                   {t("在文件管理器中打开", locale)}
                 </DropdownMenuItem>
+                <DropdownMenuItem disabled={choosing} onClick={onResume}>
+                  <ClockIcon aria-hidden="true" />
+                  {t("恢复项目草稿", locale)}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onPin}>
+                  <PinIcon aria-hidden="true" />
+                  {t(pinned ? "取消置顶项目" : "置顶项目", locale)}
+                </DropdownMenuItem>
+                {order && (
+                  <>
+                    <DropdownMenuItem disabled={!order.moveUp} onClick={order.moveUp}>
+                      <ArrowUpIcon aria-hidden="true" /> {t("上移", locale)}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!order.moveDown} onClick={order.moveDown}>
+                      <ArrowDownIcon aria-hidden="true" /> {t("下移", locale)}
+                    </DropdownMenuItem>
+                  </>
+                )}
                 {recent && (
                   <DropdownMenuItem
                     disabled={pending}

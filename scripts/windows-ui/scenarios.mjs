@@ -1192,6 +1192,109 @@ export async function verifyLayouts(page, window) {
   await page.keyboard.press("Control+l");
 }
 
+export async function verifySidebarOrganization(page, window, project) {
+  await resize(page, window, wide);
+  await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  const profile = () => page.evaluate(() => window.pi.getSnapshot());
+  const { sessions } = await profile();
+  const chat = sessions.find((session) => session.workingDirectory === project && !session.archived);
+  assert.ok(chat, "The sidebar scene needs a saved project chat");
+  const selector = '[data-session-id="' + chat.id + '"]';
+  const sidebar = page.getByRole("navigation", { name: "Chats", exact: true });
+  const region = (name) => sidebar.getByRole("region", { name, exact: true });
+  const projectRow = (scope) => scope.getByRole("region", { name: project, exact: true });
+  const menu = (name) => page.getByRole("menuitem", { name, exact: true });
+  const option = (name) => page.getByRole("menuitemradio", { name, exact: true });
+  const openRecentMenu = () => button(region("Recent"), "Organize sidebar").press("Enter");
+  const openSubmenu = (name) => menu(name).press("ArrowRight");
+  const toggleProjectChats = async () => {
+    await openRecentMenu();
+    await openSubmenu("Show");
+    await page.getByRole("menuitemcheckbox", { name: "Chats from projects", exact: true }).press("Enter");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+  };
+
+  await projectRow(region("Projects")).locator(selector).waitFor();
+  await region("Recent").locator(selector).waitFor({ state: "hidden" });
+  await toggleProjectChats();
+  await region("Recent").locator(selector).click();
+  assert.equal((await profile()).sessionId, chat.id);
+  await projectRow(region("Projects")).locator(selector).waitFor();
+
+  await button(projectRow(region("Projects")), "Project actions for " + basename(project)).press("Enter");
+  await menu("Pin project").press("Enter");
+  await projectRow(region("Pinned")).locator(selector).waitFor();
+  await projectRow(region("Projects")).waitFor({ state: "hidden" });
+  await openRecentMenu();
+  await openSubmenu("Organize sidebar");
+  await option("In one list").press("Enter");
+  await region("Projects").waitFor({ state: "hidden" });
+  await projectRow(region("Pinned")).locator(selector).waitFor();
+
+  await page.reload();
+  await projectRow(region("Pinned")).locator(selector).waitFor();
+  await region("Projects").waitFor({ state: "hidden" });
+  const pinned = region("Pinned");
+  await page.evaluate((id) => window.pi.sessionPin(id, true), chat.id);
+  await pinned.locator(selector).waitFor();
+  await button(pinned, "Sort pinned items").press("Enter");
+  await option("Manual order").press("Enter");
+  const projectButton = projectRow(pinned).locator("[data-project-directory]");
+  const pinnedRows = () => pinned.locator('[draggable="true"]').evaluateAll((rows) =>
+    rows.map((row) => row.querySelector("[data-project-directory]") ? "project" : "chat"),
+  );
+  const chatDrag = pinned.locator(selector).locator("..");
+  assert.equal(await chatDrag.getAttribute("draggable"), "true");
+  let order = await pinnedRows();
+  assert.equal(order.length, 2);
+  await button(projectRow(pinned), "Project actions for " + basename(project)).press("Enter");
+  await menu(order[0] === "project" ? "Move down" : "Move up").press("Enter");
+  await menu("Unpin project").waitFor({ state: "hidden" });
+  assert.deepEqual(await pinnedRows(), order.reverse());
+
+  const projectDrag = projectButton.locator("..");
+  const target = await chatDrag.boundingBox();
+  assert.ok(target);
+  order = await pinnedRows();
+  await projectDrag.dragTo(chatDrag, {
+    targetPosition: { x: 18, y: order[0] === "project" ? target.height - 3 : 3 },
+  });
+  assert.deepEqual(await pinnedRows(), order.reverse());
+  await page.reload();
+  await projectButton.waitFor();
+  assert.deepEqual(await pinnedRows(), order);
+  await page.evaluate((id) => window.pi.sessionPin(id, false), chat.id);
+  await projectRow(pinned).locator(selector).waitFor();
+
+  await button(projectRow(region("Pinned")), "New chat in this project").press("Enter");
+  await waitForProjectDraft(page, project);
+  await editor(page).and(page.locator(":focus")).waitFor();
+  await button(region("Recent"), "New chat without a project").press("Enter");
+  await page.waitForFunction(async () => {
+    const snapshot = await window.pi.getSnapshot();
+    return !snapshot.sessionId && snapshot.draftStandalone;
+  });
+  await editor(page).and(page.locator(":focus")).waitFor();
+
+  await openRecentMenu();
+  await openSubmenu("Show");
+  await menu("Archived chats").press("Enter");
+  await page.getByRole("heading", { name: "Archived chats", exact: true }).waitFor();
+  const appNavigation = page.getByRole("navigation", { name: "App navigation", exact: true });
+  await button(appNavigation, "Chats").press("Enter");
+  await openRecentMenu();
+  await openSubmenu("Organize sidebar");
+  await option("By project").press("Enter");
+  await button(projectRow(region("Pinned")), "Project actions for " + basename(project)).press("Enter");
+  await menu("Unpin project").press("Enter");
+  await projectRow(region("Projects")).locator(selector).click();
+  await toggleProjectChats();
+  assert.equal((await profile()).sessionId, chat.id);
+}
+
 function sendTool(completion, id, name, args, usage) {
   completion.write({
     tool_calls: [

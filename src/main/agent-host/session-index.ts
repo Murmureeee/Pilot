@@ -45,6 +45,7 @@ const sessionMeta = z.looseObject({
     .optional(),
   lastRunResult: z.enum(SESSION_RUN_RESULTS).optional().catch(undefined),
   scheduled: z.literal(true).optional().catch(undefined),
+  standalone: z.literal(true).optional().catch(undefined),
   titleCustom: z.boolean().optional(),
   titleGenerated: z.literal(true).optional().catch(undefined),
   pinned: z.boolean().optional(),
@@ -58,6 +59,7 @@ const newChatDraft = z.object({
   draft: z.custom<ComposerDraft>(Array.isArray),
   settings: sessionSettings,
   workingDirectory: optionalText,
+  standalone: z.literal(true).optional().catch(undefined),
 }) satisfies z.ZodType<NewChatDraft>;
 
 export function parseNewChatDrafts(raw: unknown): NewChatDraft[] {

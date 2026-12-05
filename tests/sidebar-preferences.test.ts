@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   loadMarketplaceShortcut,
   loadSidebarCollapsed,
+  loadSidebarPreferences,
   loadSidebarWidth,
   saveMarketplaceShortcut,
   saveSidebarCollapsed,
+  saveSidebarPreferences,
   saveSidebarWidth,
 } from "../src/renderer/src/lib/preferences";
 
@@ -16,6 +18,45 @@ beforeEach(() => {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
   });
+});
+
+it("defaults to grouped chats and empty manual orders", () => {
+  expect(loadSidebarPreferences()).toEqual({
+    grouping: "project",
+    showProjectChats: false,
+    pinnedProjects: [],
+    sort: { pinned: "updated", projects: "updated", chats: "updated" },
+    orders: {},
+  });
+});
+
+it("persists the grouping, pinned projects, and separate manual list orders", () => {
+  const preferences = loadSidebarPreferences();
+  preferences.grouping = "list";
+  preferences.showProjectChats = true;
+  preferences.pinnedProjects = ["/repo"];
+  preferences.sort.pinned = "manual";
+  preferences.sort.chats = "manual";
+  preferences.orders.pinned = ["project:/repo", "chat:a"];
+  preferences.orders["project:/repo"] = ["b", "c"];
+  saveSidebarPreferences(preferences);
+  expect(loadSidebarPreferences()).toEqual(preferences);
+});
+
+it("restores usable sidebar preferences from invalid storage", () => {
+  localStorage.setItem(
+    "pilot-sidebar-preferences",
+    '{"grouping":"folders","showProjectChats":1,"pinnedProjects":["/repo","/repo",null],"sort":{"chats":"manual"},"orders":{"recent":["a",1,"a"],"unknown":["b"]}}',
+  );
+  expect(loadSidebarPreferences()).toEqual({
+    grouping: "project",
+    showProjectChats: false,
+    pinnedProjects: ["/repo"],
+    sort: { pinned: "updated", projects: "updated", chats: "manual" },
+    orders: { recent: ["a"] },
+  });
+  localStorage.setItem("pilot-sidebar-preferences", "invalid");
+  expect(loadSidebarPreferences().orders).toEqual({});
 });
 
 afterEach(() => vi.unstubAllGlobals());

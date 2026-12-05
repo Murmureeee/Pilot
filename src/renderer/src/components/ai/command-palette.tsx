@@ -40,6 +40,7 @@ import {
 } from "@renderer/lib/palette";
 import { relativeTime } from "@renderer/lib/relative-time";
 import { matchSettings, normalizeSettingsQuery } from "@renderer/lib/settings-search";
+import { sidebarProjectDirectory } from "@renderer/lib/sidebar";
 import type { PendingActionTarget, SettingsSection, WorkbenchCommand } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { useAgentStore } from "@renderer/stores/agent";
@@ -97,7 +98,7 @@ export function CommandPalette({
     () => [
       ...new Set([
         ...recentProjects,
-        ...sessions.flatMap((session) => session.workingDirectory ?? []),
+        ...sessions.flatMap((session) => sidebarProjectDirectory(session) ?? []),
       ]),
     ],
     [recentProjects, sessions],
@@ -133,7 +134,7 @@ export function CommandPalette({
           target.kind === "trust" ? "等待确认项目信任" : SESSION_STATUS_LABELS[target.kind],
           locale,
         );
-        const directory = session.workingDirectory;
+        const directory = sidebarProjectDirectory(session);
         const project = directory ? referenceName(directory) : t("未关联项目", locale);
         return {
           kind: "pending",
@@ -171,7 +172,7 @@ export function CommandPalette({
     }));
     const chats: PaletteEntry[] = sessions
       .filter(
-        (session) => directory === undefined || (session.workingDirectory ?? null) === directory,
+        (session) => directory === undefined || sidebarProjectDirectory(session) === directory,
       )
       .map((session) => ({
         kind: "chat",
@@ -202,13 +203,12 @@ export function CommandPalette({
       const session = matchingSessions.get(hit.sessionId);
       if (!session) continue;
       const { messageId, partIndex, field, occurrence } = hit.location;
+      const directory = sidebarProjectDirectory(session);
       entries.push({
         kind: "chat",
         id: [hit.sessionId, messageId, partIndex, field, occurrence].join("/"),
         label: session.title,
-        detail: session.workingDirectory
-          ? referenceName(session.workingDirectory)
-          : t("未关联项目", locale),
+        detail: directory ? referenceName(directory) : t("未关联项目", locale),
         hit,
         findQuery: term,
       });

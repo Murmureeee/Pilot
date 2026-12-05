@@ -38,6 +38,7 @@ import type {
   ManagedWorktree,
   MessageBranchAction,
   MessageRollbackPreview,
+  NewSessionTarget,
   PermissionDecision,
   QuestionResponse,
   PlanDecision,
@@ -210,8 +211,8 @@ export class AgentHost {
     this.newChatDraft = deps.store.newChatDraft() ?? this.emptyDraft();
   }
 
-  private emptyDraft(workingDirectory?: string): NewChatDraft {
-    return { id: randomUUID(), workingDirectory, draft: [], settings: {} };
+  private emptyDraft(workingDirectory?: string, standalone?: true): NewChatDraft {
+    return { id: randomUUID(), workingDirectory, standalone, draft: [], settings: {} };
   }
 
   private get composerId(): string {
@@ -315,10 +316,18 @@ export class AgentHost {
     return this.sessionId;
   }
 
-  getProjectDirectory(): string | undefined {
+  private get currentChatStandalone(): true | undefined {
+    return this.sessionId ? this.getCurrentSession()?.standalone : this.newChatDraft.standalone;
+  }
+
+  private get chatWorkingDirectory(): string | undefined {
     return this.sessionId
       ? this.getCurrentSession()?.workingDirectory
       : this.newChatDraft.workingDirectory;
+  }
+
+  getProjectDirectory(): string | undefined {
+    return this.currentChatStandalone ? undefined : this.chatWorkingDirectory;
   }
 
   private get currentWorktree(): ManagedWorktree | undefined {
@@ -330,7 +339,7 @@ export class AgentHost {
     if (active) return active.workingDirectory ?? undefined;
     const interrupted = this.sessionId && this.deps.store.checkpoint(this.sessionId);
     if (interrupted) return interrupted.workingDirectory ?? undefined;
-    return this.getProjectDirectory() ?? this.deps.getSettings().workingDirectory;
+    return this.chatWorkingDirectory ?? this.deps.getSettings().workingDirectory;
   }
 
   hasActiveRun(): boolean {
@@ -338,8 +347,8 @@ export class AgentHost {
   }
 
   private startSession(workingDirectory: string | undefined): void {
-    const { id, settings } = this.newChatDraft;
-    const meta = this.deps.store.create(workingDirectory, id, settings);
+    const { id, settings, standalone } = this.newChatDraft;
+    const meta = this.deps.store.create(workingDirectory, id, settings, { standalone });
     this.sessionId = meta.id;
     this.sendSessions(meta.id);
   }
@@ -1048,10 +1057,11 @@ export class AgentHost {
   /** 归档/取消归档；归档当前打开的会话时回到草稿态（数据保留在归档区） */
   async archiveSession(id: string, archived: boolean): Promise<Snapshot> {
     if (archived && this.runs.has(id)) await this.stopOwnedRun(id);
-    const directory = this.deps.store.getMeta(id)?.workingDirectory;
+    const session = this.deps.store.getMeta(id);
     this.deps.store.setArchived(id, archived);
     if (archived && this.sessionId === id) {
-      this.switchSession(null, this.projectDraft(directory));
+      const directory = session?.standalone ? undefined : session?.workingDirectory;
+      this.switchSession(null, this.projectDraft(directory, session?.standalone));
       return this.publishSnapshot("reset");
     }
     this.sendSessions();
@@ -1143,12 +1153,13 @@ export class AgentHost {
     try {
       if (this.runs.has(id)) await this.stopOwnedRun(id);
       await this.deps.terminal?.removeComposer(id);
-      const directory = this.deps.store.getMeta(id)?.workingDirectory;
+      const session = this.deps.store.getMeta(id);
       this.deps.store.remove(id);
       this.sessionRules.delete(id);
       if (this.cachedAgent?.sessionId === id) this.cachedAgent = undefined;
       if (this.sessionId === id) {
-        this.switchSession(null, this.projectDraft(directory));
+        const directory = session?.standalone ? undefined : session?.workingDirectory;
+        this.switchSession(null, this.projectDraft(directory, session?.standalone));
         return this.publishSnapshot("reset");
       }
       this.sendSessions();
@@ -1158,11 +1169,22 @@ export class AgentHost {
     }
   }
 
-  newSession(): Snapshot {
-    const directory = this.getProjectDirectory();
-    const previous = this.deps.store.newChatDraft(directory ?? null);
+  newSession(target?: NewSessionTarget): Snapshot {
+    const standalone = target
+      ? "standalone" in target
+        ? target.standalone
+        : undefined
+      : this.currentChatStandalone;
+    let directory = this.getProjectDirectory();
+    if (target && "directory" in target) {
+      directory = this.projectFolder(target.directory);
+      this.deps.store.rememberProject(directory);
+    } else if (standalone) {
+      directory = undefined;
+    }
+    const previous = this.deps.store.newChatDraft(directory ?? null, standalone);
     if (previous) this.deps.terminal?.removeComposer(previous.id).catch(() => {});
-    this.switchSession(null, this.emptyDraft(directory));
+    this.switchSession(null, this.emptyDraft(directory, standalone));
     return this.publishSnapshot();
   }
 
@@ -1195,7 +1217,7 @@ export class AgentHost {
     const workingDirectory = normalizeWorkingDirectory(directory);
     if (!this.sessionId) {
       this.deps.store.rememberProject(workingDirectory);
-      this.saveNewChatDraft({ ...this.newChatDraft, workingDirectory });
+      this.saveNewChatDraft({ ...this.newChatDraft, workingDirectory, standalone: undefined });
       return this.publishSnapshot();
     }
     if (this.runs.has(id)) await this.stopOwnedRun(id);
@@ -1223,9 +1245,10 @@ export class AgentHost {
     this.publishSnapshot("reveal");
   }
 
-  private projectDraft(workingDirectory?: string): NewChatDraft {
+  private projectDraft(workingDirectory?: string, standalone?: true): NewChatDraft {
     return (
-      this.deps.store.newChatDraft(workingDirectory ?? null) ?? this.emptyDraft(workingDirectory)
+      this.deps.store.newChatDraft(workingDirectory ?? null, standalone) ??
+      this.emptyDraft(workingDirectory, standalone)
     );
   }
 
@@ -2090,6 +2113,7 @@ export class AgentHost {
       draftImages: this.deps.store.loadDraftImages(this.composerId),
       draftSettings: this.sessionId ? {} : this.newChatDraft.settings,
       draftWorkingDirectory: this.sessionId ? null : (this.newChatDraft.workingDirectory ?? null),
+      draftStandalone: this.sessionId ? undefined : this.newChatDraft.standalone,
       worktree: this.currentWorktree,
       sessions,
       recentProjects: this.deps.store.listRecentProjects(sessions),

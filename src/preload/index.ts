@@ -72,7 +72,7 @@ const api: PiApi = {
   agentAbort: (run) => ipcRenderer.invoke(IPC.agentAbort, run),
   stopSubtask: (run, callId) => ipcRenderer.invoke(IPC.agentStopSubtask, run, callId),
   clearQueue: (run) => ipcRenderer.invoke(IPC.agentClearQueue, run),
-  sessionNew: () => ipcRenderer.invoke(IPC.sessionNew),
+  sessionNew: (target) => ipcRenderer.invoke(IPC.sessionNew, target),
   sessionSaveDraft: (composerId, draft) =>
     ipcRenderer.invoke(IPC.sessionSaveDraft, composerId, draft),
   sessionSaveDraftImages: (composerId, images) =>

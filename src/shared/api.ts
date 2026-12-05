@@ -41,6 +41,7 @@ import type {
   MessageBranchAction,
   MessageRollbackPreview,
   ModelCatalogEntry,
+  NewSessionTarget,
   OpenPathTarget,
   PermissionDecision,
   QuestionResponse,
@@ -158,7 +159,7 @@ export interface PiApi {
   stopSubtask(run: RunRef, callId: string): Promise<boolean>;
   /** 清空排队中的插话（steer + followUp） */
   clearQueue(run: RunRef): Promise<void>;
-  sessionNew(): Promise<Snapshot>;
+  sessionNew(target?: NewSessionTarget): Promise<Snapshot>;
   sessionSaveDraft(composerId: string, draft: ComposerDraft): Promise<void>;
   sessionSaveDraftImages(composerId: string, images: ImageAttachment[]): Promise<void>;
   getPathForFile(file: File): string;

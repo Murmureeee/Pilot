@@ -812,6 +812,81 @@ it("uses the global defaults for older chats and after clearing session settings
   }
 });
 
+it("starts a fresh draft for the chosen project and preserves explicit standalone chats", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-new-chat-targets-"));
+  const root = realpathSync(profile.path);
+  const project = join(root, "project");
+  const otherProject = join(root, "other-project");
+  const fallback = join(root, "fallback");
+  for (const directory of [project, otherProject, fallback]) mkdirSync(directory);
+  const provider = { id: "faux", kind: "faux", name: "Faux", modelId: "faux-default" } as const;
+  const settings: Settings = {
+    providers: [provider],
+    activeProviderId: provider.id,
+    approvalMode: "full-access",
+    workingDirectory: fallback,
+  };
+  const sessions = join(root, "sessions");
+  const createHost = (): AgentHost =>
+    new AgentHost({
+      getSettings: () => settings,
+      saveSettings: () => {},
+      broadcast: () => {},
+      store: new SessionStore(sessions),
+      skillsDir: join(root, "skills"),
+      mcp: new McpManager(() => settings, "0.0.0"),
+    });
+  const host = createHost();
+  const projectDraft = host.openProject(project).composerId;
+  host.saveSessionDraft(projectDraft, ["Keep this project draft"]);
+  host.openProject(otherProject);
+
+  const explicitProject = host.newSession({ directory: project });
+  expect(explicitProject).toMatchObject({
+    draftWorkingDirectory: project,
+    composerDraft: [],
+    sessions: [],
+  });
+  expect(explicitProject.composerId).not.toBe(projectDraft);
+  expect(host.openProject(project).composerId).toBe(projectDraft);
+
+  const standalone = host.newSession({ standalone: true });
+  expect(standalone).toMatchObject({
+    draftStandalone: true,
+    draftWorkingDirectory: null,
+    composerDraft: [],
+    sessions: [],
+  });
+  host.saveSessionDraft(standalone.composerId, ["Keep this standalone draft"]);
+  const restored = createHost();
+  expect(restored.getSnapshot()).toMatchObject({
+    composerId: standalone.composerId,
+    composerDraft: ["Keep this standalone draft"],
+    draftStandalone: true,
+  });
+  expect(restored.getWorkingDirectory()).toBe(fallback);
+  await restored.prompt("Run the demo: 演示", standalone.composerId);
+  expect(existsSync(join(fallback, "pilot-demo.txt"))).toBe(true);
+  expect(restored.getSnapshot()).toMatchObject({
+    sessions: [{ id: standalone.composerId, workingDirectory: fallback, standalone: true }],
+  });
+  expect(restored.getSnapshot().recentProjects).not.toContain(fallback);
+  expect(restored.getProjectDirectory()).toBeUndefined();
+  expect((await restored.searchSessions("Run the demo", null)).hits).toEqual([
+    expect.objectContaining({ sessionId: standalone.composerId }),
+  ]);
+  expect((await restored.searchSessions("Run the demo", fallback)).hits).toEqual([]);
+
+  const reopened = createHost();
+  reopened.loadSession(standalone.composerId);
+  expect(reopened.getProjectDirectory()).toBeUndefined();
+  expect(reopened.getWorkingDirectory()).toBe(fallback);
+  expect(reopened.newSession().draftStandalone).toBe(true);
+  reopened.loadSession(standalone.composerId);
+  expect((await reopened.archiveSession(standalone.composerId, true)).draftStandalone).toBe(true);
+  expect(reopened.openProject(project).composerId).toBe(projectDraft);
+});
+
 it("keeps queued file references in the working directory of the active run", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pi-agent-references-"));
   mkdirSync(join(profile.path, "original"));

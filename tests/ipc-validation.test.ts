@@ -245,6 +245,20 @@ const valid: Record<IpcChannel, unknown[]> = {
 };
 
 describe("IPC argument validation", () => {
+  it("validates the optional project or standalone target for a new chat", () => {
+    for (const target of [{ directory: "E:/project" }, { standalone: true }]) {
+      expect(parseIpcArgs(IPC.sessionNew, [target])).toEqual([target]);
+    }
+    for (const target of [
+      { directory: " " },
+      { directory: "E:/bad\0project" },
+      { standalone: false },
+      { directory: "E:/project", standalone: true },
+    ]) {
+      expect(() => parseIpcArgs(IPC.sessionNew, [target])).toThrow(/Invalid IPC arguments/);
+    }
+  });
+
   it("validates the project preview revision and the run-scoped trust decision", () => {
     expect(parseIpcArgs(IPC.sessionSetProjectTrust, [sessionId, "E:/project", null])).toEqual([
       sessionId,

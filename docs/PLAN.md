@@ -21,9 +21,9 @@
 - [ ] **项目重定位。** 项目目录移动后，用户可预览影响并将受影响的聊天和草稿恢复到无归属冲突的目录。[重定位规格](./spec/session-migration.md#项目重定位)
 
 ### 11. 会话与工作台改进
-
 **P1，剩余交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
+- [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
 - [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
 - [ ] **下一轮发送。** 用户可在当前回合为同一会话安排按序发送的后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)
 - [x] **设置项定位。** 设置侧栏和命令面板可滚动并聚焦命中的控件，支持折叠区展开与分区页头回退。[设置设计](./DESIGN.md#212-设置视图) · [交付记录](./DEVELOPMENT_HISTORY.md#settings-location-delivery)

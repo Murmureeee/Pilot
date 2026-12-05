@@ -66,7 +66,7 @@ export function registerAgentRoutes({
   handle(IPC.agentAbort, (_event, run) => host.abort(run));
   handle(IPC.agentStopSubtask, (_event, run, callId) => host.stopSubtask(run, callId));
 
-  handle(IPC.sessionNew, () => host.newSession());
+  handle(IPC.sessionNew, (_event, target) => host.newSession(target));
   handle(IPC.sessionSaveDraft, (_event, composerId, draft) =>
     host.saveSessionDraft(composerId, draft),
   );

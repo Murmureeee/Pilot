@@ -284,7 +284,14 @@ const inputs = {
   [IPC.agentResume]: z.tuple([runRef, z.boolean().optional()]),
   [IPC.agentCompact]: z.tuple([id, z.string().optional()]),
   [IPC.agentClearQueue]: z.tuple([runRef]),
-  [IPC.sessionNew]: none,
+  [IPC.sessionNew]: z.tuple([
+    z
+      .union([
+        z.strictObject({ directory: nonBlank.refine((value) => !value.includes("\0")) }),
+        z.strictObject({ standalone: z.literal(true) }),
+      ])
+      .optional(),
+  ]),
   [IPC.sessionSaveDraft]: z.tuple([z.uuid(), composerDraft]),
   [IPC.sessionSaveDraftImages]: z.tuple([z.uuid(), imageAttachmentsSchema]),
   [IPC.agentResolveDroppedPaths]: z.tuple([z.uuid(), nonBlank, z.array(mentionId).max(100)]),

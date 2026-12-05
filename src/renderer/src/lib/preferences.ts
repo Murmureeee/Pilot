@@ -4,8 +4,9 @@ import {
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
+  SIDEBAR_PREFERENCES_STORAGE_KEY,
 } from "./constants";
-import type { SendKey } from "./types";
+import type { SendKey, SidebarPreferences, SidebarSort } from "./types";
 
 const SEND_KEY_STORAGE_KEY = "pilot-send-key";
 
@@ -53,6 +54,51 @@ function writeLayoutPreference(key: string, value: string): void {
   } catch {
     // Keep the current layout usable if the profile cannot save preferences.
   }
+}
+
+function preferenceRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((item): item is string => typeof item === "string" && !!item))];
+}
+
+function sidebarSort(value: unknown): SidebarSort {
+  return value === "manual" ? "manual" : "updated";
+}
+
+export function loadSidebarPreferences(): SidebarPreferences {
+  let value: unknown;
+  try {
+    value = JSON.parse(readLayoutPreference(SIDEBAR_PREFERENCES_STORAGE_KEY) ?? "null");
+  } catch {
+    value = null;
+  }
+  const record = preferenceRecord(value);
+  const sort = preferenceRecord(record.sort);
+  const orders = Object.entries(preferenceRecord(record.orders)).filter(
+    ([key]) =>
+      key === "pinned" || key === "projects" || key === "recent" || key.startsWith("project:"),
+  );
+  return {
+    grouping: record.grouping === "list" ? "list" : "project",
+    showProjectChats: record.showProjectChats === true,
+    pinnedProjects: stringList(record.pinnedProjects),
+    sort: {
+      pinned: sidebarSort(sort.pinned),
+      projects: sidebarSort(sort.projects),
+      chats: sidebarSort(sort.chats),
+    },
+    orders: Object.fromEntries(orders.map(([key, order]) => [key, stringList(order)])),
+  };
+}
+
+export function saveSidebarPreferences(preferences: SidebarPreferences): void {
+  writeLayoutPreference(SIDEBAR_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
 }
 
 export function loadSidebarWidth(): number {

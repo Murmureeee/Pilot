@@ -16,6 +16,7 @@ import type {
   ImageAttachment,
   PromptMention,
   PromptTemplate,
+  SessionMeta,
   TranscriptLocation,
   UiMessage,
   UiPart,
@@ -25,6 +26,33 @@ import type {
   WorkspaceReferencePreview,
   WorkspaceReferenceRequest,
 } from "@shared/contract";
+
+export type SidebarSort = "updated" | "manual";
+
+export interface SidebarPreferences {
+  grouping: "project" | "list";
+  showProjectChats: boolean;
+  pinnedProjects: string[];
+  sort: Record<"pinned" | "projects" | "chats", SidebarSort>;
+  orders: Record<string, string[]>;
+}
+
+export interface SidebarProject {
+  directory: string;
+  sessions: SessionMeta[];
+  hasChats: boolean;
+  recent: boolean;
+}
+
+export type SidebarPinnedItem =
+  | { id: string; kind: "project"; project: SidebarProject }
+  | { id: string; kind: "chat"; session: SessionMeta };
+
+export interface SidebarLists {
+  pinned: SidebarPinnedItem[];
+  projects: SidebarProject[];
+  recent: SessionMeta[];
+}
 
 export interface ComposerImages {
   images: ImageAttachment[];

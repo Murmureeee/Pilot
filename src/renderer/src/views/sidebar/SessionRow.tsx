@@ -2,6 +2,8 @@
 import { cn } from "cn";
 import {
   ArchiveIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
   CircleIcon,
   CopyIcon,
   GitForkIcon,
@@ -31,6 +33,9 @@ import { t, useLocale } from "@renderer/lib/i18n";
 import type { SessionRowStatus } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { SessionMeta } from "@shared/contract";
+
+import { SIDEBAR_DROP_INDICATOR_CLASS } from "./constants";
+import type { SidebarRowOrder } from "./types";
 
 function SessionTitle({ title, unread }: { title: string; unread?: boolean }): JSX.Element {
   const animation = useRef<Animation>(null);
@@ -123,6 +128,7 @@ export function SessionRow({
   current,
   status,
   nested,
+  order,
   onPin,
   onArchive,
   onRename,
@@ -133,6 +139,7 @@ export function SessionRow({
   current: boolean;
   status: SessionRowStatus | null;
   nested: boolean;
+  order?: SidebarRowOrder;
   onPin(session: SessionMeta): void;
   onArchive(session: SessionMeta): void;
   onRename(session: SessionMeta): void;
@@ -145,7 +152,15 @@ export function SessionRow({
     <ContextMenu key={session.id}>
       <ContextMenuTrigger
         render={
-          <div className={cn(SIDEBAR_ROW_CLASS, current && "bg-sidebar-accent")}>
+          <div
+            {...order?.drag}
+            data-sidebar-drop={order?.placement}
+            className={cn(
+              SIDEBAR_ROW_CLASS,
+              current && "bg-sidebar-accent",
+              SIDEBAR_DROP_INDICATOR_CLASS,
+            )}
+          >
             <button
               type="button"
               onClick={() => void useAgentStore.getState().loadSession(session.id)}
@@ -184,6 +199,16 @@ export function SessionRow({
         <ContextMenuItem onClick={() => onPin(session)}>
           <PinIcon className="size-4" /> {t(pinned ? "取消置顶" : "置顶", locale)}
         </ContextMenuItem>
+        {order && (
+          <>
+            <ContextMenuItem disabled={!order.moveUp} onClick={order.moveUp}>
+              <ArrowUpIcon aria-hidden="true" /> {t("上移", locale)}
+            </ContextMenuItem>
+            <ContextMenuItem disabled={!order.moveDown} onClick={order.moveDown}>
+              <ArrowDownIcon aria-hidden="true" /> {t("下移", locale)}
+            </ContextMenuItem>
+          </>
+        )}
         <ContextMenuItem
           onClick={() =>
             void useAgentStore.getState().setSessionUnread(session.id, !session.unread)

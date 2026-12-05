@@ -66,6 +66,7 @@ import {
   verifySearchAndExport,
   verifySettingLocations,
   verifySettings,
+  verifySidebarOrganization,
   verifyStreamingReply,
   verifyStorageUpgradeNotice,
   verifySubtasks,
@@ -493,6 +494,9 @@ async function runCoreDesktopScenes() {
       verifySettingLocations(page, window),
     );
     await runScene("Wide and narrow workbench layouts", () => verifyLayouts(page, window));
+    await runScene("Organize the sidebar and choose a new chat project", () =>
+      verifySidebarOrganization(page, window, project),
+    );
     await runScene("Draft and edit a read-only plan", () =>
       verifyPlanDraft(page, window, model, project),
     );
@@ -724,6 +728,9 @@ async function runNavigationWorkbenchScenes() {
     );
     await runScene("Keep search fixed across sidebar states and window sizes", () =>
       verifyLayouts(page, window),
+    );
+    await runScene("Organize the sidebar and choose a new chat project", () =>
+      verifySidebarOrganization(page, window, project),
     );
   }, project);
   await withApp(hooksProfile, async (page, window) => {

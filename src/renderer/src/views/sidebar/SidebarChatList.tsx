@@ -1,6 +1,14 @@
 // @env browser
-import { FolderOpenIcon, SquarePenIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { FolderOpenIcon, PlusIcon, SquarePenIcon } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type JSX,
+} from "react";
 
 import { SessionDeleteDialog } from "@renderer/components/ai/session-delete-dialog";
 import {
@@ -8,18 +16,40 @@ import {
   SessionRenameDialog,
 } from "@renderer/components/ai/session-edit-dialogs";
 import { Button } from "@renderer/components/ui/button";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
-import { loadCollapsedProjects, saveCollapsedProjects } from "@renderer/lib/preferences";
-import { projectParents, sessionRowStatus } from "@renderer/lib/sidebar";
+import {
+  loadCollapsedProjects,
+  loadSidebarPreferences,
+  saveCollapsedProjects,
+  saveSidebarPreferences,
+} from "@renderer/lib/preferences";
+import {
+  buildSidebarLists,
+  moveSidebarItem,
+  projectParents,
+  sessionRowStatus,
+  sidebarProjectDirectory,
+} from "@renderer/lib/sidebar";
+import type { SidebarProject, SidebarSort } from "@renderer/lib/types";
 import { selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
 import type { SessionMeta } from "@shared/contract";
 
 import { ProjectRow } from "./ProjectRow";
 import { SessionRow } from "./SessionRow";
+import { SidebarRecentOptions, SidebarSortMenu } from "./SidebarOptions";
+import type { SidebarDragItem, SidebarDropTarget, SidebarRowOrder } from "./types";
 
 const ACTION_CLASS =
   "w-full justify-start gap-2.5 rounded-lg text-[13px] font-normal text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
+const SECTION_HEADER_CLASS = "flex min-h-7 items-center justify-between gap-1 px-2.5";
+const SECTION_TITLE_CLASS = "text-xs text-sidebar-foreground/70";
+
+function dropPlacement(event: DragEvent<HTMLDivElement>): SidebarDropTarget["placement"] {
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
 
 export function SidebarChatList(): JSX.Element {
   const locale = useLocale();
@@ -35,40 +65,122 @@ export function SidebarChatList(): JSX.Element {
   const [deleteTarget, setDeleteTarget] = useState<SessionMeta | null>(null);
   const [personaTarget, setPersonaTarget] = useState<SessionMeta | null>(null);
   const [collapsed, setCollapsed] = useState(loadCollapsedProjects);
-  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
+  const [preferences, setPreferences] = useState(loadSidebarPreferences);
+  const [focusRequest, setFocusRequest] = useState<{
+    attribute: "data-project-directory" | "data-session-id";
+    value: string;
+  } | null>(null);
+  const [dragSource, setDragSource] = useState<SidebarDragItem | null>(null);
+  const [dropTarget, setDropTarget] = useState<SidebarDropTarget | null>(null);
   const nav = useRef<HTMLElement>(null);
   const openProject = useRef<HTMLButtonElement>(null);
 
-  const { active, pinned, projects, parents, recent } = useMemo(() => {
-    const regular = sessions.filter((session) => !session.archived);
-    const sessionsByProject = Map.groupBy(
-      regular,
-      (session) => session.worktree?.projectDirectory ?? session.workingDirectory ?? null,
-    );
-    const recentDirectories = new Set(recentProjects);
-    const projectDirectories = [
-      ...new Set([...recentDirectories, ...sessionsByProject.keys()]),
-    ].filter((directory) => directory !== null);
-    return {
-      active: sessionsByProject,
-      pinned: regular.filter((session) => session.pinned),
-      projects: projectDirectories,
-      parents: projectParents(projectDirectories),
-      recent: recentDirectories,
-    };
-  }, [recentProjects, sessions]);
+  const { pinned, projects, recent } = useMemo(
+    () => buildSidebarLists(sessions, recentProjects, preferences),
+    [sessions, recentProjects, preferences],
+  );
+  const parents = useMemo(
+    () =>
+      projectParents([
+        ...projects.map((project) => project.directory),
+        ...pinned.flatMap((item) => (item.kind === "project" ? [item.project.directory] : [])),
+      ]),
+    [pinned, projects],
+  );
 
   useEffect(() => saveCollapsedProjects(collapsed), [collapsed]);
+  useEffect(() => saveSidebarPreferences(preferences), [preferences]);
 
   useLayoutEffect(() => {
     if (!focusRequest) return;
     const list = nav.current;
     if (!list || list.closest("[inert]")) return;
     if (document.activeElement !== document.body && !list.contains(document.activeElement)) return;
-    list
-      .querySelector<HTMLButtonElement>('[data-session-id="' + CSS.escape(focusRequest.id) + '"]')
-      ?.focus();
+    const target = list.querySelector<HTMLButtonElement>(
+      `[${focusRequest.attribute}="${CSS.escape(focusRequest.value)}"]`,
+    );
+    (target ?? openProject.current)?.focus({ preventScroll: !target });
   }, [focusRequest]);
+
+  const changeSort = (scope: keyof typeof preferences.sort, value: SidebarSort): void => {
+    setPreferences((current) => ({ ...current, sort: { ...current.sort, [scope]: value } }));
+  };
+
+  const rowOrder = (
+    scope: string,
+    ids: string[],
+    index: number,
+    sort: SidebarSort,
+  ): SidebarRowOrder | undefined => {
+    const id = ids[index];
+    if (sort !== "manual" || ids.length < 2 || id === undefined) return undefined;
+    const move = (
+      source: string,
+      target: string,
+      placement: SidebarDropTarget["placement"],
+    ): void => {
+      setPreferences((current) => ({
+        ...current,
+        orders: {
+          ...current.orders,
+          [scope]: moveSidebarItem(current.orders[scope] ?? [], ids, source, target, placement),
+        },
+      }));
+    };
+    const clearDrag = (): void => {
+      setDragSource(null);
+      setDropTarget(null);
+    };
+    const previous = ids[index - 1];
+    const next = ids[index + 1];
+    return {
+      placement:
+        dropTarget?.scope === scope && dropTarget.id === id ? dropTarget.placement : undefined,
+      moveUp: previous === undefined ? undefined : () => move(id, previous, "before"),
+      moveDown: next === undefined ? undefined : () => move(id, next, "after"),
+      drag: {
+        draggable: true,
+        onDragStart: (event) => {
+          event.stopPropagation();
+          setDragSource({ scope, id });
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("application/x-pilot-sidebar", "sidebar");
+        },
+        onDragOver: (event) => {
+          const source = dragSource;
+          if (!source || source.scope !== scope || source.id === id) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = "move";
+          const placement = dropPlacement(event);
+          setDropTarget((current) =>
+            current?.scope === scope && current.id === id && current.placement === placement
+              ? current
+              : { scope, id, placement },
+          );
+        },
+        onDragLeave: (event) => {
+          if (
+            event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)
+          )
+            return;
+          setDropTarget((current) =>
+            current?.scope === scope && current.id === id ? null : current,
+          );
+        },
+        onDrop: (event) => {
+          const source = dragSource;
+          if (!source || source.scope !== scope || source.id === id) return;
+          event.preventDefault();
+          event.stopPropagation();
+          move(source.id, id, dropPlacement(event));
+          clearDrag();
+        },
+        onDragEnd: clearDrag,
+      },
+    };
+  };
 
   const toggleProject = (directory: string): void =>
     setCollapsed((current) =>
@@ -84,12 +196,22 @@ export function SidebarChatList(): JSX.Element {
       showFeedbackError("无法更新置顶状态。请重试。", cause);
       return;
     }
-    const directory = session.worktree?.projectDirectory ?? session.workingDirectory;
+    const directory = sidebarProjectDirectory(session);
     if (session.pinned && directory)
       setCollapsed((current) =>
         current.includes(directory) ? current.filter((item) => item !== directory) : current,
       );
-    setFocusRequest({ id: session.id });
+    setFocusRequest({ attribute: "data-session-id", value: session.id });
+  };
+
+  const pinProject = (directory: string, wasPinned: boolean): void => {
+    setPreferences((current) => ({
+      ...current,
+      pinnedProjects: wasPinned
+        ? current.pinnedProjects.filter((project) => project !== directory)
+        : [...current.pinnedProjects, directory],
+    }));
+    setFocusRequest({ attribute: "data-project-directory", value: directory });
   };
 
   const focusProjectOrOpenProject = (directory: string | null | undefined): void => {
@@ -111,11 +233,15 @@ export function SidebarChatList(): JSX.Element {
         document.getElementById("sidebar-toggle")?.focus({ preventScroll: true });
         return;
       }
-      focusProjectOrOpenProject(session.worktree?.projectDirectory ?? session.workingDirectory);
+      focusProjectOrOpenProject(sidebarProjectDirectory(session));
     });
   };
 
-  const renderSession = (session: SessionMeta, nested = false): JSX.Element => (
+  const renderSession = (
+    session: SessionMeta,
+    nested = false,
+    order?: SidebarRowOrder,
+  ): JSX.Element => (
     <SessionRow
       key={session.id}
       session={session}
@@ -127,6 +253,7 @@ export function SidebarChatList(): JSX.Element {
         failedRun,
       )}
       nested={nested}
+      order={order}
       onPin={(chat) => void pinSession(chat)}
       onArchive={(chat) => void archiveSession(chat)}
       onRename={setRenameTarget}
@@ -135,7 +262,49 @@ export function SidebarChatList(): JSX.Element {
     />
   );
 
-  const unlinked = active.get(null)?.filter((session) => !session.pinned) ?? [];
+  const renderProject = (
+    project: SidebarProject,
+    isPinned: boolean,
+    order?: SidebarRowOrder,
+  ): JSX.Element => {
+    const { directory, hasChats, sessions: chats } = project;
+    const chatIds = chats.map((chat) => chat.id);
+    return (
+      <ProjectRow
+        key={directory}
+        directory={directory}
+        parent={parents.get(directory)}
+        recent={project.recent}
+        current={!sessionId && projectDirectory === directory}
+        expanded={hasChats && !collapsed.includes(directory)}
+        hasChats={hasChats}
+        choosing={choosingProject}
+        pinned={isPinned}
+        order={order}
+        onToggle={() => toggleProject(directory)}
+        onNewChat={() => void useAgentStore.getState().newSession({ directory })}
+        onResume={() => void useAgentStore.getState().selectProject({ directory })}
+        onPin={() => pinProject(directory, isPinned)}
+        onRemoved={() => requestAnimationFrame(() => focusProjectOrOpenProject(directory))}
+      >
+        {chats.length > 0 ? (
+          chats.map((chat, index) =>
+            renderSession(
+              chat,
+              true,
+              rowOrder(`project:${directory}`, chatIds, index, preferences.sort.chats),
+            ),
+          )
+        ) : (
+          <p className="py-1 ps-7 text-xs text-muted-foreground">{t("暂无聊天", locale)}</p>
+        )}
+      </ProjectRow>
+    );
+  };
+
+  const pinnedIds = pinned.map((item) => item.id);
+  const projectIds = projects.map((project) => project.directory);
+  const recentIds = recent.map((chat) => chat.id);
   const pinnedLabel = t("置顶", locale);
   const projectsLabel = t("项目", locale);
   const recentLabel = t("最近", locale);
@@ -167,51 +336,84 @@ export function SidebarChatList(): JSX.Element {
       >
         {pinned.length > 0 && (
           <section className="pb-3" aria-label={pinnedLabel}>
-            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{pinnedLabel}</h3>
-            {pinned.map((chat) => renderSession(chat))}
-          </section>
-        )}
-        {projects.length > 0 && (
-          <section aria-label={projectsLabel} className="flex flex-col gap-1 pb-3">
-            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{projectsLabel}</h3>
-            {projects.map((directory) => {
-              const projectChats = active.get(directory);
-              const chats = projectChats?.filter((session) => !session.pinned) ?? [];
-              return (
-                <ProjectRow
-                  key={directory}
-                  directory={directory}
-                  parent={parents.get(directory)}
-                  recent={recent.has(directory)}
-                  current={!sessionId && projectDirectory === directory}
-                  expanded={Boolean(projectChats) && !collapsed.includes(directory)}
-                  hasChats={Boolean(projectChats)}
-                  choosing={choosingProject}
-                  onToggle={() => toggleProject(directory)}
-                  onNewChat={() => void useAgentStore.getState().selectProject({ directory })}
-                  onRemoved={() =>
-                    requestAnimationFrame(() => focusProjectOrOpenProject(directory))
-                  }
-                >
-                  {chats.length > 0 ? (
-                    chats.map((chat) => renderSession(chat, true))
-                  ) : (
-                    <p className="py-1 ps-7 text-xs text-muted-foreground">
-                      {t("暂无聊天", locale)}
-                    </p>
-                  )}
-                </ProjectRow>
-              );
+            <div className={SECTION_HEADER_CLASS}>
+              <h3 className={SECTION_TITLE_CLASS}>{pinnedLabel}</h3>
+              <SidebarSortMenu
+                label={t("置顶排序", locale)}
+                value={preferences.sort.pinned}
+                onChange={(value) => changeSort("pinned", value)}
+              />
+            </div>
+            {pinned.map((item, index) => {
+              const order = rowOrder("pinned", pinnedIds, index, preferences.sort.pinned);
+              return item.kind === "project"
+                ? renderProject(item.project, true, order)
+                : renderSession(item.session, false, order);
             })}
           </section>
         )}
-        {unlinked.length > 0 && (
-          <section className="pb-3" aria-label={recentLabel}>
-            <h3 className="px-2.5 py-1 text-xs text-sidebar-foreground/70">{recentLabel}</h3>
-            {unlinked.map((chat) => renderSession(chat))}
+        {preferences.grouping === "project" && (
+          <section aria-label={projectsLabel} className="flex flex-col gap-1 pb-3">
+            <div className={SECTION_HEADER_CLASS}>
+              <h3 className={SECTION_TITLE_CLASS}>{projectsLabel}</h3>
+              <div className="flex items-center gap-1">
+                <SidebarSortMenu
+                  label={t("项目排序", locale)}
+                  value={preferences.sort.projects}
+                  onChange={(value) => changeSort("projects", value)}
+                />
+                <IconButton
+                  size="icon-xs"
+                  label={t("添加项目", locale)}
+                  disabled={choosingProject}
+                  onClick={() => void useAgentStore.getState().selectProject()}
+                >
+                  <PlusIcon aria-hidden="true" />
+                </IconButton>
+              </div>
+            </div>
+            {projects.map((project, index) =>
+              renderProject(
+                project,
+                false,
+                rowOrder("projects", projectIds, index, preferences.sort.projects),
+              ),
+            )}
           </section>
         )}
-        {active.size === 0 && projects.length === 0 && (
+        <section className="pb-3" aria-label={recentLabel}>
+          <div className={SECTION_HEADER_CLASS}>
+            <h3 className={SECTION_TITLE_CLASS}>{recentLabel}</h3>
+            <div className="flex items-center gap-1">
+              <SidebarRecentOptions
+                preferences={preferences}
+                onGroupingChange={(grouping) =>
+                  setPreferences((current) => ({ ...current, grouping }))
+                }
+                onSortChange={(value) => changeSort("chats", value)}
+                onShowProjectChatsChange={(showProjectChats) =>
+                  setPreferences((current) => ({ ...current, showProjectChats }))
+                }
+                onOpenArchived={() => useAgentStore.getState().openSettings("archived")}
+              />
+              <IconButton
+                size="icon-xs"
+                label={t("新建无项目聊天", locale)}
+                onClick={() => void useAgentStore.getState().newSession({ standalone: true })}
+              >
+                <SquarePenIcon aria-hidden="true" />
+              </IconButton>
+            </div>
+          </div>
+          {recent.map((chat, index) =>
+            renderSession(
+              chat,
+              false,
+              rowOrder("recent", recentIds, index, preferences.sort.chats),
+            ),
+          )}
+        </section>
+        {recent.length === 0 && projects.length === 0 && pinned.length === 0 && (
           <output className="flex flex-col gap-0.5 px-2.5 py-1">
             <span className="text-[13px]">{t("还没有聊天", locale)}</span>
             <span className="text-xs leading-5 text-sidebar-foreground/70">

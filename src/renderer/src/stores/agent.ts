@@ -10,6 +10,7 @@ import type {
   LogLevel,
   ManagedWorktree,
   MenuAction,
+  NewSessionTarget,
   PermissionDecision,
   PlanMode,
   PromptInput,
@@ -54,6 +55,7 @@ interface AgentStore extends AgentUiState {
   setQuestionDraft(requestId: string, draft: QuestionDraft): void;
   draftSettings: SessionSettings;
   draftWorkingDirectory: string | null;
+  draftStandalone?: true;
   worktree?: ManagedWorktree;
   worktreeArchiveSession: string | null;
   dismissWorktreeArchive(): void;
@@ -92,7 +94,7 @@ interface AgentStore extends AgentUiState {
   saveDraftImages(composerId: string, images: ImageAttachment[]): Promise<void>;
   updateSessionSettings(input: SessionSettingsInput): Promise<void>;
   abort(run: RunRef): void;
-  newSession(): Promise<void>;
+  newSession(target?: NewSessionTarget): Promise<void>;
   selectProject(selection?: ProjectSelection): Promise<void>;
   /** record=false 用于前进/后退（不重复入栈） */
   loadSession(
@@ -189,7 +191,8 @@ export function selectProjectDirectory(
   state: Pick<AgentStore, "sessionId" | "draftWorkingDirectory" | "sessions">,
 ): string | null {
   if (state.sessionId) {
-    return selectActiveSession(state)?.workingDirectory ?? null;
+    const session = selectActiveSession(state);
+    return session?.standalone ? null : (session?.workingDirectory ?? null);
   }
   return state.draftWorkingDirectory;
 }
@@ -226,7 +229,10 @@ export function selectWorkingDirectory(
   if (state.interruptedRun?.sessionId === state.sessionId)
     return state.interruptedRun.workingDirectory;
   if (state.failedRun?.sessionId === state.sessionId) return state.failedRun.workingDirectory;
-  return selectProjectDirectory(state) ?? state.settings?.workingDirectory ?? null;
+  const directory = state.sessionId
+    ? selectActiveSession(state)?.workingDirectory
+    : state.draftWorkingDirectory;
+  return directory ?? state.settings?.workingDirectory ?? null;
 }
 
 function sessionSnapshot(
@@ -236,6 +242,7 @@ function sessionSnapshot(
   Pick<
     AgentStore,
     | "draftWorkingDirectory"
+    | "draftStandalone"
     | "worktree"
     | "draftSettings"
     | "composerId"
@@ -253,6 +260,7 @@ function sessionSnapshot(
       snapshot.composerId === current.composerId ? current.draftImages : snapshot.draftImages,
     draftSettings: snapshot.draftSettings,
     draftWorkingDirectory: snapshot.draftWorkingDirectory,
+    draftStandalone: snapshot.draftStandalone,
     worktree: snapshot.worktree,
     sessions: snapshot.sessions,
     recentProjects: snapshot.recentProjects,
@@ -457,8 +465,15 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   abort: ({ runId, sessionId }) => void window.pi.agentAbort({ runId, sessionId }),
 
-  newSession: async () => {
-    await window.pi.sessionNew();
+  newSession: async (target) => {
+    set({ projectError: null });
+    try {
+      const snapshot = await window.pi.sessionNew(target);
+      if (get().composerId === snapshot.composerId)
+        set((state) => ({ revealRequest: state.revealRequest + 1 }));
+    } catch (error) {
+      set({ view: "chat", projectError: error instanceof Error ? error.message : String(error) });
+    }
   },
 
   selectProject: async ({ sessionId, directory, target } = {}) => {
