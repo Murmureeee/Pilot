@@ -3255,7 +3255,7 @@ async function searchReviewFile(page, review, path) {
   await review.locator(`[data-review-file="${path}"][aria-selected="true"]`).waitFor();
 }
 
-export async function verifySubtasks(page, window, model, project) {
+export async function verifySubtasks(page, window, app, model, project) {
   const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
   const tokenUsage = (input, output) => ({
     prompt_tokens: input,
@@ -3331,8 +3331,14 @@ export async function verifySubtasks(page, window, model, project) {
   await page.locator("#review-trigger").press("Enter");
   await review.locator('[data-review-open="subagents"]').press("Enter");
   const subagents = review.locator("[data-subagents-panel]");
-  const row = subagents.locator('[data-subagent-row="fixture-subtask"]');
-  await row.locator('[data-subagent-status="running"]').waitFor();
+  const active = subagents.locator('[data-subagent-group="active"]');
+  const finished = subagents.locator('[data-subagent-group="finished"]');
+  const rowSelector = '[data-subagent-row="fixture-subtask"]';
+  const row = subagents.locator(rowSelector);
+  await active.and(page.locator('[data-subagent-count="1"]')).waitFor();
+  await finished.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  await active.locator(rowSelector).locator('[data-subagent-status="running"]').waitFor();
+  await active.locator(rowSelector).locator("time[data-subagent-time]").waitFor();
   await row.press("Enter");
   const detail = subagents.locator('[data-subagent-detail="fixture-subtask"]');
   const subagentsBack = detail.locator("[data-subagents-back]");
@@ -3349,7 +3355,25 @@ export async function verifySubtasks(page, window, model, project) {
   parentReply.finish("stop", tokenUsage(12, 4));
   await detail.locator('[data-subagent-status="success"]').waitFor();
   await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
+  await detail.locator("[data-subagent-model]").filter({ hasText: model.modelId }).waitFor();
+  const duration = detail.locator('[data-subagent-duration][aria-expanded="false"]');
+  await duration.locator("[data-subagent-elapsed]").waitFor();
+  await duration.press("Enter");
+  await detail.getByRole("group", { name: "子任务步骤" }).getByText("读取文件 notes.txt").waitFor();
+  await detail.locator('[data-subagent-duration][aria-expanded="true"]').press("Enter");
+  await detail.getByRole("group", { name: "子任务步骤" }).waitFor({ state: "hidden" });
+  await detail.locator("[data-subagent-copy]").press("Enter");
+  await expectFeedback(page, "已复制");
+  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), conclusion);
+  await button(detail.locator("[data-subtask-evidence]"), "notes.txt:2–3").press("Enter");
+  await review.locator('[data-review-file="notes.txt"][aria-selected="true"]').waitFor();
+  await review.locator('[data-reference-line="2"]').getByText(evidence, { exact: true }).waitFor();
+  await review.locator('[data-review-tab="subagents"]').press("Enter");
+  await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
   await subagentsBack.press("Enter");
+  await active.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  await finished.and(page.locator('[data-subagent-count="1"]')).waitFor();
+  await finished.locator(rowSelector).locator("time[data-subagent-time]").waitFor();
   await row.and(page.locator(":focus")).waitFor();
   await row.press("Escape");
   await review.waitFor({ state: "hidden" });
@@ -3582,6 +3606,147 @@ export async function verifySubtasks(page, window, model, project) {
   }
 }
 
+export function seedSubagentHistory(profile, project) {
+  const sessions = join(profile, "sessions");
+  mkdirSync(sessions, { recursive: true });
+  const historyId = "c32c4911-d150-4bc1-89b0-169eafb90c89";
+  const otherId = "b492b4aa-76e1-4ef3-90cd-22a31954229e";
+  const timestamp = Date.now() - 3_600_000;
+  const statuses = ["success", "error", "timed_out", "stopped", "interrupted"];
+  const records = Array.from({ length: 11 }, (_, index) => ({
+    id: "history-" + index,
+    question: "Archived question " + index,
+    status: statuses[index % statuses.length],
+    startedAt: timestamp + index * 1_000,
+    endedAt: timestamp + index * 1_000 + 800,
+  }));
+  const legacyConclusion = "Legacy conclusion.\n\n" + "LongRecordedDetail".repeat(22);
+  const legacy = { id: "legacy-task", question: "Legacy question", status: "success" };
+  const chronologicalRecords = [...records.slice(6), legacy, ...records.slice(0, 6).reverse()];
+  const save = (id, messages) => {
+    writeFileSync(join(sessions, id + ".jsonl"), messages.map((message) => JSON.stringify(message)).join("\n") + "\n");
+  };
+  writeFileSync(join(profile, "settings.json"), JSON.stringify({
+    providers: [{ id: "faux-default", kind: "faux", name: "Faux fixture", modelId: "faux-default" }],
+    activeProviderId: "faux-default",
+  }));
+  writeFileSync(join(sessions, "index.json"), JSON.stringify({
+    sessions: [[historyId, "Archived subtasks"], [otherId, "Empty subtask chat"]].map(([id, title]) => ({
+      id, title, titleCustom: true, createdAt: timestamp, updatedAt: timestamp,
+      workingDirectory: project,
+    })),
+  }));
+  save(historyId, [
+    { role: "user", content: "Review historic subtasks.", timestamp },
+    {
+      role: "assistant",
+      content: chronologicalRecords.map(({ id, question }) => ({
+        type: "toolCall", id, name: "run_subtask", arguments: { question },
+      })),
+      timestamp,
+    },
+    ...chronologicalRecords.map(({ id, ...trace }) => {
+      const text = id === legacy.id ? legacyConclusion : "Archived result for " + trace.question;
+      return {
+        role: "toolResult",
+        toolName: "run_subtask",
+        toolCallId: id,
+        content: [{ type: "text", text }],
+        details: {
+          pilotSubtask: {
+            ...trace,
+            steps: [],
+            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0 },
+            ...(trace.status === "success" && { conclusion: text }),
+          },
+        },
+        isError: trace.status === "error" || trace.status === "timed_out",
+        timestamp,
+      };
+    }),
+    { role: "assistant", content: [{ type: "text", text: "End of archived subtasks." }], timestamp },
+  ]);
+  save(otherId, [{ role: "user", content: "No subtasks in this chat.", timestamp }]);
+  return { historyId, otherId, legacyId: legacy.id, newest: records.toReversed().map(({ id }) => id), legacyConclusion };
+}
+
+export async function verifySubagentHistory(page, window, fixture) {
+  const review = page.locator("[data-review-layout]");
+  const subagents = review.locator("[data-subagents-panel]");
+  const subagentTab = review.locator('[data-review-tab="subagents"]');
+  const reviewTrigger = page.locator("#review-trigger");
+  const active = subagents.locator('[data-subagent-group="active"]');
+  const finished = subagents.locator('[data-subagent-group="finished"]');
+  const rows = finished.locator("[data-subagent-row]");
+  const list = subagents.locator("[data-subagents-list]");
+  const legacyRow = finished.locator('[data-subagent-row="' + fixture.legacyId + '"]');
+  const detail = subagents.locator('[data-subagent-detail="' + fixture.legacyId + '"]');
+  const back = detail.locator("[data-subagents-back]");
+  const switchChat = async (id) => {
+    await page.locator('[data-session-id="' + id + '"]').press("Enter");
+    await page.waitForFunction(async (sessionId) => (await window.pi.getSnapshot()).sessionId === sessionId, id);
+  };
+
+  await page.evaluate(() => {
+    localStorage.setItem("pilot-locale", "en");
+    localStorage.setItem("pilot-theme", "dark");
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en" && document.documentElement.classList.contains("dark"));
+  await resize(page, window, wide);
+  await switchChat(fixture.historyId);
+  await reviewTrigger.press("Enter");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  await active.and(page.locator('[data-subagent-count="0"]')).getByText("No active subtasks", { exact: true }).waitFor();
+  await finished.and(page.locator('[data-subagent-count="12"]')).waitFor();
+  assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.subagentRow)), fixture.newest.slice(0, 10));
+  for (const status of ["error", "timed_out", "stopped", "interrupted"]) {
+    await rows.locator('[data-subagent-status="' + status + '"]').first().waitFor();
+  }
+  assert.equal(await finished.locator("time[data-subagent-time]").count(), 10);
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  await button(finished, "Show 2 more").and(page.locator("[data-subagents-show-more]")).press("Enter");
+  await legacyRow.waitFor();
+  assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.subagentRow)), [...fixture.newest, fixture.legacyId]);
+  assert.equal(await legacyRow.locator("time[data-subagent-time]").count(), 0);
+  await legacyRow.scrollIntoViewIfNeeded();
+  const scrollTop = await list.evaluate((node) => node.scrollTop);
+  assert.ok(scrollTop > 0, "The expanded history should overflow at 150% zoom");
+  await legacyRow.press("Enter");
+  await back.and(page.locator(":focus")).waitFor();
+  await assertFits(back);
+  const report = detail.locator("[data-subagent-report]");
+  await report.getByText(fixture.legacyConclusion, { exact: true }).waitFor();
+  assert.equal(await detail.locator("[data-subagent-model], [data-subagent-duration]").count(), 0);
+  assert.ok(await report.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    "Long conclusions should wrap without horizontal overflow");
+  await back.press("Enter");
+  await legacyRow.and(page.locator(":focus")).waitFor();
+  assert.ok(Math.abs((await list.evaluate((node) => node.scrollTop)) - scrollTop) <= 1);
+  assert.equal(await rows.count(), 12);
+  await legacyRow.press("Enter");
+  await back.and(page.locator(":focus")).waitFor();
+  await button(review, "Hide tabs").press("Enter");
+  await review.waitFor({ state: "hidden" });
+
+  await resize(page, window, wide);
+  await switchChat(fixture.otherId);
+  await reviewTrigger.press("Enter");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  await active.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  await finished.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  assert.equal(await rows.count(), 0);
+  await subagentTab.press("Escape");
+  await review.waitFor({ state: "hidden" });
+  await switchChat(fixture.historyId);
+  await reviewTrigger.press("Enter");
+  await detail.waitFor();
+  await back.press("Enter");
+  await legacyRow.and(page.locator(":focus")).waitFor();
+  assert.equal(await rows.count(), 12);
+}
+
 export async function verifySubtaskControls(page, model, project) {
   const target = "Read the target evidence.";
   const sibling = "Consider the sibling question.";
@@ -3684,6 +3849,21 @@ export async function verifySubtaskControls(page, model, project) {
     return document.activeElement === field && field.innerText.startsWith(existing) && field.innerText.includes(question);
   }, [draft, failedQuestion]);
   assert.equal((await snapshot()).activeRuns.length, 0);
+
+  await page.locator("#review-trigger").press("Enter");
+  const review = page.locator("[data-review-layout]");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  const subagents = review.locator("[data-subagents-panel]");
+  await subagents.locator('[data-subagent-group="active"][data-subagent-count="0"]').waitFor();
+  const finishedGroup = subagents.locator('[data-subagent-group="finished"][data-subagent-count="3"]');
+  await finishedGroup.locator('[data-subagent-row="control-child-0"] [data-subagent-status="stopped"]').waitFor();
+  const failedRow = finishedGroup.locator('[data-subagent-row="control-child-empty"]');
+  await failedRow.locator('[data-subagent-status="error"]').waitFor();
+  await failedRow.press("Enter");
+  const detail = subagents.locator('[data-subagent-detail="control-child-empty"]');
+  await detail.locator("[data-subagent-report]").waitFor();
+  await detail.locator("[data-subagents-back]").and(page.locator(":focus")).press("Enter");
+  await failedRow.and(page.locator(":focus")).waitFor();
 }
 
 function gitBranchActions(page, locale = locales[1]) {

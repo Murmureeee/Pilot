@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="workbench-tabs-subagents-delivery"></a>
+
+- **0.10.0 标签页工作台第四批。** 子智能体页复用 Button、IconButton、Collapsible 和已有工具轨迹，同一标签内呈现活跃和已结束列表及任务详情。Windows Electron 的 `--subtasks` 复核详情打开时任务从活跃转入已结束、失败和停止状态、模型、耗时、步骤、复制结论及证据打开文件行。用 12 条已结束记录在 720 × 480、150% 缩放的暗色英文窗口复核最近 10 条、展开更多、旧记录缺字段、状态色和返回时的滚动与焦点。另复核切到空会话后回到原会话恢复详情。导航与审查资源专项通过，审查资源首次在工作树模型夹具超时，同一构建复跑通过。测试进程和临时配置已清理。八步验证通过，Electron 冒烟、开发版挂载和单实例恢复通过。Vitest 在默认并行设置下两次出现既有 Git 或市场测试超时，限制为 4 个 worker 后 Git 测试仍超时。Git 相关测试单独运行 3 项通过，整套以 `VITEST_MAX_WORKERS=1` 运行，72 个测试文件共 784 项通过、3 项按环境跳过。[子智能体设计](./DESIGN.md#子智能体) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 <a name="workbench-tabs-changes-delivery"></a>
 
 - **0.10.0 标签页工作台第三批。** 变更页复用 Select、ResourceRow、DiffLines 和现有确认对话框。范围在工具栏左侧，操作在右侧。多个文件差异可原位展开，右侧文件目录按正文顺序定位。Windows Electron 的 `--review-workbench` 复核同路径的暂存和未暂存差异同时展开、范围切换、宽窄目录、差异行打开文件及返回后恢复位置，以及批注、暂存范围、提交预览、外部编辑器、检查点取消、分支和 PR 检查。`--navigation-workbench` 复核普通目录原位差异和撤销取消。`--review-resources` 重跑通过，覆盖独立工作树和文件页签。相关界面及对话框覆盖 1100 × 750 与 720 × 480、100% 与 150% 缩放、简中和英文、亮暗主题。八步验证通过，72 个 Vitest 测试文件共 784 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过。[变更页设计](./DESIGN.md#变更与发布) · [桌面场景入口](../scripts/verify-windows-ui.mjs)

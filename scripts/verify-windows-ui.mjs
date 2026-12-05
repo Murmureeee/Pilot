@@ -16,6 +16,7 @@ import {
   seedBackupProfile,
   seedDiagnosticProfile,
   seedStorageProfiles,
+  seedSubagentHistory,
   verifyAgentMemory,
   verifyAfterTurnVerification,
   verifyApprovals,
@@ -69,6 +70,7 @@ import {
   verifySidebarOrganization,
   verifyStreamingReply,
   verifyStorageUpgradeNotice,
+  verifySubagentHistory,
   verifySubtasks,
   verifySubtaskControls,
   verifyUnsentDraft,
@@ -266,9 +268,16 @@ async function runSubtaskControlScene() {
 
 async function runSubtaskScene() {
   mkdirSync(subtaskProject);
-  await withApp(subtaskProfile, async (page, window) => {
+  await withApp(subtaskProfile, async (page, window, app) => {
     await runScene("Delegate read-only research, restore its trace and open file evidence", () =>
-      verifySubtasks(page, window, model, subtaskProject),
+      verifySubtasks(page, window, app, model, subtaskProject),
+    );
+  }, subtaskProject);
+  const historyProfile = join(scratch, "subagent-history-profile");
+  const fixture = seedSubagentHistory(historyProfile, subtaskProject);
+  await withApp(historyProfile, async (page, window) => {
+    await runScene("Review recent and older subtasks with keyboard focus and chat isolation", () =>
+      verifySubagentHistory(page, window, fixture),
     );
   }, subtaskProject);
 }

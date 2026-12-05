@@ -1020,6 +1020,9 @@ export const EN_MESSAGES: Record<string, string> = {
   更多打开方式: "More ways to open",
   子智能体: "Subagents",
   暂无子任务: "No subtasks yet",
+  活跃: "Active",
+  暂无活跃的子智能体: "No active subtasks",
+  "再显示 {0} 个": "Show {0} more",
   返回子任务列表: "Back to subtasks",
   超时: "Timed out",
   已结束: "Finished",
@@ -1274,6 +1277,8 @@ export const EN_MESSAGES: Record<string, string> = {
   "正在停止子任务…": "Stopping subtask…",
   "超时 {0}": "Timed out {0}",
   "子任务耗时 {0}": "Subtask duration {0}",
+  复制结论: "Copy conclusion",
+  "无法复制结论。": "Could not copy the conclusion.",
   将调研问题加入草稿: "Add research question to draft",
   "请重新委派以下只读调研问题：\n{0}": "Delegate this read-only research question again:\n{0}",
   "用户已停止此子任务。请使用已取得的结果继续。":

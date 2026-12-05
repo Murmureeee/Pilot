@@ -678,7 +678,14 @@ export default function App(): JSX.Element {
                     <TerminalPanel composerId={composerId} workingDirectory={workingDirectory} />
                   </Suspense>
                 }
-                subagents={<SubagentsPanel />}
+                subagents={
+                  <SubagentsPanel
+                    composerId={composerId}
+                    workingDirectory={workingDirectory}
+                    active={reviewOpen && tab === "subagents" && !sidebarOverlay}
+                    onRetrySubtask={retrySubtask}
+                  />
+                }
                 preview={
                   <PagePreviewPanel
                     composerId={composerId}

@@ -560,6 +560,7 @@ export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   stopped: "已停止",
   interrupted: "已中断",
 };
+export const SUBAGENTS_RECENT_LIMIT = 10;
 export const SUBTASK_STATUS_LABELS: Record<SubtaskTrace["status"], string> = {
   running: "运行中",
   success: "已完成",

@@ -168,7 +168,69 @@ function FailureDetails({
   );
 }
 
-export function SubtaskDetails({
+export function SubtaskModel({
+  model,
+}: {
+  model: NonNullable<SubtaskTrace["usageModel"]>;
+}): JSX.Element {
+  const locale = useLocale();
+  const provider = useAgentStore((state) =>
+    state.settings?.providers.find(({ id }) => id === model.provider),
+  );
+  const providerName = provider ? displayProviderName(provider, locale) : model.provider;
+  return (
+    <p data-subtask-model className="text-xs wrap-anywhere text-muted-foreground">
+      {t("使用 {0}（{1}）", locale, [model.model, providerName || model.provider])}
+    </p>
+  );
+}
+
+export function SubtaskEvidence({ trace }: { trace: SubtaskTrace }): JSX.Element | null {
+  const locale = useLocale();
+  if (!trace.workingDirectory || !trace.evidence?.length) return null;
+  return (
+    <div data-subtask-evidence className="grid min-w-0 gap-1">
+      <p className="text-xs text-muted-foreground">{t("文件证据", locale)}</p>
+      <ul className="grid min-w-0 gap-1 text-[13px]">
+        {trace.evidence.map(({ path, startLine, endLine }) => (
+          <li key={path + ":" + startLine + "-" + endLine} className="min-w-0 wrap-anywhere">
+            <InlineWorkspaceReference
+              path={path}
+              kind="file"
+              line={startLine}
+              workingDirectory={trace.workingDirectory}
+            >
+              {path}:{startLine}
+              {endLine > startLine && "–" + endLine}
+            </InlineWorkspaceReference>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function SubtaskSteps({ steps }: { steps: SubtaskTrace["steps"] }): JSX.Element | null {
+  const locale = useLocale();
+  if (!steps.length) return null;
+  return (
+    <Trace role="group" aria-label={t("子任务步骤", locale)}>
+      {steps.map(({ id, ...step }, index) => (
+        <ToolTrace
+          key={id + ":" + index}
+          part={{
+            ...step,
+            type: "tool",
+            callId: id,
+            error: step.state === "error" ? step.output : undefined,
+          }}
+        />
+      ))}
+    </Trace>
+  );
+}
+
+function SubtaskDetails({
   trace,
   callId,
   onRetrySubtask,
@@ -178,11 +240,6 @@ export function SubtaskDetails({
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
-  const { usageModel } = trace;
-  const provider = useAgentStore((state) =>
-    state.settings?.providers.find(({ id }) => id === usageModel?.provider),
-  );
-  const providerName = provider ? displayProviderName(provider, locale) : usageModel?.provider;
   const run = useAgentStore((state) =>
     callId && trace.status === "running" ? selectCurrentRun(state) : undefined,
   );
@@ -205,11 +262,7 @@ export function SubtaskDetails({
   };
   return (
     <div data-subtask-trace className="grid min-w-0 gap-2">
-      {usageModel && (
-        <p data-subtask-model className="text-xs wrap-anywhere text-muted-foreground">
-          {t("使用 {0}（{1}）", locale, [usageModel.model, providerName || usageModel.provider])}
-        </p>
-      )}
+      {trace.usageModel && <SubtaskModel model={trace.usageModel} />}
       {run && (
         <Button
           data-stop-subtask
@@ -227,41 +280,8 @@ export function SubtaskDetails({
           {stopError}
         </p>
       )}
-      {trace.workingDirectory && Boolean(trace.evidence?.length) && (
-        <div data-subtask-evidence className="grid min-w-0 gap-1">
-          <p className="text-xs text-muted-foreground">{t("文件证据", locale)}</p>
-          <ul className="grid min-w-0 gap-1 text-[13px]">
-            {trace.evidence?.map(({ path, startLine, endLine }) => (
-              <li key={path + ":" + startLine + "-" + endLine} className="min-w-0 wrap-anywhere">
-                <InlineWorkspaceReference
-                  path={path}
-                  kind="file"
-                  line={startLine}
-                  workingDirectory={trace.workingDirectory}
-                >
-                  {path}:{startLine}
-                  {endLine > startLine && "–" + endLine}
-                </InlineWorkspaceReference>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {trace.steps.length > 0 && (
-        <Trace role="group" aria-label={t("子任务步骤", locale)}>
-          {trace.steps.map(({ id, ...step }, index) => (
-            <ToolTrace
-              key={id + ":" + index}
-              part={{
-                ...step,
-                type: "tool",
-                callId: id,
-                error: step.state === "error" ? step.output : undefined,
-              }}
-            />
-          ))}
-        </Trace>
-      )}
+      <SubtaskEvidence trace={trace} />
+      <SubtaskSteps steps={trace.steps} />
       {tokens > 0 && (
         <p data-subtask-usage className="text-xs text-muted-foreground">
           {t("子任务用量 {0} token", locale, [tokens])}

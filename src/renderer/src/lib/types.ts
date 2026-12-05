@@ -373,6 +373,11 @@ export type ReviewTab =
 export type FileReviewTab = `file:${string}`;
 export type ReviewPage = ReviewTab | FileReviewTab;
 
+export interface SubagentReading {
+  scrollTop: number;
+  stepsOpen?: boolean;
+}
+
 export interface ReviewTabSet {
   tab: ReviewPage;
   tabs: readonly ReviewPage[];
