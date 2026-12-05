@@ -123,25 +123,27 @@ async function assertMutedActivity(locator, animation) {
 
 async function assertFloatingFeedback(notice, heading) {
   await assertFits(notice);
-  const { card, slot, maxWidth, radius, shadow } = await notice.evaluate((element) => {
+  const headingElement = await heading?.elementHandle();
+  // The heading and slot can move together while the sidebar width transitions.
+  const { card, slot, bounds, maxWidth, radius, shadow } = await notice.evaluate((element, headingElement) => {
     const style = getComputedStyle(element);
     return {
       card: element.getBoundingClientRect().toJSON(),
       slot: element.closest("[data-feedback-bar]").getBoundingClientRect().toJSON(),
+      bounds: headingElement?.getBoundingClientRect().toJSON(),
       maxWidth: 26 * parseFloat(getComputedStyle(document.documentElement).fontSize),
       radius: parseFloat(style.borderTopLeftRadius),
       shadow: style.boxShadow,
     };
-  });
+  }, headingElement);
+  await headingElement?.dispose();
   const verticalGap = card.top - slot.top;
   assert.equal(slot.height, 0, "The feedback anchor should take up no layout height");
   assert.ok(Math.abs(card.x + card.width / 2 - slot.x - slot.width / 2) <= 1, "The card should be centered");
   assert.ok(verticalGap >= 7 && verticalGap <= 13, `Unexpected floating card gap: ${verticalGap}`);
   assert.ok(card.width <= Math.min(slot.width - 22, maxWidth) + 1, `Unexpected floating card width: ${card.width}`);
   assert.ok(radius > 0 && shadow !== "none", "The feedback card should have rounded corners and a shadow");
-  if (heading) {
-    const bounds = await heading.boundingBox();
-    assert.ok(bounds);
+  if (bounds) {
     assert.ok(Math.abs(slot.top - bounds.y - bounds.height) <= 1, "The feedback should be below the heading");
     assert.ok(Math.abs(slot.left - bounds.x) <= 1 && Math.abs(slot.width - bounds.width) <= 1,
       "The feedback anchor should span the heading's content column");
