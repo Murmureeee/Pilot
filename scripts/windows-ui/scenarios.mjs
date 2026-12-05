@@ -1235,12 +1235,13 @@ export async function verifySidebarOrganization(page, window, project) {
   const option = (name) => page.getByRole("menuitemradio", { name, exact: true });
   const openRecentMenu = () => button(page, "Organize sidebar").press("Enter");
   const openSubmenu = (name) => menu(name).press("ArrowRight");
+  const sectionHeader = (name) => region(name).locator("[data-sidebar-section-header]");
   const sectionToggle = (name) => button(region(name), name);
   const waitForSection = (name, expanded) => sectionToggle(name)
     .and(page.locator('[aria-expanded="' + expanded + '"]')).waitFor();
   const waitForSectionControls = async (name, actionName, chevronVisible, actionsVisible) => {
     const section = region(name);
-    const heading = await section.locator("[data-sidebar-section-header]").elementHandle();
+    const heading = await sectionHeader(name).elementHandle();
     const action = await button(section, actionName).elementHandle();
     await page.waitForFunction(({ heading, action, chevronVisible, actionsVisible }) => {
       const visible = (element) => {
@@ -1258,18 +1259,38 @@ export async function verifySidebarOrganization(page, window, project) {
         (getComputedStyle(action).pointerEvents !== "none") === actionsVisible;
     }, { heading, action, chevronVisible, actionsVisible });
   };
+  const waitForSectionAppearance = async (toggle, expanded) => {
+    const button = await toggle.elementHandle();
+    await page.waitForFunction(({ button, expanded }) => {
+      const header = button.closest("[data-sidebar-section-header]");
+      const chevron = button.querySelector("[data-sidebar-section-chevron]");
+      const rotation = Number.parseFloat(getComputedStyle(chevron).rotate) || 0;
+      return [header, button].every((element) => getComputedStyle(element).backgroundColor === "rgba(0, 0, 0, 0)") &&
+        Math.abs(rotation - (expanded ? 90 : 0)) < 0.1;
+    }, { button, expanded });
+  };
+  const assertSidebarIconSize = async (icon) => {
+    const { width, height, fontSize } = await icon.evaluate((element) => {
+      const { width, height } = getComputedStyle(element);
+      return { width, height, fontSize: getComputedStyle(element.closest("button")).fontSize };
+    });
+    assert.deepEqual({ width, height, fontSize }, { width: "14px", height: "14px", fontSize: "13px" });
+  };
   const verifySection = async (name, actionName, row) => {
     const toggle = sectionToggle(name);
     await editor(page).hover();
     await editor(page).focus();
     await waitForSection(name, true);
     await waitForSectionControls(name, actionName, false, false);
+    await waitForSectionAppearance(toggle, true);
 
     await toggle.hover();
     await waitForSectionControls(name, actionName, true, true);
+    await waitForSectionAppearance(toggle, true);
     await toggle.click();
     await waitForSection(name, false);
     await row.waitFor({ state: "hidden" });
+    await waitForSectionAppearance(toggle, false);
     await editor(page).hover();
     await editor(page).focus();
     await waitForSectionControls(name, actionName, true, false);
@@ -1294,7 +1315,23 @@ export async function verifySidebarOrganization(page, window, project) {
   await projectRow(region("Projects")).locator(selector).waitFor();
   await region("Recent").waitFor({ state: "hidden" });
   await region("Pinned").waitFor({ state: "hidden" });
-  await button(page, "Open project…").waitFor();
+  const sidebarPanel = page.locator("#sidebar-panel");
+  for (const label of ["Open project…", "New chat"]) {
+    await assertSidebarIconSize(button(sidebarPanel, label).locator("svg"));
+  }
+  const projectChevron = sectionHeader("Projects").locator("[data-sidebar-section-chevron]");
+  try {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      await page.emulateMedia({ reducedMotion });
+      const rotatesWithTransition = await projectChevron.evaluate((element) => {
+        const { transitionDuration, transitionProperty } = getComputedStyle(element);
+        return transitionProperty.split(", ").includes("rotate") && Number.parseFloat(transitionDuration) > 0;
+      });
+      assert.equal(rotatesWithTransition, reducedMotion === "no-preference");
+    }
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
   await openRecentMenu();
   await menu("New chat without a project").press("Enter");
   await page.waitForFunction(async () => {
@@ -1352,6 +1389,11 @@ export async function verifySidebarOrganization(page, window, project) {
   await waitForSection("Recent", false);
   await projectRow(region("Pinned")).waitFor({ state: "hidden" });
   await region("Recent").locator(selector).waitFor({ state: "hidden" });
+  const pinnedHeading = await sectionHeader("Pinned").boundingBox();
+  const recentHeading = await sectionHeader("Recent").boundingBox();
+  assert.ok(pinnedHeading && recentHeading);
+  assert.ok(Math.abs(recentHeading.y - pinnedHeading.y - pinnedHeading.height - 12) < 0.5,
+    "Collapsed sections should retain a 12px gap");
   await sectionToggle("Pinned").press("Enter");
   await sectionToggle("Recent").press("Enter");
   await projectRow(region("Pinned")).locator(selector).waitFor();
@@ -1370,6 +1412,8 @@ export async function verifySidebarOrganization(page, window, project) {
   await chatIcon.waitFor();
   await projectIcon.waitFor();
   assert.notEqual(await chatIcon.innerHTML(), await projectIcon.innerHTML());
+  await assertSidebarIconSize(chatIcon);
+  await assertSidebarIconSize(projectIcon);
   assert.equal(await chatDrag.getAttribute("draggable"), "true");
   assert.equal(await projectDrag.getAttribute("draggable"), "true");
   let order = await pinnedRows();

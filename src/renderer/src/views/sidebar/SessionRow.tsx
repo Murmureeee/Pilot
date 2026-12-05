@@ -35,7 +35,11 @@ import type { SessionRowStatus } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { SessionMeta } from "@shared/contract";
 
-import { SIDEBAR_DROP_INDICATOR_CLASS } from "./constants";
+import {
+  SIDEBAR_DROP_INDICATOR_CLASS,
+  SIDEBAR_ITEM_ICON_CLASS,
+  SIDEBAR_ITEM_ICON_STROKE,
+} from "./constants";
 import type { SidebarRowOrder } from "./types";
 
 function SessionTitle({ title, unread }: { title: string; unread?: boolean }): JSX.Element {
@@ -172,7 +176,8 @@ export function SessionRow({
                 <MessageCircleIcon
                   aria-hidden="true"
                   data-sidebar-item-icon="chat"
-                  className="size-4 shrink-0 text-muted-foreground"
+                  className={cn(SIDEBAR_ITEM_ICON_CLASS, "text-muted-foreground")}
+                  strokeWidth={SIDEBAR_ITEM_ICON_STROKE}
                 />
               )}
               {status && <SessionStatusMark status={status} />}

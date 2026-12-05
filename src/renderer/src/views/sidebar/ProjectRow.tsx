@@ -51,7 +51,12 @@ import { dismissFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
 
-import { SIDEBAR_DROP_INDICATOR_CLASS } from "./constants";
+import {
+  SIDEBAR_CHEVRON_CLASS,
+  SIDEBAR_DROP_INDICATOR_CLASS,
+  SIDEBAR_ITEM_ICON_CLASS,
+  SIDEBAR_ITEM_ICON_STROKE,
+} from "./constants";
 import type { SidebarRowOrder } from "./types";
 
 export function ProjectRow({
@@ -258,7 +263,8 @@ export function ProjectRow({
               <FolderIcon
                 aria-hidden="true"
                 data-sidebar-item-icon="project"
-                className="size-4 shrink-0 text-muted-foreground"
+                className={cn(SIDEBAR_ITEM_ICON_CLASS, "text-muted-foreground")}
+                strokeWidth={SIDEBAR_ITEM_ICON_STROKE}
               />
               <span className="truncate">{name}</span>
               {parent && (
@@ -270,7 +276,8 @@ export function ProjectRow({
                 <ChevronRightIcon
                   aria-hidden="true"
                   className={cn(
-                    "ml-auto size-3 shrink-0 text-muted-foreground motion-safe:transition-transform",
+                    SIDEBAR_CHEVRON_CLASS,
+                    "ml-auto text-muted-foreground",
                     expanded &&
                       "rotate-90 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                   )}

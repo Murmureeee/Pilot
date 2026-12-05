@@ -41,6 +41,7 @@ import type {
 import { selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
 import type { SessionMeta } from "@shared/contract";
 
+import { SIDEBAR_ITEM_ICON_CLASS, SIDEBAR_ITEM_ICON_STROKE } from "./constants";
 import { ProjectRow } from "./ProjectRow";
 import { SessionRow } from "./SessionRow";
 import { SidebarRecentOptions, SidebarSortMenu } from "./SidebarOptions";
@@ -389,7 +390,13 @@ export function SidebarChatList(): JSX.Element {
           disabled={choosingProject}
           onClick={() => void useAgentStore.getState().selectProject()}
         >
-          <FolderOpenIcon data-icon="inline-start" strokeWidth={1.7} /> {t("打开项目…", locale)}
+          <FolderOpenIcon
+            aria-hidden="true"
+            data-icon="inline-start"
+            className={SIDEBAR_ITEM_ICON_CLASS}
+            strokeWidth={SIDEBAR_ITEM_ICON_STROKE}
+          />{" "}
+          {t("打开项目…", locale)}
         </Button>
         <div className="flex items-center gap-1">
           <Button
@@ -397,7 +404,13 @@ export function SidebarChatList(): JSX.Element {
             className={ACTION_CLASS}
             onClick={() => void useAgentStore.getState().newSession()}
           >
-            <SquarePenIcon data-icon="inline-start" strokeWidth={1.7} /> {t("新聊天", locale)}
+            <SquarePenIcon
+              aria-hidden="true"
+              data-icon="inline-start"
+              className={SIDEBAR_ITEM_ICON_CLASS}
+              strokeWidth={SIDEBAR_ITEM_ICON_STROKE}
+            />{" "}
+            {t("新聊天", locale)}
           </Button>
           {recent.length === 0 && recentOptions}
         </div>
@@ -405,7 +418,7 @@ export function SidebarChatList(): JSX.Element {
       <nav
         ref={nav}
         aria-label={t("聊天", locale)}
-        className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+        className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto px-3 pb-3"
       >
         {pinned.length > 0 && (
           <SidebarSection

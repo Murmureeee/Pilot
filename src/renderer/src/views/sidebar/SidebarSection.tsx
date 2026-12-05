@@ -3,12 +3,13 @@ import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import type { JSX, ReactNode } from "react";
 
-import { Button } from "@renderer/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+
+import { SIDEBAR_CHEVRON_CLASS } from "./constants";
 
 export function SidebarSection({
   label,
@@ -27,21 +28,13 @@ export function SidebarSection({
     <Collapsible open={open} onOpenChange={onOpenChange} render={<section aria-label={label} />}>
       <div className="group/section-header relative" data-sidebar-section-header>
         <h3>
-          <CollapsibleTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-full justify-start gap-1 rounded-lg px-2.5 pr-16 text-xs font-normal text-sidebar-foreground/70"
-              />
-            }
-          >
+          <CollapsibleTrigger className="flex h-7 w-full items-center gap-1 rounded-lg px-2.5 pr-16 text-left text-xs font-normal text-sidebar-foreground/70 outline-none select-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset">
             {label}
             <ChevronRightIcon
               aria-hidden="true"
               data-sidebar-section-chevron
               className={cn(
-                "size-3",
+                SIDEBAR_CHEVRON_CLASS,
                 open &&
                   "rotate-90 opacity-0 group-focus-within/section-header:opacity-100 group-hover/section-header:opacity-100",
               )}
@@ -52,7 +45,7 @@ export function SidebarSection({
           {actions}
         </div>
       </div>
-      <CollapsibleContent className="pb-3">{children}</CollapsibleContent>
+      <CollapsibleContent>{children}</CollapsibleContent>
     </Collapsible>
   );
 }
