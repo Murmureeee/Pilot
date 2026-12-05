@@ -237,6 +237,7 @@ export interface PiApi {
   sessionPin(id: string, pinned: boolean): Promise<SessionMeta[]>;
   /** 归档/取消归档（归档当前会话会回草稿态），返回快照 */
   sessionArchive(id: string, archived: boolean): Promise<Snapshot>;
+  sessionArchiveProject(directory: string): Promise<Snapshot>;
   /** 标记/清除未读，返回刷新后的会话列表 */
   sessionUnread(id: string, unread: boolean): Promise<SessionMeta[]>;
   /** 分叉：复制转录为新会话，返回刷新后的会话列表 */

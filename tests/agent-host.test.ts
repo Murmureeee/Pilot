@@ -887,6 +887,109 @@ it("starts a fresh draft for the chosen project and preserves explicit standalon
   expect(reopened.openProject(project).composerId).toBe(projectDraft);
 });
 
+it("archives project and worktree chats together using their stored project identity", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-archive-project-"));
+  const project = join(profile.path, "missing-project");
+  const worktree = join(profile.path, "missing-worktree");
+  const sessionDir = join(profile.path, "sessions");
+  const store = new SessionStore(sessionDir);
+  const settings: Settings = { providers: [], activeProviderId: "" };
+  const broadcast = vi.fn<(event: UiAgentEvent) => void>();
+  const draft = {
+    id: randomUUID(),
+    workingDirectory: project,
+    draft: ["Keep the draft"],
+    settings: {},
+  };
+  store.saveWorktree({
+    id: randomUUID(),
+    projectDirectory: project,
+    directory: worktree,
+    branch: "fix",
+    baseBranch: "main",
+    baseCommit: "1".repeat(40),
+    removed: true,
+  });
+  const { id: projectChat } = store.create(project);
+  const { id: worktreeChat } = store.create(worktree);
+  const { id: standaloneChat } = store.create(project, undefined, undefined, { standalone: true });
+  const { id: otherChat } = store.create(join(profile.path, "other-project"));
+  store.setPinned(projectChat, true);
+  store.save(projectChat, [{ role: "user", content: "Keep the transcript", timestamp: 1 }]);
+  store.saveDraft(projectChat, ["Keep the chat draft"]);
+  store.saveNewChatDraft(draft);
+  const host = new AgentHost({
+    getSettings: () => settings,
+    saveSettings: () => {},
+    broadcast,
+    store,
+    skillsDir: join(profile.path, "skills"),
+    mcp: new McpManager(() => settings, "0.0.0"),
+  });
+  host.loadSession(worktreeChat);
+  const snapshot = host.archiveProjectChats(project);
+  expect(snapshot).toMatchObject({
+    sessionId: null,
+    composerId: draft.id,
+    draftWorkingDirectory: project,
+    composerDraft: draft.draft,
+  });
+  expect(broadcast).toHaveBeenLastCalledWith({ type: "snapshot", navigation: "reset", snapshot });
+  expect(snapshot.recentProjects).toContain(project);
+
+  const reopened = new SessionStore(sessionDir);
+  expect(reopened.getMeta(projectChat)).toMatchObject({ archived: true, pinned: true });
+  expect(reopened.getMeta(worktreeChat)?.archived).toBe(true);
+  expect(reopened.getMeta(standaloneChat)?.archived).toBeUndefined();
+  expect(reopened.getMeta(otherChat)?.archived).toBeUndefined();
+  expect(reopened.load(projectChat)).toEqual([
+    { role: "user", content: "Keep the transcript", timestamp: 1 },
+  ]);
+  expect(reopened.loadDraft(projectChat)).toEqual(["Keep the chat draft"]);
+
+  host.loadSession(otherChat);
+  expect(host.archiveProjectChats(project).sessionId).toBe(otherChat);
+  await host.archiveSession(projectChat, false);
+  expect(host.loadSession(projectChat).messages).toMatchObject([
+    { role: "user", parts: [{ type: "text", text: "Keep the transcript" }] },
+  ]);
+});
+
+it("keeps every project chat unarchived when a project chat is still running", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-archive-active-project-"));
+  const project = realpathSync(profile.path);
+  const store = new SessionStore(join(project, "sessions"));
+  const provider = { id: "faux", kind: "faux", name: "Faux", modelId: "faux-default" } as const;
+  const settings: Settings = { providers: [provider], activeProviderId: provider.id };
+  const mcp = new McpManager(() => settings, "0.0.0");
+  const preparation = Promise.withResolvers<AgentTool[]>();
+  vi.spyOn(mcp, "openToolSession").mockReturnValueOnce(mcpToolSession(preparation.promise));
+  const host = new AgentHost({
+    getSettings: () => settings,
+    saveSettings: () => {},
+    broadcast: () => {},
+    store,
+    skillsDir: join(project, "skills"),
+    mcp,
+  });
+  const idle = store.create(project);
+  const { composerId } = host.openProject(project);
+  const running = host.prompt("First reply", composerId);
+  try {
+    expect(host.getSnapshot().activeRuns).toMatchObject([{ sessionId: composerId }]);
+    expect(() => host.archiveProjectChats(project)).toThrow("项目中有聊天正在运行");
+    expect(store.getMeta(composerId)?.archived).toBeUndefined();
+    expect(store.getMeta(idle.id)?.archived).toBeUndefined();
+  } finally {
+    preparation.resolve([]);
+    await running;
+  }
+  expect(host.archiveProjectChats(project).sessions.map(({ archived }) => archived)).toEqual([
+    true,
+    true,
+  ]);
+});
+
 it("keeps queued file references in the working directory of the active run", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pi-agent-references-"));
   mkdirSync(join(profile.path, "original"));

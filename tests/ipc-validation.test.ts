@@ -137,6 +137,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionDelete]: [sessionId],
   [IPC.sessionPin]: [sessionId, true],
   [IPC.sessionArchive]: [sessionId, false],
+  [IPC.sessionArchiveProject]: ["E:/project"],
   [IPC.sessionUnread]: [sessionId, true],
   [IPC.sessionFork]: [sessionId],
   [IPC.sessionBranchMessage]: [sessionId, "s-1", "edit"],
@@ -245,6 +246,13 @@ const valid: Record<IpcChannel, unknown[]> = {
 };
 
 describe("IPC argument validation", () => {
+  it("requires a single project directory for batch archive", () => {
+    expect(parseIpcArgs(IPC.sessionArchiveProject, ["E:/project"])).toEqual(["E:/project"]);
+    for (const args of [[], [" "], ["E:/bad\0project"], ["E:/project", true]]) {
+      expect(() => parseIpcArgs(IPC.sessionArchiveProject, args)).toThrow(/Invalid IPC arguments/);
+    }
+  });
+
   it("validates the optional project or standalone target for a new chat", () => {
     for (const target of [{ directory: "E:/project" }, { standalone: true }]) {
       expect(parseIpcArgs(IPC.sessionNew, [target])).toEqual([target]);

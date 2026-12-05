@@ -91,6 +91,12 @@ export function loadSidebarPreferences(): SidebarPreferences {
     ),
     showProjectChats: record.showProjectChats === true,
     pinnedProjects: stringList(record.pinnedProjects),
+    removedProjects: stringList(record.removedProjects),
+    projectNames: Object.fromEntries(
+      Object.entries(preferenceRecord(record.projectNames))
+        .filter(([, name]) => typeof name === "string" && name.trim())
+        .map(([directory, name]) => [directory, (name as string).trim()]),
+    ),
     sort: {
       pinned: sidebarSort(sort.pinned),
       projects: sidebarSort(sort.projects),

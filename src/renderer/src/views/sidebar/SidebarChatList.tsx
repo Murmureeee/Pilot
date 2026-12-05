@@ -17,7 +17,7 @@ import {
 } from "@renderer/components/ai/session-edit-dialogs";
 import { Button } from "@renderer/components/ui/button";
 import { IconButton } from "@renderer/components/ui/icon-button";
-import { showFeedbackError } from "@renderer/lib/feedback";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import {
   loadCollapsedProjects,
@@ -137,7 +137,8 @@ export function SidebarChatList(): JSX.Element {
     sort: SidebarSort,
   ): SidebarRowOrder | undefined => {
     const id = ids[index];
-    if (sort !== "manual" || ids.length < 2 || id === undefined) return undefined;
+    if (id === undefined) return undefined;
+    const manual = sort === "manual";
     const move = (
       source: string,
       target: string,
@@ -155,11 +156,14 @@ export function SidebarChatList(): JSX.Element {
       setDragSource(null);
       setDropTarget(null);
     };
-    const previous = ids[index - 1];
-    const next = ids[index + 1];
+    const previous = manual ? ids[index - 1] : undefined;
+    const next = manual ? ids[index + 1] : undefined;
     return {
+      dragging: dragSource?.scope === scope && dragSource.id === id,
       placement:
-        dropTarget?.scope === scope && dropTarget.id === id ? dropTarget.placement : undefined,
+        manual && dropTarget?.scope === scope && dropTarget.id === id
+          ? dropTarget.placement
+          : undefined,
       moveUp: previous === undefined ? undefined : () => move(id, previous, "before"),
       moveDown: next === undefined ? undefined : () => move(id, next, "after"),
       drag: {
@@ -167,12 +171,12 @@ export function SidebarChatList(): JSX.Element {
         onDragStart: (event) => {
           event.stopPropagation();
           setDragSource({ scope, id });
-          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.effectAllowed = manual ? "move" : "none";
           event.dataTransfer.setData("application/x-pilot-sidebar", "sidebar");
         },
         onDragOver: (event) => {
           const source = dragSource;
-          if (!source || source.scope !== scope || source.id === id) return;
+          if (!manual || !source || source.scope !== scope || source.id === id) return;
           event.preventDefault();
           event.stopPropagation();
           event.dataTransfer.dropEffect = "move";
@@ -195,7 +199,7 @@ export function SidebarChatList(): JSX.Element {
         },
         onDrop: (event) => {
           const source = dragSource;
-          if (!source || source.scope !== scope || source.id === id) return;
+          if (!manual || !source || source.scope !== scope || source.id === id) return;
           event.preventDefault();
           event.stopPropagation();
           move(source.id, id, dropPlacement(event));
@@ -292,13 +296,19 @@ export function SidebarChatList(): JSX.Element {
     order?: SidebarRowOrder,
   ): JSX.Element => {
     const { directory, hasChats, sessions: chats } = project;
+    const chatCount =
+      chats.length +
+      pinned.filter(
+        (item) => item.kind === "chat" && sidebarProjectDirectory(item.session) === directory,
+      ).length;
     const chatIds = chats.map((chat) => chat.id);
     return (
       <ProjectRow
         key={directory}
         directory={directory}
         parent={parents.get(directory)}
-        recent={project.recent}
+        displayName={preferences.projectNames[directory]}
+        chatCount={chatCount}
         current={!sessionId && projectDirectory === directory}
         expanded={hasChats && !collapsed.includes(directory)}
         hasChats={hasChats}
@@ -309,7 +319,31 @@ export function SidebarChatList(): JSX.Element {
         onNewChat={() => void useAgentStore.getState().newSession({ directory })}
         onResume={() => void useAgentStore.getState().selectProject({ directory })}
         onPin={() => pinProject(directory, isPinned)}
-        onRemoved={() => requestAnimationFrame(() => focusProjectOrOpenProject(directory))}
+        onRename={(name) => {
+          setPreferences((current) => {
+            const projectNames = { ...current.projectNames };
+            if (name) projectNames[directory] = name;
+            else delete projectNames[directory];
+            return { ...current, projectNames };
+          });
+        }}
+        onArchive={async () => {
+          await window.pi.sessionArchiveProject(directory);
+          requestAnimationFrame(() => {
+            if (document.activeElement === document.body) focusProjectOrOpenProject(directory);
+          });
+          showFeedback("项目聊天已归档");
+        }}
+        onRemove={async () => {
+          await window.pi.sessionRemoveRecentProject(directory);
+          setPreferences((current) => ({
+            ...current,
+            pinnedProjects: current.pinnedProjects.filter((item) => item !== directory),
+            removedProjects: [...new Set([...current.removedProjects, directory])],
+          }));
+          requestAnimationFrame(() => openProject.current?.focus({ preventScroll: true }));
+          showFeedback("已移除项目");
+        }}
       >
         {chats.length > 0 ? (
           chats.map((chat, index) =>

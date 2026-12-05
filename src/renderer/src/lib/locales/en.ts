@@ -499,6 +499,18 @@ export const EN_MESSAGES: Record<string, string> = {
   最近: "Recent",
   置顶项目: "Pin project",
   取消置顶项目: "Unpin project",
+  编辑项目名称: "Edit project name",
+  "留空以使用文件夹名称。": "Leave blank to use the folder name.",
+  "将归档「{0}」中的 {1} 个聊天。可在「已归档的聊天」中恢复。":
+    "Archive {1} chats in “{0}”? You can restore them from Archived chats.",
+  归档项目聊天: "Archive project chats",
+  项目聊天已归档: "Project chats archived",
+  "无法归档项目聊天。": "Could not archive project chats.",
+  移除项目: "Remove project",
+  "将从侧栏移除「{0}」。重新打开文件夹可恢复项目。":
+    "Remove “{0}” from the sidebar? Open the folder again to bring it back.",
+  已移除项目: "Project removed",
+  "无法移除项目。": "Could not remove the project.",
   置顶排序: "Sort pinned items",
   项目排序: "Sort projects",
   整理侧栏: "Organize sidebar",

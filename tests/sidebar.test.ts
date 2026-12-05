@@ -76,6 +76,8 @@ const sidebarDefaults: SidebarPreferences = {
   collapsedSections: [],
   showProjectChats: false,
   pinnedProjects: [],
+  removedProjects: [],
+  projectNames: {},
   sort: { pinned: "updated", projects: "updated", chats: "updated" },
   orders: {},
 };

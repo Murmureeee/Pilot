@@ -35,6 +35,8 @@ export interface SidebarPreferences {
   grouping: "project" | "list";
   showProjectChats: boolean;
   pinnedProjects: string[];
+  removedProjects: string[];
+  projectNames: Record<string, string>;
   sort: Record<"pinned" | "projects" | "chats", SidebarSort>;
   orders: Record<string, string[]>;
 }
@@ -263,7 +265,6 @@ export type SessionRowStatus =
   | "failed"
   | "interrupted"
   | "unread";
-export type ProjectRowAction = "open" | "remove";
 
 export interface ShortcutGroup {
   label: string;

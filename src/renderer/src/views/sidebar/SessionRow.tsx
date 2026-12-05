@@ -8,6 +8,7 @@ import {
   CopyIcon,
   GitForkIcon,
   LoaderCircleIcon,
+  MessageCircleIcon,
   PencilIcon,
   PinIcon,
   ScrollTextIcon,
@@ -155,10 +156,12 @@ export function SessionRow({
           <div
             {...order?.drag}
             data-sidebar-drop={order?.placement}
+            data-sidebar-dragging={order?.dragging || undefined}
             className={cn(
               SIDEBAR_ROW_CLASS,
               current && "bg-sidebar-accent",
               SIDEBAR_DROP_INDICATOR_CLASS,
+              "data-[sidebar-dragging]:opacity-50",
             )}
           >
             <button
@@ -168,6 +171,13 @@ export function SessionRow({
               data-session-id={session.id}
               aria-current={current ? "page" : undefined}
             >
+              {pinned && !nested && (
+                <MessageCircleIcon
+                  aria-hidden="true"
+                  data-sidebar-item-icon="chat"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+              )}
               {status && <SessionStatusMark status={status} />}
               <SessionTitle title={session.title} unread={session.unread} />
             </button>
@@ -199,7 +209,7 @@ export function SessionRow({
         <ContextMenuItem onClick={() => onPin(session)}>
           <PinIcon className="size-4" /> {t(pinned ? "取消置顶" : "置顶", locale)}
         </ContextMenuItem>
-        {order && (
+        {(order?.moveUp || order?.moveDown) && (
           <>
             <ContextMenuItem disabled={!order.moveUp} onClick={order.moveUp}>
               <ArrowUpIcon aria-hidden="true" /> {t("上移", locale)}

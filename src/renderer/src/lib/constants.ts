@@ -519,7 +519,7 @@ export const SIDEBAR_ROW_CLASS =
 export const SIDEBAR_ROW_TITLE_CLASS =
   "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset";
 export const SIDEBAR_ROW_ACTIONS_CLASS =
-  "mr-1 flex w-0 shrink-0 items-center gap-0.5 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-has-[:focus-visible]:w-auto group-has-[:focus-visible]:overflow-visible group-has-[[aria-expanded=true]]:w-auto group-has-[[aria-expanded=true]]:overflow-visible";
+  "mr-1 flex w-0 shrink-0 items-center gap-0.5 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-has-[:focus-visible]:w-auto group-has-[:focus-visible]:overflow-visible group-has-[[aria-haspopup=menu][aria-expanded=true]]:w-auto group-has-[[aria-haspopup=menu][aria-expanded=true]]:overflow-visible";
 export const RAIL_EXPAND_THRESHOLD = 80;
 
 export const REVIEW_TWO_COLUMN_WIDTH = 900;

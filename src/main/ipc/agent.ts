@@ -201,6 +201,7 @@ export function registerAgentRoutes({
   });
   handle(IPC.sessionPin, (_event, id, pinned) => host.pinSession(id, pinned));
   handle(IPC.sessionArchive, (_event, id, archived) => host.archiveSession(id, archived));
+  handle(IPC.sessionArchiveProject, (_event, directory) => host.archiveProjectChats(directory));
   handle(IPC.sessionUnread, (_event, id, unread) => host.unreadSession(id, unread));
   handle(IPC.sessionFork, (_event, id) => host.forkSession(id));
   handle(IPC.sessionBranchMessage, (_event, id, messageId, action) => {

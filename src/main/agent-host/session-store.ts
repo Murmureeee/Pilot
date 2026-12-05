@@ -733,6 +733,26 @@ export class SessionStore {
     return this.updateMeta(id, { archived });
   }
 
+  unarchivedProjectChatIds(directory: string): string[] {
+    return this.index.sessions
+      .filter(
+        (session) =>
+          !session.archived &&
+          !session.standalone &&
+          this.projectOf(session.workingDirectory) === directory,
+      )
+      .map(({ id }) => id);
+  }
+
+  archiveSessions(ids: ReadonlySet<string>): void {
+    this.writeIndex({
+      ...this.index,
+      sessions: this.index.sessions.map((session) =>
+        ids.has(session.id) ? { ...session, archived: true } : session,
+      ),
+    });
+  }
+
   /** 标记/清除未读（打开会话时由 host 清除） */
   setUnread(id: string, unread: boolean): SessionMeta | null {
     const meta = this.getMeta(id);

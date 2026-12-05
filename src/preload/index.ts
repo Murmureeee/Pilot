@@ -146,6 +146,7 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionPin, id, pinned) as Promise<SessionMeta[]>,
   sessionArchive: (id: string, archived: boolean) =>
     ipcRenderer.invoke(IPC.sessionArchive, id, archived),
+  sessionArchiveProject: (directory) => ipcRenderer.invoke(IPC.sessionArchiveProject, directory),
   sessionUnread: (id: string, unread: boolean) =>
     ipcRenderer.invoke(IPC.sessionUnread, id, unread) as Promise<SessionMeta[]>,
   sessionFork: (id: string) => ipcRenderer.invoke(IPC.sessionFork, id) as Promise<SessionMeta[]>,

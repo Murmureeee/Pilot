@@ -26,6 +26,8 @@ it("defaults to grouped chats and empty manual orders", () => {
     collapsedSections: [],
     showProjectChats: false,
     pinnedProjects: [],
+    removedProjects: [],
+    projectNames: {},
     sort: { pinned: "updated", projects: "updated", chats: "updated" },
     orders: {},
   });
@@ -37,6 +39,8 @@ it("persists the grouping, collapsed sections, pinned projects, and separate man
   preferences.collapsedSections = ["pinned", "recent"];
   preferences.showProjectChats = true;
   preferences.pinnedProjects = ["/repo"];
+  preferences.removedProjects = ["/old"];
+  preferences.projectNames = { "/repo": "Research" };
   preferences.sort.pinned = "manual";
   preferences.sort.chats = "manual";
   preferences.orders.pinned = ["project:/repo", "chat:a"];
@@ -55,6 +59,8 @@ it("restores usable sidebar preferences from invalid storage", () => {
     collapsedSections: ["recent"],
     showProjectChats: false,
     pinnedProjects: ["/repo"],
+    removedProjects: [],
+    projectNames: {},
     sort: { pinned: "updated", projects: "updated", chats: "manual" },
     orders: { recent: ["a"] },
   });

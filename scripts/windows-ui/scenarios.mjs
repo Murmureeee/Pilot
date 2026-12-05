@@ -1201,10 +1201,13 @@ export async function verifySidebarOrganization(page, window, project) {
   const { sessions } = await profile();
   const chat = sessions.find((session) => session.workingDirectory === project && !session.archived);
   assert.ok(chat, "The sidebar scene needs a saved project chat");
+  const projectName = basename(project);
   const selector = '[data-session-id="' + chat.id + '"]';
   const sidebar = page.getByRole("navigation", { name: "Chats", exact: true });
   const region = (name) => sidebar.getByRole("region", { name, exact: true });
   const projectRow = (scope) => scope.getByRole("region", { name: project, exact: true });
+  const projectTitle = (scope) => projectRow(scope).locator("[data-project-directory]");
+  const projectActions = (scope, name = projectName) => button(projectRow(scope), "Project actions for " + name);
   const menu = (name) => page.getByRole("menuitem", { name, exact: true });
   const option = (name) => page.getByRole("menuitemradio", { name, exact: true });
   const openRecentMenu = () => button(page, "Organize sidebar").press("Enter");
@@ -1289,7 +1292,26 @@ export async function verifySidebarOrganization(page, window, project) {
   await projectRow(region("Projects")).locator(selector).waitFor();
   await verifySection("Recent", "Organize sidebar", region("Recent").locator(selector));
 
-  await button(projectRow(region("Projects")), "Project actions for " + basename(project)).press("Enter");
+  const projects = region("Projects");
+  const rightClickProject = () => projectTitle(projects).click({ button: "right" });
+  const projectMenu = async () => {
+    const actions = page.getByRole("menuitem");
+    await menu("Pin project").waitFor();
+    const labels = [];
+    for (const action of await actions.all()) {
+      assert.equal(await action.locator('svg[aria-hidden="true"]').count(), 1);
+      labels.push((await action.innerText()).trim());
+    }
+    return labels;
+  };
+  await rightClickProject();
+  const contextActions = await projectMenu();
+  for (const label of ["Pin project", "Edit project name", "Open in file manager", "Archive project chats", "Remove project"])
+    assert.ok(contextActions.includes(label), "The project menu should include " + label);
+  await page.keyboard.press("Escape");
+  await menu("Pin project").waitFor({ state: "hidden" });
+  await projectActions(projects).press("Enter");
+  assert.deepEqual(await projectMenu(), contextActions);
   await menu("Pin project").press("Enter");
   await projectRow(region("Pinned")).locator(selector).waitFor();
   await projectRow(region("Projects")).waitFor({ state: "hidden" });
@@ -1314,22 +1336,46 @@ export async function verifySidebarOrganization(page, window, project) {
   const pinned = region("Pinned");
   await page.evaluate((id) => window.pi.sessionPin(id, true), chat.id);
   await pinned.locator(selector).waitFor();
+  const pinnedRows = () => pinned.locator("[data-sidebar-item-icon]").evaluateAll((icons) =>
+    icons.map((icon) => icon.getAttribute("data-sidebar-item-icon")),
+  );
+  const projectButton = projectTitle(pinned);
+  const projectDrag = projectButton.locator("..");
+  const chatDrag = pinned.locator(selector).locator("..");
+  const chatIcon = pinned.locator(selector).locator('svg[data-sidebar-item-icon="chat"]');
+  const projectIcon = projectButton.locator('svg[data-sidebar-item-icon="project"]');
+  await chatIcon.waitFor();
+  await projectIcon.waitFor();
+  assert.notEqual(await chatIcon.innerHTML(), await projectIcon.innerHTML());
+  assert.equal(await chatDrag.getAttribute("draggable"), "true");
+  assert.equal(await projectDrag.getAttribute("draggable"), "true");
+  let order = await pinnedRows();
+  assert.deepEqual([...order].sort(), ["chat", "project"]);
+  await chatDrag.evaluate((row) => {
+    row.addEventListener("dragstart", () => { row.dataset.testDragStarted = "true"; }, { once: true });
+    const observer = new MutationObserver(() => {
+      if (row.dataset.sidebarDragging !== "true") return;
+      row.dataset.testDragFeedback = "true";
+      observer.disconnect();
+    });
+    observer.observe(row, { attributes: true, attributeFilter: ["data-sidebar-dragging"] });
+  });
+  const automaticTarget = await projectDrag.boundingBox();
+  assert.ok(automaticTarget);
+  await chatDrag.dragTo(projectDrag, {
+    targetPosition: { x: 18, y: order[0] === "chat" ? automaticTarget.height - 3 : 3 },
+  });
+  assert.equal(await chatDrag.getAttribute("data-test-drag-started"), "true");
+  assert.equal(await chatDrag.getAttribute("data-test-drag-feedback"), "true");
+  assert.deepEqual(await pinnedRows(), order);
+
   await button(pinned, "Sort pinned items").press("Enter");
   await option("Manual order").press("Enter");
-  const projectButton = projectRow(pinned).locator("[data-project-directory]");
-  const pinnedRows = () => pinned.locator('[draggable="true"]').evaluateAll((rows) =>
-    rows.map((row) => row.querySelector("[data-project-directory]") ? "project" : "chat"),
-  );
-  const chatDrag = pinned.locator(selector).locator("..");
-  assert.equal(await chatDrag.getAttribute("draggable"), "true");
-  let order = await pinnedRows();
-  assert.equal(order.length, 2);
-  await button(projectRow(pinned), "Project actions for " + basename(project)).press("Enter");
+  await projectActions(pinned).press("Enter");
   await menu(order[0] === "project" ? "Move down" : "Move up").press("Enter");
   await menu("Unpin project").waitFor({ state: "hidden" });
   assert.deepEqual(await pinnedRows(), order.reverse());
 
-  const projectDrag = projectButton.locator("..");
   const target = await chatDrag.boundingBox();
   assert.ok(target);
   order = await pinnedRows();
@@ -1340,6 +1386,8 @@ export async function verifySidebarOrganization(page, window, project) {
   await page.reload();
   await projectButton.waitFor();
   assert.deepEqual(await pinnedRows(), order);
+  await button(pinned, "Sort pinned items").press("Enter");
+  await option("Last updated").press("Enter");
   await page.evaluate((id) => window.pi.sessionPin(id, false), chat.id);
   await projectRow(pinned).locator(selector).waitFor();
 
@@ -1362,9 +1410,81 @@ export async function verifySidebarOrganization(page, window, project) {
   await openRecentMenu();
   await openSubmenu("Organize sidebar");
   await option("By project").press("Enter");
-  await button(projectRow(region("Pinned")), "Project actions for " + basename(project)).press("Enter");
+  await projectActions(pinned).press("Enter");
   await menu("Unpin project").press("Enter");
-  await projectRow(region("Projects")).locator(selector).click();
+  await projectRow(projects).locator(selector).click();
+
+  const renamedProject = "Renamed sidebar fixture";
+  const renameDialog = page.getByRole("dialog", { name: "Edit project name", exact: true });
+  const name = renameDialog.getByRole("textbox", { name: "Name", exact: true });
+  await rightClickProject();
+  await menu("Edit project name").click();
+  await name.and(page.locator(":focus")).waitFor();
+  await name.fill(renamedProject);
+  await button(renameDialog, "Save").click();
+  await renameDialog.waitFor({ state: "hidden" });
+  await projectTitle(projects).getByText(renamedProject, { exact: true }).waitFor();
+  await page.reload();
+  await projectTitle(projects).getByText(renamedProject, { exact: true }).waitFor();
+  await projectActions(projects, renamedProject).press("Enter");
+  await menu("Edit project name").press("Enter");
+  await name.fill("");
+  await button(renameDialog, "Save").click();
+  await renameDialog.waitFor({ state: "hidden" });
+  await projectTitle(projects).getByText(projectName, { exact: true }).waitFor();
+
+  const beforeArchive = (await profile()).sessions.filter(
+    (session) => !session.standalone && !session.archived &&
+      (session.worktree?.projectDirectory ?? session.workingDirectory) === project,
+  );
+  const archive = "Archive project chats";
+  const archiveDialog = page.getByRole("dialog", { name: archive, exact: true });
+  const openArchiveDialog = async () => {
+    await projectActions(projects).press("Enter");
+    await menu(archive).press("Enter");
+    await button(archiveDialog, "Cancel").and(page.locator(":focus")).waitFor();
+  };
+  await openArchiveDialog();
+  await page.keyboard.press("Escape");
+  await archiveDialog.waitFor({ state: "hidden" });
+  await projectActions(projects).and(page.locator(":focus")).waitFor();
+  assert.ok((await profile()).sessions.some(({ id, archived }) => id === chat.id && !archived));
+  await openArchiveDialog();
+  await button(archiveDialog, archive).click();
+  await archiveDialog.waitFor({ state: "hidden" });
+  await region("Recent").locator(selector).waitFor({ state: "hidden" });
+  const archivedSessions = (await profile()).sessions;
+  for (const { id } of beforeArchive) assert.equal(archivedSessions.find((session) => session.id === id)?.archived, true);
+  await page.evaluate(async (ids) => {
+    for (const id of ids) await window.pi.sessionArchive(id, false);
+  }, beforeArchive.map(({ id }) => id));
+  await projectRow(projects).locator(selector).waitFor();
+
+  const remove = "Remove project";
+  const removeDialog = page.getByRole("dialog", { name: remove, exact: true });
+  const openRemoveDialog = async () => {
+    await rightClickProject();
+    await menu(remove).click();
+    await button(removeDialog, "Cancel").and(page.locator(":focus")).waitFor();
+  };
+  await openRemoveDialog();
+  await button(removeDialog, "Cancel").click();
+  await removeDialog.waitFor({ state: "hidden" });
+  await projectRow(projects).locator(selector).waitFor();
+  await openRemoveDialog();
+  await button(removeDialog, remove).click();
+  await removeDialog.waitFor({ state: "hidden" });
+  await projectRow(projects).waitFor({ state: "hidden" });
+  await button(page, "Open project…").and(page.locator(":focus")).waitFor();
+  await page.reload();
+  await region("Recent").locator(selector).click();
+  await projectRow(projects).waitFor({ state: "hidden" });
+  const savedChat = (await profile()).sessions.find(({ id }) => id === chat.id);
+  assert.equal(savedChat?.workingDirectory, project);
+  assert.equal((await profile()).sessionId, chat.id);
+  assert.ok(existsSync(project));
+  await page.evaluate((directory) => window.pi.sessionUseRecentProject(directory), project);
+  await projectRow(projects).locator(selector).click();
   await toggleProjectChats();
   await region("Recent").waitFor({ state: "hidden" });
   await button(page, "Organize sidebar").waitFor();
@@ -2852,8 +2972,10 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   await sidebar.locator(row).waitFor();
   const projectRow = page.getByRole("region", { name: project, exact: true });
   await button(projectRow, "Project actions for " + basename(project)).press("Enter");
-  await page.getByRole("menuitem", { name: /^Remove from recent projects/ }).press("Enter");
-  await expectFeedback(page, "Removed from recent projects");
+  const remove = "Remove project";
+  await page.getByRole("menuitem", { name: remove, exact: true }).press("Enter");
+  await button(page.getByRole("dialog", { name: remove, exact: true }), remove).click();
+  await expectFeedback(page, "Project removed");
   const snapshot = await page.evaluate(() => window.pi.getSnapshot());
   assert.ok(!snapshot.recentProjects.includes(project));
   assert.ok(snapshot.sessions.some(({ id }) => id === sessionId));

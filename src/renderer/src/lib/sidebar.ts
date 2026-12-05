@@ -75,12 +75,14 @@ export function buildSidebarLists(
   const projectSessions = Map.groupBy(active, sidebarProjectDirectory);
   const recentProjects = new Set(recentDirectories);
   const pinnedDirectories = new Set(preferences.pinnedProjects);
+  const removedDirectories = new Set(preferences.removedProjects);
   const directories = new Set([...pinnedDirectories, ...recentProjects, ...projectSessions.keys()]);
 
   const projects: SidebarProject[] = [];
   const pinned: SidebarPinnedItem[] = [];
   for (const directory of directories) {
-    if (directory === null) continue;
+    if (directory === null || (removedDirectories.has(directory) && !recentProjects.has(directory)))
+      continue;
     const directoryChats = projectSessions.get(directory) ?? [];
     const projectChats = directoryChats.filter((session) => !session.pinned);
     const project: SidebarProject = {

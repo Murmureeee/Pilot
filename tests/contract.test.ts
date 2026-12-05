@@ -187,6 +187,7 @@ describe("IPC contract", () => {
     expect(IPC.appSetTitlebarTheme).toBe("app:set-titlebar-theme");
     expect(IPC.sessionPin).toBe("session:pin");
     expect(IPC.sessionArchive).toBe("session:archive");
+    expect(IPC.sessionArchiveProject).toBe("session:archive-project");
     expect(IPC.sessionUnread).toBe("session:unread");
     expect(IPC.sessionFork).toBe("session:fork");
     expect(IPC.sessionBranchMessage).toBe("session:branch-message");

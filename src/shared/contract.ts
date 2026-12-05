@@ -89,6 +89,7 @@ export const IPC = {
   sessionDelete: "session:delete",
   sessionPin: "session:pin",
   sessionArchive: "session:archive",
+  sessionArchiveProject: "session:archive-project",
   sessionUnread: "session:unread",
   sessionFork: "session:fork",
   sessionBranchMessage: "session:branch-message",

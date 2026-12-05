@@ -1,5 +1,16 @@
 // @env browser
-import { ArchiveIcon, EyeIcon, ListIcon, Settings2Icon, SquarePenIcon } from "lucide-react";
+import {
+  ArchiveIcon,
+  ArrowDownUpIcon,
+  CalendarDaysIcon,
+  EyeIcon,
+  FolderIcon,
+  GripVerticalIcon,
+  ListIcon,
+  MessageCircleIcon,
+  Settings2Icon,
+  SquarePenIcon,
+} from "lucide-react";
 import type { JSX, Ref } from "react";
 
 import {
@@ -32,8 +43,14 @@ function SortOptions({
       value={value}
       onValueChange={(next) => onChange(next === "manual" ? "manual" : "updated")}
     >
-      <DropdownMenuRadioItem value="updated">{t("最近更新", locale)}</DropdownMenuRadioItem>
-      <DropdownMenuRadioItem value="manual">{t("手动排序", locale)}</DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="updated">
+        <CalendarDaysIcon aria-hidden="true" />
+        {t("最近更新", locale)}
+      </DropdownMenuRadioItem>
+      <DropdownMenuRadioItem value="manual">
+        <GripVerticalIcon aria-hidden="true" />
+        {t("手动排序", locale)}
+      </DropdownMenuRadioItem>
     </DropdownMenuRadioGroup>
   );
 }
@@ -103,14 +120,21 @@ export function SidebarRecentOptions({
                 onValueChange={(value) => onGroupingChange(value === "list" ? "list" : "project")}
               >
                 <DropdownMenuRadioItem value="project">
+                  <FolderIcon aria-hidden="true" />
                   {t("分项目显示", locale)}
                 </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="list">{t("合并显示", locale)}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="list">
+                  <ListIcon aria-hidden="true" />
+                  {t("合并显示", locale)}
+                </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>{t("排序方式", locale)}</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>
+              <ArrowDownUpIcon aria-hidden="true" />
+              {t("排序方式", locale)}
+            </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <SortOptions value={preferences.sort.chats} onChange={onSortChange} />
             </DropdownMenuSubContent>
@@ -127,6 +151,7 @@ export function SidebarRecentOptions({
                   disabled={preferences.grouping === "list"}
                   onCheckedChange={(checked) => onShowProjectChatsChange(checked === true)}
                 >
+                  <MessageCircleIcon aria-hidden="true" />
                   {t("项目聊天", locale)}
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuItem onClick={onOpenArchived}>

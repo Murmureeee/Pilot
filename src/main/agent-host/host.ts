@@ -1068,6 +1068,24 @@ export class AgentHost {
     return this.getSnapshot();
   }
 
+  archiveProjectChats(directory: string): Snapshot {
+    const { store } = this.deps;
+    if (!store.hasProject(directory)) throw new Error("找不到该项目。");
+    const ids = store.unarchivedProjectChatIds(directory);
+    if (ids.some((id) => this.runs.has(id)))
+      throw new Error("项目中有聊天正在运行。请等待运行结束或手动停止后，再归档项目聊天。");
+    if (!ids.length) return this.getSnapshot();
+
+    const archived = new Set(ids);
+    store.archiveSessions(archived);
+    if (this.sessionId && archived.has(this.sessionId)) {
+      this.switchSession(null, this.projectDraft(directory));
+      return this.publishSnapshot("reset");
+    }
+    this.sendSessions();
+    return this.getSnapshot();
+  }
+
   /** 标记/清除未读 */
   unreadSession(id: string, unread: boolean): SessionMeta[] {
     this.deps.store.setUnread(id, unread);

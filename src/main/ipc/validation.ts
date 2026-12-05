@@ -39,6 +39,7 @@ import type { IpcChannel } from "./types";
 const none = z.tuple([]);
 const id = z.string().min(1);
 const nonBlank = z.string().refine((value) => value.trim().length > 0);
+const projectDirectory = nonBlank.refine((value) => !value.includes("\0"));
 const marketplaceText = (max: number): z.ZodType<string> =>
   z
     .string()
@@ -287,7 +288,7 @@ const inputs = {
   [IPC.sessionNew]: z.tuple([
     z
       .union([
-        z.strictObject({ directory: nonBlank.refine((value) => !value.includes("\0")) }),
+        z.strictObject({ directory: projectDirectory }),
         z.strictObject({ standalone: z.literal(true) }),
       ])
       .optional(),
@@ -319,7 +320,7 @@ const inputs = {
     z.uuid().optional(),
     z.literal("wsl").optional(),
   ]),
-  [IPC.sessionOpenDroppedProject]: z.tuple([nonBlank.refine((value) => !value.includes("\0"))]),
+  [IPC.sessionOpenDroppedProject]: z.tuple([projectDirectory]),
   [IPC.sessionUseRecentProject]: z.tuple([nonBlank, z.uuid().optional()]),
   [IPC.sessionOpenProjectFolder]: z.tuple([nonBlank]),
   [IPC.sessionRemoveRecentProject]: z.tuple([nonBlank]),
@@ -387,6 +388,7 @@ const inputs = {
   [IPC.sessionDelete]: session,
   [IPC.sessionPin]: sessionFlag,
   [IPC.sessionArchive]: sessionFlag,
+  [IPC.sessionArchiveProject]: z.tuple([projectDirectory]),
   [IPC.sessionUnread]: sessionFlag,
   [IPC.sessionFork]: session,
   [IPC.sessionBranchMessage]: z.tuple([

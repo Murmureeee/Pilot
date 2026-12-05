@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="sidebar-project-actions-delivery"></a>
+
+- **项目菜单与侧栏拖拽。** 项目右键和「更多」复用 Radix 菜单及 Pilot 对话框。置顶的项目和聊天补上类型图标，整理和排序菜单补齐操作图标。沿用 Chromium 原生拖拽，最近更新模式有拖动反馈，手动模式支持同列表改序。Windows 导航专项在 1100 × 750、暗色英文下复核两种拖动、右键及更多菜单、Esc 取消、改名重载、批量归档与恢复，以及移除后从最近继续原聊天和重新打开项目。导航回归覆盖简中、英文、亮暗主题、1100 × 750、720 × 480 和窄窗 150% 缩放。操作反馈专项通过，八步验证通过，783 项 Vitest 通过、3 项按环境跳过，测试进程和临时配置已清理。[侧栏规格](./spec/sidebar-chat-organization.md) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 - **侧栏分区折叠。** 置顶、项目和最近复用 Collapsible、Button、IconButton 与 DropdownMenu。Windows 导航专项在 1100 × 750 暗色英文核对悬停与焦点显示、标题行点击、收起箭头常驻、Tab、空格、Enter、重载保留折叠状态，以及空分区隐藏后的无项目新聊天入口。导航回归覆盖亮暗主题、简中和英文、1100 × 750 与 720 × 480，以及窄窗 150% 缩放下的焦点返回。八步验证通过，780 项 Vitest 通过、3 项按环境跳过，测试进程及临时配置已清理。[分区设计](./DESIGN.md#24-侧栏) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
 
 <a name="sidebar-chat-organization-delivery"></a>
