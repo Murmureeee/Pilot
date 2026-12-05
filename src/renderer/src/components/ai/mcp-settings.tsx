@@ -37,6 +37,7 @@ import {
 } from "@renderer/components/ui/select";
 import { Switch } from "@renderer/components/ui/switch";
 import { Textarea } from "@renderer/components/ui/textarea";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { installedMarketplaceMcp } from "@renderer/lib/marketplace";
 import { McpRegistryDiscovery } from "@renderer/views/settings/McpRegistryDiscovery";
@@ -111,7 +112,6 @@ export function McpSettings({
   const [error, setError] = useState<string | null>(null);
   const [remove, setRemove] = useState<McpServerInfo | null>(null);
   const [registry, setRegistry] = useState<RegistryDraft>();
-  const [registrySaved, setRegistrySaved] = useState<string>();
   const registryTrigger = useRef<HTMLButtonElement>(null);
   const registryChoice = useRef<HTMLButtonElement>(null);
   const lastRegistryChoice = useRef<string>(undefined);
@@ -164,13 +164,17 @@ export function McpSettings({
     if (hasFocusRow) managementRow.current?.focus();
   }, [focusId, hasFocusRow]);
 
-  const run = async (operation: () => Promise<McpServerInfo[]>): Promise<void> => {
+  const run = async (
+    operation: () => Promise<McpServerInfo[]>,
+    failureTitle?: string,
+  ): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
       setServers(await operation());
     } catch (err) {
-      setError(errorText(err));
+      if (failureTitle) showFeedbackError(failureTitle, err);
+      else setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -210,7 +214,6 @@ export function McpSettings({
     const { transport, values } = connection;
     const defaults = values.length ? JSON.stringify(Object.fromEntries(values), null, 2) : "";
     setError(null);
-    setRegistrySaved(undefined);
     setRegistry({ entry, source, connection });
     setArgs(transport.type === "stdio" ? transport.args.join("\n") : "");
     setEnv(transport.type === "stdio" ? defaults : "");
@@ -316,13 +319,13 @@ export function McpSettings({
             : null,
       });
       if (registry) {
-        setRegistrySaved(input.id);
         setMarketplaceServers(saved);
       }
       setDraft(null);
       setRegistry(undefined);
       setEnv("");
       setHeaders("");
+      showFeedback(registry ? "已保存 MCP 配置。可返回服务列表启用。" : "已保存");
       return saved;
     });
   };
@@ -340,7 +343,6 @@ export function McpSettings({
       {marketplace ? (
         <McpRegistryDiscovery
           locale={locale}
-          saved={registrySaved}
           installed={marketplaceServers}
           onManage={onManage}
           onSelect={previewRegistryEntry}
@@ -454,7 +456,10 @@ export function McpSettings({
                             checked={server.enabled}
                             disabled={busy}
                             onCheckedChange={(enabled) =>
-                              void run(() => window.pi.mcpSave({ ...asInput(server), enabled }))
+                              void run(
+                                () => window.pi.mcpSave({ ...asInput(server), enabled }),
+                                "操作失败，请重试。",
+                              )
                             }
                           />
                           <DropdownMenu>
@@ -474,7 +479,10 @@ export function McpSettings({
                                 {server.enabled && (
                                   <DropdownMenuItem
                                     onClick={() =>
-                                      void run(() => window.pi.mcpReconnect(server.id))
+                                      void run(
+                                        () => window.pi.mcpReconnect(server.id),
+                                        "操作失败，请重试。",
+                                      )
                                     }
                                   >
                                     {t("重新连接", locale)}
@@ -834,7 +842,12 @@ export function McpSettings({
             <Button
               variant="destructive"
               onClick={() => {
-                if (remove) void run(() => window.pi.mcpRemove(remove.id));
+                if (remove)
+                  void run(async () => {
+                    const next = await window.pi.mcpRemove(remove.id);
+                    showFeedback("已删除 MCP 服务。");
+                    return next;
+                  }, "无法删除 MCP 服务。");
                 setRemove(null);
               }}
             >

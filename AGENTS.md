@@ -47,6 +47,7 @@ PR 和 `main` 的自动检查在两台 Windows runner 上并行运行 `pnpm veri
 | --- | --- |
 | 市场与项目扩展 | `--marketplace`、`--project-extensions` |
 | 设置、供应商与定时任务 | `--settings-workbench` |
+| 聊天反馈、诊断与备份导出 | `--operation-feedback` |
 | 输入坞、计划模式、项目信任 | `--composer-workbench`、`--composer-suggestions` |
 | 审查布局与导航 | `--navigation-workbench` |
 | 验证、变更、终端和页面预览 | `--review-workbench`、`--review-resources` |

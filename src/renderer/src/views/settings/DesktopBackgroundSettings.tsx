@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { Switch } from "@renderer/components/ui/switch";
+import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import {
   GLOBAL_COMPOSER_SHORTCUT_LABEL,
@@ -16,11 +17,11 @@ export function DesktopBackgroundSettings(): JSX.Element {
   const locale = useLocale();
   const [prefs, setPrefs] = useState<DesktopBackgroundState>();
   const [saving, setSaving] = useState<DesktopBackgroundSetting>();
-  const [error, setError] = useState<{ setting?: DesktopBackgroundSetting; message: string }>();
+  const [readError, setReadError] = useState(false);
 
   const read = useCallback((): void => {
     void window.pi.settingsDesktopBackground().then(setPrefs, () => {
-      setError({ message: "无法读取后台运行设置。请重试。" });
+      setReadError(true);
     });
   }, []);
 
@@ -29,11 +30,10 @@ export function DesktopBackgroundSettings(): JSX.Element {
   const save = async (setting: DesktopBackgroundSetting, enabled: boolean): Promise<void> => {
     if (saving) return;
     setSaving(setting);
-    setError(undefined);
     try {
       setPrefs(await window.pi.settingsSetDesktopBackground(setting, enabled));
     } catch (cause) {
-      setError({ setting, message: cause instanceof Error ? cause.message : String(cause) });
+      showFeedbackError("操作失败，请重试。", cause);
     } finally {
       setSaving(undefined);
     }
@@ -69,7 +69,6 @@ export function DesktopBackgroundSettings(): JSX.Element {
     >
       <div className="settings-list">
         {items.map(({ key, label, description, inactive }) => {
-          const message = error?.setting === key ? error.message : inactive;
           return (
             <div key={key}>
               <SettingsItem
@@ -83,34 +82,34 @@ export function DesktopBackgroundSettings(): JSX.Element {
                   checked={prefs?.[key] ?? false}
                   aria-disabled={!prefs || saving !== undefined}
                   aria-busy={saving === key || undefined}
-                  aria-describedby={message ? "settings-" + key + "-error" : undefined}
+                  aria-describedby={inactive ? "settings-" + key + "-error" : undefined}
                   onCheckedChange={(enabled) => {
                     if (prefs && !saving) void save(key, enabled);
                   }}
                 />
               </SettingsItem>
-              {message && (
+              {inactive && (
                 <p
                   id={"settings-" + key + "-error"}
                   role="alert"
                   className="pb-3 text-sm text-destructive"
                 >
-                  {localizeError(message, locale)}
+                  {localizeError(inactive, locale)}
                 </p>
               )}
             </div>
           );
         })}
       </div>
-      {error && !error.setting && (
+      {readError && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <p role="alert" className="text-destructive">
-            {t(error.message, locale)}
+            {t("无法读取后台运行设置。请重试。", locale)}
           </p>
           <Button
             variant="outline"
             onClick={() => {
-              setError(undefined);
+              setReadError(false);
               read();
             }}
           >

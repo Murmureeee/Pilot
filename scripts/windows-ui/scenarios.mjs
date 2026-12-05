@@ -87,6 +87,17 @@ function editor(page) {
   return page.locator("[data-composer-editor]");
 }
 
+function feedback(page) {
+  return page.locator("[data-feedback-bar] [data-sonner-toast][data-visible=true][data-removed=false]");
+}
+
+async function expectFeedback(page, title, type = "success") {
+  const notice = feedback(page).filter({ has: page.getByText(title, { exact: typeof title === "string" }) });
+  await notice.and(page.locator('[data-type="' + type + '"]')).waitFor();
+  assert.equal(await feedback(page).count(), 1, "Only one feedback notice should be visible");
+  return notice;
+}
+
 async function resize(page, window, { width, height }, zoom = 1) {
   await window.evaluate(
     (win, size) => {
@@ -336,12 +347,13 @@ export async function verifySettings(page) {
   await page.keyboard.press("Escape");
   await levels.and(page.locator(":focus")).waitFor();
   await button(thinking, "保存").press("Enter");
-  await button(thinking, "已保存").and(page.locator(":focus")).waitFor();
+  await expectFeedback(page, "已保存");
+  await button(thinking, "保存").and(page.locator(":focus")).waitFor();
   assert.ok(!(await page.evaluate(() => window.pi.settingsGet())).thinkingLevels.includes("max"));
   await levels.press("Enter");
   await page.getByRole("menuitem", { name: "恢复默认", exact: true }).press("Enter");
   await button(thinking, "保存").press("Enter");
-  await button(thinking, "已保存").waitFor();
+  await expectFeedback(page, "已保存");
   assert.ok((await page.evaluate(() => window.pi.settingsGet())).thinkingLevels.includes("max"));
   await search.fill("自定义指令");
   await search.press("Enter");
@@ -570,14 +582,16 @@ export async function verifyDiagnostics(page, window, app, profile, scratch) {
   await choose(null);
   await save.click();
   await save.waitFor();
-  assert.equal(await page.getByText("已导出脱敏诊断。", { exact: true }).count(), 0);
+  assert.equal(await feedback(page).count(), 0);
   assert.ok(!existsSync(target));
   await choose(join(profile, "logs"));
   await save.click();
-  await page.getByRole("alert").getByText(/无法导出诊断/).waitFor();
+  const failed = await expectFeedback(page, /无法导出诊断/, "error");
+  const reason = await failed.locator("[data-description]").innerText();
+  assert.match(reason, /logs/i);
   await choose(target);
   await save.click();
-  await page.getByText("已导出脱敏诊断。", { exact: true }).waitFor();
+  await expectFeedback(page, "已导出脱敏诊断。");
   const json = readFileSync(target, "utf8");
   assert.ok(!json.includes(diagnosticSecret));
   assert.ok(!json.includes(profile));
@@ -783,10 +797,11 @@ export async function verifyBackupExport(page, app, { source, archive, plugin })
   await chooseBackup(app, "save", null);
   await button(page, "导出备份").click();
   await button(page, "导出备份").waitFor();
+  assert.equal(await feedback(page).count(), 0);
   assert.ok(!existsSync(archive));
   await chooseBackup(app, "save", archive);
   await button(page, "导出备份").click();
-  await page.getByText("已导出数据备份。", { exact: true }).waitFor();
+  await expectFeedback(page, "已导出数据备份。");
   assert.equal(readFileSync(archive).subarray(0, 2).toString("hex"), "1f8b");
 }
 
@@ -1972,7 +1987,7 @@ async function chooseCommandShell(page, shell) {
     await page.getByRole("option", { name: shell, exact: true }).click();
     const save = button(environment, "Save");
     await save.click();
-    await environment.getByText("Saved", { exact: true }).waitFor();
+    await expectFeedback(page, "Saved");
   }
   await page.keyboard.press("Control+l");
   await page.waitForFunction(() => document.activeElement?.matches("[data-composer-editor]"));
@@ -2012,7 +2027,8 @@ export async function verifyInteractiveTerminal(page, window, app, project) {
   await waitForTerminalOutput(page, powershell, /PILOT-INT[\s\S]*PS .*>/);
   await button(page.locator("[data-terminal-panel]"), "More actions").press("Enter");
   await page.getByRole("menuitem", { name: "Copy output", exact: true }).press("Enter");
-  await page.getByText("Output copied", { exact: true }).waitFor();
+  await expectFeedback(page, "Output copied");
+  await page.locator('[data-slot="dropdown-menu-content"]').waitFor({ state: "detached" });
   const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
   assert.match(copied, new RegExp("PS-DIR=" + basename(project)));
 
@@ -2467,28 +2483,153 @@ export async function verifySearchAndExport(page, app, model, project) {
   await find.press("Escape");
 
   const destination = join(project, "exported-chat.md");
-  const exportItem = async (cancel) => {
-    await app.evaluate(({ dialog }, options) => {
-      const original = dialog.showSaveDialog;
-      dialog.showSaveDialog = async (_window, config) => {
-        dialog.showSaveDialog = original;
-        if (config.title !== "Export Markdown" || !config.defaultPath.endsWith(".md"))
-          throw new Error("Expected a Markdown save dialog");
-        return { canceled: options.cancel, filePath: options.cancel ? "" : options.path };
-      };
-    }, { path: destination, cancel });
-    await button(page.locator("main"), "More actions").click();
-    await page.getByRole("menuitem", { name: "Export Markdown…", exact: true }).click();
-  };
-  await exportItem(true);
-  assert.ok(!existsSync(destination));
-  await exportItem(false);
-  await page.getByText("Chat exported", { exact: true }).waitFor();
-  await page.getByRole("menuitem", { name: "Export Markdown…", exact: true }).waitFor({ state: "hidden" });
-  await button(page.locator("main"), "More actions").focus();
+  await verifyChatMarkdownExport(page, app, destination);
   const markdown = readFileSync(destination, "utf8");
   for (const value of ["# Desktop stream scene", "## User", "## Assistant", "**Search fixture**", shellSearch, approvedFile])
     assert.ok(markdown.includes(value), "Markdown must include " + value);
+}
+
+async function verifyChatMarkdownExport(page, app, destination) {
+  const trigger = button(page.locator("main"), "More actions");
+  const exportItem = page.getByRole("menuitem", { name: "Export Markdown…", exact: true });
+  const chooseDestination = (filePath) => app.evaluate(({ dialog }, filePath) => {
+    const original = dialog.showSaveDialog;
+    dialog.showSaveDialog = async (_window, config) => {
+      dialog.showSaveDialog = original;
+      if (config.title !== "Export Markdown" || !config.defaultPath.endsWith(".md"))
+        throw new Error("Expected a Markdown save dialog");
+      return filePath ? { canceled: false, filePath } : { canceled: true };
+    };
+  }, filePath);
+  await chooseDestination(null);
+  await trigger.press("Enter");
+  await exportItem.press("Enter");
+  await trigger.press("Enter");
+  await exportItem.waitFor();
+  assert.equal(await feedback(page).count(), 0);
+  assert.ok(!existsSync(destination));
+  await chooseDestination(destination);
+  await exportItem.press("Enter");
+  await expectFeedback(page, "Chat exported");
+  await exportItem.waitFor({ state: "hidden" });
+  await trigger.focus();
+}
+
+export async function verifyOperationFeedback(page, window, app, model, project) {
+  const replyText = "A reply to verify operation feedback.";
+  const codeText = "const feedbackFixture = true;";
+  const question = "Operation feedback fixture";
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await waitForProjectDraft(page, project);
+  await resize(page, window, wide);
+  await selectAppearance(page, locales[1], locales[1], "light");
+  await send(page, question);
+  const reply = await model.nextCompletion();
+  reply.write({ content: [replyText, "", "```js", codeText, "```"].join("\n") });
+  reply.finish();
+  await page.getByText(replyText, { exact: true }).waitFor();
+  await button(page, "Send").waitFor();
+  const { sessionId } = await page.evaluate(() => window.pi.getSnapshot());
+  assert.ok(sessionId);
+
+  const header = page.locator("main header").first();
+  const assertChatPlacement = async (notice) => {
+    await assertFits(notice);
+    const banner = await notice.boundingBox();
+    const topbar = await header.boundingBox();
+    assert.ok(banner && topbar);
+    assert.ok(Math.abs(banner.x - topbar.x) <= 1);
+    assert.ok(Math.abs(banner.width - topbar.width) <= 1);
+    assert.ok(Math.abs(banner.y - topbar.y - topbar.height) <= 1);
+  };
+  const noticeStyle = (notice) => notice.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const icon = element.querySelector("[data-icon] svg");
+    const title = element.querySelector("[data-title]");
+    if (!icon || !title) throw new Error("Feedback needs an icon and title");
+    return [style.backgroundColor, style.borderBottomColor, getComputedStyle(icon).color,
+      getComputedStyle(title).color, getComputedStyle(title).fontWeight];
+  });
+  const closeWithKeyboard = async (notice) => {
+    await page.keyboard.press("Alt+t");
+    await page.locator("[data-sonner-toaster]:focus").waitFor();
+    const close = button(notice, "Dismiss feedback").and(page.locator(":focus"));
+    await page.keyboard.press("Tab");
+    if (!(await close.count())) await page.keyboard.press("Tab");
+    await close.waitFor();
+    await page.keyboard.press("Enter");
+    await feedback(page).waitFor({ state: "hidden" });
+  };
+
+  await verifyChatMarkdownExport(page, app, join(project, "operation-feedback.md"));
+  const exported = await expectFeedback(page, "Chat exported");
+  await assertChatPlacement(exported);
+  const lightStyle = await noticeStyle(exported);
+  await closeWithKeyboard(exported);
+  await button(header, "More actions").and(page.locator(":focus")).waitFor();
+
+  const row = page.locator('[data-session-id="' + sessionId + '"]');
+  const copyTranscript = async () => {
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Copy transcript", exact: true }).click();
+  };
+  await copyTranscript();
+  await page.mouse.move(0, 0);
+  const started = performance.now();
+  const copied = await expectFeedback(page, "Chat transcript copied");
+  assert.deepEqual(await noticeStyle(copied), lightStyle);
+  const clipboard = await app.evaluate(({ clipboard }) => clipboard.readText());
+  assert.ok(clipboard.includes(question) && clipboard.includes(replyText));
+  await feedback(page).waitFor({ state: "hidden", timeout: 6_000 });
+  assert.ok(performance.now() - started >= 3_500, "The feedback should last about four seconds");
+
+  const copyCode = page.locator('[data-streamdown="code-block-copy-button"]');
+  await copyCode.press("Enter");
+  const codeCopied = await expectFeedback(page, "Copied");
+  assert.deepEqual(await noticeStyle(codeCopied), lightStyle);
+  assert.equal((await app.evaluate(({ clipboard }) => clipboard.readText())).trim(), codeText);
+  await button(codeCopied, "Dismiss feedback").click();
+
+  await resize(page, window, narrow);
+  await selectAppearance(page, locales[1], locales[1], "dark");
+  const toggleSidebar = page.locator("#sidebar-toggle");
+  await toggleSidebar.press("Enter");
+  await copyTranscript();
+  const darkNotice = await expectFeedback(page, "Chat transcript copied");
+  await assertFits(darkNotice);
+  assert.equal(await page.locator(".workbench-sidebar-slot").locator(darkNotice).count(), 1);
+  const darkStyle = await noticeStyle(darkNotice);
+  assert.notEqual(darkStyle[0], lightStyle[0], "The feedback background follows the theme");
+  await copyTranscript();
+  await expectFeedback(page, "Chat transcript copied");
+  await toggleSidebar.press("Enter");
+  await assertChatPlacement(darkNotice);
+  await button(header, "More actions").press("Enter");
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).press("Enter");
+  const archived = await expectFeedback(page, "Chat archived");
+  assert.deepEqual(await noticeStyle(archived), darkStyle);
+  await darkNotice.waitFor({ state: "hidden" });
+  await page.waitForFunction(async (id) =>
+    (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && session.archived), sessionId);
+
+  await openSettings(page, locales[1], "Archived chats");
+  await button(page, "Unarchive").press("Enter");
+  const restored = await expectFeedback(page, "Chat restored");
+  await assertFits(restored);
+  assert.deepEqual(await noticeStyle(restored), darkStyle);
+  await page.waitForFunction(async (id) =>
+    (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && !session.archived), sessionId);
+
+  await page.keyboard.press("Control+l");
+  await toggleSidebar.press("Enter");
+  const projectRow = page.getByRole("region", { name: project, exact: true });
+  await button(projectRow, "Project actions for " + basename(project)).press("Enter");
+  await page.getByRole("menuitem", { name: /^Remove from recent projects/ }).press("Enter");
+  await expectFeedback(page, "Removed from recent projects");
+  const snapshot = await page.evaluate(() => window.pi.getSnapshot());
+  assert.ok(!snapshot.recentProjects.includes(project));
+  assert.ok(snapshot.sessions.some(({ id }) => id === sessionId));
+  assert.ok(existsSync(project));
 }
 
 async function choosePalette(page, query, name, category = /^(All|全部)$/) {
@@ -2972,6 +3113,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await merge.press("Enter");
   await button(dialog, "Confirm merge").press("Enter");
   await dialog.waitFor({ state: "hidden" });
+  await expectFeedback(page, "Task branch merged.");
   await worktreeTrigger.and(page.locator(":focus")).waitFor();
   assert.equal(readFileSync(join(project, "result.txt"), "utf8"), "Second worktree");
   await page.keyboard.press("Escape");
@@ -2983,6 +3125,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await assertFits(archive);
   await button(archive, "Archive chat").press("Enter");
   await archive.waitFor({ state: "hidden" });
+  await expectFeedback(page, "Chat archived");
   assert.equal((await snapshot()).sessions.find(({ id }) => id === a).archived, true);
   assert.ok(existsSync(first.directory));
 
@@ -3001,7 +3144,14 @@ export async function verifyGitWorktrees(page, window, model, project) {
   assert.ok(existsSync(first.directory));
   await button(dialog, "Remove worktree…").press("Enter");
   await button(dialog, "Discard changes and remove").press("Enter");
-  await dialog.getByRole("status").filter({ hasText: "Worktree removed." }).waitFor();
+  const removed = await expectFeedback(page, "Worktree removed.");
+  assert.equal(await dialog.locator("[data-feedback-bar]").count(), 1);
+  await assertFits(removed);
+  await page.keyboard.press("Alt+t");
+  await dialog.locator("[data-sonner-toaster]:focus").waitFor();
+  await page.keyboard.press("Escape");
+  await removed.waitFor({ state: "hidden" });
+  await dialog.waitFor({ state: "visible" });
   assert.equal((await snapshot()).sessions.find((item) => item.id === a)?.worktree?.removed, true);
   assert.ok(!existsSync(first.directory));
   assert.ok(existsSync(second.directory));
@@ -3681,6 +3831,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   assert.equal(await dialog.locator('[aria-current="true"]').innerText(), "main");
   await input.press("Enter");
   await dialog.waitFor({ state: "hidden" });
+  await expectFeedback(page, "Switched to feature/desktop");
   await branches.and(page.locator(":focus")).waitFor();
   assert.equal(git("branch", "--show-current"), "feature/desktop");
   await page.locator('header [title="Git branch feature/desktop"]').waitFor({ state: "attached" });
@@ -3727,12 +3878,13 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await preview.getByText(latest.slice(0, 12), { exact: true }).waitFor();
   await button(preview, "Confirm push").press("Enter");
   await preview.waitFor({ state: "hidden" });
-  await page.getByText("Pushed to origin/feature/desktop", { exact: true }).waitFor();
+  await expectFeedback(page, "Pushed to origin/feature/desktop");
   assert.equal(git("ls-remote", "--heads", "origin", destination), latest + "\t" + destination);
   assert.equal(git("rev-parse", "--abbrev-ref", "@{upstream}"), "origin/feature/desktop");
   await chooseGitBranchAction(page, branches, "Branches…");
   await button(dialog, "Switch to main").press("Enter");
   await dialog.waitFor({ state: "hidden" });
+  await expectFeedback(page, "Switched to main");
   assert.equal(git("branch", "--show-current"), "main");
   await page.locator('header [title="Git branch main"]').waitFor({ state: "attached" });
 }
@@ -3937,7 +4089,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   };
   const save = async () => {
     await button(section, "Save").press("Enter");
-    await section.getByText("Saved", { exact: true }).waitFor();
+    await expectFeedback(page, "Saved");
     await button(section, "Save").and(page.getByRole("button", { disabled: true })).waitFor();
   };
   const checkLaunch = async (action, line) => {
@@ -4015,10 +4167,10 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   await save();
   await page.keyboard.press("Control+l");
   await (await openPreview(en)).press("Enter");
-  await page.locator("[data-feedback-bar]").getByText(
+  await expectFeedback(page,
     "Editor not found. Check the installation or launcher under Settings → General.",
-    { exact: true },
-  ).waitFor();
+    "error",
+  );
   await openGeneral(en);
   await launcher.fill(fixture.launcher);
   await save();
@@ -4051,7 +4203,9 @@ async function chooseUtilityModel(page, option, role = "Auxiliary model") {
   const item = button(dialog, option);
   await item.press("Enter");
   await button(dialog, "Save").press("Enter");
-  await dialog.getByText("Saved", { exact: true }).waitFor();
+  const saved = await expectFeedback(page, "Saved");
+  await dialog.locator(saved).waitFor();
+  await button(dialog, "Save").and(dialog.locator('[aria-disabled="true"]')).waitFor();
   await page.keyboard.press("Escape");
   await trigger.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Control+l");
@@ -4631,6 +4785,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await skillPreview.getByRole("heading", { name: standaloneSkill, exact: true }).waitFor();
   await button(skillPreview, "Confirm installation").press("Enter");
   await skillPreview.waitFor({ state: "hidden" });
+  await expectFeedback(page, "Skill installed. You can enable it in Skills settings.");
   assert.deepEqual(await discoveredSkills(page), [standaloneSkill]);
   const installedDirectory = await page.evaluate(async (name) => {
     const { composerId } = await window.pi.getSnapshot();
@@ -4700,8 +4855,7 @@ export async function verifyDiscovery(page, window, app, root) {
   await endpoint.fill("https://team.discovery.example.test/mcp");
   await button(edit, "Save").press("Enter");
   await edit.waitFor({ state: "hidden" });
-  await registry.getByText("MCP configuration saved. Enable it from the server list.", { exact: true })
-    .waitFor({ state: "attached" });
+  await expectFeedback(page, "MCP configuration saved. Enable it from the server list.");
   await http.getByText("Off", { exact: true }).waitFor();
   await button(http, "Manage").and(page.locator(":focus")).waitFor();
   await button(http, "Manage").press("Enter");

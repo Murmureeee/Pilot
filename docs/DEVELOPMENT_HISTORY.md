@@ -10,6 +10,8 @@
 
 ### 2026-12-05
 
+- **短时操作反馈。** 聊天、设置、扩展与工作树共用 Sonner 提示条，沿用 Pilot 的主题色、Lucide 图标和对话框布局。Windows Electron 从原入口验收了聊天 Markdown 导出、代码复制、全文复制、归档、恢复、最近项目移除、诊断与备份导出，并复核 1100 × 750 与 720 × 480、亮暗主题、单条提示与重复合并、错误详情、取消导出、4 秒消失、键盘关闭及焦点归还。设置、审查和集成场景覆盖模型角色保存、技能安装、MCP 配置、终端复制、Git 切换与推送、工作树操作及对话框内关闭提示。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。整套桌面测试复跑在计划模式的模型选择焦点断言超时，同一场景单独运行通过。[设计规范](./DESIGN.md#57-短时操作反馈) · [盘点与验收](./spec/operation-feedback.md)
+
 <a name="settings-location-delivery"></a>
 
 - **设置项定位。** 设置侧栏和命令面板复用统一索引及现有 Input、Button 和 Select 控件。选择设置项后滚动、聚焦，折叠区按需展开。分区命中和控件不可用时回到页头。Windows 与 Linux Electron 验证了简中、繁中、英文共 12 组界面组合，覆盖亮暗主题、1100 × 750、720 × 480 下 150% 缩放、键盘选择与返回、空结果、折叠区和页头回退。Linux 有 765 项 Vitest 通过、4 项按环境跳过。Windows 八步验证通过，两组桌面场景通过。Windows 单测在一次并行运行中出现超时与时序断言失败，独立复跑通过。[设置设计](./DESIGN.md#212-设置视图) · [Windows 八步验证](https://github.com/Murmureeee/Pilot/actions/runs/47389774828/job/145239701282) · [核心桌面场景](https://github.com/Murmureeee/Pilot/actions/runs/47388839320/job/145236398254) · [集成桌面场景](https://github.com/Murmureeee/Pilot/actions/runs/47388839320/job/145236398162)

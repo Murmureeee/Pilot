@@ -42,6 +42,7 @@ import {
   verifyLayouts,
   verifyManualVerification,
   verifyMcpOAuth,
+  verifyOperationFeedback,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
   verifyPlanDraft,
@@ -138,6 +139,7 @@ const pluginFixture = {
   marker: join(scratch, "plugin-process.json"),
 };
 const project = join(scratch, "fixture-project");
+const feedbackProject = join(scratch, "feedback-project");
 const commandProject = join(scratch, "commands-project");
 const instructionProject = join(scratch, "instructions-project");
 const memoryProject = join(scratch, "memory-project");
@@ -472,6 +474,7 @@ async function runInitialIntegrationScenes() {
 }
 
 async function runCoreDesktopScenes() {
+  await runOperationFeedbackScene();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
       verifyFirstRun(page, window, app, model, project),
@@ -595,6 +598,26 @@ async function runCoreDesktopScenes() {
       }),
     );
   }, entryProject);
+}
+
+async function runOperationFeedbackScene() {
+  mkdirSync(feedbackProject);
+  const feedbackProfile = join(scratch, "feedback-profile");
+  await withApp(feedbackProfile, async (page, window, app) => {
+    await page.evaluate(async ({ baseUrl, modelId }) => {
+      await window.pi.settingsSave({
+        providers: [{ id: "feedback-fixture", kind: "openai-compatible",
+          name: "Operation feedback fixture", baseUrl, modelId, models: [{ id: modelId, name: modelId }] }],
+        activeProviderId: "feedback-fixture",
+      });
+      await window.pi.settingsSetNotificationsEnabled(false);
+      localStorage.setItem("pilot-locale", "en");
+    }, { baseUrl: model.baseUrl, modelId: model.modelId });
+    await page.reload();
+    await runScene("Export, copy, archive, restore, and remove through the shared operation feedback", () =>
+      verifyOperationFeedback(page, window, app, model, feedbackProject),
+    );
+  }, feedbackProject);
 }
 
 async function runRemainingIntegrationScenes() {
@@ -733,7 +756,23 @@ try {
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
-  else if (process.argv.includes("--worktrees")) {
+  else if (process.argv.includes("--operation-feedback")) {
+    model = await startModelFixture();
+    await runOperationFeedbackScene();
+    mkdirSync(diagnosticsProfile);
+    seedDiagnosticProfile(diagnosticsProfile);
+    await withApp(diagnosticsProfile, async (page, window, app) => {
+      await runScene("Read and export redacted diagnostic events across layouts", () =>
+        verifyDiagnostics(page, window, app, diagnosticsProfile, scratch),
+      );
+    });
+    const backup = seedBackupProfile(backupSource, backupDestination, backupFile);
+    await withApp(backupSource, async (page, _window, app) => {
+      await runScene("Export an isolated backup with same-machine and foreign credentials", () =>
+        verifyBackupExport(page, app, backup),
+      );
+    });
+  } else if (process.argv.includes("--worktrees")) {
     model = await startModelFixture();
     await runGitWorktreeScene();
   }

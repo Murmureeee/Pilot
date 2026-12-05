@@ -16,6 +16,7 @@ import {
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { RadioGroup, RadioGroupItem } from "@renderer/components/ui/radio-group";
 import { PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { ProviderInput, PublicSettings } from "@shared/contract";
@@ -48,7 +49,6 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
   const [confirm, setConfirm] = useState<"back" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const providerGroupId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -80,7 +80,6 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
     };
     returnTo.current = trigger;
     setEditing({ baseline, draft, makeDefault: false });
-    setSaved(false);
     setError(null);
   };
 
@@ -98,11 +97,10 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
   const activate = async (providerId: string): Promise<void> => {
     if (busy || providerId === settings.activeProviderId) return;
     setBusy(true);
-    setError(null);
     try {
       await saveSettings({ kind: "activate-provider", providerId });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showFeedbackError("操作失败，请重试。", cause);
     } finally {
       setBusy(false);
     }
@@ -125,7 +123,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
         const baseline = toDraft(provider);
         setEditing({ baseline, draft: baseline, makeDefault: false });
       }
-      setSaved(true);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -140,6 +138,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
     try {
       await saveSettings({ kind: "remove-provider", providerId: editingId });
       leave();
+      showFeedback("已删除提供方。");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -236,11 +235,6 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
             </InstalledExtensionList>
           </RadioGroup>
         )}
-        {error && !editing && (
-          <p role="alert" className="text-sm wrap-anywhere text-destructive">
-            {localizeError(error, locale)}
-          </p>
-        )}
       </div>
       <Dialog
         open={Boolean(editing)}
@@ -252,6 +246,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
       >
         {editing && (
           <DialogContent
+            showOperationFeedback
             closeLabel={t("关闭", locale)}
             layout="scrollable"
             className="sm:max-w-2xl"
@@ -300,9 +295,9 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                     {localizeError(error, locale)}
                   </p>
                 )}
-                {(dirty || saved) && (
+                {dirty && (
                   <output className="text-xs text-muted-foreground">
-                    {t(dirty ? "有未保存的改动" : "已保存", locale)}
+                    {t("有未保存的改动", locale)}
                   </output>
                 )}
               </div>
@@ -310,7 +305,12 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                 <Button size="sm" variant="ghost" disabled={busy} onClick={requestLeave}>
                   {t("返回提供方列表", locale)}
                 </Button>
-                <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>
+                <Button
+                  size="sm"
+                  disabled={busy || !dirty}
+                  focusableWhenDisabled
+                  onClick={() => void save()}
+                >
                   {t(busy ? "保存中…" : "保存", locale)}
                 </Button>
               </div>

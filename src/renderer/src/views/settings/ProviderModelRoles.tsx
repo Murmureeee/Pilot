@@ -15,6 +15,7 @@ import {
 } from "@renderer/components/ui/dialog";
 import { Input } from "@renderer/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
+import { showFeedback } from "@renderer/lib/feedback";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { PublicSettings, SessionModelSelection } from "@shared/contract";
@@ -45,7 +46,6 @@ export function ProviderModelRoles({
   >({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const triggerLabel = t("模型用途…", locale);
@@ -71,7 +71,6 @@ export function ProviderModelRoles({
 
   const select = (modelId: string | null): void => {
     setDraft({ ...draft, [role]: modelId === null ? null : { providerId: provider.id, modelId } });
-    setSaved(false);
   };
 
   const save = async (): Promise<void> => {
@@ -80,7 +79,7 @@ export function ProviderModelRoles({
     try {
       await saveSettings({ kind: "preferences", values });
       setDraft({});
-      setSaved(true);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -101,7 +100,6 @@ export function ProviderModelRoles({
           setQuery("");
           setDraft({});
           setError(null);
-          setSaved(false);
         }
         setOpen(next);
       }}
@@ -126,6 +124,7 @@ export function ProviderModelRoles({
         <TooltipContent>{triggerLabel}</TooltipContent>
       </Tooltip>
       <DialogContent
+        showOperationFeedback
         closeLabel={t("关闭", locale)}
         layout="scrollable"
         className="sm:max-w-lg"
@@ -239,9 +238,9 @@ export function ProviderModelRoles({
                 {localizeError(error, locale)}
               </p>
             )}
-            {(dirty || saved) && (
+            {dirty && (
               <output className="text-xs text-muted-foreground">
-                {t(dirty ? "有未保存的改动" : "已保存", locale)}
+                {t("有未保存的改动", locale)}
               </output>
             )}
           </div>
@@ -249,7 +248,12 @@ export function ProviderModelRoles({
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setOpen(false)}>
               {t(dirty ? "取消" : "关闭", locale)}
             </Button>
-            <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>
+            <Button
+              size="sm"
+              disabled={busy || !dirty}
+              focusableWhenDisabled
+              onClick={() => void save()}
+            >
               {t(busy ? "保存中…" : "保存", locale)}
             </Button>
           </div>

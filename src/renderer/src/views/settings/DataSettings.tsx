@@ -3,6 +3,7 @@ import { FolderOpenIcon } from "lucide-react";
 import { useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { AppInfo } from "@shared/contract";
 
@@ -19,15 +20,14 @@ function StorageLocation({
 }): JSX.Element {
   const locale = useLocale();
   const [opening, setOpening] = useState(false);
-  const [error, setError] = useState(false);
 
   const open = async (): Promise<void> => {
     setOpening(true);
-    setError(false);
     try {
-      setError(Boolean(await window.pi.openPath(target)));
-    } catch {
-      setError(true);
+      const error = await window.pi.openPath(target);
+      if (error) showFeedbackError("无法打开文件夹。请重试。", error);
+    } catch (cause) {
+      showFeedbackError("无法打开文件夹。请重试。", cause);
     } finally {
       setOpening(false);
     }
@@ -42,11 +42,6 @@ function StorageLocation({
         <p className="mt-0.5 text-xs leading-5 wrap-anywhere text-muted-foreground select-text">
           {path}
         </p>
-        {error && (
-          <p role="alert" className="mt-0.5 text-xs leading-5 text-destructive">
-            {t("无法打开文件夹。请重试。", locale)}
-          </p>
-        )}
       </div>
       <Button
         data-settings-target={target === "settings" ? "应用数据目录" : "聊天记录目录"}

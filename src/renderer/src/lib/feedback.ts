@@ -1,31 +1,47 @@
 // @env browser
-import { create } from "zustand";
+import { toast } from "sonner";
 
 import { currentLocale, localizeError, t } from "./i18n";
-import type { FeedbackNotice } from "./types";
+import type { FeedbackNotice, FeedbackOptions } from "./types";
 
-let nextId = 0;
-export const useFeedback = create<{ notice: FeedbackNotice | null }>(() => ({ notice: null }));
+let active: (FeedbackNotice & { id: number | string }) | undefined;
 
-export function dismissFeedback(id: number): void {
-  if (useFeedback.getState().notice?.id === id) useFeedback.setState({ notice: null });
+function publish(notice: FeedbackNotice): void {
+  const { title, type, description } = notice;
+  if (active?.type === type && active.title === title && active.description === description) return;
+
+  dismissFeedback();
+  const finish = ({ id }: { id: number | string }): void => {
+    if (active?.id === id) active = undefined;
+  };
+  const id = toast[type](title, { description, onAutoClose: finish, onDismiss: finish });
+  active = { ...notice, id };
 }
 
-export function showFeedback(message: string): void {
-  useFeedback.setState({
-    notice: { id: ++nextId, title: t(message, currentLocale()), type: "success" },
+export function dismissFeedback(): void {
+  if (!active) return;
+  toast.dismiss(active.id);
+  active = undefined;
+}
+
+export function showFeedback(
+  message: string,
+  { type = "success", description }: FeedbackOptions = {},
+): void {
+  const locale = currentLocale();
+  publish({
+    title: t(message, locale),
+    description: description && t(description, locale),
+    type,
   });
 }
 
 export function showFeedbackError(message: string, cause: unknown): void {
   const locale = currentLocale();
   const reason = cause instanceof Error ? cause.message : String(cause);
-  useFeedback.setState({
-    notice: {
-      id: ++nextId,
-      title: t(message, locale),
-      description: localizeError(reason, locale),
-      type: "error",
-    },
+  publish({
+    title: t(message, locale),
+    description: localizeError(reason, locale),
+    type: "error",
   });
 }

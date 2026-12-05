@@ -518,9 +518,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 | 设置组与行 | [SettingsGroup、SettingsItem](../src/renderer/src/views/settings/SettingsGroup.tsx) |
 | 对话框、滚动、可展开详情 | [Dialog](../src/renderer/src/components/ui/dialog.tsx) · [ScrollArea](../src/renderer/src/components/ui/scroll-area.tsx) · [Collapsible](../src/renderer/src/components/ui/collapsible.tsx) |
 | 轨迹、代码、对话滚动 | [Trace](../src/renderer/src/components/ui/trace.tsx) · [CodeBlock](../src/renderer/src/components/ui/code-block.tsx) · [MessageScroller](../src/renderer/src/components/ui/message-scroller.tsx) |
-| 空状态、提示、反馈 | [ListEmpty](../src/renderer/src/components/ai/list-empty.tsx) · [Alert](../src/renderer/src/components/ui/alert.tsx) · [FeedbackBar](../src/renderer/src/components/ai/feedback-bar.tsx) |
-
-归档、恢复聊天、复制聊天全文和移除最近项目的提示条放在当前可见列的顶部。对话中放在会话顶栏下方，设置视图中放在主列顶部。窄窗打开覆盖式侧栏或审查面板时，提示条随可操作的列显示。提示默认 4 秒后消失，支持键盘关闭。失败时显示原因和可执行的下一步。[提示条组件](../src/renderer/src/components/ai/feedback-bar.tsx)
+| 空状态、提示、反馈 | [ListEmpty](../src/renderer/src/components/ai/list-empty.tsx) · [Alert](../src/renderer/src/components/ui/alert.tsx) · [短时操作反馈](#57-短时操作反馈) |
 
 ### 5.2 菜单与列表
 
@@ -565,7 +563,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 | 结果为空或处理完毕 | 在结果区确认当前状态，例如「没有未提交的变更」 |
 | 首次加载 | 保留页头和容器，超过 300ms 再显示转圈或骨架 |
 | 刷新与操作中 | 保留旧数据、选中行和滚动位置，就地更新进度，阻止重复提交 |
-| 成功 | 优先更新对应的按钮、列表行或结果。跨区域的成功复用提示条 |
+| 成功 | 更新相应数据。需要短时说明的操作结果复用共享提示条 |
 | 加载或执行失败 | 在触发区域显示实际原因和重试或设置入口。长日志按需展开 |
 | 字段校验失败 | 错误关联到字段，提交后聚焦首个无效字段，保留其他输入 |
 
@@ -586,6 +584,27 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 表单字段始终有可见标签。占位文字提供格式或示例。帮助文字与错误跟随字段，字段名称、说明和错误通过语义属性关联。独立开关即时生效。有相互依赖或需要校验的配置共同保存。保存期间防止重复提交，成功说明生效时间，失败保留输入。离开有未保存修改的编辑界面时提供继续编辑和放弃修改的选择。
 
 对话框打开后把焦点交给内容，`Tab` 在当前对话框内移动。`Esc` 执行当前层的关闭或取消。取消后回到触发控件。对象被删除时聚焦相邻条目或分组标题，保存成功后定位到更新的对象或其结果。与保存、安装、执行相关的按钮通过明确动作触发，正文滚动、筛选、返回均保留预览态。
+
+### 5.7 短时操作反馈
+
+已结束、无需用户立即处理的操作通过共享 Sonner 提示条呈现。表单字段校验和可重试的提交失败留在原表单。确认请求使用对应对话框。加载、执行进度和可回看的结果留在对应状态区域。
+
+| 类型 | 使用条件 | 图标 | 图标与标题颜色 |
+| --- | --- | --- | --- |
+| 成功 | 操作已完成，包括导出、复制、归档、恢复和移除 | Check | `success` |
+| 失败 | 本次操作结束且未达到预期 | CircleAlert | `destructive` |
+| 警告 | 操作已结束，结果存在需要留意的限制 | TriangleAlert | `warning` |
+| 信息 | 操作已结束，需要说明当下结果 | Info | `foreground` |
+
+标题用动词短语说明结果。失败时另起一行显示本地化原因，有对应补救方式时写在标题或详情里。详情使用次级文字并允许换行，过长时可在提示条内滚动。图标辅助辨认状态，正文和图标按当前亮暗主题取色。
+
+提示条横跨当前可操作的内容列，在正常文档流内显示。聊天中紧接会话顶栏，设置中放在主列顶部。窄窗打开覆盖式侧栏或审查面板时，提示条随可操作的列显示。操作完成后对话框仍打开时，提示条显示在该对话框标题区下方。保留消息、详情与关闭按钮的完整宽度和键盘路径。
+
+默认显示 4 秒。鼠标悬停时暂停计时。按 Alt+T 可聚焦通知区并暂停计时。关闭按钮可用 Tab 到达并用 Enter 或空格激活。提示获得焦点后也可按 Esc 关闭。出现提示时焦点留在原操作入口，读屏器礼貌播报结果。关闭后按原控件是否仍可用恢复焦点。
+
+同一时刻显示一条，后到的结果替换当前提示，内容完全相同的可见反馈合并。单次操作只提交一次反馈。用户取消文件选择或导出时返回原视图。
+
+[操作反馈规格](./spec/operation-feedback.md) · [共享提示条](../src/renderer/src/components/ai/feedback-bar.tsx)
 
 ## 6. 键盘
 

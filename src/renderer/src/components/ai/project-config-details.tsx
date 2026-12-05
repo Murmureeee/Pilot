@@ -17,6 +17,7 @@ import {
   TOOL_RULE_LABELS,
   VERIFICATION_LABELS,
 } from "@renderer/lib/constants";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
 import { selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
@@ -297,7 +298,10 @@ function ProjectExtensions({
               locale={locale}
               projectExtension={{ composerId, id, skill: Boolean(source.skill) }}
               disabled={false}
-              onInstalled={onInstalled}
+              onInstalled={() => {
+                onInstalled();
+                showFeedback("已安装项目声明的技能。");
+              }}
             />
           </li>
         ))}
@@ -336,6 +340,7 @@ function ProjectConfigDialogBody({
   const declaredSkills = config?.extensions.filter(({ source }) => source.skill) ?? [];
   return (
     <DialogContent
+      showOperationFeedback
       showCloseButton={false}
       initialFocus={content}
       finalFocus={finalFocus}

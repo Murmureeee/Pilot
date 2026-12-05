@@ -10,6 +10,7 @@ import { ListEmpty } from "@renderer/components/ai/list-empty";
 import { InstalledExtensionList, ResourceRow } from "@renderer/components/ai/resource-row";
 import { Button } from "@renderer/components/ui/button";
 import { Switch } from "@renderer/components/ui/switch";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { SkillMeta } from "@shared/contract";
 import type { ImportedPluginInfo, ImportReport } from "@shared/imports";
@@ -53,14 +54,20 @@ export function SkillSettings({
   );
   const selectedInstallation = target ? installationBySkill.get(target.id) : undefined;
 
-  const run = async (action: () => Promise<SkillMeta[] | null>): Promise<void> => {
-    setError(null);
+  const run = async (
+    action: () => Promise<SkillMeta[] | null>,
+    successTitle?: string,
+  ): Promise<void> => {
     setPending(true);
     try {
       const next = await action();
-      if (next !== null) setSkills(next);
+      if (next !== null) {
+        setSkills(next);
+        setError(null);
+        if (successTitle) showFeedback(successTitle);
+      }
     } catch (cause) {
-      setError(messageOf(cause));
+      showFeedbackError("操作失败，请重试。", cause);
     } finally {
       setPending(false);
     }
@@ -116,7 +123,7 @@ export function SkillSettings({
           data-settings-target="导入技能目录"
           size="sm"
           disabled={pending}
-          onClick={() => void run(() => window.pi.skillsImport(locale, composerId))}
+          onClick={() => void run(() => window.pi.skillsImport(locale, composerId), "已导入")}
         >
           <PlusIcon data-icon="inline-start" /> {t("导入技能目录", locale)}
         </Button>
@@ -130,7 +137,12 @@ export function SkillSettings({
             installationsRequest.current.ticket++;
             setInstallations(next.installedPlugins);
             setInstallationsError(undefined);
-            void run(() => window.pi.skillsList(composerId));
+            void run(() =>
+              window.pi.skillsList(composerId).catch((cause: unknown) => {
+                setError(messageOf(cause));
+                return null;
+              }),
+            );
           }}
         />
         <Button data-settings-target="发现技能" variant="outline" size="sm" onClick={onDiscover}>
@@ -142,7 +154,8 @@ export function SkillSettings({
           size="sm"
           onClick={() =>
             void run(async () => {
-              if (await window.pi.openPath("skills")) throw new Error("无法打开技能目录。");
+              const issue = await window.pi.openPath("skills");
+              if (issue) showFeedbackError("无法打开技能目录。", issue);
               return null;
             })
           }

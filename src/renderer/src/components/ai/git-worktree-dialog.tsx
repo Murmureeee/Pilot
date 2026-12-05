@@ -142,7 +142,6 @@ export function GitWorktreeDialog({
   const [branch, setBranch] = useState("");
   const [base, setBase] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState("");
 
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (pending) return;
@@ -171,7 +170,6 @@ export function GitWorktreeDialog({
   const preview = (id: string): void => {
     setSelected(id);
     setReview(undefined);
-    setFeedback("");
     void perform(async () => {
       setReview(await window.pi.sessionPreviewGitWorktree(composerId, id));
     });
@@ -216,7 +214,6 @@ export function GitWorktreeDialog({
       detailScroll.current = 0;
       restoreList.current = undefined;
       restoreDetail.current = undefined;
-      setFeedback("");
       setBase(null);
       setBranch("");
       void perform(load);
@@ -272,6 +269,7 @@ export function GitWorktreeDialog({
         branch: branch.trim(),
       });
       setOpen(false);
+      showFeedback("工作树已创建。");
     });
   };
   const openWorktree = (id: string): void => {
@@ -296,7 +294,7 @@ export function GitWorktreeDialog({
       try {
         await load();
       } finally {
-        setFeedback("工作树已移除。");
+        showFeedback("工作树已移除。");
         requestAnimationFrame(() => {
           if (body.current) body.current.scrollTop = listScroll.current;
           (
@@ -342,6 +340,7 @@ export function GitWorktreeDialog({
         )}
         <DialogContent
           data-worktree-dialog
+          showOperationFeedback
           data-worktree-step={confirmation ?? (creating ? "create" : selected ? "review" : "list")}
           showCloseButton={false}
           initialFocus={close}
@@ -377,7 +376,6 @@ export function GitWorktreeDialog({
                   disabled={pending || !options}
                   onClick={() => {
                     listScroll.current = body.current?.scrollTop ?? 0;
-                    setFeedback("");
                     setError("");
                     setCreating(true);
                   }}
@@ -399,7 +397,6 @@ export function GitWorktreeDialog({
             ref={body}
             className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-0.5"
           >
-            {feedback && <p role="status">{t(feedback, locale)}</p>}
             {pending && (
               <p role="status" className="text-xs text-muted-foreground">
                 {t("正在处理工作树…", locale)}
@@ -677,6 +674,7 @@ export function WorktreeArchiveDialog({ sessionId }: { sessionId: string }): JSX
     try {
       await window.pi.sessionArchive(sessionId, true);
       close();
+      showFeedback("聊天已归档");
     } catch (cause) {
       setError(String(cause));
       setBusy(false);

@@ -13,6 +13,7 @@ import {
 } from "@renderer/components/ui/select";
 import { Textarea } from "@renderer/components/ui/textarea";
 import { EXTERNAL_EDITOR_LABELS } from "@renderer/lib/constants";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { ExternalEditor } from "@shared/contract";
@@ -74,6 +75,7 @@ export function ExternalEditorSettings({
       const next = draft.kind === "custom" ? { ...draft, args: draft.args.filter(Boolean) } : draft;
       setDraft(await saveExternalEditor(next));
       setSaved(true);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -190,9 +192,6 @@ export function ExternalEditorSettings({
           )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {saved && (
-            <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
-          )}
           <Button
             type="submit"
             size="sm"

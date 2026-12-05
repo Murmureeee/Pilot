@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { SkillMeta } from "@shared/contract";
 
@@ -97,6 +98,7 @@ export function SkillDetailsDialog({
         : window.pi.skillsDelete(composerId, id, directory));
       setConfirmOpen(false);
       onDeleted(next);
+      showFeedback("已删除技能。");
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : String(cause));
     } finally {

@@ -1,11 +1,10 @@
 // @env browser
-import { Toast } from "radix-ui";
 import React from "react";
 import ReactDOM from "react-dom/client";
 
 import App from "./App";
+import { FeedbackProvider } from "./components/ai/feedback-bar";
 import { AppErrorBoundary } from "./components/app-error-boundary";
-import { FEEDBACK_TIMEOUT_MS } from "./lib/constants";
 import { restoreLocale, watchLocale } from "./lib/i18n";
 import { applyTheme, loadTheme } from "./lib/theme";
 
@@ -18,9 +17,9 @@ applyTheme(loadTheme());
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      <Toast.Provider duration={FEEDBACK_TIMEOUT_MS}>
+      <FeedbackProvider>
         <App />
-      </Toast.Provider>
+      </FeedbackProvider>
     </AppErrorBoundary>
   </React.StrictMode>,
 );

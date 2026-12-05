@@ -3,6 +3,7 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 
+import { FeedbackBar } from "@renderer/components/ai/feedback-bar";
 import { Button } from "@renderer/components/ui/button";
 
 import { cancellableChange, radixRender, type RadixRenderProps } from "./radix-render";
@@ -20,6 +21,7 @@ const DialogLifecycle = React.createContext<
     }>
   | undefined
 >(undefined);
+const DialogShowsFeedback = React.createContext(false);
 
 function resolveFocus(target: DialogFocus | undefined): boolean | HTMLElement | null | void {
   if (typeof target === "function") return target();
@@ -120,6 +122,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  showOperationFeedback = false,
   closeLabel = "Close",
   layout = "default",
   initialFocus,
@@ -130,6 +133,7 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  showOperationFeedback?: boolean;
   closeLabel?: string;
   layout?: "default" | "scrollable";
   initialFocus?: DialogFocus;
@@ -176,7 +180,9 @@ function DialogContent({
         }}
         {...props}
       >
-        {children}
+        <DialogShowsFeedback.Provider value={showOperationFeedback}>
+          {children}
+        </DialogShowsFeedback.Provider>
         {showCloseButton && (
           <DialogClose asChild>
             <Button variant="ghost" className="absolute top-4 right-4 bg-secondary" size="icon-sm">
@@ -190,9 +196,13 @@ function DialogContent({
   );
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+function DialogHeader({ className, children, ...props }: React.ComponentProps<"div">) {
+  const showOperationFeedback = React.useContext(DialogShowsFeedback);
   return (
-    <div data-slot="dialog-header" className={cn("flex flex-col gap-1.5", className)} {...props} />
+    <div data-slot="dialog-header" className={cn("flex flex-col gap-1.5", className)} {...props}>
+      {children}
+      {showOperationFeedback && <FeedbackBar dialog />}
+    </div>
   );
 }
 

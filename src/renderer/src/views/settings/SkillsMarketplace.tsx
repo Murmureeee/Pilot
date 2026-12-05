@@ -5,6 +5,7 @@ import { useRef, useState, type JSX } from "react";
 import { ListEmpty } from "@renderer/components/ai/list-empty";
 import { Button } from "@renderer/components/ui/button";
 import { Input } from "@renderer/components/ui/input";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { installedMarketplaceSkill, MARKETPLACE_PLUGIN_STATE } from "@renderer/lib/marketplace";
 import { LOCALE_DETAILS } from "@shared/constants";
@@ -30,7 +31,6 @@ export function SkillsMarketplace({
   const [entries, setEntries] = useState<SkillMarketplaceEntry[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [lastSearch, setLastSearch] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
   const trimmed = query.trim();
@@ -41,7 +41,6 @@ export function SkillsMarketplace({
     setLastSearch(keyword);
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       setEntries(await window.pi.searchMarketplaceSkills(keyword));
     } catch (cause) {
@@ -93,7 +92,6 @@ export function SkillsMarketplace({
           </Button>
         </div>
       )}
-      {notice && <output className="text-xs text-muted-foreground">{t(notice, locale)}</output>}
       {!busy && !error && entries?.length === 0 && (
         <div>
           <ListEmpty
@@ -136,7 +134,7 @@ export function SkillsMarketplace({
                     onManage={onManage}
                     onInstalled={(items) => {
                       onInstalled(items);
-                      setNotice("技能已安装，可在技能设置中启用。");
+                      showFeedback("技能已安装，可在技能设置中启用。");
                     }}
                   />
                 }

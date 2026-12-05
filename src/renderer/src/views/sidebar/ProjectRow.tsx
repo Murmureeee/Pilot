@@ -8,9 +8,8 @@ import {
   ListMinusIcon,
   SquarePenIcon,
 } from "lucide-react";
-import { useRef, useState, type JSX, type ReactNode } from "react";
+import { useState, type JSX, type ReactNode } from "react";
 
-import { Button } from "@renderer/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,8 +23,8 @@ import {
   SIDEBAR_ROW_CLASS,
   SIDEBAR_ROW_TITLE_CLASS,
 } from "@renderer/lib/constants";
-import { showFeedback } from "@renderer/lib/feedback";
-import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
+import { t, useLocale } from "@renderer/lib/i18n";
 import type { ProjectRowAction } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 
@@ -56,8 +55,6 @@ export function ProjectRow({
 }): JSX.Element {
   const locale = useLocale();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ action: ProjectRowAction; message: string }>();
-  const projectButton = useRef<HTMLButtonElement>(null);
   const name = referenceName(directory);
   const newChatLabel = t("在此项目新建聊天", locale);
   const menuLabel = t("{0} 的项目操作", locale, [name]);
@@ -66,16 +63,18 @@ export function ProjectRow({
   const perform = async (action: ProjectRowAction): Promise<void> => {
     if (pending) return;
     setPending(true);
-    setError(undefined);
     try {
       if (action === "open") await window.pi.sessionOpenProjectFolder(directory);
       else {
         await window.pi.sessionRemoveRecentProject(directory);
-        showFeedback("已从最近项目移除");
         onRemoved();
+        showFeedback("已从最近项目移除");
       }
     } catch (cause) {
-      setError({ action, message: cause instanceof Error ? cause.message : String(cause) });
+      showFeedbackError(
+        action === "open" ? "无法打开文件夹。请重试。" : "无法从最近项目移除。",
+        cause,
+      );
     } finally {
       setPending(false);
     }
@@ -85,7 +84,6 @@ export function ProjectRow({
     <section aria-label={directory}>
       <div className={cn(SIDEBAR_ROW_CLASS, current && "bg-sidebar-accent")}>
         <button
-          ref={projectButton}
           type="button"
           data-project-directory={directory}
           aria-expanded={hasChats ? expanded : undefined}
@@ -149,23 +147,6 @@ export function ProjectRow({
           </DropdownMenu>
         </div>
       </div>
-      {error && (
-        <div className="flex flex-col items-start gap-1 px-2.5 py-1.5">
-          <p role="alert" className="text-xs wrap-anywhere text-destructive">
-            {localizeError(error.message, locale)}
-          </p>
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => {
-              projectButton.current?.focus({ preventScroll: true });
-              void perform(error.action);
-            }}
-          >
-            {t("重试", locale)}
-          </Button>
-        </div>
-      )}
       {expanded && children}
     </section>
   );

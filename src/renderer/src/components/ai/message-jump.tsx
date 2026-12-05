@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CopyIcon } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -14,6 +14,7 @@ import {
 } from "react";
 
 import { MESSAGE_JUMP } from "@renderer/lib/constants";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { messagePreview, turnPreviews } from "@renderer/lib/message-preview";
 import { popupOwnsShortcut } from "@renderer/lib/shortcut-overlays";
@@ -67,7 +68,6 @@ export function MessageJump({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [keyboardIndex, setKeyboardIndex] = useState<number | null>(null);
   const [previewCenter, setPreviewCenter] = useState<number | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const turns = useMemo(() => turnPreviews(messages), [messages]);
   const activeIndex = reading.current;
   const turnCount = turns.length;
@@ -199,12 +199,6 @@ export function MessageJump({
     return () => document.removeEventListener("keydown", dismiss);
   }, [canPreview, selectedIndex]);
 
-  useEffect(() => {
-    if (copiedId === null) return;
-    const timeout = window.setTimeout(() => setCopiedId(null), 1500);
-    return () => window.clearTimeout(timeout);
-  }, [copiedId]);
-
   const selectByKeyboard = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
     let next: number;
     switch (event.key) {
@@ -243,12 +237,12 @@ export function MessageJump({
     });
   };
 
-  const copyQuestion = async (id: string, question: string): Promise<void> => {
+  const copyQuestion = async (question: string): Promise<void> => {
     try {
       await navigator.clipboard.writeText(question);
-      setCopiedId(id);
-    } catch {
-      setCopiedId(null);
+      showFeedback("已复制");
+    } catch (cause) {
+      showFeedbackError("无法复制消息。请重试。", cause);
     }
   };
 
@@ -344,16 +338,12 @@ export function MessageJump({
               {selectedTurn.question.trim() && (
                 <button
                   type="button"
-                  onClick={() => void copyQuestion(selectedTurn.id, selectedTurn.question)}
-                  aria-label={t(copiedId === selectedTurn.id ? "已复制" : "复制提问", locale)}
-                  title={t(copiedId === selectedTurn.id ? "已复制" : "复制提问", locale)}
+                  onClick={() => void copyQuestion(selectedTurn.question)}
+                  aria-label={t("复制提问", locale)}
+                  title={t("复制提问", locale)}
                   className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
-                  {copiedId === selectedTurn.id ? (
-                    <CheckIcon aria-hidden="true" className="size-3.5 text-success" />
-                  ) : (
-                    <CopyIcon aria-hidden="true" className="size-3.5" strokeWidth={1.65} />
-                  )}
+                  <CopyIcon aria-hidden="true" className="size-3.5" strokeWidth={1.65} />
                 </button>
               )}
             </div>

@@ -3,6 +3,7 @@ import { useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { Textarea } from "@renderer/components/ui/textarea";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { PromptTemplate } from "@shared/contract";
@@ -48,6 +49,7 @@ export function PersonalizationSettings({
       await savePersona(draft.trim());
       setDraft(draft.trim());
       setSaved(true);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -81,9 +83,6 @@ export function PersonalizationSettings({
           rows={8}
         />
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {saved && (
-            <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
-          )}
           <Button
             variant="ghost"
             size="sm"

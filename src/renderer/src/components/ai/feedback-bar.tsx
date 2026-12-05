@@ -1,57 +1,106 @@
 // @env browser
-import { cn } from "cn";
-import { CheckIcon, CircleAlertIcon, XIcon } from "lucide-react";
-import { Toast } from "radix-ui";
-import type { JSX } from "react";
+import { CheckIcon, CircleAlertIcon, InfoIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { JSX, ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Toaster } from "sonner";
 
-import { IconButton } from "@renderer/components/ui/icon-button";
-import { dismissFeedback, useFeedback } from "@renderer/lib/feedback";
+import { FEEDBACK_TIMEOUT_MS } from "@renderer/lib/constants";
+import { dismissFeedback } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 
-export function FeedbackBar(): JSX.Element | null {
+const FeedbackSlot = createContext<((slot: HTMLDivElement, dialog: boolean) => () => void) | null>(
+  null,
+);
+
+export function FeedbackProvider({ children }: { children: ReactNode }): JSX.Element {
   const locale = useLocale();
-  const notice = useFeedback((state) => state.notice);
-  if (!notice) return null;
-  const close = t("关闭提示", locale);
-  const failed = notice.type === "error";
-  const Icon = failed ? CircleAlertIcon : CheckIcon;
-  const colors = failed ? "text-destructive" : "text-success";
+  const [host] = useState(() => document.createElement("div"));
+  const slots = useRef(new Map<HTMLDivElement, boolean>());
+
+  const register = useCallback(
+    (slot: HTMLDivElement, dialog: boolean): (() => void) => {
+      function moveToActiveSlot(): void {
+        const active = [...slots.current].at(-1)?.[0];
+        const modal = [...slots.current].findLast(([, isDialog]) => isDialog)?.[0];
+        const target = modal ?? active;
+        // Keep Sonner mounted while the available workspace column changes.
+        if (target && host.parentElement !== target) target.append(host);
+      }
+
+      slots.current.set(slot, dialog);
+      moveToActiveSlot();
+      return () => {
+        slots.current.delete(slot);
+        moveToActiveSlot();
+      };
+    },
+    [host],
+  );
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        !host.contains(document.activeElement)
+      )
+        return;
+      if (!host.querySelector("[data-sonner-toast][data-visible=true][data-removed=false]")) return;
+      // Handle this before the active dialog or workspace receives Escape.
+      event.preventDefault();
+      event.stopPropagation();
+      dismissFeedback();
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [host]);
 
   return (
-    <>
-      <Toast.Root
-        key={notice.id}
-        defaultOpen
-        type={failed ? "foreground" : "background"}
-        onOpenChange={(open) => {
-          if (!open) dismissFeedback(notice.id);
-        }}
-        className="flex min-w-0 items-start gap-2 border-b border-border/65 bg-background px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        <div className="flex min-w-0 flex-1 items-start gap-2 py-1">
-          <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", colors)} />
-          <div className="min-w-0">
-            <Toast.Title className={cn("text-sm font-medium wrap-anywhere", colors)}>
-              {notice.title}
-            </Toast.Title>
-            {notice.description && (
-              <Toast.Description className="max-h-16 overflow-y-auto text-xs wrap-anywhere text-muted-foreground">
-                {notice.description}
-              </Toast.Description>
-            )}
-          </div>
-        </div>
-        <Toast.Close asChild>
-          <IconButton size="icon-xs" label={close}>
-            <XIcon aria-hidden="true" />
-          </IconButton>
-        </Toast.Close>
-      </Toast.Root>
-      <Toast.Viewport
-        label={t("通知", locale)}
-        className="z-10 shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        data-feedback-bar
-      />
-    </>
+    <FeedbackSlot.Provider value={register}>
+      {children}
+      {createPortal(
+        <Toaster
+          className="operation-feedback-list"
+          position="top-left"
+          visibleToasts={1}
+          duration={FEEDBACK_TIMEOUT_MS}
+          swipeDirections={[]}
+          closeButton
+          containerAriaLabel={t("通知", locale)}
+          icons={{
+            success: <CheckIcon aria-hidden="true" />,
+            error: <CircleAlertIcon aria-hidden="true" />,
+            warning: <TriangleAlertIcon aria-hidden="true" />,
+            info: <InfoIcon aria-hidden="true" />,
+            close: <XIcon aria-hidden="true" />,
+          }}
+          toastOptions={{
+            unstyled: true,
+            closeButtonAriaLabel: t("关闭提示", locale),
+          }}
+        />,
+        host,
+      )}
+    </FeedbackSlot.Provider>
   );
+}
+
+export function FeedbackBar({ dialog = false }: { dialog?: boolean }): JSX.Element {
+  const register = useContext(FeedbackSlot);
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (slot.current) return register?.(slot.current, dialog);
+  }, [dialog, register]);
+
+  return <div ref={slot} data-feedback-bar className="operation-feedback-slot" />;
 }

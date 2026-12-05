@@ -95,7 +95,12 @@ interface AgentStore extends AgentUiState {
   newSession(): Promise<void>;
   selectProject(selection?: ProjectSelection): Promise<void>;
   /** record=false 用于前进/后退（不重复入栈） */
-  loadSession(id: string, record?: boolean, focus?: boolean): Promise<boolean>;
+  loadSession(
+    id: string,
+    record?: boolean,
+    focus?: boolean,
+    feedback?: { title: string; unavailable: string },
+  ): Promise<boolean>;
   /** 手动重命名会话（titleCustom 保护，自动标题不再覆盖） */
   renameSession(id: string, title: string): Promise<void>;
   /** 置顶/取消置顶（在当前项目分组内） */
@@ -472,14 +477,18 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     }
   },
 
-  loadSession: async (id, record = true, focus = false) => {
+  loadSession: async (id, record = true, focus = false, feedback) => {
     try {
       const snapshot = await window.pi.sessionLoad(id, record);
+      if (snapshot.sessionId !== id) {
+        if (feedback) showFeedbackError(feedback.title, feedback.unavailable);
+        return false;
+      }
       if (focus && get().sessionId === id)
         set((state) => ({ revealRequest: state.revealRequest + 1 }));
-      return snapshot.sessionId === id;
+      return true;
     } catch (error) {
-      showFeedbackError("无法打开聊天。", error);
+      showFeedbackError(feedback?.title ?? "无法打开聊天。", error);
       return false;
     }
   },
@@ -561,7 +570,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   deleteSession: async (id) => {
-    await window.pi.sessionDelete(id);
+    try {
+      await window.pi.sessionDelete(id);
+      showFeedback("聊天已删除");
+    } catch (cause) {
+      showFeedbackError("无法删除聊天。", cause);
+    }
   },
 
   clearQueue: ({ runId, sessionId }) => void window.pi.clearQueue({ runId, sessionId }),

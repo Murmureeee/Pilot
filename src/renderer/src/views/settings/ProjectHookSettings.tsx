@@ -14,6 +14,7 @@ import {
 } from "@renderer/components/ui/dialog";
 import { Textarea } from "@renderer/components/ui/textarea";
 import { COMMAND_SHELL_LABELS } from "@renderer/lib/constants";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
 import { HOOK_COMMAND_LIMIT, HOOK_LABELS, HOOK_PHASES } from "@shared/constants";
@@ -84,6 +85,7 @@ function HookDialog({
       const settings = await window.pi.settingsSetProjectHooks(directory, shell, commands);
       useAgentStore.setState({ settings });
       setOpen(false);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

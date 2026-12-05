@@ -252,11 +252,12 @@ export function CommandPalette({
         return;
       }
       store.setView("chat");
-      if (!(await store.loadSession(target.sessionId))) {
-        showFeedbackError("无法打开待处理请求。", "聊天已不可用。请重新打开「待处理」。");
-        return;
-      }
-      if (useAgentStore.getState().sessionId === target.sessionId) onFocusPendingAction(target);
+      const loaded = await store.loadSession(target.sessionId, true, false, {
+        title: "无法打开待处理请求。",
+        unavailable: "聊天已不可用。请重新打开「待处理」。",
+      });
+      if (loaded && useAgentStore.getState().sessionId === target.sessionId)
+        onFocusPendingAction(target);
     } else if (entry.kind === "chat") {
       const sessionId = entry.hit?.sessionId ?? entry.id;
       store.setView("chat");

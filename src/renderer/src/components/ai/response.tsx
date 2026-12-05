@@ -6,10 +6,12 @@ import {
   defaultComponents,
   defaultRemarkPlugins,
   Streamdown,
+  type ControlsConfig,
   type ExtraProps,
   type StreamdownTranslations,
 } from "streamdown";
 
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { remarkWorkspaceLinks, workspaceLinkFromHref } from "@renderer/lib/workspace-links";
 
@@ -82,6 +84,16 @@ const ZH_TW_TRANSLATIONS = Object.fromEntries(
   Object.entries(ZH_TRANSLATIONS).map(([key, message]) => [key, t(message, "zh-TW")]),
 );
 
+const markdownCopyFeedback = {
+  onCopy: (): void => showFeedback("已复制"),
+  onError: (error: Error): void => showFeedbackError("无法复制内容。请重试。", error),
+};
+
+const MARKDOWN_CONTROLS = {
+  code: { copy: markdownCopyFeedback },
+  mermaid: { copy: markdownCopyFeedback },
+} satisfies ControlsConfig;
+
 export const Response = memo(function Response({
   content,
   workingDirectory,
@@ -96,7 +108,9 @@ export const Response = memo(function Response({
   );
   return (
     <Streamdown
+      className="[&_[data-streamdown=code-block-copy-button]+output]:hidden"
       components={MARKDOWN_COMPONENTS}
+      controls={MARKDOWN_CONTROLS}
       remarkPlugins={remarkPlugins}
       translations={
         locale === "en" ? undefined : locale === "zh" ? ZH_TRANSLATIONS : ZH_TW_TRANSLATIONS

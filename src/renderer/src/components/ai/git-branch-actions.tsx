@@ -5,6 +5,7 @@ import {
   GitBranchIcon,
   GitForkIcon,
   GitPullRequestIcon,
+  TriangleAlertIcon,
   UploadIcon,
 } from "lucide-react";
 import { useId, useRef, useState, type JSX, type ReactNode } from "react";
@@ -29,6 +30,7 @@ import {
 import { Input } from "@renderer/components/ui/input";
 import { Textarea } from "@renderer/components/ui/textarea";
 import { GIT_BRANCH_DIALOG } from "@renderer/lib/constants";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   GitBranchDialogMode,
@@ -125,18 +127,17 @@ export function GitBranchActions({
     try {
       if (preview.kind === "branch" && branchRequest) {
         await window.pi.sessionSwitchGitBranch(composerId, preview.data.token, branchRequest);
-        setFeedback({ kind: "branch", branch: branchRequest.branch });
+        setFeedback(undefined);
         onBranchChanged();
+        showFeedback(t("当前分支已切换到 {0}", locale, [branchRequest.branch]));
       }
       if (preview.kind === "push") {
         const result = await window.pi.sessionPushGit(composerId, preview.data.token);
         const { remote, targetBranch } = preview.data;
-        setFeedback({
-          kind: "push",
-          destination: remote + "/" + targetBranch,
-          trackingFailed: result.trackingFailed,
-        });
+        const destination = remote + "/" + targetBranch;
+        setFeedback(result.trackingFailed ? { kind: "push", destination } : undefined);
         onRemoteChanged();
+        if (!result.trackingFailed) showFeedback(t("已推送到 {0}", locale, [destination]));
       }
       if (preview.kind === "pull-request" && draft) {
         const url = await window.pi.sessionCreateGitPullRequest(composerId, preview.data.token, {
@@ -231,31 +232,27 @@ export function GitBranchActions({
         menuActivation={worktreeActivation}
         returnFocus={trigger}
       />
-      {feedback && (
+      {feedback?.kind === "push" && (
+        <div role="status" className="flex w-full min-w-0 items-start gap-1.5 text-xs text-warning">
+          <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+          <div className="min-w-0 wrap-anywhere">
+            {t("已推送到 {0}", locale, [feedback.destination])}
+            <p className="text-muted-foreground">{t("可在终端为这个分支设置上游。", locale)}</p>
+          </div>
+        </div>
+      )}
+      {feedback?.kind === "pull-request" && (
         <div role="status" className="flex w-full min-w-0 items-start gap-1.5 text-xs text-success">
           <CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
           <div className="min-w-0 wrap-anywhere">
-            {feedback.kind === "branch" && t("当前分支已切换到 {0}", locale, [feedback.branch])}
-            {feedback.kind === "push" && (
-              <>
-                {t("已推送到 {0}", locale, [feedback.destination])}
-                {feedback.trackingFailed && (
-                  <p className="text-muted-foreground">
-                    {t("可在终端为这个分支设置上游。", locale)}
-                  </p>
-                )}
-              </>
-            )}
-            {feedback.kind === "pull-request" && (
-              <a
-                className="text-brand underline underline-offset-2 focus-visible:outline-brand"
-                href={feedback.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {t("查看已创建的 PR", locale)}
-              </a>
-            )}
+            <a
+              className="text-brand underline underline-offset-2 focus-visible:outline-brand"
+              href={feedback.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("查看已创建的 PR", locale)}
+            </a>
           </div>
         </div>
       )}

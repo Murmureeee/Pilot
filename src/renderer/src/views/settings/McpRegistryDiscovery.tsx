@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t } from "@renderer/lib/i18n";
 import { installedMarketplaceMcp } from "@renderer/lib/marketplace";
 import type { Locale } from "@shared/contract";
@@ -37,13 +38,11 @@ import { MarketplaceCard, MarketplaceGrid } from "./MarketplaceCard";
 
 export function McpRegistryDiscovery({
   locale,
-  saved,
   onSelect,
   installed,
   onManage,
 }: {
   locale: Locale;
-  saved?: string;
   installed: readonly MarketplaceMcpServer[];
   onManage?(id: string): void;
   onSelect(entry: McpRegistryEntry, source: McpRegistrySource, trigger: HTMLButtonElement): void;
@@ -58,6 +57,7 @@ export function McpRegistryDiscovery({
   const [busy, setBusy] = useState(false);
   const [sourceBusy, setSourceBusy] = useState(true);
   const [sourceError, setSourceError] = useState("");
+  const [addressError, setAddressError] = useState("");
   const [managing, setManaging] = useState(false);
   const [error, setError] = useState("");
   const sourceTrigger = useRef<HTMLButtonElement>(null);
@@ -102,7 +102,7 @@ export function McpRegistryDiscovery({
   const updateSource = async (action: "add" | "remove", location: string): Promise<void> => {
     if (sourceBusy || busy) return;
     setSourceBusy(true);
-    setSourceError("");
+    setAddressError("");
     try {
       const items =
         action === "add"
@@ -116,8 +116,10 @@ export function McpRegistryDiscovery({
         : (items.find((item) => item.location === selected)?.location ?? items[0]?.location ?? "");
       if (next !== selected) selectSource(next);
       if (action === "add") setAddress("");
+      showFeedback(action === "add" ? "已添加 MCP 市场来源。" : "已移除 MCP 市场来源。");
     } catch (cause) {
-      setSourceError(cause instanceof Error ? cause.message : String(cause));
+      if (action === "add") setAddressError(cause instanceof Error ? cause.message : String(cause));
+      else showFeedbackError("无法移除 MCP 市场来源。", cause);
     } finally {
       setSourceBusy(false);
       sourceInput.current?.focus();
@@ -215,7 +217,10 @@ export function McpRegistryDiscovery({
           open={managing}
           onOpenChange={(open) => {
             if (!open && sourceBusy) return;
-            if (!open) setAddress("");
+            if (!open) {
+              setAddress("");
+              setAddressError("");
+            }
             setManaging(open);
           }}
         >
@@ -223,6 +228,7 @@ export function McpRegistryDiscovery({
             {t("管理来源…", locale)}
           </DialogTrigger>
           <DialogContent
+            showOperationFeedback
             layout="scrollable"
             showCloseButton={false}
             initialFocus={sourceInput}
@@ -275,13 +281,26 @@ export function McpRegistryDiscovery({
                     value={address}
                     maxLength={2048}
                     placeholder="https://registry.example.com/v0.1/servers"
-                    onChange={(event) => setAddress(event.target.value)}
+                    aria-describedby={addressError ? "mcp-registry-url-error" : undefined}
+                    onChange={(event) => {
+                      setAddress(event.target.value);
+                      setAddressError("");
+                    }}
                   />
                   <Button size="sm" type="submit" disabled={sourceBusy || busy || !address.trim()}>
                     {t("添加市场", locale)}
                   </Button>
                 </div>
               </form>
+              {addressError && (
+                <p
+                  id="mcp-registry-url-error"
+                  role="alert"
+                  className="text-xs wrap-anywhere text-destructive"
+                >
+                  {localizeError(addressError, locale)}
+                </p>
+              )}
               {sourceError && (
                 <p role="alert" className="text-xs wrap-anywhere text-destructive">
                   {localizeError(sourceError, locale)}
@@ -294,6 +313,7 @@ export function McpRegistryDiscovery({
                 disabled={sourceBusy}
                 onClick={() => {
                   setAddress("");
+                  setAddressError("");
                   setManaging(false);
                 }}
               >
@@ -334,9 +354,6 @@ export function McpRegistryDiscovery({
           {localizeError(error, locale)}
         </p>
       )}
-      <output className="sr-only">
-        {saved && t("已保存 MCP 配置。可返回服务列表启用。", locale)}
-      </output>
       {entries?.length === 0 && (
         <ListEmpty
           title={t("没有匹配的 MCP 服务", locale)}

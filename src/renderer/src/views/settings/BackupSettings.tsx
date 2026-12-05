@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { BackupContents, BackupPreview } from "@shared/backup";
 import { LOCALE_DETAILS } from "@shared/constants";
@@ -33,7 +34,6 @@ export function BackupSettings(): JSX.Element {
   const token = useRef<string | undefined>(undefined);
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [pending, setPending] = useState<"export" | "preview" | "restore" | null>(null);
-  const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -47,10 +47,9 @@ export function BackupSettings(): JSX.Element {
   async function run(operation: NonNullable<typeof pending>): Promise<void> {
     setPending(operation);
     setError(undefined);
-    setMessage(undefined);
     try {
       if (operation === "export") {
-        if (await window.pi.exportBackup()) setMessage("已导出数据备份。");
+        if (await window.pi.exportBackup()) showFeedback("已导出数据备份。");
       } else if (operation === "preview") {
         const backup = await window.pi.previewBackup();
         if (mounted.current) {
@@ -62,7 +61,14 @@ export function BackupSettings(): JSX.Element {
         return;
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (operation === "restore") {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      } else {
+        showFeedbackError(
+          operation === "export" ? "无法导出数据备份。" : "无法打开备份包。",
+          reason,
+        );
+      }
     }
     setPending(null);
   }
@@ -75,7 +81,7 @@ export function BackupSettings(): JSX.Element {
     try {
       if (previous) await window.pi.cancelBackup(previous);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      showFeedbackError("操作失败，请重试。", reason);
     }
   }
 
@@ -121,12 +127,6 @@ export function BackupSettings(): JSX.Element {
           </Button>
         </SettingsItem>
       </div>
-      {message && <output className="text-xs text-muted-foreground">{t(message, locale)}</output>}
-      {error && !preview && (
-        <p role="alert" className="text-xs wrap-anywhere text-destructive">
-          {localizeError(error, locale)}
-        </p>
-      )}
       <Dialog
         open={preview !== null}
         disablePointerDismissal

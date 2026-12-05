@@ -13,7 +13,6 @@ import type {
   GitFileDiff,
   GitPullRequestPreview,
   GitPushPreview,
-  GitPushResult,
   ImageAttachment,
   PromptMention,
   PromptTemplate,
@@ -89,10 +88,14 @@ export interface ComposerSuggestion {
 export type ComposerToolbarMenu = "permissions" | "model" | "thinking";
 
 export type FeedbackNotice = {
-  id: number;
   title: string;
   description?: string;
-  type: "success" | "error";
+  type: "success" | "error" | "info" | "warning";
+};
+
+export type FeedbackOptions = {
+  type?: Exclude<FeedbackNotice["type"], "error">;
+  description?: string;
 };
 
 export type ComposerShortcut =
@@ -403,8 +406,7 @@ export type GitBranchDialogPreview =
   | { kind: "pull-request"; data: GitPullRequestPreview };
 
 export type GitBranchFeedback =
-  | { kind: "branch"; branch: string }
-  | { kind: "push"; destination: string; trackingFailed: GitPushResult["trackingFailed"] }
+  | { kind: "push"; destination: string }
   | { kind: "pull-request"; url: string };
 
 export interface ProjectSelection {

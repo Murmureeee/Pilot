@@ -14,6 +14,7 @@ import {
 } from "@renderer/components/ui/dialog";
 import { Input } from "@renderer/components/ui/input";
 import { Textarea } from "@renderer/components/ui/textarea";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import {
@@ -86,6 +87,7 @@ export function PromptTemplateSettings({
     try {
       await save(next);
       setOpen(false);
+      showFeedback(removing ? "已删除提示词模板。" : "已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { LOG_LEVEL_LABELS } from "@renderer/lib/constants";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import {
@@ -30,38 +31,34 @@ export function DiagnosticSettings(): JSX.Element {
   const level = useAgentStore((state) => state.settings?.logLevel ?? null);
   const setLogLevel = useAgentStore((state) => state.setLogLevel);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [exportResult, setExportResult] = useState<"saved" | "failed" | null>(null);
 
   const changeLevel = async (next: LogLevel): Promise<void> => {
     setSaving(true);
-    setError(null);
     try {
       await setLogLevel(next);
-    } catch {
-      setError("无法保存日志级别。");
+    } catch (cause) {
+      showFeedbackError("无法保存日志级别。", cause);
     } finally {
       setSaving(false);
     }
   };
 
   const openLogs = async (): Promise<void> => {
-    setError(null);
     try {
-      if (await window.pi.openPath("logs")) setError("无法打开日志目录。");
-    } catch {
-      setError("无法打开日志目录。");
+      const error = await window.pi.openPath("logs");
+      if (error) showFeedbackError("无法打开日志目录。", error);
+    } catch (cause) {
+      showFeedbackError("无法打开日志目录。", cause);
     }
   };
 
   const exportReport = async (): Promise<void> => {
     setExporting(true);
-    setExportResult(null);
     try {
-      if (await window.pi.exportDiagnostics(locale)) setExportResult("saved");
-    } catch {
-      setExportResult("failed");
+      if (await window.pi.exportDiagnostics(locale)) showFeedback("已导出脱敏诊断。");
+    } catch (cause) {
+      showFeedbackError("无法导出诊断。请确认日志可读取，并选择可写入的位置重试。", cause);
     } finally {
       setExporting(false);
     }
@@ -143,19 +140,6 @@ export function DiagnosticSettings(): JSX.Element {
           </Button>
         </SettingsItem>
       </div>
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {t(error, locale)}
-        </p>
-      )}
-      {exportResult === "saved" && (
-        <output className="text-xs text-muted-foreground">{t("已导出脱敏诊断。", locale)}</output>
-      )}
-      {exportResult === "failed" && (
-        <p role="alert" className="text-xs text-destructive">
-          {t("无法导出诊断。请确认日志可读取，并选择可写入的位置重试。", locale)}
-        </p>
-      )}
     </SettingsGroup>
   );
 }

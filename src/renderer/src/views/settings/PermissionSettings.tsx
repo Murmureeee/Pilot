@@ -11,7 +11,8 @@ import {
   PERMISSION_ATTENTION_TEXT,
   TOOL_RULE_LABELS,
 } from "@renderer/lib/constants";
-import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
+import { t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
 import { useAgentStore } from "@renderer/stores/agent";
 import { EXECUTION_APPROVAL_MODES } from "@shared/constants";
@@ -34,17 +35,16 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
   const removeToolRule = useAgentStore((s) => s.removeToolRule);
   const rulesList = useRef<HTMLFieldSetElement>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const mode = settings.approvalMode;
   const rules = settings.toolRules ?? [];
 
-  const update = async (action: () => Promise<void>): Promise<void> => {
+  const update = async (action: () => Promise<void>, successTitle?: string): Promise<void> => {
     setSaving(true);
-    setError(null);
     try {
       await action();
+      if (successTitle) showFeedback(successTitle);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showFeedbackError("操作失败，请重试。", cause);
     } finally {
       setSaving(false);
     }
@@ -144,7 +144,7 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
                 disabled={saving}
                 onClick={() => {
                   rulesList.current?.focus({ preventScroll: true });
-                  void update(() => removeToolRule(rule));
+                  void update(() => removeToolRule(rule), "已撤销");
                 }}
               >
                 {t("撤销规则", locale)}
@@ -154,11 +154,6 @@ export function PermissionSettings({ settings }: { settings: PublicSettings }): 
         </fieldset>
       </SettingsGroup>
       {composerId && <ProjectConfigSettingsSection composerId={composerId} section="permissions" />}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {localizeError(error, locale)}
-        </p>
-      )}
     </div>
   );
 }

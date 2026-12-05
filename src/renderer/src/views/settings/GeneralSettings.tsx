@@ -22,6 +22,7 @@ import {
 } from "@renderer/components/ui/select";
 import { Switch } from "@renderer/components/ui/switch";
 import { COMMAND_SHELL_LABELS, SEND_KEY_LABELS } from "@renderer/lib/constants";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { loadSendKey, saveSendKey } from "@renderer/lib/preferences";
 import { levelLabel } from "@renderer/lib/thinking-level";
@@ -67,7 +68,7 @@ function ToolEnvironmentForm({
       const selected = await window.pi.pickWorkingDirectory(locale);
       if (selected !== null) updateDirectory(selected);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showFeedbackError("无法选择工作目录。", cause);
     } finally {
       setPicking(false);
     }
@@ -83,6 +84,7 @@ function ToolEnvironmentForm({
       });
       setDirectory(useAgentStore.getState().settings?.workingDirectory ?? null);
       setSaved(true);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -182,9 +184,6 @@ function ToolEnvironmentForm({
       </div>
       {(dirty || saving || saved) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {saved && (
-            <output className="text-xs text-muted-foreground">{t("已保存", locale)}</output>
-          )}
           <Button
             size="sm"
             disabled={!dirty || picking || saving}
@@ -209,16 +208,13 @@ function NotificationPreferences({ enabled }: { enabled: boolean }): JSX.Element
   const locale = useLocale();
   const setNotificationsEnabled = useAgentStore((s) => s.setNotificationsEnabled);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
-
   const save = async (checked: boolean): Promise<void> => {
     if (saving) return;
     setSaving(true);
-    setError(undefined);
     try {
       await setNotificationsEnabled(checked);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showFeedbackError("操作失败，请重试。", cause);
     } finally {
       setSaving(false);
     }
@@ -246,11 +242,6 @@ function NotificationPreferences({ enabled }: { enabled: boolean }): JSX.Element
           />
         </SettingsItem>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {localizeError(error, locale)}
-        </p>
-      )}
     </SettingsGroup>
   );
 }
@@ -341,6 +332,7 @@ function ThinkingLevelSettings({
       await saveSettings({ kind: "preferences", values: { thinkingLevels: levels } });
       setDraft(undefined);
       setSaved(true);
+      showFeedback("已保存");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -418,7 +410,7 @@ function ThinkingLevelSettings({
             className="aria-disabled:opacity-50"
             onClick={() => void save()}
           >
-            {t(saving ? "保存中…" : saved ? "已保存" : "保存", locale)}
+            {t(saving ? "保存中…" : "保存", locale)}
           </Button>
         )}
       </div>

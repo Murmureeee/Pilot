@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
+import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { LOCALE_DETAILS } from "@shared/constants";
@@ -45,6 +46,7 @@ export function ScheduledTaskSettings(): JSX.Element {
   const [editor, setEditor] = useState<ScheduledTask | "new" | null>(null);
   const [removing, setRemoving] = useState<ScheduledTask | null>(null);
   const [error, setError] = useState<string>();
+  const [removeError, setRemoveError] = useState<string>();
   const [pending, setPending] = useState(false);
   const focus = useRef<HTMLButtonElement>(null);
   const create = useRef<HTMLButtonElement>(null);
@@ -82,12 +84,14 @@ export function ScheduledTaskSettings(): JSX.Element {
   const perform = async (work: () => Promise<ScheduledTask[]>): Promise<boolean> => {
     revision.current++;
     setPending(true);
-    setError(undefined);
+    if (removing) setRemoveError(undefined);
     try {
       setTasks(await work());
+      setError(undefined);
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (removing) setRemoveError(cause instanceof Error ? cause.message : String(cause));
+      else showFeedbackError("操作失败，请重试。", cause);
       return false;
     } finally {
       setPending(false);
@@ -205,7 +209,7 @@ export function ScheduledTaskSettings(): JSX.Element {
                             disabled={running}
                             onClick={() => {
                               focus.current = moreButtons.current.get(task.id) ?? null;
-                              setError(undefined);
+                              setRemoveError(undefined);
                               setRemoving(task);
                             }}
                           >
@@ -304,6 +308,7 @@ export function ScheduledTaskSettings(): JSX.Element {
           returnFocus={focus}
           onSave={async (input, id) => {
             setTasks(await window.pi.scheduledTasksSave(input, id));
+            showFeedback("已保存");
           }}
           onClose={() => setEditor(null)}
         />
@@ -324,9 +329,9 @@ export function ScheduledTaskSettings(): JSX.Element {
                 ])}
               </DialogDescription>
             </DialogHeader>
-            {error != null && (
+            {removeError != null && (
               <p role="alert" className="text-sm text-destructive">
-                {localizeError(error, locale)}
+                {localizeError(removeError, locale)}
               </p>
             )}
             <DialogFooter>
@@ -341,6 +346,7 @@ export function ScheduledTaskSettings(): JSX.Element {
                     if (ok) {
                       focus.current = create.current;
                       setRemoving(null);
+                      showFeedback("已删除定时任务。");
                     }
                   })
                 }

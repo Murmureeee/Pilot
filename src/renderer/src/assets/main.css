@@ -389,3 +389,91 @@ button.workspace-reference:focus-visible {
   outline: 1px solid var(--muted-foreground);
   outline-offset: 2px;
 }
+
+.operation-feedback-slot {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.operation-feedback-slot:not(:has([data-sonner-toast][data-visible="true"][data-removed="false"])) {
+  display: contents;
+}
+
+/* Sonner's floating viewport and newest item occupy one row in the workbench. */
+.operation-feedback-slot [data-sonner-toaster].operation-feedback-list {
+  position: static;
+  width: 100%;
+  font-family: inherit;
+  transform: none;
+}
+
+.operation-feedback-slot [data-sonner-toast][data-visible="true"][data-removed="false"] {
+  @apply relative grid w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)_1.5rem] items-start gap-2 border-b border-border/65 bg-background px-3 py-1.5 text-sm leading-5;
+  inset: auto;
+  height: auto;
+  color: var(--feedback-color, var(--foreground));
+  opacity: 1;
+  transform: none;
+  transition: none;
+  touch-action: auto;
+}
+
+.operation-feedback-slot [data-sonner-toast][data-visible="false"],
+.operation-feedback-slot [data-sonner-toast][data-removed="true"] {
+  display: none;
+}
+
+.operation-feedback-slot [data-sonner-toast][data-type="success"] {
+  --feedback-color: var(--success);
+}
+
+.operation-feedback-slot [data-sonner-toast][data-type="error"] {
+  --feedback-color: var(--destructive);
+}
+
+.operation-feedback-slot [data-sonner-toast][data-type="warning"] {
+  --feedback-color: var(--warning);
+}
+
+.operation-feedback-slot [data-icon],
+.operation-feedback-slot [data-content] {
+  @apply row-start-1 min-w-0 py-0.5;
+}
+
+.operation-feedback-slot [data-icon] {
+  @apply col-start-1 mt-0.5;
+}
+
+.operation-feedback-slot [data-icon] svg {
+  @apply size-4;
+}
+
+.operation-feedback-slot [data-content] {
+  @apply col-start-2;
+}
+
+.operation-feedback-slot [data-title] {
+  @apply font-medium wrap-anywhere;
+}
+
+.operation-feedback-slot [data-sonner-toast] [data-description] {
+  @apply max-h-16 overflow-y-auto text-xs leading-5 wrap-anywhere text-muted-foreground;
+}
+
+.operation-feedback-slot [data-sonner-toast] [data-close-button] {
+  @apply col-start-3 row-start-1 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground;
+}
+
+.operation-feedback-slot [data-close-button] svg {
+  @apply size-3.5;
+}
+
+.operation-feedback-slot
+  :is(
+    .operation-feedback-list,
+    [data-sonner-toast],
+    [data-description],
+    [data-close-button]
+  ):focus-visible {
+  @apply outline-2 -outline-offset-2 outline-ring;
+}

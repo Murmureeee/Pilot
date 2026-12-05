@@ -16,6 +16,7 @@ import {
 } from "@renderer/components/ui/dialog";
 import { Input } from "@renderer/components/ui/input";
 import { PROVIDER_ENDPOINT_PLACEHOLDERS, PROVIDER_KIND_LABELS } from "@renderer/lib/constants";
+import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { APP_NAME } from "@shared/constants";
@@ -166,6 +167,7 @@ export function OnboardingDialog({
         setSaving(false);
         reset();
         onClose();
+        showFeedback("已保存");
       })
       .catch((err: unknown) => {
         setSaving(false);
