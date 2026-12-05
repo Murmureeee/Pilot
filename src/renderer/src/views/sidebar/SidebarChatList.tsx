@@ -418,7 +418,7 @@ export function SidebarChatList(): JSX.Element {
       <nav
         ref={nav}
         aria-label={t("聊天", locale)}
-        className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto px-3 pb-3"
+        className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto px-3 pb-3"
       >
         {pinned.length > 0 && (
           <SidebarSection

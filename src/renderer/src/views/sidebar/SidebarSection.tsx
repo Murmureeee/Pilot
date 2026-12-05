@@ -36,12 +36,12 @@ export function SidebarSection({
               className={cn(
                 SIDEBAR_CHEVRON_CLASS,
                 open &&
-                  "rotate-90 opacity-0 group-focus-within/section-header:opacity-100 group-hover/section-header:opacity-100",
+                  "rotate-90 opacity-0 group-hover/section-header:opacity-100 group-has-[:focus-visible]/section-header:opacity-100",
               )}
             />
           </CollapsibleTrigger>
         </h3>
-        <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center gap-1 opacity-0 group-focus-within/section-header:pointer-events-auto group-focus-within/section-header:opacity-100 group-hover/section-header:pointer-events-auto group-hover/section-header:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100">
+        <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center gap-1 opacity-0 group-hover/section-header:pointer-events-auto group-hover/section-header:opacity-100 group-has-[:focus-visible]/section-header:pointer-events-auto group-has-[:focus-visible]/section-header:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100">
           {actions}
         </div>
       </div>

@@ -1278,6 +1278,7 @@ export async function verifySidebarOrganization(page, window, project) {
   };
   const verifySection = async (name, actionName, row) => {
     const toggle = sectionToggle(name);
+    const action = button(region(name), actionName);
     await editor(page).hover();
     await editor(page).focus();
     await waitForSection(name, true);
@@ -1292,17 +1293,28 @@ export async function verifySidebarOrganization(page, window, project) {
     await row.waitFor({ state: "hidden" });
     await waitForSectionAppearance(toggle, false);
     await editor(page).hover();
-    await editor(page).focus();
+    await toggle.and(page.locator(":focus")).waitFor();
     await waitForSectionControls(name, actionName, true, false);
 
-    await toggle.focus();
-    await waitForSectionControls(name, actionName, true, true);
-    await toggle.press("Space");
+    await toggle.click();
     await waitForSection(name, true);
     await row.waitFor();
+    await editor(page).hover();
     await toggle.and(page.locator(":focus")).waitFor();
-    await toggle.press("Tab");
-    await button(region(name), actionName).and(page.locator(":focus")).waitFor();
+    await waitForSectionControls(name, actionName, false, false);
+
+    await page.keyboard.press("Tab");
+    await action.and(page.locator(":focus-visible")).waitFor();
+    await waitForSectionControls(name, actionName, true, true);
+    await page.keyboard.press("Shift+Tab");
+    await toggle.and(page.locator(":focus-visible")).waitFor();
+    await page.keyboard.press("Space");
+    await waitForSection(name, false);
+    await row.waitFor({ state: "hidden" });
+    await page.keyboard.press("Space");
+    await waitForSection(name, true);
+    await row.waitFor();
+    await toggle.and(page.locator(":focus-visible")).waitFor();
   };
   const toggleProjectChats = async () => {
     await openRecentMenu();
@@ -1414,6 +1426,45 @@ export async function verifySidebarOrganization(page, window, project) {
   assert.notEqual(await chatIcon.innerHTML(), await projectIcon.innerHTML());
   await assertSidebarIconSize(chatIcon);
   await assertSidebarIconSize(projectIcon);
+
+  const longTitle = "Clarifying What to Do With 123123";
+  const previousSidebarWidth = await page.evaluate(async ({ id, title }) => {
+    const previousWidth = localStorage.getItem("pilot-sidebar-width");
+    localStorage.setItem("pilot-sidebar-width", "220");
+    await window.pi.sessionRename(id, title);
+    return previousWidth;
+  }, { id: chat.id, title: longTitle });
+  await page.reload();
+  const pinnedTitle = pinned.locator(selector).locator("[data-session-title-text]");
+  await pinned.locator(selector).getByText(longTitle, { exact: true }).waitFor();
+  assert.equal(await sidebarPanel.evaluate((element) => element.clientWidth), 220);
+  await editor(page).hover();
+  await assertFits(sidebar);
+  assert.ok(await pinnedTitle.evaluate((title) => title.scrollWidth > title.clientWidth),
+    "A long title should truncate within the sidebar");
+  await chatDrag.hover({ position: { x: 4, y: 15 } });
+  await assertFits(sidebar);
+  for (const label of ["Unpin", "Archive chat"]) {
+    const action = button(chatDrag, label);
+    await action.waitFor();
+    const withinSidebar = await action.evaluate((element) => {
+      const nav = element.closest("nav");
+      const list = nav.getBoundingClientRect();
+      const bounds = element.getBoundingClientRect();
+      return bounds.left >= list.left && bounds.right <= list.left + nav.clientWidth &&
+        bounds.top >= list.top && bounds.bottom <= list.top + nav.clientHeight;
+    });
+    assert.ok(withinSidebar, label + " should fit in the sidebar viewport on hover");
+  }
+  await page.evaluate(async ({ id, title, width }) => {
+    if (width === null) localStorage.removeItem("pilot-sidebar-width");
+    else localStorage.setItem("pilot-sidebar-width", width);
+    await window.pi.sessionRename(id, title);
+  }, { id: chat.id, title: chat.title, width: previousSidebarWidth });
+  await page.reload();
+  await chatIcon.waitFor();
+  await projectIcon.waitFor();
+
   assert.equal(await chatDrag.getAttribute("draggable"), "true");
   assert.equal(await projectDrag.getAttribute("draggable"), "true");
   let order = await pinnedRows();
