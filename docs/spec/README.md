@@ -12,5 +12,6 @@
 | 项目路径修复、工作树和信任 | [项目重定位](./session-migration.md#项目重定位) |
 | 大文件分段读取、行号引用、取消与权限 | [大文件分段读取](./workspace-reading.md#大文件分段读取) |
 | 文件树、`@` 候选、Glob 和 Grep 的扫描范围 | [项目发现与忽略规则](./workspace-reading.md#项目发现与忽略规则) |
+| 0.10.0 文件搜索、独立文件标签、变更清单与差异详情 | [文件与变更标签页](./workbench-tabs.md) |
 
 维护方式和新规格的格式见开发流程及模板。[功能开发流程](../FEATURE_WORKFLOW.md) · [功能规格模板](../templates/feature-spec.md)
