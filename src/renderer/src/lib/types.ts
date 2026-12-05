@@ -212,11 +212,6 @@ export interface WorkspaceReferenceTab extends WorkspaceReferenceRequest, Worksp
   sessionId: string;
 }
 
-export interface WorkspaceReferenceStore {
-  reference: WorkspaceReferenceTab | null;
-  open(reference: WorkspaceReferenceTab): void;
-}
-
 export type WorkspaceReferenceLoad =
   | { reference: WorkspaceReferenceTab; preview: WorkspaceReferencePreview }
   | { reference: WorkspaceReferenceTab; error: string };
@@ -367,9 +362,16 @@ export type ReviewTab =
   | "subagents"
   | "preview";
 
+export type FileReviewTab = `file:${string}`;
+export type ReviewPage = ReviewTab | FileReviewTab;
+
 export interface ReviewTabSet {
-  tab: ReviewTab;
-  tabs: readonly ReviewTab[];
+  tab: ReviewPage;
+  tabs: readonly ReviewPage[];
+  fileTab: "files" | FileReviewTab;
+  fileReferences: ReadonlyMap<FileReviewTab, WorkspaceReferenceTab>;
+  directoryReference: WorkspaceReferenceTab | null;
+  fileScrollPositions: Map<string, number>;
   fullWidth: boolean;
 }
 
@@ -382,16 +384,18 @@ export interface ReviewStore extends ReviewTabSet {
   trigger: HTMLElement | null;
   verificationTarget?: { runId: string };
   previewTarget?: { address: string };
+  referenceLoad?: WorkspaceReferenceLoad;
   show(
     composerId: string,
     tab?: ReviewTab,
     trigger?: HTMLElement,
     verificationRunId?: string,
+    referenceLoad?: WorkspaceReferenceLoad,
   ): void;
-  selectTab(tab: ReviewTab): void;
+  selectTab(tab: string): void;
   openTab(tab: ReviewTab): void;
   openPreview(address: string): void;
-  closeTab(tab: ReviewTab): void;
+  closeTab(tab: ReviewPage): void;
   toggleFullWidth(): void;
   close(): void;
 }

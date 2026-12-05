@@ -3221,6 +3221,22 @@ async function waitForProjectDraft(page, directory) {
   }, directory);
 }
 
+async function searchReviewFile(page, review, path) {
+  await review.locator("[data-review-open-file]").press("Enter");
+  const search = review.getByRole("combobox", {
+    name: locales[1].workbenchSearch,
+    exact: true,
+  });
+  await search.and(page.locator(":focus")).waitFor();
+  await search.fill(path);
+  const result = review.getByRole("option").and(review.locator(`[title="${path}"]`));
+  await result.waitFor();
+  await search.press("ArrowDown");
+  await result.and(page.getByRole("option", { selected: true })).waitFor();
+  await search.press("Enter");
+  await review.locator(`[data-review-file="${path}"][aria-selected="true"]`).waitFor();
+}
+
 export async function verifySubtasks(page, window, model, project) {
   const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
   const tokenUsage = (input, output) => ({
@@ -3231,7 +3247,9 @@ export async function verifySubtasks(page, window, model, project) {
   const toolNames = ({ input }) => input.tools.map(({ function: tool }) => tool.name);
   const question = "What does notes.txt say?";
   const evidence = "Private trace fixture details.";
-  const notes = "Fixture heading.\n" + evidence + "\nFixture context.\n";
+  const notes = ["Fixture heading.", evidence, "Fixture context.", ...Array.from(
+    { length: 140 }, (_, index) => `Root note ${index + 4}`,
+  )].join("\n") + "\n";
   const conclusion = "The workspace note describes the fixture. An unverified location is fake.txt:99.";
   const answer = "The project research is complete.";
   const success = page.locator("[data-subtask-status=success]");
@@ -3250,7 +3268,11 @@ export async function verifySubtasks(page, window, model, project) {
   const notesPath = join(project, "notes.txt");
   writeFileSync(notesPath, notes);
   mkdirSync(join(project, "references", "nested"), { recursive: true });
-  writeFileSync(join(project, "references", "nested", "readme.txt"), "Directory preview fixture");
+  const nestedPath = "references/nested/notes.txt";
+  writeFileSync(join(project, nestedPath), "嵌套文件预览\n" + "Nested note\n".repeat(120));
+  writeFileSync(join(project, "empty.txt"), "");
+  writeFileSync(join(project, "binary.bin"), Buffer.from([0, 1, 255]));
+  writeFileSync(join(project, "large.txt"), "x".repeat(256 * 1024 + 1));
   await page.evaluate(async ({ baseUrl, modelId }) => {
     await window.pi.settingsSave({
       providers: [{ id: "subtask-model", kind: "openai-compatible", name: "Subtask fixture",
@@ -3304,7 +3326,8 @@ export async function verifySubtasks(page, window, model, project) {
   assert.equal(parentReply.input.messages.at(-1).content,
     conclusion + '\n\nFile locations observed by the subtask:\n- "notes.txt":2-3');
   assert.ok(!JSON.stringify(parentReply.input.messages).includes(evidence));
-  parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)" });
+  parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)\n\n" +
+    "[Jump to line 120](./notes.txt#L120)" });
   parentReply.finish("stop", tokenUsage(12, 4));
   await detail.locator('[data-subagent-status="success"]').waitFor();
   await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
@@ -3358,6 +3381,15 @@ export async function verifySubtasks(page, window, model, project) {
         contrast = Math.min(contrast, await minimumTextContrast(trace, "[data-slot=trace-title], [data-subtask-usage]"));
         await page.keyboard.press("Enter");
         await read.and(page.locator(':focus-visible[aria-expanded="false"]')).waitFor();
+        await evidenceLink.press("Enter");
+        const fileTab = page.locator('[data-review-file="notes.txt"]')
+          .and(page.getByRole("tab", { selected: true }));
+        await fileTab.and(page.locator(":focus")).waitFor();
+        await waitForReviewTransition(page.locator('[data-review-layout][data-open="true"]'));
+        const citedLine = page.getByRole("tabpanel").locator('[data-reference-line="2"]');
+        await assertFits(citedLine);
+        await fileTab.press("Escape");
+        await evidenceLink.and(page.locator(":focus")).waitFor();
         await subtask.press("Space");
         await subtask.and(page.locator(':focus-visible[aria-expanded="false"]')).waitFor();
       }
@@ -3395,37 +3427,138 @@ export async function verifySubtasks(page, window, model, project) {
   await button(trace, "Read file notes.txt").press("Enter");
   await trace.getByText(evidence, { exact: false }).waitFor();
   assert.equal(readFileSync(notesPath, "utf8"), notes);
-  const preview = page.locator("[data-workspace-reference-panel]");
+  const preview = review.getByRole("tabpanel").locator("[data-workspace-reference-panel]");
   const closeReview = button(page.locator("[data-review-layout]"), "Hide tabs");
   const directory = button(page, "Browse reference folder");
+  const updatedEvidence = "Updated file contents at the cited line.";
+  const nestedTab = review.locator(`[data-review-file="${nestedPath}"]`);
+  const notesTab = review.locator('[data-review-file="notes.txt"]');
+  const scroller = preview.locator("[data-workspace-file-scroll]");
+  const nestedText = scroller.getByText("嵌套文件预览");
+  const updatedLine = scroller.locator('[data-reference-line="2"]').getByText(updatedEvidence, { exact: true });
+  const selected = page.getByRole("tab", { selected: true });
   await directory.press("Enter");
   const nested = button(preview, "nested");
   await nested.press("Enter");
   await preview.getByRole("heading", { name: "nested", exact: true }).waitFor();
-  await button(preview, "readme.txt").press("Enter");
-  await preview.getByText("Directory preview fixture", { exact: true }).waitFor();
+  await button(preview, "notes.txt").press("Enter");
+  await nestedTab.and(selected).waitFor();
+  await nestedText.waitFor();
+  await nestedTab.press("Delete");
+  await nestedTab.waitFor({ state: "hidden" });
+  await review.locator('[data-review-tab="files"]').and(selected).and(page.locator(":focus")).waitFor();
+  await preview.getByRole("heading", { name: "nested", exact: true }).waitFor();
+  await button(preview, "notes.txt").waitFor();
   const back = button(preview, "Back to parent folder");
-  await back.press("Enter");
-  await button(preview, "readme.txt").and(page.locator(":focus")).waitFor();
   await back.press("Enter");
   await nested.and(page.locator(":focus")).waitFor();
   await closeReview.press("Enter");
   await directory.and(page.locator(":focus")).waitFor();
-  const updatedEvidence = "Updated file contents at the cited line.";
   writeFileSync(notesPath, notes.replace(evidence, updatedEvidence));
   try {
     await evidenceLink.press("Enter");
-    await page.getByRole("tab", { name: "Files", selected: true }).waitFor();
+    await notesTab.and(selected).waitFor();
     await preview.getByRole("heading", { name: "notes.txt", exact: true }).waitFor();
-    await preview.locator('[data-reference-line="2"]').getByText(updatedEvidence, { exact: true }).waitFor();
+    await updatedLine.waitFor();
+
+    const fullWidth = review.locator("[data-review-full-width]");
+    await fullWidth.press("Enter");
+    await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+    await waitForReviewTransition(review);
+    const tree = preview.locator("[data-workspace-file-tree]");
+    const treeToggle = button(preview, "File tree");
+    if (!(await tree.isVisible())) await treeToggle.press("Enter");
+    const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+    await assertFits(filter);
+    const [treeBounds, fileBounds] = await Promise.all([tree.boundingBox(), scroller.boundingBox()]);
+    assert.ok(treeBounds.x >= fileBounds.x + fileBounds.width - 1, "File tree should be to the right of the preview");
+    await filter.fill(nestedPath);
+    const nestedTreeRow = tree.locator(`[data-reference-entry="${nestedPath}"]:visible`);
+    await nestedTreeRow.press("Enter");
+    await nestedTab.and(selected).waitFor();
+    await nestedText.waitFor();
+    const tabNames = await nestedTab.or(notesTab).evaluateAll((tabs) =>
+      tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent.trim()),
+    );
+    assert.equal(new Set(tabNames).size, 2, "Same-name file tabs should be distinguishable");
+    await searchReviewFile(page, review, nestedPath);
+    assert.equal(await nestedTab.count(), 1, "Search and tree should reuse the same file tab");
+    await nestedText.waitFor();
+
+    const scrollToEnd = (node) => {
+      node.scrollTop = node.scrollHeight;
+      return node.scrollTop;
+    };
+    const nestedScroll = await scroller.evaluate(scrollToEnd);
+    assert.ok(nestedScroll > 0, "The nested file should have an independent scroll position");
+    await notesTab.press("Enter");
+    await updatedLine.waitFor();
+    const notesScroll = await scroller.evaluate(scrollToEnd);
+    assert.ok(notesScroll > nestedScroll, "The two fixture files should have different scroll positions");
+    await nestedTab.press("Enter");
+    await nestedText.waitFor();
+    assert.equal(await scroller.evaluate((node) => node.scrollTop), nestedScroll);
+    await notesTab.press("Enter");
+    await updatedLine.waitFor();
+    assert.equal(await scroller.evaluate((node) => node.scrollTop), notesScroll);
+
+    await resize(page, window, narrow, 1.5);
+    await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+    await preview.locator('[data-workspace-file-layout="compact"]').waitFor();
+    if (!(await tree.isVisible())) await treeToggle.press("Enter");
+    await scroller.waitFor({ state: "hidden" });
+    await assertFits(tree.locator('[data-slot="input-group"]'));
+    assert.equal(await filter.inputValue(), nestedPath);
+    await nestedTreeRow.press("Enter");
+    await nestedTab.and(selected).waitFor();
+    await tree.waitFor({ state: "hidden" });
+    await scroller.waitFor();
+    await resize(page, window, wide);
+    await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+
+    await fullWidth.press("Enter");
+    await review.and(page.locator('[data-review-layout="split"]')).waitFor();
     await closeReview.press("Enter");
     await evidenceLink.and(page.locator(":focus")).waitFor();
+    await button(page, "Jump to line 120").press("Enter");
+    await notesTab.and(selected).waitFor();
+    assert.equal(await notesTab.count(), 1);
+    await preview.locator('[data-reference-line="120"]').getByText("Root note 120", { exact: true }).waitFor();
+    await assertFits(preview.locator('[data-reference-line="120"]'));
+    const more = button(preview, "More actions");
+    const goToLine = async () => {
+      await more.press("Enter");
+      await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+      return page.getByRole("dialog", { name: "Go to line" });
+    };
+    const cancelJump = await goToLine();
+    await cancelJump.getByRole("spinbutton").press("Escape");
+    await more.and(page.locator(":focus")).waitFor();
+    const jump = await goToLine();
+    await jump.getByRole("spinbutton").fill("80");
+    await button(jump, "Go to line").press("Enter");
+    await scroller.and(page.locator(":focus")).waitFor();
+    await assertFits(scroller.locator('[data-reference-line="80"]'));
+    await closeReview.press("Enter");
 
     unlinkSync(notesPath);
     await evidenceLink.press("Enter");
+    await notesTab.and(selected).waitFor();
     await preview.getByRole("alert").waitFor();
-    await button(preview, "Retry").waitFor();
     assert.equal(await preview.locator("[data-reference-line]").count(), 0);
+    writeFileSync(notesPath, notes);
+    await button(preview, "Retry").press("Enter");
+    await preview.locator('[data-reference-line="2"]').getByText(evidence, { exact: true }).waitFor();
+
+    for (const [path, text] of [
+      ["empty.txt", "Empty file"],
+      ["binary.bin", "Binary files cannot be previewed."],
+      ["large.txt", "This file exceeds the 256 KiB preview limit."],
+    ]) {
+      await searchReviewFile(page, review, path);
+      await preview.getByText(text, { exact: true }).waitFor();
+      await button(preview, "Open in editor").waitFor();
+    }
   } finally {
     writeFileSync(notesPath, notes);
   }
@@ -3653,16 +3786,11 @@ export async function verifyGitWorktrees(page, window, model, project) {
   const reviewPanel = page.locator("[data-review-layout]");
   const reviewTrigger = page.locator("#review-trigger");
   const currentTab = reviewPanel.getByRole("tab", { selected: true });
+  const resultTab = currentTab.and(reviewPanel.locator('[data-review-file="result.txt"]'));
+  const resultPreview = reviewPanel.getByRole("tabpanel").locator("[data-workspace-file-scroll]");
   const openResult = async (content) => {
-    await reviewPanel.locator("[data-review-open-file]").press("Enter");
-    const search = reviewPanel.getByRole("combobox", { name: locales[1].workbenchSearch, exact: true });
-    await search.and(page.locator(":focus")).waitFor();
-    await search.fill("result.txt");
-    await reviewPanel.getByRole("option", { name: /result\.txt/ }).waitFor();
-    await search.press("ArrowDown");
-    await search.press("Enter");
-    await currentTab.and(reviewPanel.locator('[data-review-tab="files"]')).waitFor();
-    await reviewPanel.getByRole("tabpanel").locator("pre code").filter({ hasText: content }).waitFor();
+    await searchReviewFile(page, reviewPanel, "result.txt");
+    await resultPreview.getByText(content, { exact: true }).waitFor();
   };
   const switchWorktreeChat = async (id) => {
     await currentTab.press("Escape");
@@ -3681,10 +3809,12 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await reviewPanel.locator('[data-review-open="terminal"]:visible').press("Enter");
   await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
   await switchWorktreeChat(a);
-  await currentTab.and(reviewPanel.locator('[data-review-tab="files"]')).waitFor();
-  await openResult("First worktree");
+  await resultTab.waitFor();
+  await resultPreview.getByText("First worktree", { exact: true }).waitFor();
   await switchWorktreeChat(b);
   await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
+  await reviewPanel.locator('[data-review-file="result.txt"]').press("Enter");
+  await resultPreview.getByText("Second worktree", { exact: true }).waitFor();
   await switchWorktreeChat(a);
   await currentTab.press("Escape");
 
@@ -4673,7 +4803,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const en = locales[1];
   const reference = button(page, amended + ":2–3");
   const review = page.locator('[data-review-layout][data-open="true"]');
-  const preview = review.locator("[data-workspace-reference-panel]");
+  const preview = review.getByRole("tabpanel").locator("[data-workspace-reference-panel]");
   const openPreview = async locale => {
     if (!(await preview.isVisible())) await reference.press("Enter");
     const action = button(preview, locale === en ? "Open in editor" : "在编辑器中打开");

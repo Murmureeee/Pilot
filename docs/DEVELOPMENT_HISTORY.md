@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="workbench-tabs-files-delivery"></a>
+
+- **0.10.0 标签页工作台第二批。** 目录树、搜索、聊天引用和子任务证据统一打开独立文件页签。右侧目录树复用 Collapsible、Button 和 InputGroup，文件操作使用 DropdownMenu 和 Dialog。Windows Electron 的 `--review-resources`、`--review-workbench`、`--navigation-workbench` 和 `--subtasks` 场景通过。文件预览验收覆盖 1100 × 750 与 720 × 480、100% 和 150% 缩放、简中与英文、亮暗主题。复核右侧目录树与窄面板切换、筛选、同名文件区分、独立滚动、引用行标记、手动定位行的取消与确认、焦点归还，以及缺失重试、空文件、二进制和超限状态。两个工作树使用相同相对路径和不同内容复核标签恢复，并验证配置的外部编辑器收到对应行号。八步验证通过，72 个 Vitest 测试文件共 783 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过，验证进程和临时配置已清理。[文件页设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 <a name="workbench-tabs-launcher-delivery"></a>
 
 - **0.10.0 标签页工作台第一批。** 共用标签栏和启动页复用 Radix Tabs、DropdownMenu 和 Pilot 的 Button、IconButton、InputGroup。「打开文件」可搜索当前工作目录中的文件和目录，也可将本机 URL 交给预览。四个入口依次为文件、子智能体、变更和终端。Windows Electron 的 `--navigation-workbench`、`--review-resources` 和 `--review-workbench` 场景通过，覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题及简中和英文，并核对全宽与收起、标签溢出、方向键循环、`Delete` 相邻关闭、`Esc` 取消与焦点归还、本机 URL、PowerShell 和 Git Bash 终端，以及子智能体证据入口。两个工作树使用同名异内容文件复核了会话和工作目录隔离及标签顺序恢复。八步验证通过，72 个 Vitest 测试文件共 783 项通过、3 项按环境跳过。[工作台设计](./DESIGN.md#210-审查面板) · [桌面场景入口](../scripts/verify-windows-ui.mjs)

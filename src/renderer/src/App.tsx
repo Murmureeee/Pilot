@@ -63,8 +63,13 @@ import {
   useAgentStore,
 } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
-import { activateReview, closeReview, useReviewStore } from "@renderer/stores/review";
-import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
+import {
+  activateReview,
+  closeReview,
+  isFileReviewTab,
+  openWorkspaceReference,
+  useReviewStore,
+} from "@renderer/stores/review";
 import { ChatView } from "@renderer/views/ChatView";
 import { SettingsView } from "@renderer/views/SettingsView";
 import { SidebarPanel } from "@renderer/views/Sidebar";
@@ -323,12 +328,14 @@ export default function App(): JSX.Element {
   const toolReview = useFileChangesStore((state) =>
     state.review?.sessionId === sessionId ? state.review.replyId : undefined,
   );
-  const reference = useWorkspaceReferenceStore((state) =>
-    state.reference?.sessionId === (sessionId ?? composerId) &&
-    state.reference.workingDirectory === workingDirectory
-      ? state.reference
-      : null,
+  const fileTab = useReviewStore((state) => state.fileTab);
+  const reference = useReviewStore((state) =>
+    isFileReviewTab(state.fileTab)
+      ? (state.fileReferences.get(state.fileTab) ?? null)
+      : state.directoryReference,
   );
+  const referenceLoad = useReviewStore((state) => state.referenceLoad);
+  const fileScrollPositions = useReviewStore((state) => state.fileScrollPositions);
   const changeCount = useMemo(() => {
     if (git.view?.changes) return new Set(git.view.changes.map(({ path }) => path)).size;
     const replyId = toolReview ?? latestReply;
@@ -637,7 +644,11 @@ export default function App(): JSX.Element {
                     composerId={composerId}
                     workingDirectory={workingDirectory}
                     reference={reference}
-                    active={reviewOpen && tab === "files"}
+                    initialLoad={referenceLoad}
+                    tabId={fileTab}
+                    scrollPositions={fileScrollPositions}
+                    onOpenReference={(next) => void openWorkspaceReference(next)}
+                    active={reviewOpen && tab === fileTab}
                     onAppendFile={
                       workingDirectory && canEdit
                         ? (mention) =>

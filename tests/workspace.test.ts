@@ -1,4 +1,6 @@
 import {
+  existsSync,
+  linkSync,
   mkdirSync,
   mkdtempDisposableSync,
   realpathSync,
@@ -10,6 +12,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { MAX_FILE_SNAPSHOT_BYTES } from "../src/main/workspace/constants";
 import { previewWorkspaceReference, workspaceFileForEditor } from "../src/main/workspace/reference";
 import { searchWorkspace } from "../src/main/workspace/search";
 
@@ -56,21 +59,36 @@ it("previews the root and local references within their configured workspace", (
   mkdirSync(outside);
   const file = join(root, "src", "说明 文档.txt");
   writeFileSync(file, "第一行\n第二行\n");
+  const originalLink = join(root, "src", "original.txt");
+  writeFileSync(originalLink, "linked content");
+  linkSync(originalLink, join(root, "src", "hardlink.txt"));
   writeFileSync(join(root, "src", "asset.dat"), Buffer.from([0, 255]));
+  writeFileSync(join(root, "src", "large.txt"), Buffer.alloc(MAX_FILE_SNAPSHOT_BYTES + 1, "a"));
   writeFileSync(join(root, ".git"), "gitdir: test-worktree");
   writeFileSync(join(outside, "sample.txt"), "outside");
   symlinkSync(outside, join(root, "external"), "junction");
+  symlinkSync(join(root, "src"), join(root, "internal"), "junction");
   expect(previewWorkspaceReference(root, { path: ".", workingDirectory: root })).toEqual({
     kind: "directory",
     path: ".",
     entries: [{ kind: "directory", path: "src" }],
     truncated: false,
   });
-  expect(previewWorkspaceReference(root, { path: file, workingDirectory: root })).toEqual({
+  const textPreview = {
     kind: "file",
     path: "src/说明 文档.txt",
     text: "第一行\n第二行\n",
-  });
+  };
+  expect(previewWorkspaceReference(root, { path: file, workingDirectory: root })).toEqual(
+    textPreview,
+  );
+  const aliases = ["./internal/说明 文档.txt"];
+  if (process.platform === "win32" && existsSync(join(root, "SRC", "说明 文档.TXT"))) {
+    aliases.push("SRC\\说明 文档.TXT");
+  }
+  for (const path of aliases) {
+    expect(previewWorkspaceReference(root, { path })).toEqual(textPreview);
+  }
   expect(workspaceFileForEditor(root, { path: "src/说明 文档.txt", workingDirectory: root })).toBe(
     file,
   );
@@ -81,10 +99,19 @@ it("previews the root and local references within their configured workspace", (
       { kind: "file", path: "src/asset.dat" },
     ]),
   });
-  expect(previewWorkspaceReference(root, { path: "src/asset.dat" })).toMatchObject({
-    kind: "file",
-    text: null,
-  });
+  for (const [path, unavailable] of [
+    ["src/asset.dat", "binary"],
+    ["src/large.txt", "too-large"],
+    ["src/hardlink.txt", "unreadable"],
+  ] as const) {
+    expect(previewWorkspaceReference(root, { path })).toEqual({
+      kind: "file",
+      path,
+      text: null,
+      unavailable,
+    });
+  }
+  expect(() => previewWorkspaceReference(root, { path: "src/missing.txt" })).toThrow("无法预览");
   for (const path of ["../other/sample.txt", "external/sample.txt", join(outside, "sample.txt")]) {
     expect(() => previewWorkspaceReference(root, { path })).toThrow("无法预览");
     expect(() => workspaceFileForEditor(root, { path })).toThrow("文件不可用");

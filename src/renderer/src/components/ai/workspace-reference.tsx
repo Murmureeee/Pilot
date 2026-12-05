@@ -4,8 +4,7 @@ import { useMemo, type JSX, type ReactNode } from "react";
 
 import { workspaceTextLinks } from "@renderer/lib/workspace-links";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
-import { useReviewStore } from "@renderer/stores/review";
-import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
+import { openWorkspaceReference } from "@renderer/stores/review";
 import type { PromptMention } from "@shared/contract";
 
 export function InlineWorkspaceReference({
@@ -47,16 +46,11 @@ export function InlineWorkspaceReference({
       title={title}
       data-reference-kind={kind}
       onClick={(event) => {
-        const { composerId } = useAgentStore.getState();
-        if (!composerId) return;
-        useWorkspaceReferenceStore.getState().open({
-          sessionId,
-          path,
-          kind,
-          line,
-          workingDirectory: workingDirectory ?? directory,
-        });
-        useReviewStore.getState().show(composerId, "files", event.currentTarget);
+        void openWorkspaceReference(
+          { path, kind, line },
+          workingDirectory ?? directory,
+          event.currentTarget,
+        );
       }}
     >
       {children}

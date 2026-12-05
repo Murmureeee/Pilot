@@ -10,10 +10,9 @@ import {
 } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type { ReviewTab } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
-import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
+import { openWorkspaceReference } from "@renderer/stores/review";
 import type { WorkspaceEntry } from "@shared/contract";
 
 interface ReviewFileSearchProps {
@@ -21,7 +20,6 @@ interface ReviewFileSearchProps {
   workingDirectory: string | null;
   focusRef: Ref<HTMLInputElement>;
   onCancel(): void;
-  onOpen(tab: ReviewTab): void;
   onOpenPreview(address: string): void;
 }
 
@@ -30,7 +28,6 @@ function FileSearch({
   workingDirectory,
   focusRef,
   onCancel,
-  onOpen,
   onOpenPreview,
 }: ReviewFileSearchProps): JSX.Element {
   const locale = useLocale();
@@ -66,13 +63,8 @@ function FileSearch({
     const agent = useAgentStore.getState();
     if (agent.composerId !== composerId || selectWorkingDirectory(agent) !== workingDirectory)
       return;
-    useWorkspaceReferenceStore.getState().open({
-      ...entry,
-      sessionId: agent.sessionId ?? composerId,
-      workingDirectory: workingDirectory ?? undefined,
-    });
     reset();
-    onOpen("files");
+    void openWorkspaceReference(entry, workingDirectory ?? undefined);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {

@@ -39,7 +39,8 @@ import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
-import { closeReview, useReviewStore } from "@renderer/stores/review";
+import { referenceName } from "@renderer/lib/workspace-links";
+import { closeReview, isFileReviewTab, useReviewStore } from "@renderer/stores/review";
 import type { VerificationStatus } from "@shared/contract";
 
 import { ReviewFileSearch } from "./review-file-search";
@@ -82,7 +83,6 @@ function ReviewStart({
           workingDirectory={workingDirectory}
           focusRef={searchRef}
           onCancel={onCancelSearch}
-          onOpen={onOpen}
           onOpenPreview={onOpenPreview}
         />
         <div className="mt-4 mb-2 flex items-center justify-between gap-2">
@@ -258,6 +258,8 @@ export function ReviewPanel({
   const focusRequest = useReviewStore((state) => state.focusRequest);
   const selectTab = useReviewStore((state) => state.selectTab);
   const tabs = useReviewStore((state) => state.tabs);
+  const fileTab = useReviewStore((state) => state.fileTab);
+  const fileReferences = useReviewStore((state) => state.fileReferences);
   const openTab = useReviewStore((state) => state.openTab);
   const openPreview = useReviewStore((state) => state.openPreview);
   const closeTab = useReviewStore((state) => state.closeTab);
@@ -288,12 +290,18 @@ export function ReviewPanel({
       />
     ),
     changes,
-    files,
     verification,
     terminal,
     subagents,
     preview,
   };
+  const fileNames = new Map<string, number>();
+  for (const { path } of fileReferences.values()) {
+    const name = referenceName(path);
+    fileNames.set(name, (fileNames.get(name) ?? 0) + 1);
+  }
+  const panelClassName =
+    "flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
   useLayoutEffect(() => {
     if (!open || inert || !tabList.current) return;
@@ -358,10 +366,7 @@ export function ReviewPanel({
         <Tabs
           activationMode="automatic"
           value={tab}
-          onValueChange={(value) => {
-            const selected = REVIEW_TABS.find((item) => item.value === value);
-            if (selected) selectTab(selected.value);
-          }}
+          onValueChange={selectTab}
           className={cn(
             "absolute inset-y-0 right-0 flex min-h-0 flex-col",
             !fillPane && "border-s border-border",
@@ -380,8 +385,17 @@ export function ReviewPanel({
               className="shrink [scrollbar-width:none] border-b-0"
             >
               {tabs.map((value) => {
-                const label = t(REVIEW_TABS.find((item) => item.value === value)!.label, locale);
-                const Icon = REVIEW_ICONS[value];
+                const file = isFileReviewTab(value) ? fileReferences.get(value) : undefined;
+                const staticTab = isFileReviewTab(value) ? undefined : value;
+                if (!file && !staticTab) return null;
+                const name = file ? referenceName(file.path) : undefined;
+                const duplicate = name !== undefined && (fileNames.get(name) ?? 0) > 1;
+                const label = file
+                  ? duplicate
+                    ? file.path
+                    : name!
+                  : t(REVIEW_TABS.find((item) => item.value === staticTab)!.label, locale);
+                const Icon = staticTab ? REVIEW_ICONS[staticTab] : FileIcon;
                 const active = value === tab;
                 const dismiss = t("关闭标签页 {0}", locale, [label]);
                 return (
@@ -394,8 +408,10 @@ export function ReviewPanel({
                   >
                     <TabsTrigger
                       value={value}
-                      data-review-tab={value}
-                      className="h-7 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
+                      data-review-tab={staticTab ?? "file"}
+                      data-review-file={file?.path}
+                      title={file?.path}
+                      className="h-7 max-w-48 min-w-0 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
                       onKeyDown={(event) => {
                         if (event.key === "Delete") {
                           event.preventDefault();
@@ -404,7 +420,7 @@ export function ReviewPanel({
                       }}
                     >
                       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span>{label}</span>
+                      <span className="truncate">{label}</span>
                       {value === "changes" && count !== undefined && <ChangeCount count={count} />}
                       {value === "verification" && showStatus && (
                         <VerificationMark status={verificationStatus} />
@@ -479,16 +495,18 @@ export function ReviewPanel({
             </div>
           </header>
           {feedback}
-          {tabs.map((value) => (
-            <TabsPanel
-              key={value}
-              value={value}
-              keepMounted
-              className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              {contents[value]}
+          {tabs.map((value) =>
+            value === "files" || isFileReviewTab(value) ? null : (
+              <TabsPanel key={value} value={value} keepMounted className={panelClassName}>
+                {contents[value]}
+              </TabsPanel>
+            ),
+          )}
+          {tabs.includes(fileTab) && (
+            <TabsPanel value={fileTab} keepMounted className={panelClassName}>
+              {files}
             </TabsPanel>
-          ))}
+          )}
         </Tabs>
       </div>
     </aside>

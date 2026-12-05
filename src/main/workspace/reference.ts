@@ -1,5 +1,5 @@
 // @env node
-import { opendirSync, statSync } from "node:fs";
+import { opendirSync, realpathSync, statSync } from "node:fs";
 import { relative, sep } from "node:path";
 
 import { z } from "zod";
@@ -12,8 +12,8 @@ import type {
 } from "@shared/contract";
 
 import { EDITOR_FILE_UNAVAILABLE, MAX_DIRECTORY_PREVIEW_ENTRIES } from "./constants";
-import { readFileSnapshot } from "./file-changes";
-import { createToolPathResolver, skipWorkspaceDiscoveryEntry } from "./paths";
+import { readFileSnapshotResult } from "./file-changes";
+import { createToolPathResolver, isWithinDirectory, skipWorkspaceDiscoveryEntry } from "./paths";
 
 const lineNumber = z.number().int().positive();
 const lineSpan = z
@@ -71,10 +71,18 @@ export function previewWorkspaceReference(
 ): WorkspaceReferencePreview {
   const workspace = requireReferenceDirectory(workingDirectory, reference);
   try {
-    const target = createToolPathResolver(workspace)(reference.path);
-    const path = relative(workspace, target).split(sep).join("/") || ".";
+    const root = realpathSync.native(workspace);
+    // The native path gives tabs the same identity for different accepted spellings on Windows.
+    const target = realpathSync.native(createToolPathResolver(workspace)(reference.path));
+    if (!isWithinDirectory(root, target)) throw new Error("Reference outside workspace");
+    const path = relative(root, target).split(sep).join("/") || ".";
     const file = statSync(target);
-    if (file.isFile()) return { kind: "file", path, text: readFileSnapshot(target) ?? null };
+    if (file.isFile()) {
+      const snapshot = readFileSnapshotResult(target);
+      if (snapshot.text !== null) return { kind: "file", path, text: snapshot.text };
+      const unavailable = snapshot.unavailable === "missing" ? "unreadable" : snapshot.unavailable;
+      return { kind: "file", path, text: null, unavailable };
+    }
     if (!file.isDirectory()) throw new Error("Unsupported workspace entry");
 
     const entries: WorkspaceEntry[] = [];

@@ -186,8 +186,15 @@ export interface WorkspaceReferenceRequest {
   workingDirectory?: string;
 }
 
+export type WorkspaceFilePreviewUnavailable = "binary" | "too-large" | "unreadable";
+
 export type WorkspaceReferencePreview =
-  | { kind: "file"; path: string; text: string | null }
+  | {
+      kind: "file";
+      path: string;
+      text: string | null;
+      unavailable?: WorkspaceFilePreviewUnavailable;
+    }
   | { kind: "directory"; path: string; entries: WorkspaceEntry[]; truncated: boolean };
 
 export type PromptMention =

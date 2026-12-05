@@ -2,24 +2,66 @@
 import { create } from "zustand";
 
 import { REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
-import type { OpenFileChanges, ReviewStore, ReviewTab, ReviewTabSet } from "@renderer/lib/types";
+import type {
+  FileReviewTab,
+  OpenFileChanges,
+  ReviewPage,
+  ReviewStore,
+  ReviewTab,
+  ReviewTabSet,
+  WorkspaceLink,
+  WorkspaceReferenceLoad,
+  WorkspaceReferenceTab,
+} from "@renderer/lib/types";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
 
 const initialTabs = { tab: "start", tabs: ["start"] } as const;
 
+function initialScope(): ReviewTabSet {
+  return {
+    ...initialTabs,
+    fileTab: "files",
+    fileReferences: new Map(),
+    directoryReference: null,
+    fileScrollPositions: new Map(),
+    fullWidth: false,
+  };
+}
+
+export function isFileReviewTab(tab: ReviewPage): tab is FileReviewTab {
+  return tab.startsWith("file:");
+}
+
+function fileTabId(path: string): FileReviewTab {
+  return `file:${encodeURIComponent(
+    path
+      .replaceAll("\\", "/")
+      .replace(/^(?:\.\/)+/, "")
+      .toWellFormed(),
+  )}`;
+}
+
+function withSelectedTab(
+  state: ReviewTabSet,
+  tab: ReviewPage,
+): Pick<ReviewTabSet, "tab" | "fileTab"> {
+  return { tab, fileTab: tab === "files" || isFileReviewTab(tab) ? tab : state.fileTab };
+}
+
 function withOpenTab(
-  { tab: active, tabs }: Pick<ReviewTabSet, "tab" | "tabs">,
-  tab: ReviewTab,
-): Pick<ReviewTabSet, "tab" | "tabs"> {
+  state: ReviewTabSet,
+  tab: ReviewPage,
+): Pick<ReviewTabSet, "tab" | "tabs" | "fileTab"> {
+  const { tab: active, tabs } = state;
   if (tabs.includes(tab)) {
     return {
-      tab,
+      ...withSelectedTab(state, tab),
       tabs: active === "start" && tab !== "start" ? tabs.filter((item) => item !== "start") : tabs,
     };
   }
   return {
-    tab,
+    ...withSelectedTab(state, tab),
     tabs: active === "start" ? tabs.map((item) => (item === "start" ? tab : item)) : [...tabs, tab],
   };
 }
@@ -28,16 +70,41 @@ function scopeKey(composerId: string, workingDirectory: string | null): string {
   return JSON.stringify([composerId, workingDirectory]);
 }
 
+function withOpenReference(state: ReviewTabSet, load: WorkspaceReferenceLoad): ReviewTabSet {
+  const { reference } = load;
+  if (reference.kind === "directory") {
+    return { ...state, ...withOpenTab(state, "files"), directoryReference: reference };
+  }
+  const id = fileTabId(reference.path);
+  if (!state.tabs.includes(id)) state.fileScrollPositions.delete(id);
+  return {
+    ...state,
+    ...withOpenTab(state, id),
+    fileReferences: new Map(state.fileReferences).set(id, reference),
+  };
+}
+
+function tabState({
+  tab,
+  tabs,
+  fileTab,
+  fileReferences,
+  directoryReference,
+  fileScrollPositions,
+  fullWidth,
+}: ReviewTabSet): ReviewTabSet {
+  return { tab, tabs, fileTab, fileReferences, directoryReference, fileScrollPositions, fullWidth };
+}
+
 export const useReviewStore = create<ReviewStore>((set) => ({
   composerId: null,
   workingDirectory: null,
   open: false,
-  ...initialTabs,
-  fullWidth: false,
+  ...initialScope(),
   savedTabs: new Map(),
   focusRequest: 0,
   trigger: null,
-  show: (composerId, tab, trigger, verificationRunId) =>
+  show: (composerId, tab, trigger, verificationRunId, referenceLoad) =>
     set((state) => {
       const agent = useAgentStore.getState();
       if (agent.composerId !== composerId) return state;
@@ -46,37 +113,48 @@ export const useReviewStore = create<ReviewStore>((set) => ({
         state.composerId === composerId && state.workingDirectory === workingDirectory;
       const savedTabs =
         !sameScope && state.composerId
-          ? new Map(state.savedTabs).set(scopeKey(state.composerId, state.workingDirectory), {
-              tab: state.tab,
-              tabs: state.tabs,
-              fullWidth: state.fullWidth,
-            })
+          ? new Map(state.savedTabs).set(
+              scopeKey(state.composerId, state.workingDirectory),
+              tabState(state),
+            )
           : state.savedTabs;
       const previous = sameScope
-        ? state
-        : (savedTabs.get(scopeKey(composerId, workingDirectory)) ?? {
-            ...initialTabs,
-            fullWidth: false,
-          });
+        ? tabState(state)
+        : (savedTabs.get(scopeKey(composerId, workingDirectory)) ?? initialScope());
       return {
+        ...(referenceLoad
+          ? withOpenReference(previous, referenceLoad)
+          : tab
+            ? { ...previous, ...withOpenTab(previous, tab) }
+            : previous),
         composerId,
         workingDirectory,
         savedTabs,
-        fullWidth: previous.fullWidth,
         verificationTarget: verificationRunId ? { runId: verificationRunId } : undefined,
         previewTarget: sameScope ? state.previewTarget : undefined,
+        referenceLoad,
         open: true,
-        ...(tab ? withOpenTab(previous, tab) : { tab: previous.tab, tabs: previous.tabs }),
         focusRequest: state.focusRequest + 1,
         trigger: trigger ?? (sameScope && state.open ? state.trigger : null),
       };
     }),
-  selectTab: (tab) => set((state) => (state.tabs.includes(tab) ? { tab } : state)),
+  selectTab: (value) =>
+    set((state) => {
+      const tab = state.tabs.find((item) => item === value);
+      return tab && tab !== state.tab
+        ? { ...withSelectedTab(state, tab), referenceLoad: undefined }
+        : state;
+    }),
   openTab: (tab) =>
-    set((state) => ({ ...withOpenTab(state, tab), focusRequest: state.focusRequest + 1 })),
+    set((state) => ({
+      ...withOpenTab(state, tab),
+      referenceLoad: undefined,
+      focusRequest: state.focusRequest + 1,
+    })),
   openPreview: (address) =>
     set((state) => ({
       ...withOpenTab(state, "preview"),
+      referenceLoad: undefined,
       previewTarget: { address },
       focusRequest: state.focusRequest + 1,
     })),
@@ -92,8 +170,17 @@ export const useReviewStore = create<ReviewStore>((set) => ({
               tab: tab === state.tab ? (tabs[index] ?? tabs.at(-1)!) : state.tab,
               tabs,
             };
+      const files = new Map(state.fileReferences);
+      if (isFileReviewTab(tab)) files.delete(tab);
+      state.fileScrollPositions.delete(tab);
+      const lastFile = tabs.find((item) => item === "files" || isFileReviewTab(item));
+      const fileTab = tabs.includes(state.fileTab) ? state.fileTab : (lastFile ?? "files");
       return {
         ...remaining,
+        fileReferences: files,
+        ...withSelectedTab({ ...state, fileTab }, remaining.tab),
+        directoryReference: tab === "files" ? null : state.directoryReference,
+        referenceLoad: remaining.tab === state.tab ? state.referenceLoad : undefined,
         previewTarget: tab === "preview" ? undefined : state.previewTarget,
         focusRequest: state.focusRequest + 1,
       };
@@ -101,6 +188,60 @@ export const useReviewStore = create<ReviewStore>((set) => ({
   toggleFullWidth: () => set((state) => ({ fullWidth: !state.fullWidth })),
   close: () => set({ open: false, trigger: null }),
 }));
+
+let openReferenceRequest = 0;
+
+export async function openWorkspaceReference(
+  link: WorkspaceLink,
+  workingDirectory?: string,
+  trigger?: HTMLElement,
+): Promise<void> {
+  const agent = useAgentStore.getState();
+  const { composerId } = agent;
+  const directory = selectWorkingDirectory(agent);
+  if (!composerId || !directory || agent.view !== "chat") return;
+
+  const request = ++openReferenceRequest;
+  const review = useReviewStore.getState();
+  let sameScope = true;
+  const unsubscribe = useAgentStore.subscribe((state) => {
+    if (
+      state.composerId !== composerId ||
+      state.view !== "chat" ||
+      selectWorkingDirectory(state) !== directory
+    ) {
+      sameScope = false;
+    }
+  });
+  const reference: WorkspaceReferenceTab = {
+    ...link,
+    workingDirectory: workingDirectory ?? directory,
+    sessionId: agent.sessionId ?? composerId,
+  };
+  let load: WorkspaceReferenceLoad;
+  try {
+    const preview = await window.pi.previewWorkspaceReference({
+      path: reference.path,
+      workingDirectory: reference.workingDirectory,
+    });
+    load = { reference: { ...reference, path: preview.path, kind: preview.kind }, preview };
+  } catch (error) {
+    load = { reference, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    unsubscribe();
+  }
+
+  const panel = useReviewStore.getState();
+  if (
+    request !== openReferenceRequest ||
+    !sameScope ||
+    panel.open !== review.open ||
+    panel.tab !== review.tab ||
+    panel.focusRequest !== review.focusRequest
+  )
+    return;
+  panel.show(composerId, undefined, trigger, undefined, load);
+}
 
 export function closeReview(): void {
   const { trigger, composerId, workingDirectory, close } = useReviewStore.getState();

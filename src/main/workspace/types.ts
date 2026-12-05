@@ -5,6 +5,7 @@ import type {
   GitChange,
   GitRollbackConflict,
   GitWorktreeRemainder,
+  WorkspaceFilePreviewUnavailable,
 } from "@shared/contract";
 
 export interface WslLaunch {
@@ -90,6 +91,10 @@ export type RecordedFileChange = {
   workingDirectory?: string;
   snapshot?: { before: string | null; afterHash: string; diff: FileDiff };
 };
+
+export type FileSnapshotResult =
+  | { text: string }
+  | { text: null; unavailable: WorkspaceFilePreviewUnavailable | "missing" };
 
 export interface GitEntry extends Omit<GitChange, "origin" | "resolved"> {
   fingerprint: string | null;

@@ -391,8 +391,12 @@ async function runReviewWorkbenchScenes() {
     await runScene("Create and switch branches, preview commits, and push to a bare Git remote", () =>
       verifyGitPublishing(page, window, app, gitProject, gitRemote),
     );
-    await runScene("Select a file for committing, then send selected Git diff comments", () =>
-      verifyGitAnnotations(page, window, app, model, annotationRepository),
+    let annotations;
+    await runScene("Select a file for committing, then send selected Git diff comments", async () => {
+      annotations = await verifyGitAnnotations(page, window, app, model, annotationRepository);
+    });
+    await runScene("Open a workspace file tab and a Git line in the configured external editor", () =>
+      verifyExternalEditor(page, window, externalEditorFixture, annotations),
     );
   });
   await runGitWorktreeScene();
