@@ -1207,8 +1207,56 @@ export async function verifySidebarOrganization(page, window, project) {
   const projectRow = (scope) => scope.getByRole("region", { name: project, exact: true });
   const menu = (name) => page.getByRole("menuitem", { name, exact: true });
   const option = (name) => page.getByRole("menuitemradio", { name, exact: true });
-  const openRecentMenu = () => button(region("Recent"), "Organize sidebar").press("Enter");
+  const openRecentMenu = () => button(page, "Organize sidebar").press("Enter");
   const openSubmenu = (name) => menu(name).press("ArrowRight");
+  const sectionToggle = (name) => button(region(name), name);
+  const waitForSection = (name, expanded) => sectionToggle(name)
+    .and(page.locator('[aria-expanded="' + expanded + '"]')).waitFor();
+  const waitForSectionControls = async (name, actionName, chevronVisible, actionsVisible) => {
+    const section = region(name);
+    const heading = await section.locator("[data-sidebar-section-header]").elementHandle();
+    const action = await button(section, actionName).elementHandle();
+    await page.waitForFunction(({ heading, action, chevronVisible, actionsVisible }) => {
+      const visible = (element) => {
+        while (heading.contains(element)) {
+          const style = getComputedStyle(element);
+          if (style.opacity === "0" || style.visibility === "hidden" || style.display === "none")
+            return false;
+          element = element.parentElement;
+        }
+        return true;
+      };
+      const chevron = heading.querySelector("[data-sidebar-section-chevron]");
+      return Boolean(chevron && visible(chevron)) === chevronVisible &&
+        visible(action) === actionsVisible &&
+        (getComputedStyle(action).pointerEvents !== "none") === actionsVisible;
+    }, { heading, action, chevronVisible, actionsVisible });
+  };
+  const verifySection = async (name, actionName, row) => {
+    const toggle = sectionToggle(name);
+    await editor(page).hover();
+    await editor(page).focus();
+    await waitForSection(name, true);
+    await waitForSectionControls(name, actionName, false, false);
+
+    await toggle.hover();
+    await waitForSectionControls(name, actionName, true, true);
+    await toggle.click();
+    await waitForSection(name, false);
+    await row.waitFor({ state: "hidden" });
+    await editor(page).hover();
+    await editor(page).focus();
+    await waitForSectionControls(name, actionName, true, false);
+
+    await toggle.focus();
+    await waitForSectionControls(name, actionName, true, true);
+    await toggle.press("Space");
+    await waitForSection(name, true);
+    await row.waitFor();
+    await toggle.and(page.locator(":focus")).waitFor();
+    await toggle.press("Tab");
+    await button(region(name), actionName).and(page.locator(":focus")).waitFor();
+  };
   const toggleProjectChats = async () => {
     await openRecentMenu();
     await openSubmenu("Show");
@@ -1218,23 +1266,49 @@ export async function verifySidebarOrganization(page, window, project) {
   };
 
   await projectRow(region("Projects")).locator(selector).waitFor();
-  await region("Recent").locator(selector).waitFor({ state: "hidden" });
+  await region("Recent").waitFor({ state: "hidden" });
+  await region("Pinned").waitFor({ state: "hidden" });
+  await button(page, "Open project…").waitFor();
+  await openRecentMenu();
+  await menu("New chat without a project").press("Enter");
+  await page.waitForFunction(async () => {
+    const snapshot = await window.pi.getSnapshot();
+    return !snapshot.sessionId && snapshot.draftStandalone;
+  });
+  await editor(page).and(page.locator(":focus")).waitFor();
+  await region("Recent").waitFor({ state: "hidden" });
+  await verifySection("Projects", "Sort projects", projectRow(region("Projects")).locator(selector));
+  await sectionToggle("Projects").press("Enter");
+  await page.reload();
+  await waitForSection("Projects", false);
+  await projectRow(region("Projects")).waitFor({ state: "hidden" });
+  await sectionToggle("Projects").press("Enter");
   await toggleProjectChats();
   await region("Recent").locator(selector).click();
   assert.equal((await profile()).sessionId, chat.id);
   await projectRow(region("Projects")).locator(selector).waitFor();
+  await verifySection("Recent", "Organize sidebar", region("Recent").locator(selector));
 
   await button(projectRow(region("Projects")), "Project actions for " + basename(project)).press("Enter");
   await menu("Pin project").press("Enter");
   await projectRow(region("Pinned")).locator(selector).waitFor();
   await projectRow(region("Projects")).waitFor({ state: "hidden" });
+  await verifySection("Pinned", "Sort pinned items", projectRow(region("Pinned")).locator(selector));
   await openRecentMenu();
   await openSubmenu("Organize sidebar");
   await option("In one list").press("Enter");
   await region("Projects").waitFor({ state: "hidden" });
   await projectRow(region("Pinned")).locator(selector).waitFor();
 
+  await sectionToggle("Pinned").press("Enter");
+  await sectionToggle("Recent").press("Enter");
   await page.reload();
+  await waitForSection("Pinned", false);
+  await waitForSection("Recent", false);
+  await projectRow(region("Pinned")).waitFor({ state: "hidden" });
+  await region("Recent").locator(selector).waitFor({ state: "hidden" });
+  await sectionToggle("Pinned").press("Enter");
+  await sectionToggle("Recent").press("Enter");
   await projectRow(region("Pinned")).locator(selector).waitFor();
   await region("Projects").waitFor({ state: "hidden" });
   const pinned = region("Pinned");
@@ -1292,6 +1366,8 @@ export async function verifySidebarOrganization(page, window, project) {
   await menu("Unpin project").press("Enter");
   await projectRow(region("Projects")).locator(selector).click();
   await toggleProjectChats();
+  await region("Recent").waitFor({ state: "hidden" });
+  await button(page, "Organize sidebar").waitFor();
   assert.equal((await profile()).sessionId, chat.id);
 }
 

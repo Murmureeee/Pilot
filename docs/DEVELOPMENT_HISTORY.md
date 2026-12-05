@@ -10,6 +10,8 @@
 
 ### 2026-12-05
 
+- **侧栏分区折叠。** 置顶、项目和最近复用 Collapsible、Button、IconButton 与 DropdownMenu。Windows 导航专项在 1100 × 750 暗色英文核对悬停与焦点显示、标题行点击、收起箭头常驻、Tab、空格、Enter、重载保留折叠状态，以及空分区隐藏后的无项目新聊天入口。导航回归覆盖亮暗主题、简中和英文、1100 × 750 与 720 × 480，以及窄窗 150% 缩放下的焦点返回。八步验证通过，780 项 Vitest 通过、3 项按环境跳过，测试进程及临时配置已清理。[分区设计](./DESIGN.md#24-侧栏) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 <a name="sidebar-chat-organization-delivery"></a>
 
 - **侧栏整理与新聊天。** 复用 Pilot 的 Button、IconButton、DropdownMenu、项目行和聊天行。Windows 导航专项在 1100 × 750 暗色英文下核对项目与聊天置顶、项目聊天从最近打开、分组与合并、菜单上移或下移、拖拽、重载后的顺序、归档设置跳转，以及项目和无项目新聊天的键盘焦点。导航回归覆盖 1100 × 750 和 720 × 480、亮暗主题、简中和英文，以及窄窗 150% 缩放下的返回与聚焦。主进程测试验证无项目聊天首发和重启、默认运行目录以及已有项目草稿保留。八步验证通过，780 项 Vitest 通过、3 项按环境跳过。桌面测试进程和临时配置已清理。[功能规格](./spec/sidebar-chat-organization.md) · [桌面场景入口](../scripts/verify-windows-ui.mjs)

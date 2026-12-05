@@ -86,6 +86,9 @@ export function loadSidebarPreferences(): SidebarPreferences {
   );
   return {
     grouping: record.grouping === "list" ? "list" : "project",
+    collapsedSections: stringList(record.collapsedSections).filter(
+      (section) => section === "pinned" || section === "projects" || section === "recent",
+    ),
     showProjectChats: record.showProjectChats === true,
     pinnedProjects: stringList(record.pinnedProjects),
     sort: {

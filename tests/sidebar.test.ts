@@ -73,6 +73,7 @@ function chat(id: string, updatedAt: number, extra: Partial<SessionMeta> = {}): 
 
 const sidebarDefaults: SidebarPreferences = {
   grouping: "project",
+  collapsedSections: [],
   showProjectChats: false,
   pinnedProjects: [],
   sort: { pinned: "updated", projects: "updated", chats: "updated" },

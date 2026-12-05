@@ -28,8 +28,10 @@ import type {
 } from "@shared/contract";
 
 export type SidebarSort = "updated" | "manual";
+export type SidebarSectionId = "pinned" | "projects" | "recent";
 
 export interface SidebarPreferences {
+  collapsedSections: SidebarSectionId[];
   grouping: "project" | "list";
   showProjectChats: boolean;
   pinnedProjects: string[];

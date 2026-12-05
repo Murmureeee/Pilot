@@ -32,19 +32,23 @@ import {
   sessionRowStatus,
   sidebarProjectDirectory,
 } from "@renderer/lib/sidebar";
-import type { SidebarProject, SidebarSort } from "@renderer/lib/types";
+import type {
+  SidebarPreferences,
+  SidebarProject,
+  SidebarSectionId,
+  SidebarSort,
+} from "@renderer/lib/types";
 import { selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
 import type { SessionMeta } from "@shared/contract";
 
 import { ProjectRow } from "./ProjectRow";
 import { SessionRow } from "./SessionRow";
 import { SidebarRecentOptions, SidebarSortMenu } from "./SidebarOptions";
+import { SidebarSection } from "./SidebarSection";
 import type { SidebarDragItem, SidebarDropTarget, SidebarRowOrder } from "./types";
 
 const ACTION_CLASS =
   "w-full justify-start gap-2.5 rounded-lg text-[13px] font-normal text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground";
-const SECTION_HEADER_CLASS = "flex min-h-7 items-center justify-between gap-1 px-2.5";
-const SECTION_TITLE_CLASS = "text-xs text-sidebar-foreground/70";
 
 function dropPlacement(event: DragEvent<HTMLDivElement>): SidebarDropTarget["placement"] {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -74,6 +78,7 @@ export function SidebarChatList(): JSX.Element {
   const [dropTarget, setDropTarget] = useState<SidebarDropTarget | null>(null);
   const nav = useRef<HTMLElement>(null);
   const openProject = useRef<HTMLButtonElement>(null);
+  const recentOptionsTrigger = useRef<HTMLButtonElement>(null);
 
   const { pinned, projects, recent } = useMemo(
     () => buildSidebarLists(sessions, recentProjects, preferences),
@@ -104,6 +109,25 @@ export function SidebarChatList(): JSX.Element {
 
   const changeSort = (scope: keyof typeof preferences.sort, value: SidebarSort): void => {
     setPreferences((current) => ({ ...current, sort: { ...current.sort, [scope]: value } }));
+  };
+
+  const changeSection = (section: SidebarSectionId, open: boolean): void => {
+    setPreferences((current) => ({
+      ...current,
+      collapsedSections: open
+        ? current.collapsedSections.filter((item) => item !== section)
+        : [...current.collapsedSections, section],
+    }));
+  };
+
+  const changeRecentView = (
+    next: Partial<Pick<SidebarPreferences, "grouping" | "showProjectChats">>,
+  ): void => {
+    const trigger = recentOptionsTrigger.current;
+    setPreferences((current) => ({ ...current, ...next }));
+    requestAnimationFrame(() => {
+      if (recentOptionsTrigger.current !== trigger) recentOptionsTrigger.current?.focus();
+    });
   };
 
   const rowOrder = (
@@ -308,6 +332,18 @@ export function SidebarChatList(): JSX.Element {
   const pinnedLabel = t("置顶", locale);
   const projectsLabel = t("项目", locale);
   const recentLabel = t("最近", locale);
+  const newStandalone = (): void => void useAgentStore.getState().newSession({ standalone: true });
+  const recentOptions = (
+    <SidebarRecentOptions
+      preferences={preferences}
+      onGroupingChange={(grouping) => changeRecentView({ grouping })}
+      onSortChange={(value) => changeSort("chats", value)}
+      onShowProjectChatsChange={(showProjectChats) => changeRecentView({ showProjectChats })}
+      onOpenArchived={() => useAgentStore.getState().openSettings("archived")}
+      onNewStandalone={recent.length === 0 ? newStandalone : undefined}
+      triggerRef={recentOptionsTrigger}
+    />
+  );
 
   return (
     <>
@@ -321,13 +357,16 @@ export function SidebarChatList(): JSX.Element {
         >
           <FolderOpenIcon data-icon="inline-start" strokeWidth={1.7} /> {t("打开项目…", locale)}
         </Button>
-        <Button
-          variant="ghost"
-          className={ACTION_CLASS}
-          onClick={() => void useAgentStore.getState().newSession()}
-        >
-          <SquarePenIcon data-icon="inline-start" strokeWidth={1.7} /> {t("新聊天", locale)}
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            className={ACTION_CLASS}
+            onClick={() => void useAgentStore.getState().newSession()}
+          >
+            <SquarePenIcon data-icon="inline-start" strokeWidth={1.7} /> {t("新聊天", locale)}
+          </Button>
+          {recent.length === 0 && recentOptions}
+        </div>
       </div>
       <nav
         ref={nav}
@@ -335,28 +374,33 @@ export function SidebarChatList(): JSX.Element {
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
       >
         {pinned.length > 0 && (
-          <section className="pb-3" aria-label={pinnedLabel}>
-            <div className={SECTION_HEADER_CLASS}>
-              <h3 className={SECTION_TITLE_CLASS}>{pinnedLabel}</h3>
+          <SidebarSection
+            label={pinnedLabel}
+            open={!preferences.collapsedSections.includes("pinned")}
+            onOpenChange={(open) => changeSection("pinned", open)}
+            actions={
               <SidebarSortMenu
                 label={t("置顶排序", locale)}
                 value={preferences.sort.pinned}
                 onChange={(value) => changeSort("pinned", value)}
               />
-            </div>
+            }
+          >
             {pinned.map((item, index) => {
               const order = rowOrder("pinned", pinnedIds, index, preferences.sort.pinned);
               return item.kind === "project"
                 ? renderProject(item.project, true, order)
                 : renderSession(item.session, false, order);
             })}
-          </section>
+          </SidebarSection>
         )}
-        {preferences.grouping === "project" && (
-          <section aria-label={projectsLabel} className="flex flex-col gap-1 pb-3">
-            <div className={SECTION_HEADER_CLASS}>
-              <h3 className={SECTION_TITLE_CLASS}>{projectsLabel}</h3>
-              <div className="flex items-center gap-1">
+        {projects.length > 0 && (
+          <SidebarSection
+            label={projectsLabel}
+            open={!preferences.collapsedSections.includes("projects")}
+            onOpenChange={(open) => changeSection("projects", open)}
+            actions={
+              <>
                 <SidebarSortMenu
                   label={t("项目排序", locale)}
                   value={preferences.sort.projects}
@@ -370,49 +414,47 @@ export function SidebarChatList(): JSX.Element {
                 >
                   <PlusIcon aria-hidden="true" />
                 </IconButton>
-              </div>
+              </>
+            }
+          >
+            <div className="flex flex-col gap-1">
+              {projects.map((project, index) =>
+                renderProject(
+                  project,
+                  false,
+                  rowOrder("projects", projectIds, index, preferences.sort.projects),
+                ),
+              )}
             </div>
-            {projects.map((project, index) =>
-              renderProject(
-                project,
+          </SidebarSection>
+        )}
+        {recent.length > 0 && (
+          <SidebarSection
+            label={recentLabel}
+            open={!preferences.collapsedSections.includes("recent")}
+            onOpenChange={(open) => changeSection("recent", open)}
+            actions={
+              <>
+                {recentOptions}
+                <IconButton
+                  size="icon-xs"
+                  label={t("新建无项目聊天", locale)}
+                  onClick={newStandalone}
+                >
+                  <SquarePenIcon aria-hidden="true" />
+                </IconButton>
+              </>
+            }
+          >
+            {recent.map((chat, index) =>
+              renderSession(
+                chat,
                 false,
-                rowOrder("projects", projectIds, index, preferences.sort.projects),
+                rowOrder("recent", recentIds, index, preferences.sort.chats),
               ),
             )}
-          </section>
+          </SidebarSection>
         )}
-        <section className="pb-3" aria-label={recentLabel}>
-          <div className={SECTION_HEADER_CLASS}>
-            <h3 className={SECTION_TITLE_CLASS}>{recentLabel}</h3>
-            <div className="flex items-center gap-1">
-              <SidebarRecentOptions
-                preferences={preferences}
-                onGroupingChange={(grouping) =>
-                  setPreferences((current) => ({ ...current, grouping }))
-                }
-                onSortChange={(value) => changeSort("chats", value)}
-                onShowProjectChatsChange={(showProjectChats) =>
-                  setPreferences((current) => ({ ...current, showProjectChats }))
-                }
-                onOpenArchived={() => useAgentStore.getState().openSettings("archived")}
-              />
-              <IconButton
-                size="icon-xs"
-                label={t("新建无项目聊天", locale)}
-                onClick={() => void useAgentStore.getState().newSession({ standalone: true })}
-              >
-                <SquarePenIcon aria-hidden="true" />
-              </IconButton>
-            </div>
-          </div>
-          {recent.map((chat, index) =>
-            renderSession(
-              chat,
-              false,
-              rowOrder("recent", recentIds, index, preferences.sort.chats),
-            ),
-          )}
-        </section>
         {recent.length === 0 && projects.length === 0 && pinned.length === 0 && (
           <output className="flex flex-col gap-0.5 px-2.5 py-1">
             <span className="text-[13px]">{t("还没有聊天", locale)}</span>

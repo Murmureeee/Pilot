@@ -1,6 +1,6 @@
 // @env browser
-import { ArchiveIcon, EyeIcon, ListIcon, Settings2Icon } from "lucide-react";
-import type { JSX } from "react";
+import { ArchiveIcon, EyeIcon, ListIcon, Settings2Icon, SquarePenIcon } from "lucide-react";
+import type { JSX, Ref } from "react";
 
 import {
   DropdownMenu,
@@ -65,21 +65,33 @@ export function SidebarRecentOptions({
   onSortChange,
   onShowProjectChatsChange,
   onOpenArchived,
+  onNewStandalone,
+  triggerRef,
 }: {
   preferences: SidebarPreferences;
   onGroupingChange(mode: SidebarPreferences["grouping"]): void;
   onSortChange(value: SidebarSort): void;
   onShowProjectChatsChange(value: boolean): void;
   onOpenArchived(): void;
+  onNewStandalone?(): void;
+  triggerRef?: Ref<HTMLButtonElement>;
 }): JSX.Element {
   const locale = useLocale();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<IconButton size="icon-xs" label={t("整理侧栏", locale)} />}>
+      <DropdownMenuTrigger
+        render={<IconButton ref={triggerRef} size="icon-xs" label={t("整理侧栏", locale)} />}
+      >
         <Settings2Icon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuGroup>
+          {onNewStandalone && (
+            <DropdownMenuItem onClick={onNewStandalone}>
+              <SquarePenIcon aria-hidden="true" />
+              {t("新建无项目聊天", locale)}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <ListIcon />

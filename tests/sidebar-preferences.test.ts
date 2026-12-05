@@ -23,6 +23,7 @@ beforeEach(() => {
 it("defaults to grouped chats and empty manual orders", () => {
   expect(loadSidebarPreferences()).toEqual({
     grouping: "project",
+    collapsedSections: [],
     showProjectChats: false,
     pinnedProjects: [],
     sort: { pinned: "updated", projects: "updated", chats: "updated" },
@@ -30,9 +31,10 @@ it("defaults to grouped chats and empty manual orders", () => {
   });
 });
 
-it("persists the grouping, pinned projects, and separate manual list orders", () => {
+it("persists the grouping, collapsed sections, pinned projects, and separate manual list orders", () => {
   const preferences = loadSidebarPreferences();
   preferences.grouping = "list";
+  preferences.collapsedSections = ["pinned", "recent"];
   preferences.showProjectChats = true;
   preferences.pinnedProjects = ["/repo"];
   preferences.sort.pinned = "manual";
@@ -46,10 +48,11 @@ it("persists the grouping, pinned projects, and separate manual list orders", ()
 it("restores usable sidebar preferences from invalid storage", () => {
   localStorage.setItem(
     "pilot-sidebar-preferences",
-    '{"grouping":"folders","showProjectChats":1,"pinnedProjects":["/repo","/repo",null],"sort":{"chats":"manual"},"orders":{"recent":["a",1,"a"],"unknown":["b"]}}',
+    '{"grouping":"folders","collapsedSections":["recent","unknown","recent"],"showProjectChats":1,"pinnedProjects":["/repo","/repo",null],"sort":{"chats":"manual"},"orders":{"recent":["a",1,"a"],"unknown":["b"]}}',
   );
   expect(loadSidebarPreferences()).toEqual({
     grouping: "project",
+    collapsedSections: ["recent"],
     showProjectChats: false,
     pinnedProjects: ["/repo"],
     sort: { pinned: "updated", projects: "updated", chats: "manual" },
