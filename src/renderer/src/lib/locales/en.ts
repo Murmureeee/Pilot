@@ -1013,7 +1013,6 @@ export const EN_MESSAGES: Record<string, string> = {
   标签页: "Tabs",
   打开: "Open",
   新标签页: "New tab",
-  打开文件: "Open file",
   全宽: "Full width",
   并排: "Side by side",
   "关闭标签页 {0}": "Close tab {0}",

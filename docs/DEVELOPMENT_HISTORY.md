@@ -10,6 +10,8 @@
 
 ### 2026-12-05
 
+- **0.10.0 标签页工作台文件预览修正。** 文件树、搜索结果和文件页签复用输入坞的文件类型图标。只读预览复用 Pilot 的 Shiki 语法与亮暗主题，未知语法和超过高亮阈值的文本使用纯文本。顶部「+」打开新标签页并聚焦文件搜索，`Esc` 清空搜索并归还焦点。Windows 的 `--navigation-workbench`、`--review-resources` 和 `--subtasks` 均通过，复核 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文、文件行定位、会话与工作树隔离和键盘焦点。审查资源场景按面板的打开状态和布局就绪状态等待过渡后复跑通过。八步验证通过，Vitest 默认并行时 Git 与市场测试超时，使用 `VITEST_MAX_WORKERS=1` 复跑后 72 个文件共 784 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过，测试进程与临时目录已清理。[标签页工作台规格](./spec/workbench-tabs.md) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 <a name="workbench-tabs-acceptance"></a>
 
 - **0.10.0 标签页工作台版本验收。** Windows 在同一项目的两个工作树中打开相同相对路径的文件。第二个工作树的子智能体证据和对话引用复用 `result.txt:1` 文件标签，差异批注加入原草稿。第一个工作树保留自己的文件内容和空草稿，返回第二个工作树后恢复已展开差异及草稿。在界面中暂存、预览与确认提交，核对只有第二个工作树的 HEAD 前进，再复验测试工作树的合并和移除。`--worktrees`、`--review-workbench`、`--navigation-workbench` 和 `--subtasks` 均通过。相关场景覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文和键盘焦点。Windows 八步验证通过，Vitest 以 `VITEST_MAX_WORKERS=1` 运行，72 个测试文件共 784 项通过、3 项按环境跳过。[桌面场景入口](../scripts/verify-windows-ui.mjs)

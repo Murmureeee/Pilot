@@ -1,5 +1,6 @@
 // @env browser
 import {
+  AtomIcon,
   FileArchiveIcon,
   FileAudioIcon,
   FileCodeIcon,
@@ -12,6 +13,7 @@ import {
   FileTextIcon,
   FileVideoIcon,
   FolderIcon,
+  GitBranchIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -20,13 +22,12 @@ import { referenceName } from "../workspace-links";
 const extensionGroups = [
   [
     FileCodeIcon,
-    "c cc cjs cpp cs css cts dart go h hpp html java js jsx kt lua mjs mts php py rb rs sass scss sql svelte swift ts tsx vue",
+    "c cc cjs cpp cs css cts dart go h hpp html java js kt lua mjs mts php py rb rs sass scss sql svelte swift ts vue",
   ],
-  [
-    FileCogIcon,
-    "cfg conf editorconfig gitattributes gitignore ini lock properties toml xml yaml yml",
-  ],
+  [AtomIcon, "jsx tsx"],
+  [FileCogIcon, "cfg conf editorconfig ini lock properties toml xml yaml yml"],
   [FileJsonIcon, "json jsonc jsonl ndjson"],
+  [GitBranchIcon, "gitattributes gitconfig gitignore gitkeep gitmodules gitreview"],
   [FileTextIcon, "doc docx log markdown md mdx odt pdf rst rtf txt"],
   [FileImageIcon, "avif bmp gif heic ico jpeg jpg png svg tif tiff webp"],
   [FileVideoIcon, "avi mkv mov mp4 mpeg webm"],
@@ -43,6 +44,8 @@ const iconsByExtension = new Map<string, LucideIcon>(
 );
 
 const iconsByName = new Map<string, LucideIcon>([
+  [".git", GitBranchIcon],
+  [".git-blame-ignore-revs", GitBranchIcon],
   ["dockerfile", FileCodeIcon],
   ["makefile", FileCodeIcon],
   ["license", FileTextIcon],

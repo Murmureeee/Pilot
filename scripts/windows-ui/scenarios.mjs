@@ -1100,23 +1100,29 @@ async function verifyReviewLayout(page, locale, overlay, zoomed = false) {
   assert.equal(await page.locator("main").evaluate((node) => node.inert), overlay);
   await waitForReviewTransition(review);
   const [changes, files, validation, terminal] = locale.tabs;
-  const openFile = review.locator("[data-review-open-file]");
   const newTab = review.locator("[data-review-new-tab]");
   const selected = review.locator('[data-review-tab][aria-selected="true"]');
   const fullWidth = review.locator("[data-review-full-width]");
   const search = review.getByLabel(locale.workbenchSearch, { exact: true });
-  await assertFits(openFile);
+  assert.equal(await button(review.locator("header"), locale.lang === "en" ? "Open file" : "打开文件").count(), 0);
   await assertFits(newTab);
   if (overlay) await assertFits(button(review, locale.back));
   await selected.and(page.locator(":focus")).waitFor();
   await newTab.press("Enter");
   const launcherTab = selected.and(review.locator('[data-review-tab="start"]'));
-  await launcherTab.and(page.locator(":focus")).waitFor();
-  await assertFits(search);
-  await openFile.press("Enter");
+  await launcherTab.waitFor();
   await search.and(page.locator(":focus")).waitFor();
+  await assertFits(search);
+  await search.fill("fixture-search-clear");
   await search.press("Escape");
-  await openFile.and(page.locator(":focus")).waitFor();
+  await newTab.and(page.locator(":focus")).waitFor();
+  assert.equal(await search.inputValue(), "");
+  await newTab.press("Escape");
+  await review.waitFor({ state: "hidden" });
+  await toggle.and(page.locator(":focus")).waitFor();
+  await toggle.press("Enter");
+  await launcherTab.waitFor();
+  await waitForReviewTransition(review);
 
   if (!overlay) {
     await assertFits(fullWidth);
@@ -3239,8 +3245,8 @@ async function waitForProjectDraft(page, directory) {
   }, directory);
 }
 
-async function searchReviewFile(page, review, path) {
-  await review.locator("[data-review-open-file]").press("Enter");
+async function searchReviewFile(page, review, path, iconClass) {
+  await review.locator("[data-review-new-tab]").press("Enter");
   const search = review.getByRole("combobox", {
     name: locales[1].workbenchSearch,
     exact: true,
@@ -3249,10 +3255,101 @@ async function searchReviewFile(page, review, path) {
   await search.fill(path);
   const result = review.getByRole("option").and(review.locator(`[title="${path}"]`));
   await result.waitFor();
+  if (iconClass) await result.locator(`[data-workspace-file-icon].${iconClass}`).waitFor();
   await search.press("ArrowDown");
   await result.and(page.getByRole("option", { selected: true })).waitFor();
   await search.press("Enter");
   await review.locator(`[data-review-file="${path}"][aria-selected="true"]`).waitFor();
+}
+
+async function verifyReviewFilePresentation(page, project) {
+  const files = [
+    ["fixture-appearance.ts", "lucide-file-code",
+      "export const first: string = 'themed';\n" + "// preview context\n".repeat(76) +
+      "export const last: number = 123;\n"],
+    ["fixture-appearance.tsx", "lucide-atom", "export const Logo = () => <span>Pilot</span>;\n"],
+    ["fixture-appearance.json", "lucide-file-json", '{"name":"Pilot","active":true,"version":9}\n'],
+    ["fixture-appearance.yaml", "lucide-file-cog", "active: true\n"],
+    ["fixture-appearance.md", "lucide-file-text", "# File icons\n"],
+    [".gitignore", "lucide-git-branch", "*.local\n"],
+    ["fixture-appearance.raw", "lucide-file", "Generic file\n"],
+  ];
+  for (const [path, , content] of files) writeFileSync(join(project, path), content);
+
+  const en = locales[1];
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const reveal = async () => {
+    if (!(await review.count())) await page.locator("#review-trigger").click();
+    await review.waitFor();
+    await waitForReviewTransition(review);
+  };
+  const tab = (path) => review.locator('[data-review-file="' + path + '"]');
+  const viewport = review.getByRole("tabpanel").locator("[data-workspace-file-scroll]");
+  const tsPath = files[0][0];
+  const jsonPath = files[2][0];
+  const colors = async (path) => {
+    await tab(path).press("Enter");
+    const tokens = viewport.locator("[data-workspace-file-highlighted]")
+      .locator("span[style*='--shiki-light'][style*='--shiki-dark']");
+    await tokens.first().waitFor();
+    const actual = await tokens.evaluateAll((spans) =>
+      [...new Set(spans.map((span) => getComputedStyle(span).color))].sort(),
+    );
+    assert.ok(actual.length >= 2, path + " should display multiple syntax colors");
+    return actual;
+  };
+
+  await selectAppearance(page, en, en, "light");
+  await reveal();
+  for (const [path, icon] of files) {
+    await searchReviewFile(page, review, path, icon);
+    await tab(path).locator("[data-workspace-file-icon]." + icon).waitFor();
+  }
+  await viewport.getByText("Generic file", { exact: true }).waitFor();
+  assert.equal(await viewport.locator("[data-workspace-file-highlighted]").count(), 0);
+
+  await review.locator("[data-review-full-width]").press("Enter");
+  await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+  await waitForReviewTransition(review);
+  const filePanel = review.getByRole("tabpanel").locator('[data-workspace-file-layout="side"]');
+  await filePanel.waitFor();
+  const tree = filePanel.locator("[data-workspace-file-tree]");
+  const treeToggle = button(filePanel, "File tree");
+  if ((await treeToggle.getAttribute("aria-expanded")) === "false") await treeToggle.click();
+  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  for (const [path, icon] of files) {
+    await filter.fill(path);
+    await tree.locator('[data-reference-entry="' + path + '"]:visible [data-workspace-file-icon].' + icon).waitFor();
+  }
+  await filter.clear();
+
+  const lightJson = await colors(jsonPath);
+  const lightTs = await colors(tsPath);
+  const tsPanel = review.getByRole("tabpanel", { name: tsPath, exact: true });
+  await button(tsPanel, "More actions").press("Enter");
+  await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+  const lineDialog = page.getByRole("dialog", { name: "Go to line" });
+  await lineDialog.getByRole("spinbutton").fill("78");
+  await button(lineDialog, "Go to line").press("Enter");
+  const last = viewport.locator('[data-reference-line="78"]');
+  await last.getByText("last", { exact: true }).waitFor();
+  await viewport.and(page.locator(":focus")).waitFor();
+  const before = await viewport.evaluate((node) => node.scrollTop);
+  assert.ok(before > 0, "Go to line should scroll highlighted TypeScript");
+
+  await selectAppearance(page, en, en, "dark");
+  await reveal();
+  assert.notDeepEqual(await colors(jsonPath), lightJson, "JSON syntax colors should follow the app theme");
+  assert.notDeepEqual(await colors(tsPath), lightTs, "TypeScript syntax colors should follow the app theme");
+  await last.getByText("last", { exact: true }).waitFor();
+  await last.evaluate((line) => {
+    const scroller = line.closest("[data-workspace-file-scroll]");
+    const rect = line.getBoundingClientRect();
+    const bounds = scroller.getBoundingClientRect();
+    if (rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1)
+      throw new Error("Highlighted line is outside the file viewport after switching theme and tabs");
+  });
+  assert.ok(Math.abs((await viewport.evaluate((node) => node.scrollTop)) - before) <= 1);
 }
 
 export async function verifySubtasks(page, window, app, model, project) {
@@ -3604,6 +3701,7 @@ export async function verifySubtasks(page, window, app, model, project) {
   } finally {
     writeFileSync(notesPath, notes);
   }
+  await verifyReviewFilePresentation(page, project);
 }
 
 export function seedSubagentHistory(profile, project) {

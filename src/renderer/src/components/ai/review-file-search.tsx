@@ -1,5 +1,5 @@
 // @env browser
-import { FileTextIcon, FolderIcon, SearchIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type JSX, type Ref } from "react";
 
 import {
@@ -9,6 +9,7 @@ import {
   InputGroupInput,
 } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
+import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
@@ -172,7 +173,7 @@ function FileSearch({
           className="grid max-h-48 min-w-0 content-start gap-0.5 overflow-auto overscroll-contain rounded-md border p-1 text-xs"
         >
           {entries.map((entry, index) => {
-            const Icon = entry.kind === "directory" ? FolderIcon : FileTextIcon;
+            const Icon = composerFileIcon(entry.path, entry.kind);
             return (
               <button
                 type="button"
@@ -186,7 +187,11 @@ function FileSearch({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => openEntry(entry)}
               >
-                <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                <Icon
+                  data-workspace-file-icon={entry.kind === "file" ? "" : undefined}
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-muted-foreground"
+                />
                 <span className="min-w-0 flex-1 truncate">{referenceName(entry.path)}</span>
                 {entry.path.includes("/") && (
                   <span className="max-w-1/2 truncate text-muted-foreground">{entry.path}</span>

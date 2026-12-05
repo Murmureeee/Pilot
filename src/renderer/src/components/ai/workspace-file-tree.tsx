@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { ChevronRightIcon, FileTextIcon, FolderIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon, FolderIcon, SearchIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -11,6 +11,7 @@ import {
 } from "@renderer/components/ui/collapsible";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
+import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   WorkspaceDirectoryLoad,
@@ -157,10 +158,12 @@ function DirectoryEntries({
   const locale = useLocale();
   return (
     <ul>
-      {preview.entries.map((entry) =>
-        entry.kind === "directory" ? (
-          <DirectoryBranch key={entry.path} path={entry.path} {...actions} />
-        ) : (
+      {preview.entries.map((entry) => {
+        if (entry.kind === "directory") {
+          return <DirectoryBranch key={entry.path} path={entry.path} {...actions} />;
+        }
+        const Icon = composerFileIcon(entry.path, entry.kind);
+        return (
           <li key={entry.path} className="min-w-0">
             <Button
               variant={entry.path === actions.selectedPath ? "secondary" : "ghost"}
@@ -171,12 +174,12 @@ function DirectoryEntries({
               data-reference-entry={entry.path}
               onClick={(event) => actions.onOpenFile(entry.path, event.currentTarget)}
             >
-              <FileTextIcon aria-hidden="true" className="text-muted-foreground" />
+              <Icon data-workspace-file-icon aria-hidden="true" className="text-muted-foreground" />
               <span className="truncate">{referenceName(entry.path)}</span>
             </Button>
           </li>
-        ),
-      )}
+        );
+      })}
       {preview.entries.length === 0 && !preview.truncated && (
         <li className="px-2 py-2 text-xs text-muted-foreground">{t("空文件夹", locale)}</li>
       )}
@@ -301,22 +304,29 @@ export function WorkspaceFileTree({
             </p>
           ) : results.length > 0 ? (
             <ul>
-              {results.map(({ path }) => (
-                <li key={path}>
-                  <Button
-                    size="sm"
-                    variant={path === selectedPath ? "secondary" : "ghost"}
-                    title={path}
-                    aria-current={path === selectedPath || undefined}
-                    data-reference-entry={path}
-                    className={TREE_ROW + " px-1.5"}
-                    onClick={(event) => onOpenFile(path, event.currentTarget)}
-                  >
-                    <FileTextIcon aria-hidden="true" className="text-muted-foreground" />
-                    <span className="truncate">{path}</span>
-                  </Button>
-                </li>
-              ))}
+              {results.map(({ path, kind }) => {
+                const Icon = composerFileIcon(path, kind);
+                return (
+                  <li key={path}>
+                    <Button
+                      size="sm"
+                      variant={path === selectedPath ? "secondary" : "ghost"}
+                      title={path}
+                      aria-current={path === selectedPath || undefined}
+                      data-reference-entry={path}
+                      className={TREE_ROW + " px-1.5"}
+                      onClick={(event) => onOpenFile(path, event.currentTarget)}
+                    >
+                      <Icon
+                        data-workspace-file-icon
+                        aria-hidden="true"
+                        className="text-muted-foreground"
+                      />
+                      <span className="truncate">{path}</span>
+                    </Button>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p role="status" className="px-2 py-2 text-xs text-muted-foreground">

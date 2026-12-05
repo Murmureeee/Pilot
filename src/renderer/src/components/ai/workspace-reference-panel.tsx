@@ -13,6 +13,7 @@ import {
   RotateCwIcon,
 } from "lucide-react";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -21,6 +22,7 @@ import {
   useRef,
   useState,
   type JSX,
+  type ReactNode,
 } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -41,6 +43,7 @@ import {
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
+import { highlightCode } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   WorkspaceLink,
@@ -87,6 +90,9 @@ interface WorkspaceReferencePanelProps {
 }
 
 const TREE_SIDE_WIDTH = 34 * 16;
+const MAX_HIGHLIGHT_CHARACTERS = 64 * 1024;
+const MAX_HIGHLIGHT_LINES = 2000;
+const MAX_HIGHLIGHT_LINE_LENGTH = 4096;
 const readingStates = new WeakMap<Map<string, number>, WorkspaceReadingState>();
 
 function getReadingState(scrollPositions: Map<string, number>): WorkspaceReadingState {
@@ -102,9 +108,61 @@ function getReadingState(scrollPositions: Map<string, number>): WorkspaceReading
   return state;
 }
 
-function FileText({ lines, line }: { lines: string[]; line?: number }): JSX.Element {
+function FileText({
+  path,
+  lines,
+  line,
+  active,
+}: {
+  path: string;
+  lines: string[];
+  line?: number;
+  active: boolean;
+}): JSX.Element {
   const numbers = useMemo(() => lines.map((_, index) => index + 1).join("\n"), [lines]);
+  const [highlight, setHighlight] = useState<{
+    path: string;
+    source: string[];
+    tokens: JSX.Element[][];
+  }>();
+  const highlighted =
+    highlight?.path === path && highlight.source === lines ? highlight.tokens : undefined;
   const target = line && line <= lines.length ? line - 1 : null;
+
+  useEffect(() => {
+    if (!active || highlighted || lines.length > MAX_HIGHLIGHT_LINES) return;
+    const language = referenceName(path)
+      .match(/\.([a-z\d]+)$/i)?.[1]
+      .toLowerCase();
+    if (
+      !language ||
+      language === "ansi" ||
+      lines.some((text) => text.length > MAX_HIGHLIGHT_LINE_LENGTH)
+    )
+      return;
+    const code = lines.join("\n");
+    if (code.length > MAX_HIGHLIGHT_CHARACTERS) return;
+
+    let cancelled = false;
+    void highlightCode(code, language).then(
+      (tokens) => {
+        if (tokens && !cancelled) setHighlight({ path, source: lines, tokens });
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [active, highlighted, lines, path]);
+
+  function markReference(content: ReactNode): JSX.Element {
+    return (
+      <mark className="rounded-xs bg-accent px-0.5 text-foreground" data-reference-line={line}>
+        {content}
+      </mark>
+    );
+  }
+
   return (
     <span className="flex w-max min-w-full items-stretch leading-5">
       <span
@@ -113,18 +171,23 @@ function FileText({ lines, line }: { lines: string[]; line?: number }): JSX.Elem
       >
         {numbers}
       </span>
-      <span className="min-w-0 pe-3">
-        {target === null ? (
+      <span className="min-w-0 pe-3" data-workspace-file-highlighted={highlighted ? "" : undefined}>
+        {highlighted ? (
+          lines.map((text, index) => {
+            const content = highlighted[index] ?? text;
+            return (
+              <Fragment key={index}>
+                {index === target ? markReference(text ? content : " ") : content}
+                {index < lines.length - 1 && "\n"}
+              </Fragment>
+            );
+          })
+        ) : target === null ? (
           lines.join("\n")
         ) : (
           <>
             {target > 0 && lines.slice(0, target).join("\n") + "\n"}
-            <mark
-              className="rounded-xs bg-accent px-0.5 text-foreground"
-              data-reference-line={line}
-            >
-              {lines[target] || " "}
-            </mark>
+            {markReference(lines[target] || " ")}
             {target < lines.length - 1 && "\n" + lines.slice(target + 1).join("\n")}
           </>
         )}
@@ -470,7 +533,12 @@ function WorkspaceFiles({
                       scrollPositions.set(tabId, event.currentTarget.scrollTop);
                   }}
                 >
-                  <FileText lines={lines} line={line} />
+                  <FileText
+                    path={preview.path}
+                    lines={lines}
+                    line={line}
+                    active={active && !treeOnly}
+                  />
                 </CodeBlockContent>
               </CodeBlock>
             ) : (

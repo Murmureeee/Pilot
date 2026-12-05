@@ -5,7 +5,6 @@ import {
   BotIcon,
   EllipsisIcon,
   EyeIcon,
-  FileIcon,
   FolderOpenIcon,
   GitCompareArrowsIcon,
   ListChecksIcon,
@@ -36,6 +35,7 @@ import {
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/tabs";
+import { composerFileIcon } from "@renderer/lib/composer/file-icons";
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
@@ -265,7 +265,8 @@ export function ReviewPanel({
   const closeTab = useReviewStore((state) => state.closeTab);
   const toggleFullWidth = useReviewStore((state) => state.toggleFullWidth);
   const tabList = useRef<HTMLDivElement>(null);
-  const openFileButton = useRef<HTMLButtonElement>(null);
+  const newTabButton = useRef<HTMLButtonElement>(null);
+  const returningSearchFocus = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const focusSearch = useRef(false);
   const focusedRequest = useRef(0);
@@ -284,7 +285,11 @@ export function ReviewPanel({
         composerId={composerId}
         workingDirectory={workingDirectory}
         searchRef={searchInput}
-        onCancelSearch={() => openFileButton.current?.focus({ preventScroll: true })}
+        onCancelSearch={() => {
+          returningSearchFocus.current = true;
+          newTabButton.current?.focus({ preventScroll: true });
+          returningSearchFocus.current = false;
+        }}
         onOpen={openTab}
         onOpenPreview={openPreview}
       />
@@ -395,7 +400,9 @@ export function ReviewPanel({
                     ? file.path
                     : name!
                   : t(REVIEW_TABS.find((item) => item.value === staticTab)!.label, locale);
-                const Icon = staticTab ? REVIEW_ICONS[staticTab] : FileIcon;
+                const Icon = staticTab
+                  ? REVIEW_ICONS[staticTab]
+                  : composerFileIcon(file!.path, "file");
                 const active = value === tab;
                 const dismiss = t("关闭标签页 {0}", locale, [label]);
                 return (
@@ -419,7 +426,11 @@ export function ReviewPanel({
                         }
                       }}
                     >
-                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                      <Icon
+                        className="size-3.5 shrink-0"
+                        aria-hidden="true"
+                        data-workspace-file-icon={file ? "" : undefined}
+                      />
                       <span className="truncate">{label}</span>
                       {value === "changes" && count !== undefined && <ChangeCount count={count} />}
                       {value === "verification" && showStatus && (
@@ -447,29 +458,18 @@ export function ReviewPanel({
                 );
               })}
             </TabsList>
-            <Button
-              ref={openFileButton}
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="shrink-0"
-              data-review-open-file
-              onClick={() => {
-                if (tab === "start") searchInput.current?.focus({ preventScroll: true });
-                else {
-                  focusSearch.current = true;
-                  openTab("start");
-                }
-              }}
-            >
-              <FileIcon aria-hidden="true" data-icon="inline-start" />
-              {t("打开文件", locale)}
-            </Button>
             <IconButton
+              ref={newTabButton}
               label={t("新标签页", locale)}
               side="bottom"
               data-review-new-tab
-              onClick={() => openTab("start")}
+              onFocus={(event) => {
+                if (returningSearchFocus.current) event.preventDefault();
+              }}
+              onClick={() => {
+                focusSearch.current = true;
+                openTab("start");
+              }}
             >
               <PlusIcon aria-hidden="true" />
             </IconButton>

@@ -211,7 +211,7 @@ export async function verifyPagePreview(page, app) {
 
     const review = page.locator('[data-review-layout][data-open="true"]');
     if (!(await review.isVisible())) await page.locator("#review-trigger").press("Enter");
-    await review.locator("[data-review-open-file]").press("Enter");
+    await review.locator("[data-review-new-tab]").press("Enter");
     const launchSearch = review.getByRole("combobox", { name: "搜索文件或输入 URL", exact: true });
     await launchSearch.and(page.locator(":focus")).waitFor();
     const launcherAddress = address + "?from=launcher";
