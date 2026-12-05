@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="pilot-090-release"></a>
+
+- **Pilot v0.9.0 正式发布。** 发布提交 `1be91d3` 包含侧栏分组、排序、项目菜单和无项目新聊天。Windows 本机八步验证通过，783 项 Vitest 通过、3 项按环境跳过。提示卡位置测试在同一帧读取标题和定位点的尺寸。发布 CI 通过 Windows 两组桌面场景、新装、签名 HTTPS 更新、卸载及从公开 `v0.8.2` 覆盖升级。Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了公开最新版本、标签提交、三个安装包的下载入口与大小，以及两份更新清单和 Windows blockmap 的 SHA-256。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.9.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47508152735)
+
 - **导航栏快捷入口。** 左侧应用导航空白处复用 Radix ContextMenu，通过勾选项显示或隐藏扩展市场。显示开关从外观设置和设置搜索移出，沿用既有本机显示偏好。Windows 市场专项复核了右键隐藏、重启后从设置打开市场、`Shift+F10` 恢复快捷入口与焦点返回。市场布局回归覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题与中英文。八步验证通过，783 项 Vitest 通过、3 项按环境跳过。[扩展市场设计](./DESIGN.md#2122-扩展发现预览和本机管理)
 
 - **思考强度滑杆。** 沿用 Radix Slider，将填充和刻度对齐到滑块的移动范围。使用 Windows Electron 核对亮色 1100 × 750、暗色 720 × 480 和 150% 缩放下的五个档位，以及 Home 和 Esc 焦点回退。八步验证通过。[模型弹层设计](./DESIGN.md#28-输入坞)
