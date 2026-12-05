@@ -71,7 +71,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }): JSX.Ele
       {createPortal(
         <Toaster
           className="operation-feedback-list"
-          position="top-left"
+          position="top-center"
           visibleToasts={1}
           duration={FEEDBACK_TIMEOUT_MS}
           swipeDirections={[]}
@@ -102,5 +102,12 @@ export function FeedbackBar({ dialog = false }: { dialog?: boolean }): JSX.Eleme
     if (slot.current) return register?.(slot.current, dialog);
   }, [dialog, register]);
 
-  return <div ref={slot} data-feedback-bar className="operation-feedback-slot" />;
+  return (
+    <div
+      ref={slot}
+      data-feedback-bar
+      data-feedback-dialog={dialog || undefined}
+      className="operation-feedback-slot"
+    />
+  );
 }

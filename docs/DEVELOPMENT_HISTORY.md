@@ -10,6 +10,8 @@
 
 ### 2026-12-05
 
+- **操作反馈悬浮布局。** 共用 Sonner 的短时操作提示改为顶部居中的紧凑卡片。位置按主列、覆盖式面板和对话框选择，提示出现时聊天视口位置保持稳定。Windows Electron 复核了亮暗主题、1100 × 750 与 720 × 480、窄窗侧栏与审查面板切换、工作树对话框内的键盘关闭及设置导出。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。[位置规则](./DESIGN.md#57-短时操作反馈) · [场景入口](./spec/operation-feedback.md#实现与记录)
+
 <a name="pilot-082-release"></a>
 
 - **Pilot v0.8.2 正式发布。** 发布提交 `1c513c9` 包含 Sonner 操作反馈、设置项定位和中文使用指南。Windows 两组桌面场景、新装、HTTPS 更新、卸载及从公开 `v0.8.1` 覆盖升级均通过，Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了最新版本和标签提交、三个安装包的公开下载入口与大小，以及两份更新清单和 Windows blockmap 的 SHA-256。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.2) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47487376694)

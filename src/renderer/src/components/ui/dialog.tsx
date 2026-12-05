@@ -199,7 +199,11 @@ function DialogContent({
 function DialogHeader({ className, children, ...props }: React.ComponentProps<"div">) {
   const showOperationFeedback = React.useContext(DialogShowsFeedback);
   return (
-    <div data-slot="dialog-header" className={cn("flex flex-col gap-1.5", className)} {...props}>
+    <div
+      data-slot="dialog-header"
+      className={cn("flex flex-col gap-1.5", showOperationFeedback && "relative", className)}
+      {...props}
+    >
       {children}
       {showOperationFeedback && <FeedbackBar dialog />}
     </div>

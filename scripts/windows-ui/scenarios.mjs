@@ -98,6 +98,33 @@ async function expectFeedback(page, title, type = "success") {
   return notice;
 }
 
+async function assertFloatingFeedback(notice, heading) {
+  await assertFits(notice);
+  const { card, slot, maxWidth, radius, shadow } = await notice.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      card: element.getBoundingClientRect().toJSON(),
+      slot: element.closest("[data-feedback-bar]").getBoundingClientRect().toJSON(),
+      maxWidth: 26 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+      radius: parseFloat(style.borderTopLeftRadius),
+      shadow: style.boxShadow,
+    };
+  });
+  const verticalGap = card.top - slot.top;
+  assert.equal(slot.height, 0, "The feedback anchor should take up no layout height");
+  assert.ok(Math.abs(card.x + card.width / 2 - slot.x - slot.width / 2) <= 1, "The card should be centered");
+  assert.ok(verticalGap >= 7 && verticalGap <= 13, `Unexpected floating card gap: ${verticalGap}`);
+  assert.ok(card.width <= Math.min(slot.width - 22, maxWidth) + 1, `Unexpected floating card width: ${card.width}`);
+  assert.ok(radius > 0 && shadow !== "none", "The feedback card should have rounded corners and a shadow");
+  if (heading) {
+    const bounds = await heading.boundingBox();
+    assert.ok(bounds);
+    assert.ok(Math.abs(slot.top - bounds.y - bounds.height) <= 1, "The feedback should be below the heading");
+    assert.ok(Math.abs(slot.left - bounds.x) <= 1 && Math.abs(slot.width - bounds.width) <= 1,
+      "The feedback anchor should span the heading's content column");
+  }
+}
+
 async function resize(page, window, { width, height }, zoom = 1) {
   await window.evaluate(
     (win, size) => {
@@ -2027,10 +2054,17 @@ export async function verifyInteractiveTerminal(page, window, app, project) {
   await waitForTerminalOutput(page, powershell, /PILOT-INT[\s\S]*PS .*>/);
   await button(page.locator("[data-terminal-panel]"), "More actions").press("Enter");
   await page.getByRole("menuitem", { name: "Copy output", exact: true }).press("Enter");
-  await expectFeedback(page, "Output copied");
+  const outputCopied = await expectFeedback(page, "Output copied");
+  await assertFloatingFeedback(outputCopied, page.locator("main header").first());
   await page.locator('[data-slot="dropdown-menu-content"]').waitFor({ state: "detached" });
   const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
   assert.match(copied, new RegExp("PS-DIR=" + basename(project)));
+
+  await resize(page, window, narrow);
+  const overlay = page.locator('[data-review-layout="overlay"][data-open="true"]');
+  await overlay.locator(outputCopied).waitFor();
+  await waitForReviewTransition(overlay);
+  await assertFloatingFeedback(outputCopied, overlay.locator("header").first());
 
   await page.locator("[data-terminal-screen] .xterm-helper-textarea").focus();
   await page.keyboard.press("Control+Backquote");
@@ -2533,15 +2567,7 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   assert.ok(sessionId);
 
   const header = page.locator("main header").first();
-  const assertChatPlacement = async (notice) => {
-    await assertFits(notice);
-    const banner = await notice.boundingBox();
-    const topbar = await header.boundingBox();
-    assert.ok(banner && topbar);
-    assert.ok(Math.abs(banner.x - topbar.x) <= 1);
-    assert.ok(Math.abs(banner.width - topbar.width) <= 1);
-    assert.ok(Math.abs(banner.y - topbar.y - topbar.height) <= 1);
-  };
+  const viewport = page.locator('main [data-slot="message-scroller-viewport"]');
   const noticeStyle = (notice) => notice.evaluate((element) => {
     const style = getComputedStyle(element);
     const icon = element.querySelector("[data-icon] svg");
@@ -2561,9 +2587,12 @@ export async function verifyOperationFeedback(page, window, app, model, project)
     await feedback(page).waitFor({ state: "hidden" });
   };
 
+  const viewportBeforeExport = await viewport.boundingBox();
+  assert.ok(viewportBeforeExport);
   await verifyChatMarkdownExport(page, app, join(project, "operation-feedback.md"));
   const exported = await expectFeedback(page, "Chat exported");
-  await assertChatPlacement(exported);
+  await assertFloatingFeedback(exported, header);
+  assert.deepEqual(await viewport.boundingBox(), viewportBeforeExport, "Export feedback should leave the chat viewport in place");
   const lightStyle = await noticeStyle(exported);
   await closeWithKeyboard(exported);
   await button(header, "More actions").and(page.locator(":focus")).waitFor();
@@ -2593,17 +2622,20 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   await resize(page, window, narrow);
   await selectAppearance(page, locales[1], locales[1], "dark");
   const toggleSidebar = page.locator("#sidebar-toggle");
+  const sidebar = page.locator("#sidebar-panel");
   await toggleSidebar.press("Enter");
+  await waitForReviewTransition(sidebar);
   await copyTranscript();
   const darkNotice = await expectFeedback(page, "Chat transcript copied");
-  await assertFits(darkNotice);
-  assert.equal(await page.locator(".workbench-sidebar-slot").locator(darkNotice).count(), 1);
+  assert.equal(await sidebar.locator(darkNotice).count(), 1);
+  await assertFloatingFeedback(darkNotice, sidebar.locator(":scope > div").first());
   const darkStyle = await noticeStyle(darkNotice);
   assert.notEqual(darkStyle[0], lightStyle[0], "The feedback background follows the theme");
   await copyTranscript();
   await expectFeedback(page, "Chat transcript copied");
   await toggleSidebar.press("Enter");
-  await assertChatPlacement(darkNotice);
+  assert.equal(await page.locator("main").locator(darkNotice).count(), 1);
+  await assertFloatingFeedback(darkNotice, header);
   await button(header, "More actions").press("Enter");
   await page.getByRole("menuitem", { name: "Archive", exact: true }).press("Enter");
   const archived = await expectFeedback(page, "Chat archived");
@@ -2615,7 +2647,8 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   await openSettings(page, locales[1], "Archived chats");
   await button(page, "Unarchive").press("Enter");
   const restored = await expectFeedback(page, "Chat restored");
-  await assertFits(restored);
+  await assertFloatingFeedback(restored);
+  await page.locator("main").locator(restored).waitFor();
   assert.deepEqual(await noticeStyle(restored), darkStyle);
   await page.waitForFunction(async (id) =>
     (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && !session.archived), sessionId);
@@ -3146,7 +3179,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await button(dialog, "Discard changes and remove").press("Enter");
   const removed = await expectFeedback(page, "Worktree removed.");
   assert.equal(await dialog.locator("[data-feedback-bar]").count(), 1);
-  await assertFits(removed);
+  await assertFloatingFeedback(removed);
   await page.keyboard.press("Alt+t");
   await dialog.locator("[data-sonner-toaster]:focus").waitFor();
   await page.keyboard.press("Escape");

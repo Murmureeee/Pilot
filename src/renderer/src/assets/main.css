@@ -391,27 +391,36 @@ button.workspace-reference:focus-visible {
 }
 
 .operation-feedback-slot {
+  position: relative;
+  z-index: 10;
+  height: 0;
   min-width: 0;
   flex-shrink: 0;
+  pointer-events: none;
 }
 
-.operation-feedback-slot:not(:has([data-sonner-toast][data-visible="true"][data-removed="false"])) {
-  display: contents;
+.operation-feedback-slot[data-feedback-dialog] {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
 }
 
-/* Sonner's floating viewport and newest item occupy one row in the workbench. */
+/* Anchor Sonner to the active pane while letting its content scroll underneath. */
 .operation-feedback-slot [data-sonner-toaster].operation-feedback-list {
-  position: static;
-  width: 100%;
+  position: absolute;
+  inset-block: 0.5rem auto;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: min(26rem, calc(100% - 1.5rem));
+  margin-inline: auto;
   font-family: inherit;
   transform: none;
 }
 
 .operation-feedback-slot [data-sonner-toast][data-visible="true"][data-removed="false"] {
-  @apply relative grid w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)_1.5rem] items-start gap-2 border-b border-border/65 bg-background px-3 py-1.5 text-sm leading-5;
+  @apply pointer-events-auto relative grid min-h-10 w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)_1.5rem] items-start gap-2 rounded-xl border border-border bg-popover py-1.5 ps-3 pe-1.5 text-sm leading-5 text-popover-foreground shadow-lg;
   inset: auto;
   height: auto;
-  color: var(--feedback-color, var(--foreground));
   opacity: 1;
   transform: none;
   transition: none;
@@ -442,6 +451,7 @@ button.workspace-reference:focus-visible {
 
 .operation-feedback-slot [data-icon] {
   @apply col-start-1 mt-0.5;
+  color: var(--feedback-color, var(--foreground));
 }
 
 .operation-feedback-slot [data-icon] svg {
