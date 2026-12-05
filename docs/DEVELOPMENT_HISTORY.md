@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="pilot-082-release"></a>
+
+- **Pilot v0.8.2 正式发布。** 发布提交 `1c513c9` 包含 Sonner 操作反馈、设置项定位和中文使用指南。Windows 两组桌面场景、新装、HTTPS 更新、卸载及从公开 `v0.8.1` 覆盖升级均通过，Linux AppImage 和 Debian 安装包通过启动与升级验收。发布后核对了最新版本和标签提交、三个安装包的公开下载入口与大小，以及两份更新清单和 Windows blockmap 的 SHA-256。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.8.2) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47487376694)
+
 - **短时操作反馈。** 聊天、设置、扩展与工作树共用 Sonner 提示条，沿用 Pilot 的主题色、Lucide 图标和对话框布局。Windows Electron 从原入口验收了聊天 Markdown 导出、代码复制、全文复制、归档、恢复、最近项目移除、诊断与备份导出，并复核 1100 × 750 与 720 × 480、亮暗主题、单条提示与重复合并、错误详情、取消导出、4 秒消失、键盘关闭及焦点归还。设置、审查和集成场景覆盖模型角色保存、技能安装、MCP 配置、终端复制、Git 切换与推送、工作树操作及对话框内关闭提示。八步验证通过，768 项 Vitest 通过，3 项按环境跳过。整套桌面测试复跑在计划模式的模型选择焦点断言超时，同一场景单独运行通过。[设计规范](./DESIGN.md#57-短时操作反馈) · [盘点与验收](./spec/operation-feedback.md)
 
 <a name="settings-location-delivery"></a>
