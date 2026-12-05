@@ -33,6 +33,7 @@ import {
   verifyDiscovery,
   verifyEditableShortcuts,
   verifyExternalEditor,
+  verifyFileTabContextMenu,
   verifyFirstRun,
   verifyGitAnnotations,
   verifyGitPublishing,
@@ -61,6 +62,7 @@ import {
   verifyRestoredPromptTemplates,
   verifyRestoredSettings,
   verifyRestoredExternalEditor,
+  verifyRestoredPinnedFile,
   verifyRestoredAuxiliaryModels,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
@@ -431,6 +433,38 @@ async function runReviewResourceScenes() {
   }, commandProject);
   await runGitWorktreeScene();
   await runSubtaskScene();
+  await runFileTabContextScene();
+}
+
+async function runFileTabContextScene() {
+  const project = join(scratch, "file-tab-menu-project");
+  const worktree = join(scratch, "file-tab-menu-worktree");
+  const profile = join(scratch, "file-tab-menu-profile");
+  const copy = join(scratch, "file-tab-menu-export.txt");
+  mkdirSync(project);
+  const git = (...args) => execFileSync("git", args, { cwd: project, windowsHide: true });
+  git("init", "-q", "--initial-branch=main");
+  git("config", "user.name", "Pilot Desktop Test");
+  git("config", "user.email", "pilot@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.autocrlf", "false");
+  writeFileSync(join(project, "source.txt"), "File tab menu fixture\n");
+  writeFileSync(join(project, "second.txt"), "Second fixture\n");
+  git("add", ".");
+  git("commit", "-qm", "File tab menu fixtures");
+  git("remote", "add", "origin", "https://github.com/pilot-fixtures/file-tabs.git");
+  git("worktree", "add", "-qb", "codex/file-tab-fixture", worktree);
+  writeFileSync(join(project, "untracked.txt"), "Untracked fixture\n");
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Use the file tab context menu on the selected and inactive tabs", () =>
+      verifyFileTabContextMenu(page, window, app, project, copy),
+    );
+  }, project);
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Restore pinned files within their worktree after restart", () =>
+      verifyRestoredPinnedFile(page, window, app, project, worktree),
+    );
+  }, worktree);
 }
 
 async function runDesktopScenes(shard) {
@@ -485,6 +519,7 @@ async function runInitialIntegrationScenes() {
     });
   }
   await runSubtaskScene();
+  await runFileTabContextScene();
   await runGitWorktreeScene();
   await runParallelSessionScene();
 }
@@ -781,6 +816,7 @@ try {
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
+  else if (process.argv.includes("--file-tab-context-menu")) await runFileTabContextScene();
   else if (process.argv.includes("--operation-feedback")) {
     model = await startModelFixture();
     await runOperationFeedbackScene();

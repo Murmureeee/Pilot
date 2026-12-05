@@ -33,7 +33,7 @@ const PR_LOOKUP_FAILED = "无法读取 GitHub PR 和检查。请检查 gh 登录
 const PR_LOOKUP_INVALID = "无法识别 GitHub PR 或检查结果。请刷新后重试。";
 const PR_LOOKUP_STALE = "本地分支或远端已变更，请刷新 PR 检查。";
 
-function githubRepository(url: string): string | undefined {
+export function githubRepository(url: string): string | undefined {
   const scp = /^(?:[^@/]+@)?github\.com:(.+)$/i.exec(url);
   if (scp?.[1]) {
     const name = scp[1].replace(/\.git$/, "");

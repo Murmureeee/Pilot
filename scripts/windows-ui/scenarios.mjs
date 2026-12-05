@@ -3326,6 +3326,188 @@ async function searchReviewFile(page, review, path, iconId) {
   await review.locator(`[data-review-file="${path}"][aria-selected="true"]`).waitFor();
 }
 
+export async function verifyFileTabContextMenu(page, window, app, project, copy) {
+  const source = "source.txt";
+  const second = "second.txt";
+  const extra = "untracked.txt";
+  const sourcePath = join(project, source);
+  const contents = readFileSync(sourcePath, "utf8");
+  await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
+  await page.reload();
+  await waitForProjectDraft(page, project);
+  await resize(page, window, wide);
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  await page.locator("#review-trigger").press("Enter");
+  await waitForReviewTransition(review);
+  const tab = (path) => review.locator(`[data-review-file="${path}"]`);
+  const selected = review.getByRole("tab", { selected: true });
+  const menu = page.locator("[data-review-tab-context-menu]:visible");
+  const action = (name) => menu.locator(`[data-review-tab-menu-action="${name}"]`);
+  const openMenu = async (path, keyboard = false) => {
+    if (keyboard) await tab(path).press("Shift+F10");
+    else await tab(path).click({ button: "right" });
+    await menu.waitFor();
+  };
+  const useAction = async (path, name) => {
+    await openMenu(path);
+    await action(name).click();
+    await menu.waitFor({ state: "hidden" });
+  };
+  const waitForCall = async (name, expected) => {
+    const deadline = performance.now() + 5_000;
+    let value;
+    do {
+      value = await app.evaluate(({ clipboard }, name) =>
+        name === "clipboard" ? clipboard.readText() : globalThis.pilotFileTabCalls[name], name);
+      if (name === "clipboard" && typeof value === "string") value = value.replaceAll("\r\n", "\n");
+      if (value === expected) return;
+      await delay(50);
+    } while (performance.now() < deadline);
+    assert.equal(value, expected, name);
+  };
+  await app.evaluate(({ shell }) => {
+    globalThis.pilotFileTabCalls = {};
+    shell.showItemInFolder = (path) => { globalThis.pilotFileTabCalls.reveal = path; };
+    shell.openPath = async (path) => { globalThis.pilotFileTabCalls.open = path; return ""; };
+    shell.openExternal = async (url) => { globalThis.pilotFileTabCalls.github = url; };
+  });
+  const prepareSaveDialog = (filePath) => app.evaluate(({ dialog }, filePath) => {
+    const original = dialog.showSaveDialog;
+    dialog.showSaveDialog = async (_window, options) => {
+      dialog.showSaveDialog = original;
+      globalThis.pilotFileTabCalls.save = options.defaultPath;
+      return filePath ? { canceled: false, filePath } : { canceled: true };
+    };
+  }, filePath);
+
+  for (const path of [source, second, extra]) await searchReviewFile(page, review, path);
+  await openMenu(source);
+  assert.equal(await tab(extra).getAttribute("aria-selected"), "true");
+  await action("copy-path").click();
+  await waitForCall("clipboard", source);
+  await useAction(source, "copy-content");
+  await waitForCall("clipboard", contents);
+
+  await openMenu(extra, true);
+  await action("github").and(page.locator('[aria-disabled="true"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await tab(extra).and(page.locator(":focus")).waitFor();
+  await useAction(source, "github");
+  const deadline = performance.now() + 5_000;
+  let github;
+  do {
+    github = await app.evaluate(() => globalThis.pilotFileTabCalls.github);
+    if (github) break;
+    await delay(50);
+  } while (performance.now() < deadline);
+  assert.match(github ?? "", /^https:\/\/github\.com\/pilot-fixtures\/file-tabs\/blob\/.+\/source\.txt$/);
+
+  await prepareSaveDialog(null);
+  await useAction(source, "save-as");
+  await waitForCall("save", source);
+  assert.ok(!existsSync(copy));
+  await prepareSaveDialog(copy);
+  await useAction(source, "save-as");
+  const saveDeadline = performance.now() + 5_000;
+  while (!existsSync(copy) && performance.now() < saveDeadline) await delay(50);
+  assert.equal(readFileSync(copy, "utf8"), contents);
+  assert.equal(readFileSync(sourcePath, "utf8"), contents);
+
+  await useAction(source, "reveal");
+  await waitForCall("reveal", sourcePath);
+  await openMenu(source);
+  await action("open-with").press("ArrowRight");
+  const systemOpener = page.getByRole("menuitem", { name: "Open with system default", exact: true });
+  await systemOpener.waitFor();
+  await page.keyboard.press("End");
+  await systemOpener.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  await menu.waitFor({ state: "hidden" });
+  await waitForCall("open", sourcePath);
+
+  await openMenu(source);
+  const submenuTrigger = action("open-with");
+  await submenuTrigger.hover();
+  const submenu = page.locator('[data-slot="context-menu-sub-content"]:visible');
+  await submenu.waitFor();
+  const [triggerBox, submenuBox] = await Promise.all([submenuTrigger.boundingBox(), submenu.boundingBox()]);
+  assert.ok(triggerBox && submenuBox);
+  const targetX = submenuBox.x + submenuBox.width / 2;
+  const entryY = Math.max(submenuBox.y + 8, triggerBox.y + triggerBox.height / 2);
+  await page.mouse.move(targetX, entryY, { steps: 8 });
+  const mouseOpener = submenu.getByRole("menuitem", { name: "Open with system default", exact: true });
+  const targetBox = await mouseOpener.boundingBox();
+  assert.ok(targetBox);
+  const targetY = targetBox.y + targetBox.height / 2;
+  await page.mouse.move(targetX, targetY, { steps: 8 });
+  assert.ok(await mouseOpener.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), { x: targetX, y: targetY }));
+  await page.mouse.click(targetX, targetY);
+  await menu.waitFor({ state: "hidden" });
+
+  await useAction(source, "pin");
+  const pinned = page.locator(`[data-sidebar-pinned-file="${source}"]`);
+  await pinned.waitFor();
+  await useAction(second, "close-right");
+  await tab(extra).waitFor({ state: "hidden" });
+  await tab(source).waitFor();
+  await tab(second).waitFor();
+  await useAction(second, "close-others");
+  await tab(second).and(selected).waitFor();
+  assert.equal(await review.locator("[data-review-file]").count(), 1);
+  await pinned.press("Enter");
+  await tab(source).and(selected).waitFor();
+  await useAction(source, "close");
+  await tab(source).waitFor({ state: "hidden" });
+  await tab(second).and(selected).waitFor();
+  await useAction(second, "close-all");
+  await review.locator('[data-review-tab="start"]').and(selected).waitFor();
+  assert.equal(await review.locator("[data-review-file]").count(), 0);
+
+  await searchReviewFile(page, review, second);
+  await resize(page, window, narrow, 1.5);
+  await waitForReviewTransition(review);
+  await openMenu(second, true);
+  await assertFits(menu);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await tab(second).and(page.locator(":focus")).waitFor();
+}
+
+export async function verifyRestoredPinnedFile(page, window, app, project, worktree) {
+  await waitForProjectDraft(page, worktree);
+  await resize(page, window, wide);
+  const sidebar = page.locator("#sidebar-toggle");
+  if ((await sidebar.getAttribute("aria-expanded")) === "false") await sidebar.press("Enter");
+  await sidebar.and(page.locator('[aria-expanded="true"]')).waitFor();
+  const source = "source.txt";
+  const pinned = page.locator(`[data-sidebar-pinned-file="${source}"]`);
+  await pinned.waitFor({ state: "hidden" });
+  await app.evaluate(({ dialog }, project) => {
+    const original = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = original;
+      return { canceled: false, filePaths: [project] };
+    };
+  }, project);
+  await page.evaluate(() => window.pi.sessionSelectProject("en"));
+  await waitForProjectDraft(page, project);
+  await pinned.waitFor();
+  await pinned.press("Enter");
+  const preview = page.locator("[data-workspace-reference-panel]:visible");
+  await preview.getByText("File tab menu fixture", { exact: true }).waitFor();
+  unlinkSync(join(project, source));
+  const tab = page.locator(`[data-review-file="${source}"]:visible`);
+  await tab.press("Delete");
+  await tab.waitFor({ state: "hidden" });
+  await pinned.press("Enter");
+  await preview.getByRole("alert").waitFor();
+  await tab.press("Shift+F10");
+  const menu = page.locator("[data-review-tab-context-menu]:visible");
+  await menu.locator('[data-review-tab-menu-action="pin"]').press("Enter");
+  await pinned.waitFor({ state: "hidden" });
+}
+
 async function verifyMarkdownFileViews(page, window, project, reveal) {
   const doc = "fixture-markdown.md";
   const other = "fixture-markdown-other.markdown";

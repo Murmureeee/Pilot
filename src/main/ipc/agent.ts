@@ -1,5 +1,6 @@
 // @env node
 import { writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 
 import { app, BrowserWindow, dialog, shell, type WebContents } from "electron";
 
@@ -18,7 +19,12 @@ import {
 import { verificationRepairPrompt } from "../verification/commands";
 import { openExternalEditor } from "../workspace/editor";
 import { readProjectGitHead } from "../workspace/git";
-import { previewWorkspaceReference, workspaceFileForEditor } from "../workspace/reference";
+import {
+  previewWorkspaceReference,
+  saveWorkspaceFileCopy,
+  workspaceFileForEditor,
+  workspaceFileGitHubUrl,
+} from "../workspace/reference";
 import { searchWorkspace } from "../workspace/search";
 import { getCommandShell } from "../workspace/shell";
 import { firstWslDistribution } from "../workspace/wsl";
@@ -185,10 +191,66 @@ export function registerAgentRoutes({
     const path = await host.getGitEditorPath(composerId, request, line);
     await openExternalEditor(path, line, getSettings().externalEditor);
   });
-  handle(IPC.sessionOpenWorkspaceFile, (_event, composerId, reference, line) => {
+  handle(IPC.sessionOpenWorkspaceFile, async (_event, composerId, reference, line, opener) => {
     host.checkComposerId(composerId);
     const path = workspaceFileForEditor(host.getWorkingDirectory(), reference);
-    return openExternalEditor(path, line, getSettings().externalEditor);
+    if (opener === "system") {
+      const error = await shell.openPath(path);
+      if (error) throw new Error("无法使用系统默认应用打开文件。", { cause: new Error(error) });
+      return;
+    }
+    const preferred = getSettings().externalEditor;
+    if (opener === "jetbrains") {
+      const editor =
+        preferred?.kind === "jetbrains"
+          ? preferred
+          : {
+              kind: "jetbrains" as const,
+              command: process.platform === "win32" ? "idea64" : "idea",
+            };
+      return openExternalEditor(path, line, editor);
+    }
+    return openExternalEditor(
+      path,
+      line,
+      opener && opener !== "preferred" ? { kind: opener } : preferred,
+    );
+  });
+  handle(IPC.sessionWorkspaceFileGitHubUrl, async (_event, composerId, reference, line) => {
+    host.checkComposerId(composerId);
+    const directory = host.getWorkingDirectory();
+    const url = await workspaceFileGitHubUrl(directory, reference, line);
+    host.checkComposerId(composerId);
+    host.checkWorkingDirectory(directory ?? null);
+    return url;
+  });
+  handle(IPC.sessionRevealWorkspaceFile, (_event, composerId, reference) => {
+    host.checkComposerId(composerId);
+    const path = workspaceFileForEditor(host.getWorkingDirectory(), reference);
+    shell.showItemInFolder(path);
+  });
+  handle(IPC.sessionSaveWorkspaceFileAs, async (event, composerId, reference, locale) => {
+    host.checkComposerId(composerId);
+    const directory = host.getWorkingDirectory();
+    const source = workspaceFileForEditor(directory, reference);
+    const options = {
+      title: NATIVE_DIALOG_TITLES[locale].saveWorkspaceFileAs,
+      defaultPath: basename(source),
+    };
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const result = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return false;
+    const assertCurrent = (): void => {
+      host.checkComposerId(composerId);
+      host.checkWorkingDirectory(directory ?? null);
+      if (workspaceFileForEditor(directory, reference) !== source)
+        throw new Error("文件位置已变更，请重新打开文件预览后重试。");
+    };
+    assertCurrent();
+    await saveWorkspaceFileCopy(source, result.filePath, assertCurrent);
+    return true;
   });
   handle(IPC.sessionLoad, (_event, id, record) => host.loadSession(id, record));
   handle(IPC.sessionRename, (_event, id, title) =>

@@ -3,6 +3,8 @@ import {
   linkSync,
   mkdirSync,
   mkdtempDisposableSync,
+  readFileSync,
+  readdirSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
@@ -13,8 +15,75 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { MAX_FILE_SNAPSHOT_BYTES } from "../src/main/workspace/constants";
-import { previewWorkspaceReference, workspaceFileForEditor } from "../src/main/workspace/reference";
+import { readGit } from "../src/main/workspace/git";
+import {
+  previewWorkspaceReference,
+  saveWorkspaceFileCopy,
+  workspaceFileForEditor,
+  workspaceFileGitHubUrl,
+} from "../src/main/workspace/reference";
 import { searchWorkspace } from "../src/main/workspace/search";
+
+it("links a committed file to the selected worktree's GitHub repository and revision", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-workspace-github-"));
+  const root = realpathSync(fixture.path);
+  const project = join(root, "project");
+  const worktree = join(root, "worktree");
+  const path = "docs/说明 #%.md";
+  mkdirSync(join(project, "docs"), { recursive: true });
+  writeFileSync(join(project, path), "Project version");
+  await readGit(project, ["init", "-q", "-b", "main", "--template="]);
+  await readGit(project, ["add", "--", path]);
+  const commit = ["-c", "user.name=Pilot", "-c", "user.email=pilot@example.com", "commit", "-qm"];
+  await readGit(project, [...commit, "Start"]);
+  await readGit(project, ["remote", "add", "origin", "git@github.com:pilot-fixture/primary.git"]);
+  await readGit(project, [
+    "remote",
+    "add",
+    "fork",
+    "https://github.com/pilot-fixture/worktree.git",
+  ]);
+  await readGit(project, ["worktree", "add", "-q", "-b", "feature", worktree]);
+  await readGit(worktree, ["config", "branch.feature.remote", "fork"]);
+  writeFileSync(join(worktree, path), "Worktree version");
+  await readGit(worktree, ["add", "--", path]);
+  await readGit(worktree, [...commit, "Worktree update"]);
+  const head = (await readGit(worktree, ["rev-parse", "HEAD"])).trim();
+  await expect(
+    workspaceFileGitHubUrl(worktree, { path, workingDirectory: worktree }, 3),
+  ).resolves.toBe(
+    "https://github.com/pilot-fixture/worktree/blob/" +
+      head +
+      "/docs/" +
+      encodeURIComponent("说明 #%.md") +
+      "#L3",
+  );
+  await expect(
+    workspaceFileGitHubUrl(worktree, { path, workingDirectory: project }),
+  ).rejects.toThrow("工作目录已变更");
+  writeFileSync(join(worktree, "untracked.txt"), "Untracked");
+  await expect(workspaceFileGitHubUrl(worktree, { path: "untracked.txt" })).resolves.toBeNull();
+});
+
+it("saves workspace file bytes and leaves an existing copy intact if the scope changes", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-workspace-save-as-"));
+  const source = join(fixture.path, "original.bin");
+  const target = join(fixture.path, "exported.bin");
+  const bytes = Buffer.from([0, 10, 255, 3]);
+  writeFileSync(source, bytes);
+  writeFileSync(target, "previous contents");
+
+  await expect(
+    saveWorkspaceFileCopy(source, target, () => {
+      throw new Error("scope changed");
+    }),
+  ).rejects.toThrow("scope changed");
+  expect(readFileSync(target, "utf8")).toBe("previous contents");
+  await saveWorkspaceFileCopy(source, target, () => {});
+  expect(readFileSync(target)).toEqual(bytes);
+  expect(readFileSync(source)).toEqual(bytes);
+  expect(readdirSync(fixture.path).sort()).toEqual(["exported.bin", "original.bin"]);
+});
 
 describe("workspace reference search", () => {
   it("finds files and folders by name or workspace-relative path", async () => {

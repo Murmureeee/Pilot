@@ -39,11 +39,13 @@ import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
+import { usePinnedFiles } from "@renderer/stores/pinned-files";
 import { closeReview, isFileReviewTab, useReviewStore } from "@renderer/stores/review";
 import type { VerificationStatus } from "@shared/contract";
 
 import { ReviewFileSearch } from "./review-file-search";
 import { ChangeCount, VerificationMark } from "./review-indicators";
+import { ReviewTabContextMenu } from "./review-tab-context-menu";
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 const RESIZE_STEP = 16;
@@ -262,7 +264,10 @@ export function ReviewPanel({
   const fileReferences = useReviewStore((state) => state.fileReferences);
   const openTab = useReviewStore((state) => state.openTab);
   const openPreview = useReviewStore((state) => state.openPreview);
-  const closeTab = useReviewStore((state) => state.closeTab);
+  const closeTabs = useReviewStore((state) => state.closeTabs);
+  const pinnedFiles = usePinnedFiles((state) =>
+    workingDirectory ? state.directories.get(workingDirectory) : undefined,
+  );
   const toggleFullWidth = useReviewStore((state) => state.toggleFullWidth);
   const tabList = useRef<HTMLDivElement>(null);
   const newTabButton = useRef<HTMLButtonElement>(null);
@@ -389,7 +394,7 @@ export function ReviewPanel({
               aria-label={t("标签页", locale)}
               className="shrink [scrollbar-width:none] border-b-0"
             >
-              {tabs.map((value) => {
+              {tabs.map((value, index) => {
                 const file = isFileReviewTab(value) ? fileReferences.get(value) : undefined;
                 const staticTab = isFileReviewTab(value) ? undefined : value;
                 if (!file && !staticTab) return null;
@@ -403,6 +408,33 @@ export function ReviewPanel({
                 const Icon = REVIEW_ICONS[staticTab ?? "files"];
                 const active = value === tab;
                 const dismiss = t("关闭标签页 {0}", locale, [label]);
+                const canClose = value !== "start" || tabs.length > 1;
+                const trigger = (
+                  <TabsTrigger
+                    value={value}
+                    data-review-tab={staticTab ?? "file"}
+                    data-review-file={file?.path}
+                    title={file?.path}
+                    className="h-7 max-w-48 min-w-0 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
+                    onKeyDown={(event) => {
+                      if (canClose && event.key === "Delete") {
+                        event.preventDefault();
+                        closeTabs(value);
+                      }
+                    }}
+                  >
+                    {file ? (
+                      <WorkspaceEntryIcon path={file.path} className="size-3.5" />
+                    ) : (
+                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{label}</span>
+                    {value === "changes" && count !== undefined && <ChangeCount count={count} />}
+                    {value === "verification" && showStatus && (
+                      <VerificationMark status={verificationStatus} />
+                    )}
+                  </TabsTrigger>
+                );
                 return (
                   <div
                     key={value}
@@ -411,31 +443,32 @@ export function ReviewPanel({
                       active ? "bg-muted" : "hover:bg-muted/60",
                     )}
                   >
-                    <TabsTrigger
-                      value={value}
-                      data-review-tab={staticTab ?? "file"}
-                      data-review-file={file?.path}
-                      title={file?.path}
-                      className="h-7 max-w-48 min-w-0 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
-                      onKeyDown={(event) => {
-                        if (event.key === "Delete") {
-                          event.preventDefault();
-                          closeTab(value);
+                    {canClose ? (
+                      <ReviewTabContextMenu
+                        file={file}
+                        composerId={composerId}
+                        label={label}
+                        pinned={file ? pinnedFiles?.includes(file.path) : undefined}
+                        onTogglePinned={
+                          file && workingDirectory && file.workingDirectory === workingDirectory
+                            ? () => usePinnedFiles.getState().toggle(workingDirectory, file.path)
+                            : undefined
                         }
-                      }}
-                    >
-                      {file ? (
-                        <WorkspaceEntryIcon path={file.path} className="size-3.5" />
-                      ) : (
-                        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                      )}
-                      <span className="truncate">{label}</span>
-                      {value === "changes" && count !== undefined && <ChangeCount count={count} />}
-                      {value === "verification" && showStatus && (
-                        <VerificationMark status={verificationStatus} />
-                      )}
-                    </TabsTrigger>
-                    {!(value === "start" && tabs.length === 1) && (
+                        onClose={() => closeTabs(value)}
+                        onCloseOthers={
+                          tabs.length > 1 ? () => closeTabs(value, "others") : undefined
+                        }
+                        onCloseRight={
+                          index + 1 < tabs.length ? () => closeTabs(value, "right") : undefined
+                        }
+                        onCloseAll={() => closeTabs(value, "all")}
+                      >
+                        {trigger}
+                      </ReviewTabContextMenu>
+                    ) : (
+                      trigger
+                    )}
+                    {canClose && (
                       <IconButton
                         size="icon-xs"
                         label={dismiss}
@@ -447,7 +480,7 @@ export function ReviewPanel({
                           !active &&
                             "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                         )}
-                        onClick={() => closeTab(value)}
+                        onClick={() => closeTabs(value)}
                       >
                         <XIcon aria-hidden="true" />
                       </IconButton>

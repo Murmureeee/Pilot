@@ -177,6 +177,9 @@ describe("IPC contract", () => {
     expect(IPC.sessionApplyGitRollback).toBe("session:apply-git-rollback");
     expect(IPC.sessionOpenGitLine).toBe("session:open-git-line");
     expect(IPC.sessionOpenWorkspaceFile).toBe("session:open-workspace-file");
+    expect(IPC.sessionWorkspaceFileGitHubUrl).toBe("session:workspace-file-github-url");
+    expect(IPC.sessionRevealWorkspaceFile).toBe("session:reveal-workspace-file");
+    expect(IPC.sessionSaveWorkspaceFileAs).toBe("session:save-workspace-file-as");
     expect(IPC.agentClearQueue).toBe("agent:clear-queue");
     expect(IPC.agentResume).toBe("agent:resume");
     expect(IPC.agentCompact).toBe("agent:compact");

@@ -16,7 +16,7 @@ import {
   THINKING_LEVELS,
   WORKSPACE_QUERY_LENGTH,
 } from "../../shared/constants";
-import { IPC, VERIFICATION_KINDS } from "../../shared/contract";
+import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
@@ -382,6 +382,18 @@ const inputs = {
     z.uuid(),
     workspaceReference,
     z.number().int().positive().optional(),
+    z.enum(WORKSPACE_FILE_OPENERS).optional(),
+  ]),
+  [IPC.sessionWorkspaceFileGitHubUrl]: z.tuple([
+    z.uuid(),
+    workspaceReference,
+    z.number().int().positive().optional(),
+  ]),
+  [IPC.sessionRevealWorkspaceFile]: z.tuple([z.uuid(), workspaceReference]),
+  [IPC.sessionSaveWorkspaceFileAs]: z.tuple([
+    z.uuid(),
+    workspaceReference,
+    z.enum(SUPPORTED_LOCALES),
   ]),
   [IPC.sessionLoad]: z.tuple([z.uuid(), z.boolean().optional()]),
   [IPC.sessionRename]: z.tuple([z.uuid(), nonBlank]),

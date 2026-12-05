@@ -417,7 +417,7 @@ export interface ReviewStore extends ReviewTabSet {
   openTab(tab: ReviewTab): void;
   openPreview(address: string): void;
   setMarkdownView(tab: FileReviewTab, view: MarkdownFileView): void;
-  closeTab(tab: ReviewPage): void;
+  closeTabs(tab: ReviewPage, mode?: "single" | "others" | "right" | "all"): void;
   toggleFullWidth(): void;
   close(): void;
 }

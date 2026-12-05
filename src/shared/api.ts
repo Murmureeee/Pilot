@@ -79,6 +79,7 @@ import type {
   VerificationResult,
   VerificationState,
   WorkspaceEntry,
+  WorkspaceFileOpener,
   WorkspaceReferencePreview,
   WorkspaceReferenceRequest,
 } from "./contract";
@@ -229,7 +230,22 @@ export interface PiApi {
     composerId: string,
     reference: WorkspaceReferenceRequest,
     line?: number,
+    opener?: WorkspaceFileOpener,
   ): Promise<void>;
+  sessionWorkspaceFileGitHubUrl(
+    composerId: string,
+    reference: WorkspaceReferenceRequest,
+    line?: number,
+  ): Promise<string | null>;
+  sessionRevealWorkspaceFile(
+    composerId: string,
+    reference: WorkspaceReferenceRequest,
+  ): Promise<void>;
+  sessionSaveWorkspaceFileAs(
+    composerId: string,
+    reference: WorkspaceReferenceRequest,
+    locale: Locale,
+  ): Promise<boolean>;
   sessionLoad(id: string, record?: boolean): Promise<Snapshot>;
   sessionRename(id: string, title: string): Promise<SessionMeta[]>;
   sessionDelete(id: string): Promise<Snapshot>;

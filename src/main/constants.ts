@@ -123,6 +123,7 @@ export const NATIVE_DIALOG_TITLES = {
     openProject: "打开项目",
     bindProject: "关联项目",
     exportMarkdown: "导出 Markdown",
+    saveWorkspaceFileAs: "另存文件",
     exportDiagnostics: "导出脱敏诊断",
   },
   "zh-TW": {
@@ -134,6 +135,7 @@ export const NATIVE_DIALOG_TITLES = {
     openProject: "開啟專案",
     bindProject: "連結專案",
     exportMarkdown: "匯出 Markdown",
+    saveWorkspaceFileAs: "另存檔案",
     exportDiagnostics: "匯出去識別化診斷資料",
   },
   en: {
@@ -145,6 +147,7 @@ export const NATIVE_DIALOG_TITLES = {
     openProject: "Open project",
     bindProject: "Link project",
     exportMarkdown: "Export Markdown",
+    saveWorkspaceFileAs: "Save file as",
     exportDiagnostics: "Export redacted diagnostics",
   },
 } as const satisfies Record<
@@ -158,6 +161,7 @@ export const NATIVE_DIALOG_TITLES = {
     openProject: string;
     bindProject: string;
     exportMarkdown: string;
+    saveWorkspaceFileAs: string;
     exportDiagnostics: string;
   }
 >;

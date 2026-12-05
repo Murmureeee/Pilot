@@ -186,35 +186,58 @@ export const useReviewStore = create<ReviewStore>((set) => ({
         }),
       };
     }),
-  closeTab: (tab) =>
+  closeTabs: (tab, mode = "single") =>
     set((state) => {
       const index = state.tabs.indexOf(tab);
       if (index < 0) return state;
-      const tabs = state.tabs.toSpliced(index, 1);
+      let tabs: readonly ReviewPage[];
+      switch (mode) {
+        case "single":
+          tabs = state.tabs.toSpliced(index, 1);
+          break;
+        case "others":
+          tabs = [tab];
+          break;
+        case "right":
+          tabs = state.tabs.slice(0, index + 1);
+          break;
+        case "all":
+          tabs = [];
+          break;
+      }
+      if (tabs.length === state.tabs.length) return state;
       const remaining =
         tabs.length === 0
           ? initialTabs
           : {
-              tab: tab === state.tab ? (tabs[index] ?? tabs.at(-1)!) : state.tab,
+              tab: tabs.includes(state.tab) ? state.tab : tab,
               tabs,
             };
+      const selected =
+        mode === "single" && remaining.tab === tab
+          ? (tabs[index] ?? tabs.at(-1) ?? "start")
+          : remaining.tab;
       const files = new Map(state.fileReferences);
       const markdownFiles = new Map(state.markdownFiles);
-      if (isFileReviewTab(tab)) {
-        files.delete(tab);
-        markdownFiles.delete(tab);
+      for (const closed of state.tabs) {
+        if (tabs.includes(closed)) continue;
+        if (isFileReviewTab(closed)) {
+          files.delete(closed);
+          markdownFiles.delete(closed);
+        }
+        state.fileScrollPositions.delete(closed);
       }
-      state.fileScrollPositions.delete(tab);
       const lastFile = tabs.find((item) => item === "files" || isFileReviewTab(item));
       const fileTab = tabs.includes(state.fileTab) ? state.fileTab : (lastFile ?? "files");
       return {
         ...remaining,
         fileReferences: files,
         markdownFiles,
-        ...withSelectedTab({ ...state, fileTab }, remaining.tab),
-        directoryReference: tab === "files" ? null : state.directoryReference,
-        referenceLoad: remaining.tab === state.tab ? state.referenceLoad : undefined,
-        previewTarget: tab === "preview" ? undefined : state.previewTarget,
+        ...withSelectedTab({ ...state, fileTab }, selected),
+        directoryReference: tabs.includes("files") ? state.directoryReference : null,
+        referenceLoad:
+          selected === state.tab && tabs.includes(selected) ? state.referenceLoad : undefined,
+        previewTarget: tabs.includes("preview") ? state.previewTarget : undefined,
         focusRequest: state.focusRequest + 1,
       };
     }),

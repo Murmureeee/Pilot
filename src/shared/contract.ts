@@ -84,6 +84,9 @@ export const IPC = {
   sessionApplyGitRollback: "session:apply-git-rollback",
   sessionOpenGitLine: "session:open-git-line",
   sessionOpenWorkspaceFile: "session:open-workspace-file",
+  sessionWorkspaceFileGitHubUrl: "session:workspace-file-github-url",
+  sessionRevealWorkspaceFile: "session:reveal-workspace-file",
+  sessionSaveWorkspaceFileAs: "session:save-workspace-file-as",
   sessionLoad: "session:load",
   sessionRename: "session:rename",
   sessionDelete: "session:delete",
@@ -185,6 +188,15 @@ export interface WorkspaceReferenceRequest {
   path: string;
   workingDirectory?: string;
 }
+
+export const WORKSPACE_FILE_OPENERS = [
+  "preferred",
+  "vscode",
+  "cursor",
+  "jetbrains",
+  "system",
+] as const;
+export type WorkspaceFileOpener = (typeof WORKSPACE_FILE_OPENERS)[number];
 
 export type WorkspaceFilePreviewUnavailable = "binary" | "too-large" | "unreadable";
 
