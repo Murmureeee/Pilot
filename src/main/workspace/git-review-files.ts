@@ -50,6 +50,12 @@ export function gitFilePath(directory: string, root: string, path: string): stri
   return filename;
 }
 
+export function gitWorkspacePath(directory: string, root: string, path: string): string {
+  return relative(resolveGitDirectory(directory), gitFilePath(directory, root, path))
+    .split(sep)
+    .join("/");
+}
+
 export function readGitWorktreeFile(
   directory: string,
   root: string,
@@ -264,13 +270,8 @@ export async function gitFileDiff(
   const { path, area, previousPath, resolved } = change;
   let paths: GitDiffPaths;
   try {
-    const project = resolveGitDirectory(directory);
-    const relativePath = (file: string): string =>
-      relative(project, gitFilePath(directory, root, file))
-        .split(sep)
-        .join("/");
-    paths = { path: relativePath(path) };
-    if (previousPath) paths.previousPath = relativePath(previousPath);
+    paths = { path: gitWorkspacePath(directory, root, path) };
+    if (previousPath) paths.previousPath = gitWorkspacePath(directory, root, previousPath);
   } catch {
     return { diff: null, canOpen: false };
   }

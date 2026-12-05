@@ -7,32 +7,51 @@ import {
   FilePlusIcon,
   FolderTreeIcon,
 } from "lucide-react";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
 
+import { Button } from "@renderer/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@renderer/components/ui/collapsible";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { FILE_CHANGES_TREE_MIN_WIDTH } from "@renderer/lib/constants";
-import { changesForReply, fileChangeLabel, summarizeChanges } from "@renderer/lib/file-changes";
+import {
+  changesForReply,
+  fileChangeLabel,
+  fileChangesTree,
+  summarizeChanges,
+} from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
-import type { FileChangesReview } from "@renderer/lib/types";
+import type { FileChangeNode, FileChangesReview } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
+import { LOCALE_DETAILS } from "@shared/constants";
 import type { FileChangeSummary } from "@shared/contract";
 
 import { DiffStats } from "./diff-stats";
 import { FileChangesNavigator } from "./file-changes-navigator";
 import { FileDiffPreview } from "./file-diff-preview";
-import { ResourceRow } from "./resource-row";
+
+function fileChangesInTreeOrder(nodes: readonly FileChangeNode[]): FileChangeSummary[] {
+  return nodes.flatMap((node) =>
+    node.kind === "file" ? [node.change] : fileChangesInTreeOrder(node.children),
+  );
+}
 
 function ChangedFile({
   change,
   review,
   busy,
   active,
+  workingDirectory,
 }: {
   change: FileChangeSummary;
   review: FileChangesReview;
   busy: boolean;
   active: boolean;
+  workingDirectory: string | null;
 }): JSX.Element {
   const locale = useLocale();
   const { directory, name } = fileChangeLabel(change.path);
@@ -43,81 +62,96 @@ function ChangedFile({
   const Icon = change.kind === "created" ? FilePlusIcon : FileDiffIcon;
 
   return (
-    <ResourceRow
-      className={cn("px-3 py-2", selected && "bg-accent/45")}
-      icon={<Icon />}
-      name={
-        <button
+    <Collapsible
+      render={<li />}
+      data-change-section={change.id}
+      open={expanded}
+      onOpenChange={() => useFileChangesStore.getState().toggleFile(change.id)}
+      className="min-w-0 border-b border-border/65 last:border-b-0"
+    >
+      <h3 className={cn("min-w-0 bg-muted/25 px-2 py-1", selected && "bg-accent/45")}>
+        <CollapsibleTrigger
+          render={<Button variant="ghost" size="sm" />}
           id={headerId}
           type="button"
-          aria-expanded={expanded}
           aria-current={selected || undefined}
-          aria-controls={expanded ? contentId : undefined}
+          aria-controls={contentId}
           title={change.path}
-          onClick={() => useFileChangesStore.getState().toggleFile(change.id)}
-          className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          className="group h-auto min-h-8 w-full min-w-0 justify-start gap-1.5 px-1.5 py-1 text-start"
         >
           <ChevronRightIcon
             aria-hidden="true"
-            className={cn("size-4 shrink-0", expanded && "rotate-90")}
+            className="text-muted-foreground transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
           />
-          <span dir="auto" className="truncate font-mono">
-            {name}
+          <Icon aria-hidden="true" className="text-muted-foreground" />
+          <span className="grid min-w-0 flex-1 font-mono">
+            <span dir="auto" className="truncate">
+              {name}
+            </span>
+            {directory && (
+              <span dir="auto" className="truncate text-xs font-normal text-muted-foreground">
+                {directory}
+              </span>
+            )}
           </span>
-        </button>
-      }
-      description={
-        directory && (
-          <p dir="auto" className="truncate font-mono" title={directory}>
-            {directory}
-          </p>
-        )
-      }
-      status={
-        change.reverted ? (
-          <span className="shrink-0 text-xs text-muted-foreground">{t("已撤销", locale)}</span>
-        ) : (
-          change.stats && <DiffStats stats={change.stats} />
-        )
-      }
-    >
+          {change.reverted ? (
+            <span className="shrink-0 text-xs text-muted-foreground">{t("已撤销", locale)}</span>
+          ) : (
+            change.stats && <DiffStats stats={change.stats} />
+          )}
+        </CollapsibleTrigger>
+      </h3>
       {expanded && (
-        <div id={contentId} aria-labelledby={headerId}>
+        <CollapsibleContent id={contentId} aria-labelledby={headerId}>
           <FileDiffPreview
             sessionId={review.sessionId}
             change={change}
             busy={busy}
             active={active}
+            workingDirectory={workingDirectory}
             confirming={review.undoChangeId === change.id}
           />
-        </div>
+        </CollapsibleContent>
       )}
-    </ResourceRow>
+    </Collapsible>
   );
 }
 
 export function FileChangesPanel({
   review,
   active,
+  scopeControl,
+  workingDirectory = null,
 }: {
   review: FileChangesReview;
   active: boolean;
+  scopeControl?: ReactNode;
+  workingDirectory?: string | null;
 }): JSX.Element {
   const locale = useLocale();
   const messages = useAgentStore((state) => state.messages);
   const busy = useAgentStore((state) => state.status !== "idle");
   const collapseFiles = useFileChangesStore((state) => state.collapseFiles);
-  const { jump, replyId } = review;
-  const changes = useMemo(() => changesForReply(messages, replyId), [messages, replyId]);
+  const { jump, replyId, viewer } = review;
+  const changes = useMemo(
+    () => fileChangesInTreeOrder(fileChangesTree(changesForReply(messages, replyId))),
+    [messages, replyId],
+  );
   const { count, stats } = useMemo(() => summarizeChanges(changes), [changes]);
+  const startedAt = messages.find(({ id }) => id === replyId)?.timing?.startedAt;
+  const date = startedAt === undefined ? null : new Date(startedAt);
   const panel = useRef<HTMLDivElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
+  const changeSections = useRef<HTMLOListElement>(null);
   const lastJump = useRef<typeof jump>(null);
+  const restoreScroll = useRef(false);
   const navigatorToggle = useRef<HTMLButtonElement>(null);
+  const navigatorFilter = useRef<HTMLInputElement>(null);
+  const focusNavigator = useRef(false);
   const navigatorId = useId();
   const [wide, setWide] = useState(false);
-  const [wideNavigatorOpen, setWideNavigatorOpen] = useState(true);
-  const [narrowNavigatorOpen, setNarrowNavigatorOpen] = useState(false);
+  const [wideNavigatorOpen, setWideNavigatorOpen] = useState(viewer.wideTreeOpen);
+  const [narrowNavigatorOpen, setNarrowNavigatorOpen] = useState(viewer.narrowTreeOpen);
   const showNavigator = changes.length > 0 && (wide ? wideNavigatorOpen : narrowNavigatorOpen);
   const navigatorLabel = t(showNavigator ? "隐藏文件目录" : "显示文件目录", locale);
 
@@ -132,19 +166,63 @@ export function FileChangesPanel({
   }, []);
 
   useLayoutEffect(() => {
+    if (showNavigator && focusNavigator.current) {
+      focusNavigator.current = false;
+      navigatorFilter.current?.focus({ preventScroll: true });
+    }
+  }, [showNavigator]);
+
+  useLayoutEffect(() => {
     const viewport = scrollArea.current;
     if (!active || !viewport || lastJump.current === jump) return;
-    lastJump.current = jump;
     const header = jump.changeId ? document.getElementById("change-file-" + jump.changeId) : null;
     if (header && viewport.contains(header)) {
       const offset = header.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
       viewport.scrollTop += offset - 8;
       header.focus({ preventScroll: true });
-    } else viewport.scrollTop = 0;
-  }, [active, jump]);
+      lastJump.current = jump;
+      return;
+    }
+
+    const position = viewer.scrollTop;
+    const restore = (): void => {
+      if (!restoreScroll.current) return;
+      viewport.scrollTop = position;
+      if (viewport.scrollTop >= position) {
+        restoreScroll.current = false;
+        lastJump.current = jump;
+      }
+    };
+    restoreScroll.current = true;
+    restore();
+    if (!restoreScroll.current || !changeSections.current) return;
+    const observer = new ResizeObserver(restore);
+    observer.observe(changeSections.current);
+    return () => {
+      observer.disconnect();
+      restoreScroll.current = false;
+    };
+  }, [active, jump, viewer]);
+
+  function setNavigatorOpen(open: boolean): void {
+    if (wide) {
+      viewer.wideTreeOpen = open;
+      setWideNavigatorOpen(open);
+    } else {
+      viewer.narrowTreeOpen = open;
+      setNarrowNavigatorOpen(open);
+    }
+  }
+
+  function keepScrollPosition(): void {
+    if (!restoreScroll.current) return;
+    restoreScroll.current = false;
+    lastJump.current = jump;
+    if (scrollArea.current) viewer.scrollTop = scrollArea.current.scrollTop;
+  }
 
   const selectFile = (change: FileChangeSummary): void => {
-    if (!wide) setNarrowNavigatorOpen(false);
+    if (!wide) setNavigatorOpen(false);
     useFileChangesStore.getState().open({
       sessionId: review.sessionId,
       replyId,
@@ -166,15 +244,24 @@ export function FileChangesPanel({
           !event.currentTarget.contains(event.target as Node)
         )
           return;
-        setNarrowNavigatorOpen(false);
-        navigatorToggle.current?.focus();
+        setNavigatorOpen(false);
+        navigatorToggle.current?.focus({ preventScroll: true });
         event.preventDefault();
         event.stopPropagation();
       }}
     >
       <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/40 px-2.5 py-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {scopeControl}
           <h2 className="text-xs font-medium">{t("变更了 {0} 个文件", locale, [count])}</h2>
+          {date && (
+            <time dateTime={date.toISOString()} className="text-xs text-muted-foreground">
+              {date.toLocaleString(LOCALE_DETAILS[locale].htmlLang, {
+                dateStyle: "short",
+                timeStyle: "short",
+              })}
+            </time>
+          )}
           {stats && <DiffStats stats={stats} />}
         </div>
         <div className="flex items-center gap-1">
@@ -193,10 +280,10 @@ export function FileChangesPanel({
             disabled={changes.length === 0}
             label={navigatorLabel}
             aria-expanded={showNavigator}
-            aria-controls={showNavigator ? navigatorId : undefined}
+            aria-controls={changes.length ? navigatorId : undefined}
             onClick={() => {
-              if (wide) setWideNavigatorOpen(!showNavigator);
-              else setNarrowNavigatorOpen(!showNavigator);
+              if (!wide) focusNavigator.current = !showNavigator;
+              setNavigatorOpen(!showNavigator);
             }}
           >
             <FolderTreeIcon aria-hidden="true" />
@@ -205,20 +292,29 @@ export function FileChangesPanel({
       </div>
       <div
         className={cn(
-          "grid min-h-0 min-w-0 flex-1",
+          "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)]",
           wide && showNavigator
             ? "grid-cols-[minmax(0,1fr)_clamp(11rem,32%,15rem)]"
             : "grid-cols-[minmax(0,1fr)]",
-          !wide && showNavigator ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
         )}
       >
         <div
           ref={scrollArea}
           data-file-changes-scroll
-          className="min-h-0 min-w-0 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain"
+          inert={!wide && showNavigator}
+          onKeyDown={keepScrollPosition}
+          onPointerDown={keepScrollPosition}
+          onWheel={keepScrollPosition}
+          onScroll={(event) => {
+            if (active && !restoreScroll.current) viewer.scrollTop = event.currentTarget.scrollTop;
+          }}
+          className={cn(
+            "col-start-1 row-start-1 min-h-0 min-w-0 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain",
+            !wide && showNavigator && "invisible",
+          )}
         >
           {changes.length ? (
-            <ol className="min-w-0">
+            <ol ref={changeSections} className="min-w-0">
               {changes.map((change) => (
                 <ChangedFile
                   key={change.id}
@@ -226,6 +322,7 @@ export function FileChangesPanel({
                   review={review}
                   busy={busy}
                   active={active}
+                  workingDirectory={workingDirectory}
                 />
               ))}
             </ol>
@@ -233,13 +330,15 @@ export function FileChangesPanel({
             <p className="px-3 py-4 text-xs text-muted-foreground">{t("暂无文件变更", locale)}</p>
           )}
         </div>
-        {showNavigator && (
+        {changes.length > 0 && (
           <FileChangesNavigator
             key={replyId}
             id={navigatorId}
             changes={changes}
             review={review}
             wide={wide}
+            hidden={!showNavigator}
+            filterRef={navigatorFilter}
             onSelect={selectFile}
           />
         )}

@@ -10,7 +10,7 @@ import {
 import { useFileChangesStore } from "../src/renderer/src/stores/file-changes";
 import type { FileChangeSummary } from "../src/shared/contract";
 
-afterEach(() => useFileChangesStore.getState().close());
+afterEach(() => useFileChangesStore.setState({ review: null, savedReviews: new Map() }));
 
 describe("file changes navigation", () => {
   it("reuses the open reply and keeps existing expansions when jumping to files", () => {
@@ -70,6 +70,41 @@ describe("file changes navigation", () => {
       replyId: "two",
       expanded: ["current"],
       undoChangeId: "current",
+    });
+  });
+
+  it("restores each reply's reading position when leaving and reopening it", () => {
+    const { open, close } = useFileChangesStore.getState();
+    const reply = { sessionId: "first-chat", replyId: "same-reply-id" };
+    open({ ...reply, changeId: "file" });
+    const viewer = useFileChangesStore.getState().review!.viewer;
+    viewer.scrollTop = 420;
+    viewer.treeScrollTop = 80;
+    viewer.filter = "README";
+    viewer.wideTreeOpen = false;
+    viewer.narrowTreeOpen = true;
+    close();
+
+    open({ sessionId: "second-chat", replyId: reply.replyId });
+    expect(useFileChangesStore.getState().review?.viewer).toEqual({
+      scrollTop: 0,
+      treeScrollTop: 0,
+      filter: "",
+      wideTreeOpen: true,
+      narrowTreeOpen: false,
+    });
+
+    open(reply);
+    expect(useFileChangesStore.getState().review).toMatchObject({
+      expanded: ["file"],
+      selectedId: "file",
+      viewer: {
+        scrollTop: 420,
+        treeScrollTop: 80,
+        filter: "README",
+        wideTreeOpen: false,
+        narrowTreeOpen: true,
+      },
     });
   });
 

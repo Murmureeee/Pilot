@@ -1,6 +1,6 @@
 // @env browser
 import { MessageSquarePlusIcon } from "lucide-react";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block";
@@ -15,7 +15,10 @@ import {
 import { GIT_ROLLBACK_CONFLICT_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { GitAnnotationSource } from "@renderer/lib/types";
+import { openWorkspaceReference } from "@renderer/stores/review";
 import type {
+  FileDiff,
+  GitChangesView,
   GitCheckpointDiff,
   GitDiffRequest,
   GitFileDiff,
@@ -25,6 +28,19 @@ import type {
 } from "@shared/contract";
 
 import { DiffLines } from "./file-diff-preview";
+
+function summarizeDiff(diff: FileDiff | null): { added: number; removed: number } | undefined {
+  if (!diff || diff.truncated) return undefined;
+  let added = 0;
+  let removed = 0;
+  for (const hunk of diff.hunks) {
+    for (const line of hunk) {
+      if (line.kind === "added") added++;
+      if (line.kind === "removed") removed++;
+    }
+  }
+  return { added, removed };
+}
 
 function DiffStatus({ message, error = false }: { message: string; error?: boolean }): JSX.Element {
   const locale = useLocale();
@@ -51,6 +67,8 @@ export function GitDiffPreview({
   onStage,
   workingDirectory,
   onAnnotate,
+  onSummary,
+  refreshToken,
 }: {
   composerId: string;
   request: GitDiffRequest;
@@ -60,26 +78,43 @@ export function GitDiffPreview({
   onStage(selection: GitStageSelection): void;
   workingDirectory: string | null;
   onAnnotate(source: GitAnnotationSource): void;
+  onSummary?(summary: { added: number; removed: number } | undefined): void;
+  refreshToken?: GitChangesView | null;
 }): JSX.Element {
   const locale = useLocale();
   const { area, path, live } = request;
   const [data, setData] = useState<GitFileDiff>();
+  const [loadedToken, setLoadedToken] = useState<GitChangesView | null>();
   const [error, setError] = useState("");
   const [stageHunks, setStageHunks] = useState<number[]>([]);
+  const refreshing = loadedToken !== refreshToken;
+  const publish = useEffectEvent((result: GitFileDiff): void => {
+    if (result.revision !== data?.revision) setStageHunks([]);
+    setData(result);
+    setError("");
+    onSummary?.(summarizeDiff(result.diff));
+  });
   useEffect(() => {
     let active = true;
     void window.pi.sessionGitDiff(composerId, { area, path, live }).then(
       (result) => {
-        if (active) setData(result);
+        if (active) {
+          publish(result);
+          setLoadedToken(refreshToken);
+        }
       },
       (reason: unknown) => {
-        if (active) setError(String(reason));
+        if (active) {
+          setError(String(reason));
+          setData(undefined);
+          setLoadedToken(refreshToken);
+        }
       },
     );
     return () => {
       active = false;
     };
-  }, [area, path, live, composerId]);
+  }, [area, path, live, composerId, refreshToken]);
   const selected = selection?.revision === data?.revision ? selection : undefined;
   const revision = data?.revision;
   const hunks = data?.diff?.hunks;
@@ -130,8 +165,17 @@ export function GitDiffPreview({
               diff={data.diff}
               path={path}
               lineTargets={data.lineTargets}
+              onOpenFile={
+                !refreshing && data.canOpen && workingDirectory && referencePaths
+                  ? (line) =>
+                      void openWorkspaceReference(
+                        { path: referencePaths.path, kind: "file", line },
+                        workingDirectory,
+                      )
+                  : undefined
+              }
               onOpenLine={
-                data.canOpen
+                !refreshing && data.canOpen
                   ? (line) => {
                       setError("");
                       void window.pi
@@ -149,7 +193,7 @@ export function GitDiffPreview({
                         className="size-3.5 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
                         data-git-select-hunk={index}
                         checked={selectedHunks.includes(index)}
-                        disabled={blocked}
+                        disabled={blocked || refreshing}
                         onChange={(event) => toggleHunk(index, event.currentTarget.checked)}
                       />
                       {t("选择区块 {0}", locale, [index + 1])}
@@ -161,7 +205,10 @@ export function GitDiffPreview({
                       size="xs"
                       variant="ghost"
                       className="font-sans"
-                      onClick={(event) => annotate(index, event.currentTarget)}
+                      aria-disabled={refreshing || undefined}
+                      onClick={(event) => {
+                        if (!refreshing) annotate(index, event.currentTarget);
+                      }}
                     >
                       <MessageSquarePlusIcon data-icon="inline-start" aria-hidden="true" />
                       {t("批注行…", locale)}
@@ -182,14 +229,19 @@ export function GitDiffPreview({
       {data?.diff?.truncated && <DiffStatus message="仅显示部分差异" />}
       {revision && area !== "staged" && (
         <div className="flex flex-wrap justify-end gap-2 border-t border-border px-3 py-2">
-          <Button size="sm" variant="outline" disabled={blocked} onClick={() => stage()}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={blocked || refreshing}
+            onClick={() => stage()}
+          >
             {t("暂存文件", locale)}
           </Button>
           {data.selectableHunks && (
             <Button
               size="sm"
               variant="outline"
-              disabled={blocked || !stageHunks.length}
+              disabled={blocked || refreshing || !stageHunks.length}
               onClick={() => stage(stageHunks)}
             >
               {t("暂存所选区块", locale)}
@@ -205,14 +257,20 @@ export function GitCheckpointFilePreview({
   composerId,
   checkpointId,
   request,
+  workingDirectory,
   busy,
   onApplied,
+  onSummary,
+  refreshToken,
 }: {
   composerId: string;
   checkpointId: string;
   request: GitDiffRequest;
+  workingDirectory: string | null;
   busy: boolean;
   onApplied(): void;
+  onSummary?(summary: { added: number; removed: number } | undefined): void;
+  refreshToken?: GitChangesView | null;
 }): JSX.Element {
   const locale = useLocale();
   const { path } = request;
@@ -226,12 +284,18 @@ export function GitCheckpointFilePreview({
   const trigger = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const applied = useRef(false);
+  const publish = useEffectEvent((result: GitCheckpointDiff): void => {
+    if (result.revision !== data?.revision) setSelection([]);
+    setData(result);
+    setError("");
+    onSummary?.(summarizeDiff(result.diff));
+  });
 
   useEffect(() => {
     let active = true;
     void window.pi.sessionGitCheckpointDiff(composerId, checkpointId, path).then(
       (result) => {
-        if (active) setData(result);
+        if (active) publish(result);
       },
       (reason: unknown) => {
         if (active) setError(String(reason));
@@ -240,7 +304,7 @@ export function GitCheckpointFilePreview({
     return () => {
       active = false;
     };
-  }, [checkpointId, path, composerId]);
+  }, [checkpointId, path, composerId, refreshToken]);
 
   const review = async (button: HTMLButtonElement, hunks?: number[]): Promise<void> => {
     if (!data || waiting || busy) return;
@@ -289,6 +353,15 @@ export function GitCheckpointFilePreview({
           <DiffLines
             diff={data.diff}
             path={path}
+            onOpenFile={
+              data.canOpen && workingDirectory && data.referencePath
+                ? (line) =>
+                    void openWorkspaceReference(
+                      { path: data.referencePath!, kind: "file", line },
+                      workingDirectory,
+                    )
+                : undefined
+            }
             onOpenLine={
               data.canOpen
                 ? (line) => {

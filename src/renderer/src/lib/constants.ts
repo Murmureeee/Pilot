@@ -546,7 +546,7 @@ export const TERMINAL_STATUS_LABELS = {
   failed: "失败",
   stopped: "已停止",
 } as const;
-export const FILE_CHANGES_TREE_MIN_WIDTH = 500;
+export const FILE_CHANGES_TREE_MIN_WIDTH = 544;
 export const VERIFICATION_LABELS: Record<VerificationKind, string> = {
   test: "测试",
   typecheck: "类型检查",

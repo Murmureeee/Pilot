@@ -944,6 +944,7 @@ export interface GitCheckpointDiff {
   wholeFile: boolean;
   conflict?: GitRollbackConflict;
   canOpen: boolean;
+  referencePath?: string;
 }
 
 export interface GitRollbackSelection {

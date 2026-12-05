@@ -23,7 +23,7 @@
 ### 11. 会话与工作台改进
 **P1，剩余交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
-- [ ] **0.10.0 主目标 · 标签页工作台。** 共用标签栏、启动页、独立文件标签和最右侧可筛选的目录树已通过 Windows 验收。下一批开发范围选择、原位展开的变更差异、变更文件树和差异行跳到文件标签，再开发子智能体分组列表与详情，最后复验各页之间的引用与批注。[布局、开发顺序与验收](./spec/workbench-tabs.md) · [第一批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-launcher-delivery) · [第二批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-files-delivery)
+- [ ] **0.10.0 主目标 · 标签页工作台。** 共用标签栏、启动页、独立文件标签和变更页已通过 Windows 验收。下一批交付子智能体分组列表与同一标签内的详情，验证状态迁移、已结束分页、键盘返回和证据行定位。最后复验工作树隔离、跨页引用、批注和提交。[布局、开发顺序与验收](./spec/workbench-tabs.md) · [第一批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-launcher-delivery) · [第二批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-files-delivery) · [第三批交付](./DEVELOPMENT_HISTORY.md#workbench-tabs-changes-delivery)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
 - [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
 - [ ] **下一轮发送。** 用户可在当前回合为同一会话安排按序发送的后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)

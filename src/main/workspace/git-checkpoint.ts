@@ -16,6 +16,7 @@ import { MAX_GIT_CHECKPOINT_BYTES } from "./constants";
 import { fingerprintText } from "./file-changes";
 import { readGit } from "./git";
 import {
+  gitWorkspacePath,
   matchesGitEntry,
   readGitBlob,
   readGitIndex,
@@ -241,10 +242,19 @@ export function gitCheckpointDiff(
   checkpoint: GitTaskCheckpoint,
   file: GitCheckpointFile,
 ): GitCheckpointDiff {
-  return reviewGitCheckpointFile(
+  const review = reviewGitCheckpointFile(
     file,
     readGitWorktreeFile(directory, checkpoint.snapshot.root, file.path),
   );
+  if (!review.canOpen) return review;
+  try {
+    return {
+      ...review,
+      referencePath: gitWorkspacePath(directory, checkpoint.snapshot.root, file.path),
+    };
+  } catch {
+    return { ...review, canOpen: false };
+  }
 }
 
 export function reviewGitCheckpointFile(

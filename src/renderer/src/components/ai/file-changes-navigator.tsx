@@ -9,7 +9,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type JSX, type RefObject } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -118,44 +118,60 @@ export function FileChangesNavigator({
   changes,
   review,
   wide,
+  hidden,
+  filterRef,
   onSelect,
 }: {
   id: string;
   changes: readonly FileChangeSummary[];
   review: FileChangesReview;
   wide: boolean;
+  hidden: boolean;
+  filterRef: RefObject<HTMLInputElement | null>;
   onSelect(change: FileChangeSummary): void;
 }): JSX.Element {
   const locale = useLocale();
-  const [query, setQuery] = useState("");
+  const { jump, selectedId, viewer } = review;
+  const [query, setQuery] = useState(viewer.filter);
   const normalizedQuery = query.trim();
   const entries = useMemo(
     () => fileChangesTree(filterFileChanges(changes, normalizedQuery)),
     [changes, normalizedQuery],
   );
   const scroll = useRef<HTMLDivElement>(null);
-  const filter = useRef<HTMLInputElement>(null);
-  const { jump, selectedId } = review;
+  const restored = useRef(false);
+
+  function changeFilter(value: string): void {
+    viewer.filter = value;
+    setQuery(value);
+  }
 
   useLayoutEffect(() => {
     const viewport = scroll.current;
-    if (!viewport || !selectedId) return;
+    if (hidden || !viewport) return;
+    if (!restored.current) {
+      restored.current = true;
+      viewport.scrollTop = viewer.treeScrollTop;
+      if (!jump.changeId) return;
+    }
+    if (!selectedId) return;
     const row = viewport.querySelector('[data-change-navigation="' + CSS.escape(selectedId) + '"]');
     if (!row) return;
     const item = row.getBoundingClientRect();
     const bounds = viewport.getBoundingClientRect();
     if (item.top < bounds.top) viewport.scrollTop += item.top - bounds.top;
     if (item.bottom > bounds.bottom) viewport.scrollTop += item.bottom - bounds.bottom;
-  }, [jump, selectedId]);
+  }, [hidden, jump, selectedId, viewer]);
 
   return (
     <nav
       id={id}
+      hidden={hidden}
       data-file-changes-navigator
       aria-label={t("变更文件目录", locale)}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col border-border/75 bg-sidebar",
-        wide ? "order-last border-s" : "order-first max-h-48 border-b",
+        "row-start-1 flex min-h-0 min-w-0 flex-col border-border/75 bg-sidebar",
+        wide ? "col-start-2 border-s" : "col-start-1",
       )}
     >
       <div className="shrink-0 border-b border-border/65 p-2">
@@ -164,15 +180,15 @@ export function FileChangesNavigator({
             <SearchIcon aria-hidden="true" />
           </InputGroupAddon>
           <InputGroupInput
-            ref={filter}
+            ref={filterRef}
             aria-label={t("筛选文件", locale)}
             placeholder={t("筛选文件…", locale)}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => changeFilter(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape" && query) {
                 event.stopPropagation();
-                setQuery("");
+                changeFilter("");
               }
             }}
             className="text-xs"
@@ -184,8 +200,8 @@ export function FileChangesNavigator({
                 size="icon-xs"
                 aria-label={t("清除筛选", locale)}
                 onClick={() => {
-                  setQuery("");
-                  filter.current?.focus();
+                  changeFilter("");
+                  filterRef.current?.focus({ preventScroll: true });
                 }}
               >
                 <XIcon aria-hidden="true" />
@@ -197,6 +213,9 @@ export function FileChangesNavigator({
       <div
         ref={scroll}
         data-file-changes-tree-scroll
+        onScroll={(event) => {
+          if (!hidden) viewer.treeScrollTop = event.currentTarget.scrollTop;
+        }}
         className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain p-1.5"
       >
         {entries.length ? (

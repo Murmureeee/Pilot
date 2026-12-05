@@ -384,6 +384,17 @@ export async function verifyApprovals(page, window, model, project) {
   await open.press("Enter");
   const selectedTab = page.getByRole("tab", { name: /^变更/, selected: true });
   await selectedTab.and(page.locator(":focus")).waitFor();
+  const panel = page.locator('[data-file-changes-panel]:visible');
+  const section = panel.locator("[data-change-section]");
+  await section.locator("[data-file-diff]").getByText(fileContents.trim(), { exact: true }).waitFor();
+  const undo = button(section, "撤销…");
+  await undo.press("Enter");
+  const confirmation = page.getByRole("dialog", { name: "预览撤销范围", exact: true });
+  await confirmation.getByText(approvedFile, { exact: true }).waitFor();
+  await button(confirmation, "取消").and(page.locator(":focus")).press("Escape");
+  await confirmation.waitFor({ state: "hidden" });
+  await undo.and(page.locator(":focus")).waitFor();
+  assert.equal(readFileSync(join(project, approvedFile), "utf8"), fileContents);
   await selectedTab.press("Escape");
   await open.and(page.locator(":focus")).waitFor();
 }
@@ -1211,6 +1222,13 @@ async function openReviewChanges(page) {
     await page.keyboard.press("Control+Shift+d");
   }
   await changes.and(page.locator('[aria-selected="true"]')).waitFor();
+}
+
+async function selectChangesScope(page, name) {
+  const scope = page.locator('[data-changes-scope]:visible');
+  await scope.press("Enter");
+  await page.getByRole("option", { name, exact: true }).and(page.locator("[data-changes-range-option]")).press("Enter");
+  await scope.filter({ hasText: name }).waitFor();
 }
 
 async function verifyFindLayout(page) {
@@ -3786,6 +3804,26 @@ export async function verifyGitWorktrees(page, window, model, project) {
   const reviewPanel = page.locator("[data-review-layout]");
   const reviewTrigger = page.locator("#review-trigger");
   const currentTab = reviewPanel.getByRole("tab", { selected: true });
+  await openReviewChanges(page);
+  await selectChangesScope(page, "Task checkpoint");
+  const checkpoint = reviewPanel.locator('[data-checkpoint-file="result.txt"]');
+  const checkpointToggle = button(checkpoint, "result.txt");
+  if ((await checkpointToggle.getAttribute("aria-expanded")) === "false") await checkpointToggle.press("Enter");
+  const revert = button(checkpoint, "Preview reverting file");
+  await revert.press("Enter");
+  const rollback = page.getByRole("dialog", { name: "Preview rollback", exact: true });
+  await rollback.getByText("Delete result.txt", { exact: true }).waitFor();
+  await button(rollback, "Cancel").and(page.locator(":focus")).press("Escape");
+  await rollback.waitFor({ state: "hidden" });
+  await revert.and(page.locator(":focus")).waitFor();
+  assert.equal(readFileSync(join(first.directory, "result.txt"), "utf8"), "First worktree");
+  await selectChangesScope(page, "Task change history");
+  await checkpoint.waitFor({ state: "hidden" });
+  await reviewPanel.locator('[data-git-file="result.txt"]').waitFor();
+  await button(reviewPanel, "Back to live changes").press("Enter");
+  await reviewPanel.locator("[data-changes-scope]").getByText("Live changes", { exact: true }).waitFor();
+  await currentTab.press("Escape");
+  await reviewPanel.waitFor({ state: "hidden" });
   const resultTab = currentTab.and(reviewPanel.locator('[data-review-file="result.txt"]'));
   const resultPreview = reviewPanel.getByRole("tabpanel").locator("[data-workspace-file-scroll]");
   const openResult = async (content) => {
@@ -4551,6 +4589,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
     await actions.waitFor();
   };
   await openChanges();
+  await page.locator("[data-git-changes-scroll]").getByText("No file changes", { exact: true }).waitFor();
   const branches = gitBranchActions(page);
   const dialog = page.getByRole("dialog", { name: "Create or switch branches" });
   await chooseGitBranchAction(page, branches, "Branches…");
@@ -4617,6 +4656,106 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await page.locator('header [title="Git branch main"]').waitFor({ state: "attached" });
 }
 
+async function verifyLiveDiffLayout(page, window, amended) {
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const scope = review.locator("[data-changes-scope]");
+  const toolbar = review.locator("[data-git-changes-toolbar]");
+  const scroll = review.locator("[data-git-changes-scroll]");
+  const fullWidth = review.locator("[data-review-full-width]");
+  const path = "module/" + amended;
+  const staged = scroll.locator(`[data-git-area="staged"] [data-git-file="${path}"]`);
+  const unstaged = scroll.locator(`[data-git-area="unstaged"] [data-git-file="${path}"]`);
+  const stagedDiff = staged.locator("[data-git-diff]");
+  const worktreeDiff = unstaged.locator("[data-git-diff]");
+  const worktreeToggle = unstaged.locator("[data-git-diff-toggle]");
+
+  await fullWidth.press("Enter");
+  await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+  await waitForReviewTransition(review);
+  if ((await worktreeToggle.getAttribute("aria-expanded")) === "false") await worktreeToggle.press("Enter");
+  await stagedDiff.locator('[data-diff-line="added"]').getByText("New item A", { exact: true }).waitFor();
+  const added = worktreeDiff.locator('[data-diff-line="added"]').getByText("Worktree-only item", { exact: true });
+  await added.waitFor();
+  await scroll.evaluate((node) => { node.scrollTop = 0; });
+  const [toolbarBounds, stagedBounds, worktreeBounds] = await Promise.all([
+    toolbar.boundingBox(), stagedDiff.boundingBox(), worktreeDiff.boundingBox(),
+  ]);
+  assert.ok(toolbarBounds.y + toolbarBounds.height <= stagedBounds.y + 1);
+  assert.ok(stagedBounds.y + stagedBounds.height <= worktreeBounds.y + 1, "Both diffs should be inline and ordered vertically");
+
+  await selectChangesScope(page, "Staged");
+  await staged.waitFor();
+  await unstaged.waitFor({ state: "hidden" });
+  await selectChangesScope(page, "Unstaged");
+  await unstaged.waitFor();
+  await staged.waitFor({ state: "hidden" });
+  await selectChangesScope(page, "Live changes");
+  await stagedDiff.waitFor();
+  await added.waitFor();
+  const removed = scroll.locator('[data-git-file="module/obsolete.txt"]');
+  const removedToggle = removed.locator("[data-git-diff-toggle]");
+  if ((await removedToggle.getAttribute("aria-expanded")) === "false") await removedToggle.press("Enter");
+  await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
+
+  const tree = review.locator("[data-git-changes-tree]");
+  const treeToggle = toolbar.locator("[data-git-changes-tree-toggle]");
+  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  await assertFits(filter);
+  await filter.fill(amended);
+  const treeFiles = tree.locator("[data-git-tree-file]");
+  await tree.locator('[data-git-tree-file="module/obsolete.txt"]').waitFor({ state: "hidden" });
+  const actualOrder = await treeFiles.evaluateAll((elements) => elements.map((row) => [row.dataset.gitTreeArea, row.dataset.gitTreeFile]));
+  assert.deepEqual(actualOrder, [["staged", path], ["unstaged", path]]);
+  const [scrollBounds, treeBounds] = await Promise.all([scroll.boundingBox(), tree.boundingBox()]);
+  assert.ok(treeBounds.x >= scrollBounds.x + scrollBounds.width - 1, "The file navigator should be right of the diffs");
+  const worktreeEntry = tree.locator(`[data-git-tree-area="unstaged"][data-git-tree-file="${path}"]`);
+  await filter.clear();
+  await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
+  const canScroll = await scroll.evaluate((node) => {
+    node.scrollTop = 0;
+    return node.scrollHeight > node.clientHeight;
+  });
+  assert.ok(canScroll, "The unfiltered fixture should overflow the diff viewport");
+  await worktreeEntry.press("Enter");
+  await worktreeToggle.and(page.locator(":focus")).waitFor();
+  const position = await worktreeToggle.evaluate((node) => {
+    const viewport = node.closest("[data-git-changes-scroll]");
+    const bounds = viewport.getBoundingClientRect();
+    const header = node.getBoundingClientRect();
+    return { scrollTop: viewport.scrollTop, visible: header.top >= bounds.top - 1 && header.bottom <= bounds.bottom + 1 };
+  });
+  assert.ok(position.scrollTop > 0 && position.visible, "The navigator should scroll the requested heading into view");
+
+  const fileLine = button(worktreeDiff, "Open line 4 in file tab");
+  await fileLine.focus();
+  const scrollTop = await scroll.evaluate((node) => node.scrollTop);
+  await fileLine.press("Enter");
+  await review.locator(`[data-review-file="${amended}"][aria-selected="true"]`).waitFor();
+  await review.locator('[data-reference-line="4"]').getByText("Worktree-only item", { exact: true }).waitFor();
+  await review.locator('[data-review-tab="changes"]').press("Enter");
+  await stagedDiff.waitFor();
+  await added.waitFor();
+  assert.ok(Math.abs((await scroll.evaluate((node) => node.scrollTop)) - scrollTop) <= 1);
+
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  await assertFits(scope);
+  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  await filter.fill(amended);
+  await worktreeEntry.press("Enter");
+  await worktreeToggle.and(page.locator(":focus")).waitFor();
+  await tree.waitFor({ state: "hidden" });
+  await resize(page, window, wide);
+  await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  await filter.clear();
+  await treeToggle.press("Enter");
+  await tree.waitFor({ state: "hidden" });
+  await fullWidth.press("Enter");
+  await review.and(page.locator('[data-review-layout="split"]')).waitFor();
+}
+
 export async function verifyGitAnnotations(page, window, app, model, repository) {
   const project = join(repository, "module");
   mkdirSync(project);
@@ -4624,6 +4763,7 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
     cwd: repository, windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
   }).trim();
   const amended = "notes # current.txt";
+  const amendedText = "Header\nNew item A\nNew item B\nFooter\n";
   const deleted = "obsolete.txt";
   const existingDraft = "Keep this original instruction.";
   const firstComment = "Keep the revised lines together.";
@@ -4634,10 +4774,10 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
   git("config", "commit.gpgsign", "false");
   git("config", "core.autocrlf", "false");
   writeFileSync(join(project, amended), "Header\nOld item\nFooter\n");
-  writeFileSync(join(project, deleted), "Previous setting\nObsolete value\nRetired help\n");
+  writeFileSync(join(project, deleted), "Previous setting\nObsolete value\nRetired help\n" + "Retired documentation\n".repeat(40));
   git("add", ".");
   git("commit", "-qm", "Baseline for diff comments");
-  writeFileSync(join(project, amended), "Header\nNew item A\nNew item B\nFooter\n");
+  writeFileSync(join(project, amended), amendedText);
   unlinkSync(join(project, deleted));
   const before = git("status", "--porcelain=v1");
 
@@ -4696,8 +4836,10 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
 
   const en = locales[1];
   await selectAppearance(page, current, en, "light");
+  await resize(page, window, wide);
   await openReviewChanges(page);
   git("add", "module/" + amended);
+  writeFileSync(join(project, amended), amendedText.replace("Footer", "Worktree-only item\nFooter"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const file = page.locator('[data-git-area="staged"] [data-git-file="module/' + amended + '"]');
   const fileToggle = file.locator("[data-git-diff-toggle]");
@@ -4713,9 +4855,13 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
   await fileSelection.press("Space");
   await fileSelection.and(file.getByRole("checkbox", { checked: false })).waitFor();
   assert.equal(await fileToggle.getAttribute("aria-expanded"), "true");
+  await verifyLiveDiffLayout(page, window, amended);
+  writeFileSync(join(project, amended), amendedText);
   git("restore", "--staged", "--", "module/" + amended);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await file.waitFor({ state: "hidden" });
+  const refreshed = page.locator('[data-git-area="unstaged"] [data-git-file="module/' + amended + '"]');
+  await refreshed.locator('[data-diff-line="removed"]').getByText("Old item", { exact: true }).waitFor();
   const add = async (path, comment, select) => {
     const { trigger, dialog } = await openComment(path, en);
     await select(dialog);

@@ -336,6 +336,13 @@ export interface FileChangesReview {
   selectedId?: string;
   jump: { changeId?: string };
   undoChangeId: string | null;
+  viewer: {
+    scrollTop: number;
+    treeScrollTop: number;
+    filter: string;
+    wideTreeOpen: boolean;
+    narrowTreeOpen: boolean;
+  };
 }
 
 export type FileChangeNode =
@@ -344,6 +351,7 @@ export type FileChangeNode =
 
 export interface FileChangesStore {
   review: FileChangesReview | null;
+  savedReviews: ReadonlyMap<string, FileChangesReview>;
   open(request: OpenFileChanges): void;
   close(): void;
   toggleFile(id: string): void;
@@ -411,6 +419,15 @@ export interface GitReview {
   error: string | null;
   refresh(): void;
 }
+
+export type GitChangesRange =
+  | "live"
+  | "staged"
+  | "unstaged"
+  | "untracked"
+  | "history"
+  | "checkpoint"
+  | "turn";
 
 export interface GitAnnotationSource {
   id: string;

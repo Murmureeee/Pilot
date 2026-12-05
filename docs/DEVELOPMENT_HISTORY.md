@@ -10,6 +10,10 @@
 
 ### 2026-12-05
 
+<a name="workbench-tabs-changes-delivery"></a>
+
+- **0.10.0 标签页工作台第三批。** 变更页复用 Select、ResourceRow、DiffLines 和现有确认对话框。范围在工具栏左侧，操作在右侧。多个文件差异可原位展开，右侧文件目录按正文顺序定位。Windows Electron 的 `--review-workbench` 复核同路径的暂存和未暂存差异同时展开、范围切换、宽窄目录、差异行打开文件及返回后恢复位置，以及批注、暂存范围、提交预览、外部编辑器、检查点取消、分支和 PR 检查。`--navigation-workbench` 复核普通目录原位差异和撤销取消。`--review-resources` 重跑通过，覆盖独立工作树和文件页签。相关界面及对话框覆盖 1100 × 750 与 720 × 480、100% 与 150% 缩放、简中和英文、亮暗主题。八步验证通过，72 个 Vitest 测试文件共 784 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过。[变更页设计](./DESIGN.md#变更与发布) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 <a name="workbench-tabs-files-delivery"></a>
 
 - **0.10.0 标签页工作台第二批。** 目录树、搜索、聊天引用和子任务证据统一打开独立文件页签。右侧目录树复用 Collapsible、Button 和 InputGroup，文件操作使用 DropdownMenu 和 Dialog。Windows Electron 的 `--review-resources`、`--review-workbench`、`--navigation-workbench` 和 `--subtasks` 场景通过。文件预览验收覆盖 1100 × 750 与 720 × 480、100% 和 150% 缩放、简中与英文、亮暗主题。复核右侧目录树与窄面板切换、筛选、同名文件区分、独立滚动、引用行标记、手动定位行的取消与确认、焦点归还，以及缺失重试、空文件、二进制和超限状态。两个工作树使用相同相对路径和不同内容复核标签恢复，并验证配置的外部编辑器收到对应行号。八步验证通过，72 个 Vitest 测试文件共 783 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过，验证进程和临时配置已清理。[文件页设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
