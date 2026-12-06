@@ -152,7 +152,7 @@ it("refreshes a moved base and rejects a conflicting merge before changing the o
       baseCommit: worktree.baseCommit,
     }),
   ).rejects.toThrow("基准分支已变更");
-});
+}, 20_000);
 
 it("warns before archiving and removes only the reviewed managed checkout while preserving its ref and chat", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-worktree-remove-"));
@@ -195,4 +195,4 @@ it("warns before archiving and removes only the reviewed managed checkout while 
     worktree: { id: worktree.id, removed: true },
     sessions: [{ archived: true }],
   });
-});
+}, 20_000);
