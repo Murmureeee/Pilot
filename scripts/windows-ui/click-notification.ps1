@@ -327,7 +327,9 @@ if ($ScreenshotPath) {
             $titleSuffix = ($Title -split ' ', 2)[-1]
             $markerSuffix = ($BodyMarker -split ' ')[-1]
             $titleLines = @($lines | Where-Object { $_.Text.Trim().EndsWith($titleSuffix) })
-            $markerLines = @($lines | Where-Object { ($_.Text -replace '\s').EndsWith($markerSuffix) })
+            $markerLines = @($lines | Where-Object {
+                ($_.Text.ToLowerInvariant() -replace '\s' -replace 'o', '0' -replace '[il]', '1').EndsWith($markerSuffix)
+            })
             if ($titleLines.Count -eq 1 -and $markerLines.Count -eq 1) {
                 $titleBounds = ($titleLines[0].Words | Select-Object -First 1).BoundingRect
                 $markerBounds = ($markerLines[0].Words | Select-Object -First 1).BoundingRect
