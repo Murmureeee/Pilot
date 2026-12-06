@@ -3628,6 +3628,62 @@ async function verifyMarkdownFileViews(page, window, project, reveal) {
   await preview.waitFor();
 }
 
+async function verifyFileBreadcrumb(page, window, review) {
+  const original = "references/nested/notes.txt";
+  const appendix = "references/nested/appendix.txt";
+  const tab = (path) => review.locator(`[data-review-file="${path}"]`);
+  const activeTab = review.getByRole("tab", { selected: true });
+  const pathBar = review.getByRole("tabpanel").locator("[data-workspace-file-breadcrumb]");
+  const segment = (path) => pathBar.locator(`[data-workspace-breadcrumb-segment="${path}"]`);
+  const popup = page.locator("[data-workspace-breadcrumb-popover]:visible");
+  const file = (path) => popup.locator(`[data-reference-entry="${path}"]`);
+  const folder = (path) => popup.locator(`[data-reference-directory="${path}"]`);
+
+  await resize(page, window, wide);
+  await searchReviewFile(page, review, original);
+  await segment(".").click();
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="."]')).waitFor();
+  await file("notes.txt").waitFor();
+  await folder("examples").waitFor();
+  await folder("references").waitFor();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await segment(".").and(page.locator(":focus")).waitFor();
+
+  const nested = "references/nested";
+  await segment(nested).press("Enter");
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="references"]')).waitFor();
+  await folder(nested).and(page.locator('[aria-expanded="true"]')).waitFor();
+  await file("references/summary.txt").waitFor();
+  await file(original).waitFor();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await segment(nested).and(page.locator(":focus")).waitFor();
+
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  await segment(original).press("Enter");
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="references/nested"]')).waitFor();
+  await assertFits(popup);
+  const current = file(original).and(page.locator('[aria-current="true"]'));
+  await current.waitFor();
+  assert.ok(await current.isDisabled(), "The open file should be marked and disabled in its parent listing");
+  assert.equal(await tab(appendix).count(), 0);
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await segment(original).and(page.locator(":focus")).waitFor();
+  await segment(original).press("Enter");
+  await file(appendix).press("Enter");
+  await popup.waitFor({ state: "hidden" });
+  await tab(appendix).and(activeTab).waitFor();
+  await segment(appendix).press("Enter");
+  await file(original).press("Enter");
+  await popup.waitFor({ state: "hidden" });
+  await tab(original).and(activeTab).waitFor();
+  assert.equal(await tab(original).count(), 1, "Breadcrumb navigation should reuse the existing file tab");
+  await resize(page, window, wide);
+}
+
 async function verifyReviewFilePresentation(page, window, project) {
   const files = [
     ["fixture-appearance.ts", "_typescript",
@@ -3697,10 +3753,10 @@ async function verifyReviewFilePresentation(page, window, project) {
   const treeToggle = button(filePanel, "File tree");
   if ((await treeToggle.getAttribute("aria-expanded")) === "false") await treeToggle.click();
   const header = filePanel.locator("header").first();
-  const heading = header.getByRole("heading", { name: "fixture-appearance.raw", exact: true });
+  const breadcrumb = header.locator("[data-workspace-file-breadcrumb]");
   const editorButton = button(header, "Open in editor");
   const moreActions = button(header, "More actions");
-  const headerBounds = await Promise.all([heading, editorButton, moreActions, treeToggle]
+  const headerBounds = await Promise.all([breadcrumb, editorButton, moreActions, treeToggle]
     .map(async (control) => {
       await assertFits(control);
       return control.boundingBox();
@@ -3777,6 +3833,7 @@ async function verifyReviewFilePresentation(page, window, project) {
       throw new Error("Highlighted line is outside the file viewport after switching theme and tabs");
   });
   assert.ok(Math.abs((await viewport.evaluate((node) => node.scrollTop)) - before) <= 1);
+  await verifyFileBreadcrumb(page, window, review);
   await verifyMarkdownFileViews(page, window, project, reveal);
 }
 
@@ -3816,6 +3873,7 @@ export async function verifySubtasks(page, window, app, model, project) {
   writeFileSync(join(project, "references", "summary.txt"), "Workspace reference summary\n");
   const nestedPath = "references/nested/notes.txt";
   writeFileSync(join(project, nestedPath), "嵌套文件预览\n" + "Nested note\n".repeat(120));
+  writeFileSync(join(project, "references", "nested", "appendix.txt"), "Breadcrumb sibling fixture\n");
   writeFileSync(join(project, "empty.txt"), "");
   writeFileSync(join(project, "binary.bin"), Buffer.from([0, 1, 255]));
   writeFileSync(join(project, "large.txt"), "x".repeat(256 * 1024 + 1));

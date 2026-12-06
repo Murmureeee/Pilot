@@ -1028,6 +1028,8 @@ export const EN_MESSAGES: Record<string, string> = {
   调研结论: "Research findings",
   返回文件树: "Back to file tree",
   文件树: "File tree",
+  文件路径: "File path",
+  "浏览 {0}": "Browse {0}",
   显示文件树: "Show file tree",
   隐藏文件树: "Hide file tree",
   文件内容: "File contents",

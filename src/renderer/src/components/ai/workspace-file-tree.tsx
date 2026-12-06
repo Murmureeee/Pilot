@@ -31,9 +31,12 @@ export interface WorkspaceFileTreeState {
   scrollTop: number;
 }
 
-interface TreeActions extends WorkspaceTreeActions {
+interface TreeActions {
+  workingDirectory: string;
+  onOpenFile(path: string, trigger?: HTMLElement): void;
   selectedPath?: string;
   expanded: Set<string>;
+  disableCurrentFile?: boolean;
 }
 
 function WorkspaceLoadFeedback({
@@ -63,29 +66,33 @@ function WorkspaceLoadFeedback({
   );
 }
 
-function WorkspaceDirectory({
+export function WorkspaceDirectoryTree({
   path,
-  workingDirectory,
-  onOpenFile,
-  selectedPath,
-  expanded,
+  ...actions
 }: TreeActions & { path: string }): JSX.Element {
-  const [loaded, setLoaded] = useState<WorkspaceDirectoryLoad | null>(null);
+  const { workingDirectory } = actions;
+  const [result, setResult] = useState<{
+    path: string;
+    workingDirectory: string;
+    load: WorkspaceDirectoryLoad;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const loaded =
+    result?.path === path && result.workingDirectory === workingDirectory ? result.load : null;
   useEffect(() => {
     let obsolete = false;
+    const finish = (load: WorkspaceDirectoryLoad): void => {
+      if (!obsolete) setResult({ path, workingDirectory, load });
+    };
     void window.pi.previewWorkspaceReference({ path, workingDirectory }).then(
       (preview) => {
-        if (obsolete) return;
-        setLoaded(
+        finish(
           preview.kind === "directory"
             ? { preview }
             : { error: "无法预览该工作目录中的文件或文件夹。" },
         );
       },
-      (error: unknown) => {
-        if (!obsolete) setLoaded({ error: error instanceof Error ? error.message : String(error) });
-      },
+      (error: unknown) => finish({ error: error instanceof Error ? error.message : String(error) }),
     );
     return () => {
       obsolete = true;
@@ -97,19 +104,11 @@ function WorkspaceDirectory({
       <WorkspaceLoadFeedback
         loaded={loaded}
         retry={() => {
-          setLoaded(null);
+          setResult(null);
           setAttempt((value) => value + 1);
         }}
       />
-      {preview && (
-        <DirectoryEntries
-          preview={preview}
-          workingDirectory={workingDirectory}
-          onOpenFile={onOpenFile}
-          selectedPath={selectedPath}
-          expanded={expanded}
-        />
-      )}
+      {preview && <DirectoryEntries preview={preview} {...actions} />}
     </>
   );
 }
@@ -142,6 +141,7 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
               "group px-1.5 aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
             )}
             title={path}
+            data-reference-directory={path}
           >
             <ChevronRightIcon
               aria-hidden="true"
@@ -152,7 +152,7 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent keepMounted={visited} className="ms-2 border-s border-border/65 ps-1.5">
-          {visited && <WorkspaceDirectory path={path} {...actions} />}
+          {visited && <WorkspaceDirectoryTree path={path} {...actions} />}
         </CollapsibleContent>
       </li>
     </Collapsible>
@@ -172,14 +172,16 @@ function DirectoryEntries({
         if (entry.kind === "directory") {
           return <DirectoryBranch key={entry.path} path={entry.path} {...actions} />;
         }
+        const current = entry.path === actions.selectedPath;
         return (
           <li key={entry.path} className="min-w-0">
             <Button
-              variant={entry.path === actions.selectedPath ? "secondary" : "ghost"}
+              variant={current ? "secondary" : "ghost"}
               size="sm"
-              className={TREE_ROW + " ps-7 pe-1.5"}
+              className={TREE_ROW + " ps-7 pe-1.5 disabled:opacity-100"}
               title={entry.path}
-              aria-current={entry.path === actions.selectedPath || undefined}
+              aria-current={current || undefined}
+              disabled={current && actions.disableCurrentFile}
               data-reference-entry={entry.path}
               onClick={(event) => actions.onOpenFile(entry.path, event.currentTarget)}
             >
@@ -296,7 +298,7 @@ export function WorkspaceFileTree({
           >
             {title}
           </h2>
-          <WorkspaceDirectory
+          <WorkspaceDirectoryTree
             path="."
             workingDirectory={workingDirectory}
             onOpenFile={onOpenFile}

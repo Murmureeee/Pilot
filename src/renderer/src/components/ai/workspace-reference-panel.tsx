@@ -62,6 +62,7 @@ import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract"
 import { ResourceRow } from "./resource-row";
 import { ReviewObjectHeader } from "./review-object-header";
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
+import { WorkspaceFileBreadcrumb } from "./workspace-file-breadcrumb";
 import { WorkspaceFileTree, type WorkspaceFileTreeState } from "./workspace-file-tree";
 import { WorkspaceMarkdownPreview } from "./workspace-markdown-preview";
 
@@ -446,35 +447,49 @@ function WorkspaceFiles({
           </IconButton>
         )}
         <div className="flex min-w-0 flex-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <h2
-                ref={heading}
-                tabIndex={path ? 0 : -1}
-                aria-label={name}
-                className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {path && <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />}
-                {pathPrefix && (
-                  <span
-                    aria-hidden="true"
-                    className="flex max-w-1/2 min-w-0 gap-1 text-muted-foreground"
-                  >
-                    <span className="truncate">{pathPrefix}</span>
-                    <span>/</span>
+          {path && kind === "file" && !treeOnly ? (
+            <>
+              <h2 className="sr-only">{name}</h2>
+              <WorkspaceFileBreadcrumb
+                key={path}
+                path={path}
+                workingDirectory={referenceDirectory ?? workingDirectory}
+                onOpenFile={(next) =>
+                  onOpenReference({ path: next, kind: "file" }, referenceDirectory)
+                }
+              />
+            </>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <h2
+                  ref={heading}
+                  tabIndex={path ? 0 : -1}
+                  aria-label={name}
+                  className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {path && <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />}
+                  {pathPrefix && (
+                    <span
+                      aria-hidden="true"
+                      className="flex max-w-1/2 min-w-0 gap-1 text-muted-foreground"
+                    >
+                      <span className="truncate">{pathPrefix}</span>
+                      <span>/</span>
+                    </span>
+                  )}
+                  <span dir="auto" className="truncate">
+                    {name}
                   </span>
-                )}
-                <span dir="auto" className="truncate">
-                  {name}
-                </span>
-              </h2>
-            </TooltipTrigger>
-            {path && (
-              <TooltipContent side="bottom" align="start" className="wrap-anywhere">
-                {path}
-              </TooltipContent>
-            )}
-          </Tooltip>
+                </h2>
+              </TooltipTrigger>
+              {path && (
+                <TooltipContent side="bottom" align="start" className="wrap-anywhere">
+                  {path}
+                </TooltipContent>
+              )}
+            </Tooltip>
+          )}
         </div>
         {!treeOnly && reference && kind === "file" && (
           <div className="flex shrink-0 items-center gap-1">
