@@ -46,6 +46,7 @@ import type {
   PermissionDecision,
   QuestionResponse,
   PlanDecision,
+  PlanAcceptanceEvidence,
   PromptInput,
   PromptMention,
   RunBlocker,
@@ -82,6 +83,7 @@ import { toPublicSettings } from "../settings";
 import { decryptSecret } from "../settings/secrets";
 import type { ProviderConfig, Settings } from "../settings/types";
 import { NewerFormatError } from "../storage-format";
+import type { VerificationManager } from "../verification";
 import { EDITOR_LINE_UNAVAILABLE, WORKTREE_UNAVAILABLE } from "../workspace/constants";
 import { readFileChange, restoreFileChange } from "../workspace/file-changes";
 import { relativeGitPath } from "../workspace/git";
@@ -155,6 +157,8 @@ import {
 } from "./message-rollback";
 import { selectModelThinkingLevel } from "./model-capabilities";
 import { resolveModel } from "./models";
+import { planAcceptanceDiff, planAcceptanceEvidence } from "./plan-acceptance";
+import { planCriteriaSchema } from "./plan-criteria";
 import { ProjectInstructionScopes, loadProjectInstructions } from "./project-instructions";
 import { failedRunOf, interruptedRunOf } from "./recovery";
 import { AgentRun, finishedGitView } from "./run";
@@ -563,6 +567,7 @@ export class AgentHost {
       undefined,
       compactions,
       this.deps.store.messageHistory(sessionId).tasks,
+      sessionId,
     );
     // id 计数只数 UI 可见消息（user/assistant），与事件侧计数保持一致
     view.nextId = view.messages.filter(({ role }) => role !== "system").length;
@@ -625,6 +630,28 @@ export class AgentHost {
       ? (checkpoint.task ?? { taskId: checkpoint.runId, agentRunId: checkpoint.runId })
       : this.getCurrentSession()?.lastTask;
     return { sessionId: composerId, workingDirectory, task };
+  }
+
+  async getPlanAcceptance(
+    id: string,
+    taskId: string,
+    verification: Pick<VerificationManager, "state">,
+  ): Promise<PlanAcceptanceEvidence> {
+    this.checkComposerId(id);
+    const evidence = await planAcceptanceEvidence(
+      this.deps.store,
+      verification,
+      id,
+      taskId,
+      this.runs.has(id),
+    );
+    this.checkComposerId(id);
+    return evidence;
+  }
+
+  getPlanAcceptanceDiff(id: string, taskId: string, index: number): FileDiff | null {
+    this.checkComposerId(id);
+    return planAcceptanceDiff(this.deps.store, id, taskId, index);
   }
 
   saveSessionDraft(id: string, draft: ComposerDraft): void {
@@ -699,8 +726,12 @@ export class AgentHost {
       const markdown = decision.markdown.trim();
       if (!markdown || markdown.length > PLAN_PROPOSAL_MAX_LENGTH)
         throw new Error("请输入有效的计划内容。");
+      const criteria =
+        decision.criteria === undefined
+          ? proposal.criteria
+          : planCriteriaSchema.parse(decision.criteria);
       store.updateSettings(id, {
-        planMode: { ...planMode, proposal: { ...proposal, id: randomUUID(), markdown } },
+        planMode: { ...planMode, proposal: { ...proposal, id: randomUUID(), markdown, criteria } },
       });
       this.sendSessions();
       return;
@@ -717,13 +748,38 @@ export class AgentHost {
       throw new Error("计划的工作目录已更改。请放弃此计划并重新规划。");
     this.requireRunSlot(directory);
     const agent = this.ensureAgent(directory);
+    const criteria = proposal.criteria ?? [];
+    const context = criteria.length
+      ? APPROVED_PLAN_INSTRUCTIONS +
+        "\n\nUser-confirmed acceptance criteria:\n" +
+        criteria
+          .map(
+            ({ title, verification, path }) =>
+              "- " +
+              title +
+              [verification, path]
+                .filter(Boolean)
+                .map((value) => " (" + value + ")")
+                .join(""),
+          )
+          .join("\n")
+      : APPROVED_PLAN_INSTRUCTIONS;
     return this.beginRun(agent, {
       initialMessage: {
         role: "user",
         content: proposal.markdown,
         timestamp: Date.now(),
+        ...(criteria.length && {
+          pilotConfirmedPlan: {
+            proposalId,
+            sessionId: id,
+            taskId: randomUUID(),
+            workingDirectory: directory ?? null,
+            criteria,
+          },
+        }),
         pilotReference: {
-          context: APPROVED_PLAN_INSTRUCTIONS,
+          context,
           parts: [{ type: "text", text: proposal.markdown }],
         },
       },
@@ -2390,6 +2446,7 @@ export class AgentHost {
                 undefined,
                 compactions,
                 this.deps.store.messageHistory(this.sessionId).tasks,
+                this.sessionId,
               )
             : [],
       status: ownRun?.state.status ?? "idle",

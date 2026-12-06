@@ -51,6 +51,7 @@ import {
   verifyOperationFeedback,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
+  verifyPlanAcceptance,
   verifyPlanDraft,
   verifyPlanExecution,
   verifyPluginPackages,
@@ -285,6 +286,26 @@ async function runNextTurnQueueScenes() {
       verifyNextTurnRestart(page, model, sessionId),
     );
   });
+}
+
+async function runPlanAcceptanceScene() {
+  const acceptanceProfile = join(scratch, "plan-acceptance-profile");
+  const acceptanceProject = join(scratch, "plan-acceptance-project");
+  mkdirSync(acceptanceProfile);
+  mkdirSync(acceptanceProject);
+  const gitOptions = { cwd: acceptanceProject };
+  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], gitOptions);
+  writeFileSync(join(acceptanceProject, "acceptance.txt"), "Baseline\n");
+  execFileSync("git", ["-c", "core.autocrlf=false", "add", "acceptance.txt"], gitOptions);
+  execFileSync("git", [
+    "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
+    "-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline",
+  ], gitOptions);
+  await withApp(acceptanceProfile, async (page, window) => {
+    await runScene("Review success, failure, and saved Git evidence from the original plan after reloading", () =>
+      verifyPlanAcceptance(page, window, model, acceptanceProject),
+    );
+  }, acceptanceProject);
 }
 
 async function runSubtaskControlScene() {
@@ -557,6 +578,7 @@ async function runInitialIntegrationScenes() {
 async function runCoreDesktopScenes() {
   await runOperationFeedbackScene();
   await runNextTurnQueueScenes();
+  await runPlanAcceptanceScene();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
       verifyFirstRun(page, window, app, model, project),
@@ -846,6 +868,10 @@ try {
   else if (process.argv.includes("--next-turn-queue")) {
     model = await startModelFixture();
     await runNextTurnQueueScenes();
+  }
+  else if (process.argv.includes("--plan-acceptance")) {
+    model = await startModelFixture();
+    await runPlanAcceptanceScene();
   }
   else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();

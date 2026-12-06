@@ -7,6 +7,7 @@
 | Agent 等待用户回答、回合归属、检查点恢复 | [Agent 提问卡](./agent-questions.md) |
 | 跨页面的短时操作结果、提示替换与取消 | [短时操作反馈](./operation-feedback.md) |
 | 插话与下一轮消息、排队顺序、附件和恢复 | [下一轮发送](./next-turn-queue.md) |
+| 已确认的验收条件、执行任务和验证证据 | [计划验收](./plan-acceptance.md) |
 | 侧栏分组、置顶、最近范围和新聊天归属 | [侧栏整理与新聊天](./sidebar-chat-organization.md) |
 | 外部对话导入、预览与去重 | [导入旧会话](./session-migration.md#导入旧会话) |
 | 项目路径修复、工作树和信任 | [项目重定位](./session-migration.md#项目重定位) |

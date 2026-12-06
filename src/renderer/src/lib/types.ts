@@ -14,6 +14,7 @@ import type {
   GitPullRequestPreview,
   GitPushPreview,
   ImageAttachment,
+  PlanCriterion,
   PromptMention,
   PromptTemplate,
   SessionMeta,
@@ -65,6 +66,10 @@ export interface ComposerImages {
   add(files: File[]): Promise<void>;
   remove(index: number): Promise<void>;
   replace(images: ImageAttachment[]): Promise<void>;
+}
+
+export interface PlanCriterionDraft extends PlanCriterion {
+  id: string;
 }
 
 export interface UpdateStore {

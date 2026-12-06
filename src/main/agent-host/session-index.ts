@@ -12,6 +12,7 @@ import {
 import { SESSION_FILE_ID, SESSION_FORMAT_VERSION } from "../constants";
 import { formatVersion, parseStoredJson } from "../storage-format";
 import { GIT_OBJECT_ID } from "../workspace/constants";
+import { planCriteriaSchema } from "./plan-criteria";
 import type { NewChatDraft, SessionIndex } from "./types";
 
 const optionalText = z.string().optional();
@@ -26,6 +27,7 @@ const sessionSettings = z.object({
           id: z.uuid(),
           markdown: z.string().trim().min(1).max(PLAN_PROPOSAL_MAX_LENGTH),
           workingDirectory: z.string().nullable(),
+          criteria: planCriteriaSchema.optional().catch(undefined),
         })
         .optional(),
     })

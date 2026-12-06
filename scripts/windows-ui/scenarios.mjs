@@ -7727,3 +7727,135 @@ export async function verifyNextTurnRestart(page, model, id) {
   await waitForNextTurnIdle(page, id);
   await button(page, labels.count(1)).waitFor({ state: "hidden" });
 }
+
+const acceptanceFile = "acceptance.txt";
+const acceptancePlan = "Update the acceptance fixture and run the requested checks.";
+const acceptanceCriteria = [
+  { title: "The fixture test passes", verification: "test" },
+  { title: "The fixture type check passes", verification: "typecheck" },
+  { title: "Review the intended file change", path: acceptanceFile },
+];
+
+async function waitForAcceptanceVerification(page, id, runId, status) {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const result = await page.evaluate(
+      ([sessionId, verificationId]) => window.pi.sessionVerificationRun(sessionId, verificationId),
+      [id, runId],
+    );
+    if (result.status === status) return result;
+    if (!["running", "stopping"].includes(result.status))
+      throw new Error("Unexpected verification result: " + JSON.stringify(result));
+    await delay(50);
+  }
+  throw new Error("Verification did not finish: " + runId);
+}
+
+export async function verifyPlanAcceptance(page, window, model, project) {
+  await page.evaluate(async ({ baseUrl, modelId }) => {
+    localStorage.setItem("pilot-locale", "en");
+    await window.pi.settingsSave({
+      providers: [{ id: "plan-acceptance-model", kind: "openai-compatible", name: "Plan acceptance fixture",
+        baseUrl, modelId, models: [{ id: modelId, name: modelId }] }],
+      activeProviderId: "plan-acceptance-model",
+      commandShell: "powershell",
+    });
+    await window.pi.settingsSetNotificationsEnabled(false);
+  }, { baseUrl: model.baseUrl, modelId: model.modelId });
+  await page.reload();
+  await waitForProjectDraft(page, project);
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  await selectAppearance(page, locales[1], locales[1], "light");
+  await page.evaluate(async (workingDirectory) => {
+    const { composerId } = await window.pi.getSnapshot();
+    await window.pi.sessionSetAfterTurnVerification(composerId, workingDirectory, {
+      kind: "test", command: "Write-Output 'Plan test passed'", shell: "powershell",
+    });
+  }, project);
+
+  await editor(page).fill("/plan");
+  await page.getByRole("option", { name: /^Plan mode/ }).waitFor();
+  await page.keyboard.press("Enter");
+  await page.locator("[data-plan-mode]").first().waitFor();
+  await send(page, "Propose a plan with acceptance criteria.");
+  sendTool(await model.nextCompletion(), "plan-acceptance-proposal", "propose_plan", {
+    markdown: acceptancePlan,
+    criteria: acceptanceCriteria,
+  });
+  const proposal = await model.nextCompletion();
+  proposal.write({ content: "Review the proposed acceptance criteria." });
+  proposal.finish();
+  const card = page.locator("[data-plan-review]");
+  for (const { title } of acceptanceCriteria) await card.getByText(title, { exact: true }).waitFor();
+  await button(card, "Confirm and execute").press("Enter");
+  const execution = await model.nextCompletion();
+  assert.match(execution.input.messages.at(-1).content, /The user approved the plan/);
+  const { sessionId } = await page.evaluate(() => window.pi.getSnapshot());
+  sendTool(execution, "plan-acceptance-file", "write_file", { path: acceptanceFile, content: "Accepted change\n" });
+  const permission = page.locator("[data-permission-card]");
+  await button(permission, "Allow once").press("Enter");
+  const implementation = await model.nextCompletion();
+  implementation.write({ content: "Implementation completed with evidence." });
+  implementation.finish();
+  await button(page, "Send").waitFor();
+  assert.equal(readFileSync(join(project, acceptanceFile), "utf8"), "Accepted change\n");
+
+  const acceptance = page.locator("[data-plan-acceptance]");
+  const disclosure = button(acceptance, "Plan acceptance");
+  await disclosure.press("Enter");
+  await acceptance.locator('[data-plan-task-status="success"]').waitFor();
+  const condition = (index) => acceptance.locator("[data-plan-criterion]").nth(index);
+  await condition(0).getByText("Passed", { exact: true }).waitFor();
+  await condition(1).getByText("Pending verification", { exact: true }).waitFor();
+  await condition(2).getByText("Needs review", { exact: true }).waitFor();
+  const taskId = await acceptance.getAttribute("data-plan-acceptance");
+  const verify = (command) => page.evaluate(
+    ({ id, workingDirectory, command }) => window.pi.sessionStartVerification(id, {
+      workingDirectory, kind: "typecheck", command,
+    }),
+    { id: sessionId, workingDirectory: project, command },
+  );
+  const failed = await verify("Write-Output 'Original plan type check failed'; exit 7");
+  assert.equal(failed.task.taskId, taskId);
+  await condition(1).getByText("Failed", { exact: true }).waitFor();
+  const verification = button(condition(1), "View verification");
+  await verification.press("Enter");
+  const detail = page.locator('[data-verification-detail="' + failed.runId + '"]');
+  await detail.locator("[data-verification-output]").getByText(/Original plan type check failed/).waitFor();
+  assert.equal((await page.evaluate(([id, runId]) => window.pi.sessionVerificationRun(id, runId),
+    [sessionId, failed.runId])).exitCode, 7);
+  await page.locator("#review-trigger").press("Enter");
+  await verification.and(page.locator(":focus")).waitFor();
+
+  await page.evaluate(([id, workingDirectory]) =>
+    window.pi.sessionSetAfterTurnVerification(id, workingDirectory, null), [sessionId, project]);
+  await send(page, "Run a separate follow-up task in this chat.");
+  const newer = await model.nextCompletion();
+  newer.write({ content: "Separate follow-up task completed." });
+  newer.finish();
+  await button(page, "Send").waitFor();
+  const later = await verify("Write-Output 'Separate later type check passed'");
+  assert.notEqual(later.task.taskId, taskId);
+  await waitForAcceptanceVerification(page, sessionId, later.runId, "success");
+  writeFileSync(join(project, acceptanceFile), "Unrelated later change\n");
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, narrow, 1.5);
+  await selectAppearance(page, locales[1], locales[1], "dark");
+
+  assert.equal(await acceptance.getAttribute("data-plan-acceptance"), taskId);
+  await disclosure.press("Enter");
+  await condition(0).getByText("Passed", { exact: true }).waitFor();
+  await condition(1).getByText("Failed", { exact: true }).waitFor();
+  const diffAction = button(condition(2), "View saved diff");
+  await diffAction.press("Enter");
+  const diff = page.getByRole("dialog", { name: "Saved diff", exact: true });
+  await diff.locator('[data-diff-line="removed"]').getByText("Baseline", { exact: true }).waitFor();
+  await diff.locator('[data-diff-line="added"]').getByText("Accepted change", { exact: true }).waitFor();
+  assert.doesNotMatch(await diff.innerText(), /Unrelated later change/);
+  await assertFits(diff);
+  await page.keyboard.press("Escape");
+  await diff.waitFor({ state: "hidden" });
+  await diffAction.and(page.locator(":focus")).waitFor();
+}

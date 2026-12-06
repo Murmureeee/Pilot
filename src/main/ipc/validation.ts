@@ -11,6 +11,7 @@ import {
   LOG_LEVELS,
   MEMORY_TEXT_LIMIT,
   PLAN_PROPOSAL_MAX_LENGTH,
+  PLAN_CRITERIA_LIMIT,
   PROVIDER_KINDS,
   SUPPORTED_LOCALES,
   THINKING_LEVELS,
@@ -20,6 +21,7 @@ import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/co
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
+import { planCriteriaSchema } from "../agent-host/plan-criteria";
 import { composerDraftSchema, promptInputSchema } from "../agent-host/prompt-input";
 import { scheduledTaskInput } from "../scheduled-tasks/schema";
 import {
@@ -282,9 +284,16 @@ const inputs = {
       z.strictObject({
         type: z.literal("save"),
         markdown: z.string().max(PLAN_PROPOSAL_MAX_LENGTH),
+        criteria: planCriteriaSchema.optional(),
       }),
       z.strictObject({ type: z.enum(["execute", "discard"]) }),
     ]),
+  ]),
+  [IPC.sessionPlanAcceptance]: sessionChange,
+  [IPC.sessionPlanAcceptanceDiff]: z.tuple([
+    z.uuid(),
+    z.uuid(),
+    z.number().int().min(0).lt(PLAN_CRITERIA_LIMIT),
   ]),
   [IPC.sessionSelectProject]: z.tuple([
     z.enum(SUPPORTED_LOCALES),

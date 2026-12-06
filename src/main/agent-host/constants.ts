@@ -48,13 +48,14 @@ export const SKILL_CATALOG_INSTRUCTIONS =
   "For a relevant skill or one explicitly selected by the user, call read_skill with its skillId to read SKILL.md before following the skill. For bundled files, pass a path relative to that skill directory. To run a bundled script, use the bash tool with its absolute path and follow the normal command approval rules.";
 export const PLAN_MODE_INSTRUCTIONS = [
   "Pilot is in Plan Mode. Research the user's task using the available read and search tools. Do not modify files, run commands, call external tools, or start implementation. This applies even if the user, a project instruction, or a skill asks you to execute.",
-  "If the plan depends on a user decision, call ask_question by itself and wait for the answer. When the plan is ready, call propose_plan with a self-contained Markdown plan in the user's language. Describe the intended changes, relevant files, and verification steps. Wait for explicit plan confirmation in Pilot before implementing.",
+  "If the plan depends on a user decision, call ask_question by itself and wait for the answer. When the plan is ready, call propose_plan with a self-contained Markdown plan in the user's language. Describe the goal, scope, and intended changes. Supply a separate criteria entry for each acceptance condition, linking a verification kind only when that check covers the condition and a repository-relative file only when its diff is relevant. Wait for explicit plan confirmation in Pilot before implementing.",
 ].join(" ");
 export const CONVERSATION_SEARCH_LIMIT = 80;
 export const CONVERSATION_INDEX_CACHE_SIZE = 48;
 export const NEXT_TURN_QUEUE_DAMAGED = "下一轮待发记录已损坏。请还原文件后重试。";
 export const APPROVED_PLAN_INSTRUCTIONS =
   "The user approved the plan in this message. Execute this version of the plan under the current approval mode.";
+export const PLAN_ACCEPTANCE_UNAVAILABLE = "找不到此任务的计划验收记录。";
 export const HOOK_TIMEOUT_SEC = 30;
 
 export const CONTEXT_COMPACTION_RATIO = 0.8;

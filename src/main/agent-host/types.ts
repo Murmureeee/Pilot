@@ -18,6 +18,7 @@ import type {
   ApprovalMode,
   AssistantTiming,
   ComposerDraft,
+  ConfirmedPlan,
   GitChangesView,
   ContextCompaction,
   MessageRollbackPreview,
@@ -430,6 +431,7 @@ export type ReferencedUserMessage = UserMessage & {
   pilotImageNames?: string[];
   pilotPlanning?: true;
   pilotNextTurnId?: string;
+  pilotConfirmedPlan?: ConfirmedPlan;
 };
 
 export interface DisplayMention {

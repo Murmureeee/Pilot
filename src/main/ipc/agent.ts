@@ -109,6 +109,12 @@ export function registerAgentRoutes({
     if (decision.type === "execute") exit.checkWorkAllowed();
     void host.reviewPlan(composerId, proposalId, decision);
   });
+  handle(IPC.sessionPlanAcceptance, (_event, id, taskId) =>
+    host.getPlanAcceptance(id, taskId, verification),
+  );
+  handle(IPC.sessionPlanAcceptanceDiff, (_event, id, taskId, index) =>
+    host.getPlanAcceptanceDiff(id, taskId, index),
+  );
   handle(IPC.sessionSelectProject, async (event, locale, sessionId, target) => {
     const distribution = target === "wsl" ? await firstWslDistribution() : undefined;
     const window = BrowserWindow.fromWebContents(event.sender);

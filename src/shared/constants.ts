@@ -14,6 +14,9 @@ export const IMAGE_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGE_ATTACHMENT_NAME_LIMIT = 255;
 export const EXECUTION_APPROVAL_MODES = ["standard", "read-only", "full-access"] as const;
 export const PLAN_PROPOSAL_MAX_LENGTH = 12_000;
+export const PLAN_CRITERIA_LIMIT = 12;
+export const PLAN_CRITERION_TITLE_LIMIT = 500;
+export const PLAN_CRITERION_PATH_LIMIT = 512;
 export const HOOK_PHASES = ["beforeTool", "afterTool", "afterTurn"] as const;
 export const HOOK_LABELS = {
   beforeTool: "工具调用前钩子",

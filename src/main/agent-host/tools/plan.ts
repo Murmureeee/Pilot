@@ -1,9 +1,20 @@
 // @env node
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { arr, compile, obj, oneOf, str } from "@earendil-works/pi-schema";
+import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 
-import { PLAN_PROPOSAL_MAX_LENGTH } from "../../../shared/constants";
-import { PLAN_STATUSES, type PlanStep } from "../../../shared/contract";
+import {
+  PLAN_CRITERIA_LIMIT,
+  PLAN_CRITERION_PATH_LIMIT,
+  PLAN_CRITERION_TITLE_LIMIT,
+  PLAN_PROPOSAL_MAX_LENGTH,
+} from "../../../shared/constants";
+import {
+  PLAN_STATUSES,
+  VERIFICATION_KINDS,
+  type PlanProposal,
+  type PlanStep,
+} from "../../../shared/contract";
+import { planCriteriaSchema } from "../plan-criteria";
 import { PLAN_TOOL_NAME, PROPOSE_PLAN_TOOL_NAME, TOOL_LABELS } from "./constants";
 
 const planParams = obj({
@@ -38,6 +49,22 @@ export function readPlanSteps(details: unknown): PlanStep[] | undefined {
 
 const proposalParams = obj({
   markdown: str({ minLength: 1, maxLength: PLAN_PROPOSAL_MAX_LENGTH }),
+  criteria: opt(
+    arr(
+      obj({
+        title: str({ minLength: 1, maxLength: PLAN_CRITERION_TITLE_LIMIT }),
+        verification: opt(oneOf(VERIFICATION_KINDS)),
+        path: opt(
+          str({
+            minLength: 1,
+            maxLength: PLAN_CRITERION_PATH_LIMIT,
+            description: "Repository-relative path using /.",
+          }),
+        ),
+      }),
+      { maxItems: PLAN_CRITERIA_LIMIT },
+    ),
+  ),
 });
 
 const proposalSchema = compile(proposalParams);
@@ -51,10 +78,26 @@ export const proposePlanTool: AgentTool<typeof proposalParams> = {
   execute: async (_id, params): Promise<AgentToolResult> => {
     const markdown = params.markdown.trim();
     if (!markdown) throw new Error("The proposed plan is empty.");
-    return { content: [{ type: "text", text: markdown }], details: { markdown } };
+    const criteria = params.criteria && planCriteriaSchema.parse(params.criteria);
+    const details = {
+      markdown,
+      ...(criteria && {
+        criteria: criteria.map(({ title, verification, path }) => ({
+          title,
+          ...(verification && { verification }),
+          ...(path && { path }),
+        })),
+      }),
+    };
+    return { content: [{ type: "text", text: markdown }], details };
   },
 };
 
-export function readPlanProposal(details: unknown): string | undefined {
-  return proposalSchema.check(details) ? details.markdown.trim() || undefined : undefined;
+export function readPlanProposal(
+  details: unknown,
+): Pick<PlanProposal, "markdown" | "criteria"> | undefined {
+  if (!proposalSchema.check(details)) return;
+  const markdown = details.markdown.trim();
+  const criteria = planCriteriaSchema.optional().safeParse(details.criteria);
+  if (markdown && criteria.success) return { markdown, criteria: criteria.data };
 }

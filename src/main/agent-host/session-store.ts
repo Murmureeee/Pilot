@@ -59,6 +59,7 @@ import { savedHookTraces } from "./hooks";
 import { imageAttachmentsSchema, messageImages } from "./image-attachments";
 import { legacyMentionParts } from "./mentions";
 import { readNextTurnQueue } from "./next-turn-storage";
+import { confirmedPlanOf } from "./plan-acceptance";
 import { completeToolResults } from "./recovery";
 import {
   headerVersion,
@@ -180,6 +181,7 @@ export function toUiMessages(
   getToolLabel = labelOf,
   compactions: readonly SavedCompaction[] = [],
   tasks: readonly SavedMessageTask[] = [],
+  sessionId?: string,
 ): UiMessage[] {
   const taskEnds = new Map<number, string>();
   for (const { task, startIndex, endIndex } of tasks) {
@@ -204,11 +206,13 @@ export function toUiMessages(
         Number.isFinite(timing.endedAt) &&
         timing.endedAt >= timing.startedAt;
       const taskId = taskEnds.get(index);
+      const confirmedPlan = confirmedPlanOf(message, sessionId);
       uiMessages.push({
         id: prefix + "-" + uiMessages.length,
         role: message.role,
         parts,
         ...(taskId && { taskId }),
+        ...(confirmedPlan && { confirmedPlan }),
         ...(validTiming && {
           timing: { runId: timing.runId, startedAt: timing.startedAt, endedAt: timing.endedAt },
         }),

@@ -97,6 +97,8 @@ const valid: Record<IpcChannel, unknown[]> = {
   ],
   [IPC.sessionSetPlanMode]: [sessionId, true],
   [IPC.sessionReviewPlan]: [sessionId, run.runId, { type: "save", markdown: "1. Inspect a file." }],
+  [IPC.sessionPlanAcceptance]: [sessionId, run.runId],
+  [IPC.sessionPlanAcceptanceDiff]: [sessionId, run.runId, 0],
   [IPC.sessionSelectProject]: ["zh"],
   [IPC.sessionOpenDroppedProject]: ["E:/projects/space folder"],
   [IPC.sessionUseRecentProject]: ["E:/projects/Pilot"],
@@ -610,6 +612,15 @@ describe("IPC argument validation", () => {
     [IPC.sessionSetPlanMode, [sessionId, "on"]],
     [IPC.sessionReviewPlan, [sessionId, "stale", { type: "execute" }]],
     [IPC.sessionReviewPlan, [sessionId, run.runId, { type: "execute", markdown: "other" }]],
+    [
+      IPC.sessionReviewPlan,
+      [
+        sessionId,
+        run.runId,
+        { type: "save", markdown: "Plan", criteria: [{ title: "Check", path: "../other.txt" }] },
+      ],
+    ],
+    [IPC.sessionPlanAcceptanceDiff, [sessionId, run.runId, -1]],
     [IPC.sessionUndoFileChange, [sessionId, "C:/some/path"]],
     [
       IPC.sessionStartVerification,
