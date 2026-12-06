@@ -41,7 +41,7 @@
 - [x] **0.10.0 主目标 · 标签页工作台。** Windows 用同一项目的两个工作树复验跨页引用、草稿、批注与提交的归属。Debian 12 x64 在 Xvfb 和 Openbox 下复验亮暗主题、宽窄布局、键盘交互和子智能体历史。[布局与验收](./spec/workbench-tabs.md) · [版本验收记录](./DEVELOPMENT_HISTORY.md#workbench-tabs-acceptance)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
 - [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
-- [ ] **下一轮发送。** 用户可在当前回合为同一会话安排按序发送的后续消息。[下一轮消息队列规格](./spec/next-turn-queue.md)
+- [x] **下一轮发送。** 输入坞支持安排、查看、撤回和继续发送待发消息。Windows 桌面已复验回合与工作树归属、草稿和图片、停止与重启。[下一轮消息队列规格](./spec/next-turn-queue.md) · [桌面验收](./DEVELOPMENT_HISTORY.md#next-turn-queue-delivery)
 - [x] **设置项定位。** 设置侧栏和命令面板可滚动并聚焦命中的控件，支持折叠区展开与分区页头回退。[设置设计](./DESIGN.md#212-设置视图) · [交付记录](./DEVELOPMENT_HISTORY.md#settings-location-delivery)
 - [ ] **计划验收。** 保留用户确认的目标、边界和验收条件。从原任务回看每条条件的状态、验证记录或代码差异，验收部分通过、验证失败、任务中断和重载。[计划审阅设计](./DESIGN.md#28-输入坞) · [PI Desktop Plan 与 Goal](https://docs.aiuo.net/spec/03-runtime/10-session-state-machine)
 - [ ] **长会话性能。** 补齐打开长会话、加载附件、切换会话耗时和刷新用量统计的可复现基线。根据结果试验最新消息优先、按页读取历史或推迟加载附件。改动后复核搜索定位、分叉、回退和旧转录读取。[已交付的流式渲染优化](./DEVELOPMENT_HISTORY.md#optimization-delivery) · [现有 Windows 性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 存储规格](https://docs.aiuo.net/spec/03-runtime/04-data-storage)

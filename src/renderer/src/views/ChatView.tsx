@@ -12,6 +12,7 @@ import { ImageAttachments } from "@renderer/components/ai/image-attachments";
 import { MessageActions } from "@renderer/components/ai/message-actions";
 import { MessageJump } from "@renderer/components/ai/message-jump";
 import { ModelFailureCard } from "@renderer/components/ai/model-feedback";
+import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
 import { PermissionCard } from "@renderer/components/ai/permission-card";
 import { PlanBar } from "@renderer/components/ai/plan-card";
@@ -457,6 +458,19 @@ export function ChatView({
           />
         )}
         {livePlan && <PlanBar steps={livePlan.steps} />}
+        {sessionId && !composerUnavailable && (
+          <NextTurnQueue
+            key={sessionId}
+            sessionId={sessionId}
+            onReturnFocus={() =>
+              composerColumn.current
+                ?.querySelector<HTMLElement>(
+                  dockBlocked ? "[data-composer-request]" : "[data-composer-editor]",
+                )
+                ?.focus({ preventScroll: true })
+            }
+          />
+        )}
         {permission && activeRun && (
           <PermissionCard key={permission.requestId} request={permission} run={activeRun} />
         )}

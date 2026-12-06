@@ -40,6 +40,7 @@ import {
   SESSION_FILE_ID,
   SESSION_FORMAT_VERSION,
   SESSION_INDEX_SAVE_BLOCKED,
+  SESSION_NEXT_TURN_QUEUE_EXTENSION,
   SESSION_TRANSCRIPT_EXTENSION,
 } from "../constants";
 import { backupCorruptFile } from "../corrupt-file";
@@ -57,6 +58,7 @@ import { CONVERSATION_INDEX_CACHE_SIZE, CONVERSATION_SEARCH_LIMIT } from "./cons
 import { savedHookTraces } from "./hooks";
 import { imageAttachmentsSchema, messageImages } from "./image-attachments";
 import { legacyMentionParts } from "./mentions";
+import { readNextTurnQueue } from "./next-turn-storage";
 import { completeToolResults } from "./recovery";
 import {
   headerVersion,
@@ -77,6 +79,7 @@ import type {
   MessageHistory,
   MessageRollbackJournal,
   NewChatDraft,
+  NextTurnQueue,
   ReferencedUserMessage,
   RunCheckpoint,
   SavedCompaction,
@@ -438,6 +441,35 @@ export class SessionStore {
 
   private draftImagesPath(id: string): string {
     return join(this.dir, id + SESSION_DRAFT_IMAGES_EXTENSION);
+  }
+
+  private nextTurnQueuePath(id: string): string {
+    return join(this.dir, id + SESSION_NEXT_TURN_QUEUE_EXTENSION);
+  }
+
+  nextTurnQueue(id: string): NextTurnQueue {
+    if (this.indexUpgrade) throw this.indexUpgrade;
+    return readNextTurnQueue(this.nextTurnQueuePath(id));
+  }
+
+  saveNextTurnQueue(id: string, queue: NextTurnQueue): void {
+    this.checkIndexFormat();
+    const path = this.nextTurnQueuePath(id);
+    formatVersion(parseStoredJson(readStoredText(path)), SESSION_FORMAT_VERSION, path);
+    try {
+      writeStorageAtomic(
+        path,
+        JSON.stringify({ ...queue, formatVersion: SESSION_FORMAT_VERSION }),
+        0o600,
+      );
+    } catch (error) {
+      try {
+        rmSync(path + ".tmp", { force: true });
+      } catch {
+        // Keep the original write error if the temporary file is locked.
+      }
+      throw error;
+    }
   }
 
   private readNewChatDrafts(): NewChatDraft[] {
@@ -931,11 +963,15 @@ export class SessionStore {
   remove(id: string): void {
     this.checkIndexFormat();
     this.assertSessionFormat(id);
+    const queuePath = this.nextTurnQueuePath(id);
+    formatVersion(parseStoredJson(readStoredText(queuePath)), SESSION_FORMAT_VERSION, queuePath);
     if (this.newChatDrafts.some((draft) => draft.id === id)) this.checkDraftCollection();
     this.backUpIndexIfNeeded();
     const path = this.filePath(id);
     if (existsSync(path)) rmSync(path, { force: true });
     this.clearDraft(id);
+    rmSync(queuePath, { force: true });
+    rmSync(queuePath + ".tmp", { force: true });
     this.checkpoints.delete(id);
     this.gitChanges.delete(id);
     this.contextCompactions.delete(id);
@@ -955,6 +991,17 @@ export class SessionStore {
   checkpoint(id: string): RunCheckpoint | undefined {
     if (!this.checkpoints.has(id)) return this.read(id).checkpoint;
     return this.checkpoints.get(id) ?? undefined;
+  }
+
+  runAcceptedNextTurn(id: string, entryId: string): boolean {
+    const { checkpoint, messages } = this.read(id);
+    return (
+      (checkpoint?.pending ?? []).some((message) => message.pilotNextTurnId === entryId) ||
+      messages.some(
+        (message) =>
+          message.role === "user" && (message as ReferencedUserMessage).pilotNextTurnId === entryId,
+      )
+    );
   }
 
   lastGitChanges(id: string): SavedGitChanges | undefined {

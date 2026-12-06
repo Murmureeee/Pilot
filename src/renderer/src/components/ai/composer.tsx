@@ -10,6 +10,7 @@ import {
   FolderIcon,
   ImageOffIcon,
   ImagePlusIcon,
+  ListPlusIcon,
   PlusIcon,
   ShieldCheckIcon,
   SquareIcon,
@@ -68,7 +69,6 @@ import {
   matchesComposerQuery,
   nextApprovalMode,
   quickMemoryText,
-  trimPrompt,
 } from "@renderer/lib/composer-shortcuts";
 import type { ComposerSelection } from "@renderer/lib/composer/types";
 import {
@@ -101,9 +101,16 @@ import {
   MAX_CONCURRENT_RUNS,
   WORKSPACE_QUERY_LENGTH,
 } from "@shared/constants";
-import type { ApprovalMode, ComposerDraft, PromptMention, SkillMeta } from "@shared/contract";
+import type {
+  ApprovalMode,
+  ComposerDraft,
+  ImageAttachment,
+  PromptInput,
+  PromptMention,
+  SkillMeta,
+} from "@shared/contract";
 import { imagesFromMessageParts } from "@shared/image-attachments";
-import { draftFromMessageParts, promptFromDraft } from "@shared/mentions";
+import { draftFromMessageParts, promptFromDraft, trimPrompt } from "@shared/mentions";
 import { effectiveModelCapabilities } from "@shared/model-capabilities";
 import { selectedCatalogModel } from "@shared/providers";
 
@@ -200,6 +207,11 @@ export function Composer({
   const resources = useRef(new Map<string, PromptMention>());
   const pendingMention = useRef<PromptMention | null>(null);
   const pickerInput = useRef<HTMLInputElement>(null);
+  const nextTurn = useRef<{
+    id: string;
+    draft: PromptInput;
+    images: ImageAttachment[];
+  } | null>(null);
   const modeUpdating = useRef(false);
   const inlineId = useId();
   const pickerId = useId();
@@ -534,27 +546,40 @@ export function Composer({
       : navigator.platform.startsWith("Mac")
         ? "Meta+Enter"
         : "Control+Enter";
-  const canSend =
+  const canSubmit =
     status !== "stopping" &&
     !composing &&
-    !imagesBlocked &&
     !attachments.pending &&
     !dropPending &&
-    (draft.text.trim().length > 0 || attachments.images.length > 0) &&
+    (draft.text.trim().length > 0 || attachments.images.length > 0);
+  const canSend =
+    canSubmit &&
+    !imagesBlocked &&
     (memoryText !== undefined || (shouldRunCommand ? Boolean(standalone) : !commandPending));
+  const canQueue =
+    Boolean(ownRun) &&
+    canSubmit &&
+    !submitting &&
+    !commandPending &&
+    (!attachments.images.length || supportsImages) &&
+    !shouldRunCommand &&
+    memoryText === undefined;
   const placeholder = busy
     ? t("输入插话消息…", locale)
     : planning
       ? t("描述要规划的任务…", locale)
       : t("给 {0} 发消息…", locale, [APP_NAME]);
 
-  const send = async (asMessage = false): Promise<void> => {
-    if (!canSend || submitting) return;
-    if (memoryText !== undefined && !asMessage) {
+  const send = async (
+    destination: "prompt" | "message" | "next-turn" = "prompt",
+  ): Promise<void> => {
+    const queueing = destination === "next-turn";
+    if (submitting || !(queueing ? canQueue : canSend)) return;
+    if (memoryText !== undefined && destination === "prompt") {
       setMemoryDraft(memoryText);
       return;
     }
-    if (!asMessage && standalone && editor.current) {
+    if (destination === "prompt" && standalone && editor.current) {
       const range = document.createRange();
       range.selectNodeContents(editor.current);
       await runCommand(standalone, range, focus);
@@ -564,14 +589,31 @@ export function Composer({
     setSendError(null);
     setBlockedSend(false);
     try {
-      const input = attachments.images.length ? { ...draft, images: attachments.images } : draft;
-      const result = await prompt(trimPrompt(input), workingDirectory, composerId);
+      const images = attachments.images;
+      const input = trimPrompt(images.length ? { ...draft, images } : draft);
+      let submissionId: string | undefined;
+      const focus = document.activeElement;
+      if (queueing) {
+        const previous = nextTurn.current;
+        submissionId =
+          previous?.draft === draft && previous.images === images
+            ? previous.id
+            : crypto.randomUUID();
+        nextTurn.current = { id: submissionId, draft, images };
+      }
+      const result = await prompt(input, workingDirectory, composerId, submissionId);
+      if (queueing) nextTurn.current = null;
       if (result === true) {
         editor.current?.replaceChildren();
         resources.current.clear();
         lastRange.current = null;
         setDraft({ text: "", mentions: [] });
         setSelection(null);
+        if (
+          queueing &&
+          (document.activeElement === focus || document.activeElement === document.body)
+        )
+          editor.current?.focus({ preventScroll: true });
       } else if (result) {
         setBlockedSend(true);
         if (result.kind === "workspace" && result.run.runId !== noticeRun?.runId)
@@ -1127,6 +1169,19 @@ export function Composer({
               onError={setSendError}
             />
 
+            {ownRun && (
+              <IconButton
+                variant="outline"
+                size="icon-lg"
+                className="shrink-0 rounded-full"
+                disabled={!canQueue}
+                onClick={() => void send("next-turn")}
+                label={t("下一轮发送", locale)}
+              >
+                <ListPlusIcon aria-hidden="true" className="size-4" />
+              </IconButton>
+            )}
+
             {ownRun ? (
               <IconButton
                 variant="default"
@@ -1173,7 +1228,7 @@ export function Composer({
               readEditor();
             }
           }}
-          onSendAsMessage={() => void send(true)}
+          onSendAsMessage={() => void send("message")}
         />
       )}
     </div>

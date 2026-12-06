@@ -141,6 +141,7 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
   }
 
   switch (event.type) {
+    case "next_turn_queue":
     case "verification_updated":
     case "snapshot":
       return state;

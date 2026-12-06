@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, relative } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
@@ -39,6 +40,9 @@ import type {
   MessageBranchAction,
   MessageRollbackPreview,
   NewSessionTarget,
+  NextTurnQueueEntry,
+  NextTurnQueuePause,
+  NextTurnQueueReceipt,
   PermissionDecision,
   QuestionResponse,
   PlanDecision,
@@ -64,10 +68,16 @@ import type { UsageReport } from "@shared/usage";
 import { compactFocus } from "../../shared/compact-command";
 import { APP_NAME, MAX_CONCURRENT_RUNS, PLAN_PROPOSAL_MAX_LENGTH } from "../../shared/constants";
 import { imagesFromMessageParts } from "../../shared/image-attachments";
-import { draftFromMessageParts, promptFromDraft, visibleMessageText } from "../../shared/mentions";
+import {
+  draftFromMessageParts,
+  promptFromDraft,
+  trimPrompt,
+  visibleMessageText,
+} from "../../shared/mentions";
 import { applyMessageEvent } from "../../shared/message-events";
 import { effectiveModelCapabilities } from "../../shared/model-capabilities";
 import { hasSavedModel, resolveSessionModel, selectedCatalogModel } from "../../shared/providers";
+import { loadProjectConfig, projectTrustState } from "../project-config";
 import { toPublicSettings } from "../settings";
 import { decryptSecret } from "../settings/secrets";
 import type { ProviderConfig, Settings } from "../settings/types";
@@ -163,6 +173,7 @@ import type {
   GitCommitOperation,
   MessageRollbackOperation,
   NewChatDraft,
+  NextTurnQueue,
   ReferencedUserMessage,
   RunningSession,
   SavedGitChanges,
@@ -189,6 +200,8 @@ function createSessionView(): AgentSessionView {
 export class AgentHost {
   private cachedAgent?: SessionAgent;
   private readonly runs = new Map<string, RunningSession>();
+  private readonly readyNextTurns = new Set<string>();
+  private nextTurnDrainScheduled = false;
   private gitRollback?: GitRollbackOperation;
   private applyingGitRollback = false;
   private messageRollback?: MessageRollbackOperation;
@@ -789,12 +802,36 @@ export class AgentHost {
           this.deps.getSettings().skillsEnabled ?? [],
           workingDirectory,
         );
+    const message = this.preparePromptMessage(
+      input,
+      workingDirectory,
+      skills,
+      run?.planning ?? Boolean(planMode),
+    );
+    if (run) {
+      run.enqueue(message, composerId);
+      return Promise.resolve();
+    }
+
+    const clearDraftFor = composerId ?? (this.sessionId === null ? this.composerId : undefined);
+    return this.beginRun(this.ensureAgent(workingDirectory, skills), {
+      initialMessage: message,
+      clearDraftFor,
+    });
+  }
+
+  private preparePromptMessage(
+    input: string | PromptInput,
+    workingDirectory: string | undefined,
+    skills: readonly SkillMeta[],
+    planning: boolean,
+  ): ReferencedUserMessage {
+    const images = typeof input === "string" ? [] : (input.images ?? []);
     const prepared =
       typeof input === "string"
         ? { text: input }
         : prepareMentionPrompt(input, (directory) => directory === workingDirectory, skills);
-    const clearDraftFor = composerId ?? (this.sessionId === null ? this.composerId : undefined);
-    const message: ReferencedUserMessage = {
+    return {
       role: "user",
       content: images.length
         ? [
@@ -805,17 +842,209 @@ export class AgentHost {
       timestamp: Date.now(),
       pilotReference: "reference" in prepared ? prepared.reference : undefined,
       pilotImageNames: images.length ? images.map(({ name }) => name) : undefined,
-      pilotPlanning: (run ? run.planning : Boolean(planMode)) ? true : undefined,
+      pilotPlanning: planning ? true : undefined,
     };
-    if (run) {
-      run.enqueue(message, composerId);
-      return Promise.resolve();
-    }
+  }
 
-    return this.beginRun(this.ensureAgent(workingDirectory, skills), {
-      initialMessage: message,
-      clearDraftFor,
+  nextTurnQueue(id: string): NextTurnQueue {
+    const { store } = this.deps;
+    const queue = store.nextTurnQueue(id);
+    // The first user message can reach disk before the separate queue file is updated.
+    let accepted = 0;
+    for (const entry of queue.entries) {
+      if (!store.runAcceptedNextTurn(id, entry.id)) break;
+      accepted++;
+    }
+    const entries = queue.entries.slice(accepted);
+    if (accepted) {
+      try {
+        store.saveNextTurnQueue(id, {
+          ...queue,
+          entries,
+          pause: entries.length ? queue.pause : undefined,
+        });
+      } catch (error) {
+        console.warn("无法清理已接收的下一轮消息", error);
+      }
+    }
+    const pause = entries.length
+      ? (queue.pause ?? (this.readyNextTurns.has(id) ? undefined : { kind: "restart" as const }))
+      : undefined;
+    return { ...queue, entries, pause };
+  }
+
+  queueNextTurn(
+    id: string,
+    submissionId: string,
+    input: PromptInput,
+    expectedDirectory: string | null,
+  ): NextTurnQueueReceipt {
+    this.checkComposerId(id);
+    const { store } = this.deps;
+    const queue = this.nextTurnQueue(id);
+    const previous = queue.received.find((receipt) => receipt.id === submissionId);
+    if (previous) return previous;
+    const run = this.runs.get(id)?.run;
+    if (!run || run.state.status === "stopping")
+      throw new Error("当前回合已结束，请直接发送消息。");
+    this.checkWorkingDirectory(expectedDirectory);
+    const session = store.getMeta(id);
+    if (!session || session.archived) throw new Error("请选择未归档的会话。");
+    if (input.images?.length && !this.supportsImages(session.model))
+      throw new Error("当前模型仅支持文本。请选择支持图像的模型或移除图片。");
+    const skills = scanSkills(
+      this.deps.skillsDir,
+      this.deps.getSettings().skillsEnabled ?? [],
+      expectedDirectory ?? undefined,
+    );
+    prepareMentionPrompt(input, (directory) => directory === expectedDirectory, skills);
+    const receipt = { id: submissionId, queuedAt: Date.now() };
+    const entry = { ...receipt, workingDirectory: expectedDirectory, input };
+    store.saveNextTurnQueue(id, {
+      entries: [...queue.entries, entry],
+      received: [...queue.received, receipt],
+      pause: queue.pause,
     });
+    this.clearQueuedDraft(id, input);
+    if (!queue.pause) this.readyNextTurns.add(id);
+    this.sendNextTurnQueue(id);
+    return receipt;
+  }
+
+  private clearQueuedDraft(id: string, input: PromptInput): void {
+    const { store } = this.deps;
+    try {
+      const draft = trimPrompt(promptFromDraft(store.loadDraft(id)));
+      if (input.text === draft.text && isDeepStrictEqual(input.mentions, draft.mentions))
+        store.saveDraft(id, []);
+      if (input.images?.length && isDeepStrictEqual(input.images, store.loadDraftImages(id)))
+        store.saveDraftImages(id, []);
+    } catch (error) {
+      // The queue receipt is already durable even if draft cleanup fails.
+      console.warn("无法清理已入队的草稿", error);
+    }
+  }
+
+  withdrawNextTurn(id: string, submissionId: string): boolean {
+    this.checkComposerId(id);
+    const queue = this.nextTurnQueue(id);
+    const entries = queue.entries.filter((entry) => entry.id !== submissionId);
+    if (entries.length === queue.entries.length) return false;
+    this.deps.store.saveNextTurnQueue(id, {
+      ...queue,
+      entries,
+      pause: entries.length ? queue.pause : undefined,
+    });
+    if (!entries.length) this.readyNextTurns.delete(id);
+    this.sendNextTurnQueue(id);
+    this.scheduleNextTurns();
+    return true;
+  }
+
+  continueNextTurns(id: string): void {
+    this.checkComposerId(id);
+    const { store } = this.deps;
+    const session = store.getMeta(id);
+    const queue = this.nextTurnQueue(id);
+    if (!queue.entries.length || !session || session.archived) return;
+    if (this.runs.has(id) || store.checkpoint(id))
+      throw new Error("请先完成或结束当前任务，再继续发送。");
+    store.saveNextTurnQueue(id, { ...queue, pause: undefined });
+    this.readyNextTurns.add(id);
+    this.sendNextTurnQueue(id);
+    this.scheduleNextTurns();
+  }
+
+  private sendNextTurnQueue(id: string): void {
+    this.deps.broadcast({ type: "next_turn_queue", sessionId: id });
+  }
+
+  private pauseNextTurns(id: string, pause: NextTurnQueuePause): void {
+    if (!this.readyNextTurns.delete(id)) return;
+    try {
+      const store = this.deps.store;
+      const queue = this.nextTurnQueue(id);
+      if (queue.entries.length) store.saveNextTurnQueue(id, { ...queue, pause });
+    } catch (error) {
+      console.warn("无法保存下一轮发送的暂停状态", error);
+    }
+    this.sendNextTurnQueue(id);
+  }
+
+  private scheduleNextTurns(): void {
+    if (!this.readyNextTurns.size || this.nextTurnDrainScheduled) return;
+    this.nextTurnDrainScheduled = true;
+    queueMicrotask(() => {
+      this.nextTurnDrainScheduled = false;
+      if (this.applyingGitRollback || this.applyingGitSelection) return;
+      for (const id of this.readyNextTurns) {
+        if (this.runs.has(id) || this.deletingSessions.has(id)) continue;
+        try {
+          this.startNextTurn(id);
+        } catch (error) {
+          this.pauseNextTurns(id, {
+            kind: "blocked",
+            detail: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    });
+  }
+
+  private startNextTurn(id: string): void {
+    const { store } = this.deps;
+    const session = store.getMeta(id);
+    const queue = this.nextTurnQueue(id);
+    const [entry, ...entries] = queue.entries;
+    if (!session || session.archived || !entry || queue.pause) {
+      this.readyNextTurns.delete(id);
+      return;
+    }
+    const directory = entry.workingDirectory ?? undefined;
+    if (this.runBlocker(directory, id)) return;
+    const message = this.prepareNextTurn(session, entry);
+    if (this.nextTurnNeedsProjectTrust(session)) {
+      this.pauseNextTurns(id, { kind: "blocked", action: "project-trust" });
+      return;
+    }
+    const run = this.beginRun(this.ensureAgent(directory, undefined, id), {
+      initialMessage: message,
+    });
+    void run.catch((error: unknown) => {
+      this.pauseNextTurns(id, { kind: "failed" });
+      console.warn("下一轮消息的运行异常结束", error);
+    });
+    store.saveNextTurnQueue(id, { ...queue, entries });
+    if (!entries.length) this.readyNextTurns.delete(id);
+    this.sendNextTurnQueue(id);
+  }
+
+  private prepareNextTurn(session: SessionMeta, entry: NextTurnQueueEntry): ReferencedUserMessage {
+    const settings = this.deps.getSettings();
+    const directory = session.workingDirectory ?? settings.workingDirectory;
+    if ((directory ?? null) !== entry.workingDirectory)
+      throw new Error("工作目录已变更。请恢复原工作目录或撤回这条消息。");
+    if (this.deps.store.checkpoint(session.id))
+      throw new Error("请先处理尚未完成的任务，再继续发送。");
+    if (session.planMode?.proposal) throw new Error("请先确认或放弃此计划。");
+    if (entry.input.images?.length && !this.supportsImages(session.model))
+      throw new Error("当前模型仅支持文本。请切换到支持图片的模型或撤回这条消息。");
+    if (directory) createToolPathResolver(directory)(".");
+    const skills = scanSkills(this.deps.skillsDir, settings.skillsEnabled ?? [], directory);
+    const message = this.preparePromptMessage(
+      entry.input,
+      directory,
+      skills,
+      Boolean(session.planMode),
+    );
+    return { ...message, pilotNextTurnId: entry.id };
+  }
+
+  private nextTurnNeedsProjectTrust(session: SessionMeta): boolean {
+    const directory = session.workingDirectory;
+    if (!directory || session.planMode || this.executionMode(session) === "read-only") return false;
+    const trust = projectTrustState(this.deps.getSettings(), loadProjectConfig(directory));
+    return trust === "untrusted" || trust === "changed";
   }
 
   resume(ref: RunRef, compact = false): Promise<void> {
@@ -990,6 +1219,8 @@ export class AgentHost {
       },
       onFinished: (completedTask) => {
         this.runs.delete(sessionId);
+        if (!completedTask) this.pauseNextTurns(sessionId, { kind: "failed" });
+        this.scheduleNextTurns();
         if (this.sessionId === sessionId) this.cachedAgent = sessionAgent;
         const directory = run.state.workingDirectory;
         if (
@@ -1017,7 +1248,10 @@ export class AgentHost {
   }
 
   abort(ref: RunRef): void {
-    this.selectedRun(ref)?.stop();
+    const run = this.selectedRun(ref);
+    if (!run) return;
+    this.pauseNextTurns(ref.sessionId, { kind: "stopped" });
+    run.stop();
   }
 
   stopSubtask(ref: RunRef, callId: string): boolean {
@@ -1025,6 +1259,7 @@ export class AgentHost {
   }
 
   async stopForExit(): Promise<void> {
+    for (const id of this.readyNextTurns) this.pauseNextTurns(id, { kind: "restart" });
     const results = await Promise.allSettled(
       [...this.runs.values()].map(({ run }) => run.stopForExit()),
     );
@@ -1034,6 +1269,7 @@ export class AgentHost {
   }
 
   private async stopOwnedRun(id: string): Promise<void> {
+    this.pauseNextTurns(id, { kind: "stopped" });
     await this.runs.get(id)?.run.stopAndWait();
   }
 
@@ -1056,7 +1292,7 @@ export class AgentHost {
 
   /** 归档/取消归档；归档当前打开的会话时回到草稿态（数据保留在归档区） */
   async archiveSession(id: string, archived: boolean): Promise<Snapshot> {
-    if (archived && this.runs.has(id)) await this.stopOwnedRun(id);
+    if (archived) await this.stopOwnedRun(id);
     const session = this.deps.store.getMeta(id);
     this.deps.store.setArchived(id, archived);
     if (archived && this.sessionId === id) {
@@ -1077,6 +1313,7 @@ export class AgentHost {
     if (!ids.length) return this.getSnapshot();
 
     const archived = new Set(ids);
+    for (const id of ids) this.pauseNextTurns(id, { kind: "stopped" });
     store.archiveSessions(archived);
     if (this.sessionId && archived.has(this.sessionId)) {
       this.switchSession(null, this.projectDraft(directory));
@@ -1169,7 +1406,7 @@ export class AgentHost {
     if (this.deletingSessions.has(id)) return this.getSnapshot();
     this.deletingSessions.add(id);
     try {
-      if (this.runs.has(id)) await this.stopOwnedRun(id);
+      await this.stopOwnedRun(id);
       await this.deps.terminal?.removeComposer(id);
       const session = this.deps.store.getMeta(id);
       this.deps.store.remove(id);
@@ -1555,6 +1792,7 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
+      this.scheduleNextTurns();
     }
   }
 
@@ -1644,6 +1882,7 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
+      this.scheduleNextTurns();
     }
   }
 
@@ -1741,6 +1980,7 @@ export class AgentHost {
     } finally {
       this.worktreeMutation = [];
       this.applyingGitSelection = false;
+      this.scheduleNextTurns();
     }
   }
 
@@ -1831,6 +2071,7 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
+      this.scheduleNextTurns();
     }
   }
 
@@ -1875,6 +2116,7 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
+      this.scheduleNextTurns();
     }
   }
 
@@ -1966,6 +2208,7 @@ export class AgentHost {
       }
     } finally {
       this.applyingGitRollback = false;
+      this.scheduleNextTurns();
     }
   }
 
@@ -1999,6 +2242,7 @@ export class AgentHost {
         record = store.read(composerId);
       } finally {
         this.applyingGitRollback = false;
+        this.scheduleNextTurns();
       }
     }
     const plan = await prepareMessageRollback(record, messageId, directory);
@@ -2064,6 +2308,7 @@ export class AgentHost {
       return this.publishSnapshot();
     } finally {
       this.applyingGitRollback = false;
+      this.scheduleNextTurns();
     }
   }
 

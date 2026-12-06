@@ -48,6 +48,10 @@ export const IPC = {
   agentAbort: "agent:abort",
   agentStopSubtask: "agent:stop-subtask",
   agentClearQueue: "agent:clear-queue",
+  agentNextTurnQueue: "agent:next-turn-queue",
+  agentQueueNextTurn: "agent:queue-next-turn",
+  agentWithdrawNextTurn: "agent:withdraw-next-turn",
+  agentContinueNextTurns: "agent:continue-next-turns",
   agentGetSnapshot: "agent:get-snapshot",
   sessionNew: "session:new",
   sessionSaveDraft: "session:save-draft",
@@ -241,6 +245,27 @@ export interface PromptInput {
   text: string;
   mentions: (PromptMention & { offset?: number })[];
   images?: ImageAttachment[];
+}
+
+export interface NextTurnQueueReceipt {
+  id: string;
+  queuedAt: number;
+}
+
+export interface NextTurnQueueEntry extends NextTurnQueueReceipt {
+  workingDirectory: string | null;
+  input: PromptInput;
+}
+
+export interface NextTurnQueuePause {
+  kind: "stopped" | "failed" | "restart" | "blocked";
+  detail?: string;
+  action?: "project-trust";
+}
+
+export interface NextTurnQueueState {
+  entries: NextTurnQueueEntry[];
+  pause?: NextTurnQueuePause;
 }
 
 /** 数据目录（shell.openPath 的白名单目标，防止渲染层打开任意路径） */
@@ -655,6 +680,7 @@ export type UiAgentEvent =
       activeSessionId?: string;
     }
   | { type: "run_started"; run: ActiveRun }
+  | { type: "next_turn_queue"; sessionId: string }
   | { type: "verification_updated"; result: VerificationResult }
   | (AgentRunEvent & { run: RunRef })
   | (Extract<AgentRunEvent, { type: "file_change" }> & { sessionId: string });

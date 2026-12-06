@@ -4,7 +4,7 @@
 
 **现有行为。** 运行中发送的插话会交给当前回合。
 
-**首版提案。** 用户可在当前回合结束前为同一会话安排后续消息，包括文本、文件引用和图片。[路线图](../PLAN.md#11-会话与工作台改进)
+**0.11.0。** 用户可在当前回合结束前为同一会话安排后续消息，包括文本、文件引用和图片。[路线图](../PLAN.md#11-会话与工作台改进)
 
 ## 行为
 
@@ -34,7 +34,7 @@
 
 ## 验收
 
-以下为实施后的验收计划。
+可控模型和隔离配置覆盖以下场景。实际验证见开发完成记录。[桌面验收](../DEVELOPMENT_HISTORY.md#next-turn-queue-delivery)
 
 | 场景 | 可观察结果 | 验证方式 |
 | --- | --- | --- |
@@ -46,6 +46,6 @@
 
 ## 实现与记录
 
-- 现有接入点包括 `AgentRun.enqueue()` 的插话、主进程的回合结算、类型化 IPC 和会话存储。[插话实现](../../src/main/agent-host/run.ts) · [启动与结算](../../src/main/agent-host/host.ts) · [IPC 契约](../../src/shared/contract.ts) · [会话存储](../../src/main/agent-host/session-store.ts) · [版本格式](../../src/main/agent-host/session-format.ts)
+- 主进程将待发输入、图片和提交回执保存在以会话 ID 命名的版本化队列文件中。入队和撤回各用一次原子替换。回合先写带提交 ID 的首条消息检查点，再移出队首。重新读取时会清理检查点或转录已接收的队首，保留提交回执。会话备份和永久删除包含该队列文件。[启动与结算](../../src/main/agent-host/host.ts) · [IPC 契约](../../src/shared/contract.ts) · [会话存储](../../src/main/agent-host/session-store.ts) · [队列格式](../../src/main/agent-host/next-turn-storage.ts)
 - 交付与实际验收证据随实现写入开发完成记录。[开发完成记录](../DEVELOPMENT_HISTORY.md)
 - 上游运行与持久化参考。[PI Desktop 会话状态机](https://docs.aiuo.net/spec/03-runtime/10-session-state-machine) · [PI Desktop 队列持久化决策](https://docs.aiuo.net/adr/0213-persist-host-owned-turn-queue)

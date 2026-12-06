@@ -63,6 +63,12 @@ const api: PiApi = {
   getSnapshot: () => ipcRenderer.invoke(IPC.agentGetSnapshot),
   agentPrompt: (input, expectedDirectory, composerId) =>
     ipcRenderer.invoke(IPC.agentPrompt, input, expectedDirectory, composerId),
+  getNextTurnQueue: (id) => ipcRenderer.invoke(IPC.agentNextTurnQueue, id),
+  queueNextTurn: (id, submissionId, input, directory) =>
+    ipcRenderer.invoke(IPC.agentQueueNextTurn, id, submissionId, input, directory),
+  withdrawNextTurn: (id, submissionId) =>
+    ipcRenderer.invoke(IPC.agentWithdrawNextTurn, id, submissionId),
+  continueNextTurns: (id) => ipcRenderer.invoke(IPC.agentContinueNextTurns, id),
   agentResume: (run, compact) => ipcRenderer.invoke(IPC.agentResume, run, compact),
   agentCompact: (composerId, focus) => ipcRenderer.invoke(IPC.agentCompact, composerId, focus),
   searchWorkspace: (query, expectedDirectory) =>

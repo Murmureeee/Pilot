@@ -77,6 +77,10 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.agentResume]: [run],
   [IPC.agentCompact]: [sessionId],
   [IPC.agentClearQueue]: [run],
+  [IPC.agentNextTurnQueue]: [sessionId],
+  [IPC.agentQueueNextTurn]: [sessionId, run.runId, { text: "Later", mentions: [] }, null],
+  [IPC.agentWithdrawNextTurn]: [sessionId, run.runId],
+  [IPC.agentContinueNextTurns]: [sessionId],
   [IPC.agentGetSnapshot]: [],
   [IPC.sessionNew]: [],
   [IPC.sessionSaveDraft]: [

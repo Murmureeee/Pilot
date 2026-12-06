@@ -2230,4 +2230,23 @@ export const EN_MESSAGES: Record<string, string> = {
     "System key storage is unavailable. The credential could not be saved.",
   "系统密钥服务暂不可用。请稍后重试。":
     "The system credential store is temporarily unavailable. Try again shortly.",
+  下一轮发送: "Send in next turn",
+  下一轮待发: "Next turn queue",
+  "下一轮待发（{0} 条）": "Next turn queue ({0})",
+  "撤回第 {0} 条待发消息": "Withdraw queued message {0}",
+  继续发送: "Continue sending",
+  "任务停止后，待发消息已暂停。": "Queued messages are paused after stopping.",
+  "任务失败后，待发消息已暂停。": "Queued messages are paused after the task failed.",
+  "重启后，待发消息已暂停。": "Queued messages are paused after restarting.",
+  "待发消息已暂停。": "Queued messages are paused.",
+  "请审阅并信任当前项目配置，再继续发送。":
+    "Review and trust this project's configuration, then continue sending.",
+  "当前回合已结束，请直接发送消息。": "The current turn ended. Send the message directly.",
+  "请选择未归档的会话。": "Select a chat that is not archived.",
+  "请先完成或结束当前任务，再继续发送。": "Finish or end the current task before continuing.",
+  "请先处理尚未完成的任务，再继续发送。": "Resolve the unfinished task before continuing.",
+  "工作目录已变更。请恢复原工作目录或撤回这条消息。":
+    "The working directory changed. Restore it or withdraw this message.",
+  "当前模型仅支持文本。请切换到支持图片的模型或撤回这条消息。":
+    "This model accepts text only. Choose an image-capable model or withdraw this message.",
 };

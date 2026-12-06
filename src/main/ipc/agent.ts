@@ -61,6 +61,23 @@ export function registerAgentRoutes({
     const result = host.prompt(input, composerId, expectedDirectory);
     return result instanceof Promise ? null : result;
   });
+  handle(IPC.agentNextTurnQueue, (_event, composerId) => {
+    host.checkComposerId(composerId);
+    if (host.selectedSessionId() !== composerId) return { entries: [] };
+    const { entries, pause } = host.nextTurnQueue(composerId);
+    return { entries, pause };
+  });
+  handle(IPC.agentQueueNextTurn, (_event, composerId, submissionId, input, directory) => {
+    exit.checkWorkAllowed();
+    return host.queueNextTurn(composerId, submissionId, input, directory);
+  });
+  handle(IPC.agentWithdrawNextTurn, (_event, composerId, submissionId) =>
+    host.withdrawNextTurn(composerId, submissionId),
+  );
+  handle(IPC.agentContinueNextTurns, (_event, composerId) => {
+    exit.checkWorkAllowed();
+    host.continueNextTurns(composerId);
+  });
   handle(IPC.agentResume, (_event, run, compact) => {
     exit.checkWorkAllowed();
     void host.resume(run, compact);

@@ -15,8 +15,13 @@ import {
   SessionStore,
   toUiMessages,
 } from "../src/main/agent-host/session-store";
-import type { CheckpointAppend, RunCheckpoint } from "../src/main/agent-host/types";
-import { SESSION_FORMAT_VERSION } from "../src/main/constants";
+import type {
+  CheckpointAppend,
+  NextTurnQueue,
+  ReferencedUserMessage,
+  RunCheckpoint,
+} from "../src/main/agent-host/types";
+import { SESSION_FORMAT_VERSION, SESSION_NEXT_TURN_QUEUE_EXTENSION } from "../src/main/constants";
 
 vi.mock("node:fs", { spy: true });
 vi.mock("node:fs/promises", { spy: true });
@@ -60,6 +65,7 @@ describe("SessionStore", () => {
 
     const store = new SessionStore(dir);
     expect(store.load(id)).toEqual([message]);
+    expect(store.nextTurnQueue(id)).toEqual({ entries: [], received: [] });
     expect(store.loadDraft(id)).toEqual(["Existing draft"]);
     expect(store.newChatDraft()).toMatchObject({ id: pending, draft: ["Unsent"] });
     expect(fs.readFileSync(indexPath, "utf8")).toBe(oldIndex);
@@ -86,6 +92,82 @@ describe("SessionStore", () => {
     expect(reopened.load(id)).toEqual([message]);
     expect(reopened.loadDraft(id)).toEqual(["Edited draft"]);
     expect(reopened.newChatDraft()?.draft).toEqual(["Edited unsent"]);
+  });
+
+  it("persists queue payload and receipt together and preserves drafts when a replacement fails", () => {
+    const { store, dir } = makeStore();
+    const { id } = store.create();
+    const queuePath = join(dir, id + SESSION_NEXT_TURN_QUEUE_EXTENSION);
+    const image = {
+      type: "image",
+      name: "diagram.png",
+      mimeType: "image/png",
+      data: "iVBORw0KGgo=",
+    } as const;
+    const first = { id: "first", queuedAt: 1 };
+    const queue: NextTurnQueue = {
+      entries: [
+        {
+          ...first,
+          workingDirectory: null,
+          input: { text: "First", mentions: [], images: [image] },
+        },
+      ],
+      received: [first],
+      pause: { kind: "stopped" },
+    };
+    store.saveDraft(id, ["Draft"]);
+    store.saveDraftImages(id, [image]);
+    store.saveNextTurnQueue(id, queue);
+
+    vi.mocked(fs.renameSync).mockImplementationOnce(() => {
+      throw new Error("Queue file is locked");
+    });
+    expect(() => store.saveNextTurnQueue(id, { ...queue, entries: [] })).toThrow(
+      "Queue file is locked",
+    );
+    const reopened = new SessionStore(dir);
+    expect(reopened.nextTurnQueue(id)).toEqual(queue);
+    expect(reopened.loadDraft(id)).toEqual(["Draft"]);
+    expect(reopened.loadDraftImages(id)).toEqual([image]);
+    expect(existsSync(queuePath + ".tmp")).toBe(false);
+
+    reopened.saveNextTurnQueue(id, { entries: [], received: [first] });
+    expect(new SessionStore(dir).nextTurnQueue(id)).toEqual({ entries: [], received: [first] });
+    expect(reopened.loadDraftImages(id)).toEqual([image]);
+    expect(fs.readFileSync(queuePath, "utf8")).not.toContain(image.data);
+    reopened.remove(id);
+    expect(existsSync(queuePath)).toBe(false);
+  });
+
+  it("finds a queue entry already accepted in an interrupted or saved turn", () => {
+    const { store, dir } = makeStore();
+    const { id } = store.create();
+    const message: ReferencedUserMessage = {
+      role: "user",
+      content: "Accepted",
+      timestamp: 1,
+      pilotNextTurnId: "accepted",
+    };
+    store.startCheckpoint(id, [], runningCheckpoint(dir, { pending: [message] }));
+    const restarted = new SessionStore(dir);
+    expect(restarted.runAcceptedNextTurn(id, "accepted")).toBe(true);
+    expect(restarted.runAcceptedNextTurn(id, "waiting")).toBe(false);
+    restarted.save(id, [message]);
+    expect(new SessionStore(dir).runAcceptedNextTurn(id, "accepted")).toBe(true);
+  });
+
+  it("protects queue files written by a newer version from replacement or deletion", () => {
+    const { store, dir } = makeStore();
+    const { id } = store.create();
+    const path = join(dir, id + SESSION_NEXT_TURN_QUEUE_EXTENSION);
+    const future = JSON.stringify({ formatVersion: SESSION_FORMAT_VERSION + 1 });
+    writeFileSync(path, future);
+    expect(() => store.nextTurnQueue(id)).toThrow(/升级 Pilot/);
+    expect(() => store.saveNextTurnQueue(id, { entries: [], received: [] })).toThrow(/升级 Pilot/);
+    expect(() => store.remove(id)).toThrow(/升级 Pilot/);
+    expect(store.getMeta(id)).not.toBeNull();
+    expect(fs.readFileSync(path, "utf8")).toBe(future);
   });
 
   it("preserves a newer index as written and leaves existing session files intact", () => {
