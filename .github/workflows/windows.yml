@@ -118,7 +118,7 @@ jobs:
         run: node scripts/verify-windows.mjs
 
       - name: Windows desktop UI scenes
-        if: github.event_name == 'workflow_dispatch' && !inputs.verify_windows_candidate && !inputs.prepare_release
+        if: github.event_name == 'workflow_dispatch' && !inputs.verify_windows_candidate && !inputs.prepare_release && !inputs.verify_published_update
         run: pnpm verify:windows:ui
 
       - name: Build Windows test installer
@@ -334,7 +334,7 @@ jobs:
 
   windows-ui:
     name: Windows desktop UI (${{ matrix.shard }})
-    if: github.event_name != 'workflow_dispatch' || inputs.prepare_release
+    if: github.event_name != 'workflow_dispatch' || inputs.prepare_release || inputs.verify_published_update
     runs-on: windows-2025
     timeout-minutes: 25
     strategy:
