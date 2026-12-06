@@ -132,6 +132,43 @@ $textCondition = [System.Windows.Automation.PropertyCondition]::new(
     [System.Windows.Automation.ControlType]::Text
 )
 
+function Read-ScreenshotText([string] $Path) {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $storageFile = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+    $imageStream = [Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $decoderType = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+    $bitmapType = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+    $ocrType = [Windows.Media.Ocr.OcrEngine, Windows.Media.Ocr, ContentType = WindowsRuntime]
+    $resultType = [Windows.Media.Ocr.OcrResult, Windows.Media.Ocr, ContentType = WindowsRuntime]
+    $readMode = [Windows.Storage.FileAccessMode, Windows.Storage, ContentType = WindowsRuntime]::Read
+    $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+            $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+    } | Select-Object -First 1
+
+    function Wait-Operation($Operation, [Type] $Type) {
+        $task = $asTask.MakeGenericMethod($Type).Invoke($null, @($Operation))
+        if (!$task.Wait(2500)) { throw 'Windows screenshot recognition timed out.' }
+        $task.Result
+    }
+
+    $engine = $ocrType::TryCreateFromUserProfileLanguages()
+    if (!$engine) { throw 'The runner has no Windows OCR language installed.' }
+    $file = Wait-Operation ($storageFile::GetFileFromPathAsync($Path)) $storageFile
+    $stream = Wait-Operation ($file.OpenAsync($readMode)) $imageStream
+    try {
+        $decoder = Wait-Operation ($decoderType::CreateAsync($stream)) $decoderType
+        $image = Wait-Operation ($decoder.GetSoftwareBitmapAsync()) $bitmapType
+        try {
+            Wait-Operation ($engine.RecognizeAsync($image)) $resultType
+        } finally {
+            $image.Dispose()
+        }
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 function Find-ToastBody {
     $shell = @(Get-Process -Name $shellNames -ErrorAction SilentlyContinue |
         Where-Object SessionId -eq $sessionId)
@@ -282,6 +319,33 @@ if ($ScreenshotPath) {
     } finally {
         $graphics.Dispose()
         $bitmap.Dispose()
+    }
+    if ($fixtureToasts -eq 1) {
+        try {
+            $lines = (Read-ScreenshotText $ScreenshotPath).Lines
+            # WinRT confirms the full message, while screen OCR locates its unique suffix.
+            $titleSuffix = ($Title -split ' ', 2)[-1]
+            $markerSuffix = ($BodyMarker -split ' ')[-1]
+            $titleLines = @($lines | Where-Object { $_.Text.Trim().EndsWith($titleSuffix) })
+            $markerLines = @($lines | Where-Object { ($_.Text -replace '\s').EndsWith($markerSuffix) })
+            if ($titleLines.Count -eq 1 -and $markerLines.Count -eq 1) {
+                $titleBounds = ($titleLines[0].Words | Select-Object -First 1).BoundingRect
+                $markerBounds = ($markerLines[0].Words | Select-Object -First 1).BoundingRect
+                if ([Math]::Abs($titleBounds.Left - $markerBounds.Left) -le 10 -and
+                    $markerBounds.Top -gt $titleBounds.Top -and $markerBounds.Top -le ($titleBounds.Bottom + 36) -and
+                    $markerBounds.Left -gt ($screen.Width / 2)) {
+                    [PilotNativeToastInput]::Click(
+                        ($screen.X + $markerBounds.Left + $markerBounds.Width / 2),
+                        ($screen.Y + $markerBounds.Top + $markerBounds.Height / 2)
+                    )
+                    Write-Output 'Clicked the Windows notification center toast identified by its visible title and marker.'
+                    return
+                }
+            }
+            Write-Output "Screenshot matches. Title $($titleLines.Count), marker $($markerLines.Count)."
+        } catch {
+            Write-Output "Windows screenshot recognition failed with $($_.Exception.Message)."
+        }
     }
 }
 throw "Could not find a clickable Pilot toast body with the requested title and marker. Windows push service states $pushStates."
