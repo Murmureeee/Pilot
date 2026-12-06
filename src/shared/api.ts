@@ -50,6 +50,7 @@ import type {
   PingRequest,
   PingResponse,
   PlanDecision,
+  PlanAcceptanceEvidence,
   ProjectGitHead,
   PromptInput,
   PromptMention,
@@ -183,6 +184,12 @@ export interface PiApi {
   sessionUpdateSettings(composerId: string, input: SessionSettingsInput): Promise<void>;
   sessionSetPlanMode(composerId: string, enabled: boolean): Promise<void>;
   sessionReviewPlan(composerId: string, proposalId: string, decision: PlanDecision): Promise<void>;
+  getPlanAcceptance(composerId: string, taskId: string): Promise<PlanAcceptanceEvidence>;
+  getPlanAcceptanceDiff(
+    composerId: string,
+    taskId: string,
+    criterionIndex: number,
+  ): Promise<FileDiff | null>;
   sessionSelectProject(
     locale: Locale,
     sessionId?: string,

@@ -6,10 +6,12 @@ import { Button } from "@renderer/components/ui/button";
 import { Textarea } from "@renderer/components/ui/textarea";
 import { APPROVAL_MODE_OPTIONS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import type { PlanCriterionDraft } from "@renderer/lib/types";
 import { PLAN_PROPOSAL_MAX_LENGTH } from "@shared/constants";
 import type { ApprovalMode, PlanDecision, PlanProposal } from "@shared/contract";
 
 import { ComposerRequestCard } from "./composer-request-card";
+import { PlanCriteria, PlanCriteriaEditor } from "./plan-criteria";
 import { Response } from "./response";
 
 export function PlanReviewCard({
@@ -26,7 +28,10 @@ export function PlanReviewCard({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const openedEditor = useRef(false);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{
+    markdown: string;
+    criteria: PlanCriterionDraft[];
+  } | null>(null);
   const [pending, setPending] = useState<PlanDecision["type"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const editing = draft !== null;
@@ -79,7 +84,15 @@ export function PlanReviewCard({
         )
       }
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !editing || pending || event.nativeEvent.isComposing) return;
+        if (
+          event.key !== "Escape" ||
+          !editing ||
+          pending ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          !event.currentTarget.contains(event.target as Node)
+        )
+          return;
         event.preventDefault();
         cancelEdit();
       }}
@@ -103,8 +116,22 @@ export function PlanReviewCard({
             </Button>
             <Button
               size="sm"
-              disabled={!draft.trim() || pending !== null}
-              onClick={() => void respond({ type: "save", markdown: draft })}
+              disabled={
+                !draft.markdown.trim() ||
+                draft.criteria.some(({ title }) => !title.trim()) ||
+                pending !== null
+              }
+              onClick={() =>
+                void respond({
+                  type: "save",
+                  markdown: draft.markdown,
+                  criteria: draft.criteria.map(({ title, verification, path }) => ({
+                    title: title.trim(),
+                    verification,
+                    path: path?.trim() || undefined,
+                  })),
+                })
+              }
             >
               {t(pending === "save" ? "保存中…" : "保存计划", locale)}
             </Button>
@@ -119,7 +146,13 @@ export function PlanReviewCard({
               onClick={() => {
                 openedEditor.current = true;
                 setError(null);
-                setDraft(proposal.markdown);
+                setDraft({
+                  markdown: proposal.markdown,
+                  criteria: (proposal.criteria ?? []).map((criterion) => ({
+                    ...criterion,
+                    id: crypto.randomUUID(),
+                  })),
+                });
               }}
             >
               {t("编辑计划", locale)}
@@ -136,25 +169,35 @@ export function PlanReviewCard({
       }
     >
       {draft !== null ? (
-        <Textarea
-          ref={textarea}
-          aria-label={t("计划内容", locale)}
-          className="field-sizing-fixed min-h-20 flex-1"
-          maxLength={PLAN_PROPOSAL_MAX_LENGTH}
-          rows={8}
-          value={draft}
-          readOnly={pending === "save"}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-        />
+        <>
+          <Textarea
+            ref={textarea}
+            aria-label={t("计划内容", locale)}
+            className="field-sizing-fixed min-h-20 shrink-0"
+            maxLength={PLAN_PROPOSAL_MAX_LENGTH}
+            rows={4}
+            value={draft.markdown}
+            readOnly={pending === "save"}
+            onChange={(event) => setDraft({ ...draft, markdown: event.currentTarget.value })}
+          />
+          <PlanCriteriaEditor
+            criteria={draft.criteria}
+            pending={pending === "save"}
+            onChange={(criteria) => setDraft({ ...draft, criteria })}
+          />
+        </>
       ) : (
-        <div
-          role="region"
-          aria-label={t("计划内容", locale)}
-          tabIndex={0}
-          className="min-h-16 overflow-auto rounded-md px-2 py-1 text-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <Response content={proposal.markdown} />
-        </div>
+        <>
+          <div
+            role="region"
+            aria-label={t("计划内容", locale)}
+            tabIndex={0}
+            className="min-h-16 shrink-0 rounded-md px-2 py-1 text-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <Response content={proposal.markdown} />
+          </div>
+          <PlanCriteria criteria={proposal.criteria ?? []} />
+        </>
       )}
     </ComposerRequestCard>
   );

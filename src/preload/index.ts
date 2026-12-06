@@ -92,6 +92,10 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionSetPlanMode, composerId, enabled),
   sessionReviewPlan: (composerId, proposalId, decision) =>
     ipcRenderer.invoke(IPC.sessionReviewPlan, composerId, proposalId, decision),
+  getPlanAcceptance: (composerId, taskId) =>
+    ipcRenderer.invoke(IPC.sessionPlanAcceptance, composerId, taskId),
+  getPlanAcceptanceDiff: (composerId, taskId, criterionIndex) =>
+    ipcRenderer.invoke(IPC.sessionPlanAcceptanceDiff, composerId, taskId, criterionIndex),
   sessionSelectProject: (locale, sessionId, target) =>
     ipcRenderer.invoke(IPC.sessionSelectProject, locale, sessionId, target),
   sessionOpenDroppedProject: (directory) =>

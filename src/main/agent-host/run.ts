@@ -193,7 +193,11 @@ export class AgentRun {
     const { workingDirectory } = environment;
     const runId = randomUUID();
     const task: VerificationTask = {
-      taskId: previous?.task?.taskId ?? previous?.runId ?? runId,
+      taskId:
+        previous?.task?.taskId ??
+        previous?.runId ??
+        initialMessage?.pilotConfirmedPlan?.taskId ??
+        runId,
       agentRunId: runId,
       title:
         previous?.task?.title ??
@@ -1236,12 +1240,14 @@ export class AgentRun {
       const message = event.message;
       if (message.role === "user") {
         if (message !== this.deps.initialMessage) this.projectScopes.includeMessage(message);
+        const confirmedPlan = (message as ReferencedUserMessage).pilotConfirmedPlan;
         this.send({
           type: "user_message",
           message: {
             id: "s-" + this.deps.view.nextId++,
             role: "user",
             parts: messageParts(message),
+            ...(confirmedPlan?.sessionId === this.state.sessionId && { confirmedPlan }),
           },
         });
       } else if (message.role === "assistant") {
@@ -1537,6 +1543,7 @@ export class AgentRun {
       (name) => this.toolLabel(name),
       this.deps.store.compactions(sessionId),
       this.deps.store.messageHistory(sessionId).tasks,
+      sessionId,
     );
     this.deps.view.nextId = this.deps.view.messages.filter(({ role }) => role !== "system").length;
     this.send({ type: "messages", messages: this.deps.view.messages });
@@ -1558,9 +1565,9 @@ export class AgentRun {
         message.toolName === PROPOSE_PLAN_TOOL_NAME &&
         !message.isError,
     );
-    const markdown = proposal?.role === "toolResult" && readPlanProposal(proposal.details);
-    if (!markdown) return undefined;
-    return { planMode: { ...planMode, proposal: { id: runId, markdown, workingDirectory } } };
+    const content = proposal?.role === "toolResult" && readPlanProposal(proposal.details);
+    if (!content) return undefined;
+    return { planMode: { ...planMode, proposal: { id: runId, ...content, workingDirectory } } };
   }
 
   private toolLabel(name: string): string {

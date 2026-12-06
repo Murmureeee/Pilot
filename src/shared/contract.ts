@@ -59,6 +59,8 @@ export const IPC = {
   sessionUpdateSettings: "session:update-settings",
   sessionSetPlanMode: "session:set-plan-mode",
   sessionReviewPlan: "session:review-plan",
+  sessionPlanAcceptance: "session:plan-acceptance",
+  sessionPlanAcceptanceDiff: "session:plan-acceptance-diff",
   sessionSelectProject: "session:select-project",
   sessionOpenDroppedProject: "session:open-dropped-project",
   sessionUseRecentProject: "session:use-recent-project",
@@ -477,6 +479,7 @@ export interface UiMessage {
   streaming?: boolean;
   timing?: AssistantTiming;
   taskId?: string;
+  confirmedPlan?: ConfirmedPlan;
 }
 
 export interface TranscriptLocation {
@@ -731,9 +734,31 @@ export interface PlanProposal {
   id: string;
   markdown: string;
   workingDirectory: string | null;
+  criteria?: PlanCriterion[];
 }
 
-export type PlanDecision = { type: "save"; markdown: string } | { type: "execute" | "discard" };
+export interface PlanCriterion {
+  title: string;
+  verification?: VerificationKind;
+  path?: string;
+}
+
+export interface ConfirmedPlan {
+  proposalId: string;
+  sessionId: string;
+  taskId: string;
+  workingDirectory: string | null;
+  criteria: PlanCriterion[];
+}
+
+export interface PlanAcceptanceEvidence {
+  taskStatus: SessionRunResult | "running";
+  rows: { verification?: VerificationRun; hasDiff?: boolean }[];
+}
+
+export type PlanDecision =
+  | { type: "save"; markdown: string; criteria?: PlanCriterion[] }
+  | { type: "execute" | "discard" };
 
 export type ProjectInstructionSource =
   | { status: "unlinked" }

@@ -26,6 +26,12 @@ describe("IPC contract", () => {
     expect(IPC.scheduledTasksDelete).toBe("settings:scheduled-tasks-delete");
   });
 
+  it("keeps historical plan evidence separate from plan confirmation", () => {
+    expect(IPC.sessionPlanAcceptance).toBe("session:plan-acceptance");
+    expect(IPC.sessionPlanAcceptanceDiff).toBe("session:plan-acceptance-diff");
+    expect(IPC.sessionReviewPlan).toBe("session:review-plan");
+  });
+
   it("declares separate routes for resolving drops and saving draft images", () => {
     expect(IPC.agentResolveDroppedPaths).toBe("agent:resolve-dropped-paths");
     expect(IPC.sessionSaveDraftImages).toBe("session:save-draft-images");

@@ -15,6 +15,7 @@ import { ModelFailureCard } from "@renderer/components/ai/model-feedback";
 import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
 import { PermissionCard } from "@renderer/components/ai/permission-card";
+import { PlanAcceptance } from "@renderer/components/ai/plan-acceptance";
 import { PlanBar } from "@renderer/components/ai/plan-card";
 import { PlanReviewCard } from "@renderer/components/ai/plan-review-card";
 import { ProjectTrustCard } from "@renderer/components/ai/project-trust-card";
@@ -311,6 +312,12 @@ export function ChatView({
                                     </BubbleContent>
                                   </Bubble>
                                 )}
+                                {row.message.confirmedPlan?.criteria.length ? (
+                                  <PlanAcceptance
+                                    key={row.message.confirmedPlan.taskId}
+                                    plan={row.message.confirmedPlan}
+                                  />
+                                ) : null}
                                 {composerId && (
                                   <MessageActions
                                     composerId={composerId}

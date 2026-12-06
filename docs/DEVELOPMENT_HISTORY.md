@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="plan-acceptance-delivery"></a>
+
+- **0.12.0 计划验收。** 确认计划时保存编辑后的条件，从执行任务的原消息查看对应验证输出与历史差异。复用 ComposerRequestCard、Trace、验证页签和只读差异组件。Windows 本机八步、`--plan-acceptance` 和 `--composer-workbench` 通过，Vitest 两 worker 共 814 项通过、3 项按环境跳过。专项断言一项通过、一项失败且退出码为 7、后续同类型检查的归属和重载后的历史差异。复核 1100 × 750 英文亮色、720 × 480（150%）暗色、键盘打开和 Escape 返回。主进程测试覆盖中断恢复后的任务 ID 和跨工作目录证据隔离。[计划验收规格](./spec/plan-acceptance.md) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0110-release"></a>
 
 - **Pilot v0.11.0 正式发布。** 下一轮发送随 [PR #3](https://github.com/Murmureeee/Pilot/pull/3) 合入 `main`，标签指向 `498feba`。Windows 本机八步验证通过，808 项 Vitest 通过、3 项按环境跳过。发布准备通过 Windows 两组桌面场景、新装与卸载、临时签名的 HTTPS 更新和从公开 `v0.10.0` 升级，以及 Linux AppImage 和 Debian 包的启动与升级。核对两份更新清单和六项公开资产。公开复验前两次在差异批注场景打开对话框时超时，随后通过 [PR #4](https://github.com/Murmureeee/Pilot/pull/4) 修正等待条件，并在两台 runner 上并行执行完整桌面场景。复验提交为 `464141b`。公开 HTTPS 更新、安装包校验和桌面两组场景均通过。两个已合并分支均已在本地和远端删除。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.11.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47632797590) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47637547380)

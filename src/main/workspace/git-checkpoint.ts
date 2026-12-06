@@ -220,7 +220,7 @@ export async function createGitTaskCheckpoint(
   return { id, snapshot: current, files };
 }
 
-function checkpointDiff(file: GitCheckpointFile): FileDiff | null {
+export function savedGitFileDiff(file: GitCheckpointFile): FileDiff | null {
   return file.before === undefined || file.after === undefined
     ? null
     : buildTextDiff(file.before?.text ?? null, file.after?.text ?? "").diff;
@@ -261,7 +261,7 @@ export function reviewGitCheckpointFile(
   file: GitCheckpointFile,
   current: GitFileState | undefined,
 ): GitCheckpointDiff {
-  const diff = checkpointDiff(file);
+  const diff = savedGitFileDiff(file);
   let conflict = file.conflict;
   if (!conflict && !sameGitFile(file.after, current)) conflict = "later-edit";
   if (!conflict && diff?.truncated && file.userEdits?.length) conflict = "ownership";
