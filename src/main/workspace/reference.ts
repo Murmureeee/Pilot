@@ -76,8 +76,10 @@ export async function workspaceFileGitHubUrl(
   line?: number,
 ): Promise<string | null> {
   const directory = requireReferenceDirectory(workingDirectory, reference);
-  const target = workspaceFileForEditor(directory, reference);
+  const file = workspaceFileForEditor(directory, reference);
   try {
+    // Git reports the long worktree path on Windows, even when the file was opened by a short name.
+    const target = realpathSync.native(file);
     const { root, ref, commit } = await readGitBranchState(directory);
     if (!commit || !GIT_OBJECT_ID.test(commit) || !isWithinDirectory(root, target)) return null;
     const path = relative(root, target).split(sep).join("/");
