@@ -5833,15 +5833,20 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
 
   const openComment = async (path, locale) => {
     await openReviewChanges(page);
-    const file = page.locator('[data-git-file="module/' + path + '"]');
+    const review = page.locator('[data-review-layout][data-open="true"]');
+    await waitForReviewTransition(review);
+    const file = review.locator('[data-git-file="module/' + path + '"]');
     const toggle = file.locator("[data-git-diff-toggle]");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     const trigger = button(file, locale === locales[1] ? "Comment on lines…" : "批注行…");
+    await trigger.and(page.locator('button:not([aria-disabled="true"])')).waitFor();
     await trigger.click();
-    return {
-      trigger,
-      dialog: page.getByRole("dialog", { name: locale === locales[1] ? "Add diff comment" : "添加差异批注" }),
-    };
+    const dialog = page.getByRole("dialog", {
+      name: locale === locales[1] ? "Add diff comment" : "添加差异批注",
+      exact: true,
+    });
+    await dialog.waitFor();
+    return { trigger, dialog };
   };
   let current = locales[1];
   let contrast = Infinity;
@@ -5851,7 +5856,13 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
       for (const theme of ["light", "dark"]) {
         await selectAppearance(page, current, locale, theme);
         current = locale;
-        const { trigger, dialog } = await openComment(amended, locale);
+        const { trigger, dialog } = await openComment(amended, locale).catch((cause) => {
+          throw new Error(
+            "Open the diff comment at " + size.width + " × " + size.height +
+              ", zoom " + zoom + ", " + locale.lang + ", " + theme,
+            { cause },
+          );
+        });
         const line = dialog.locator("[data-git-annotation-row][tabindex='0']");
         await line.and(page.locator(":focus")).waitFor();
         await assertFits(dialog);
