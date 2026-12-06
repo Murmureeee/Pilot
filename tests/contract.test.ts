@@ -32,6 +32,13 @@ describe("IPC contract", () => {
     expect(IPC.sessionReviewPlan).toBe("session:review-plan");
   });
 
+  it("separates previewing local session files from importing them", () => {
+    expect(IPC.sessionImportPreview).toBe("session:import-preview");
+    expect(IPC.sessionImportApply).toBe("session:import-apply");
+    expect(IPC.sessionImportCancel).toBe("session:import-cancel");
+    expect(IPC.sessionImportPickProject).toBe("session:import-pick-project");
+  });
+
   it("declares separate routes for resolving drops and saving draft images", () => {
     expect(IPC.agentResolveDroppedPaths).toBe("agent:resolve-dropped-paths");
     expect(IPC.sessionSaveDraftImages).toBe("session:save-draft-images");

@@ -83,6 +83,10 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.agentContinueNextTurns]: [sessionId],
   [IPC.agentGetSnapshot]: [],
   [IPC.sessionNew]: [],
+  [IPC.sessionImportPreview]: ["files"],
+  [IPC.sessionImportApply]: [sessionId, null, [{ id: run.runId }]],
+  [IPC.sessionImportCancel]: [sessionId],
+  [IPC.sessionImportPickProject]: [],
   [IPC.sessionSaveDraft]: [
     sessionId,
     [

@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="session-import-delivery"></a>
+
+- **0.13.0 旧会话导入。** 「存储与诊断」预览 Codex 与 Claude Code 本地文本会话，可按批次和单条设置归属。Windows 本机八步及 `--session-import` 两个场景通过，Vitest 两 worker 共 828 项通过、3 项按环境跳过。桌面在 720 × 480（150%）英文暗色覆盖原生选择取消、项目归属、源修改导致的部分失败、跳过项和打开导入会话。应用重启后能搜索已导入文件内容，重复选择原件与复制件均识别为已导入。专项测试覆盖写入失败回滚、重启和重建索引去重。导入与打开历史未开始模型回合。[迁移规格](./spec/session-migration.md#导入旧会话) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0120-release"></a>
 
 - **Pilot v0.12.0 正式发布。** 计划验收随 [PR #5](https://github.com/Murmureeee/Pilot/pull/5) 合入 `main`，标签指向 `cd945e5`。Windows 本机八步验证通过，814 项 Vitest 通过、3 项按环境跳过。发布准备通过 Windows 两组桌面场景、新装、卸载和从公开 `v0.11.0` 升级，及 Linux AppImage 和 Debian 包的启动与升级。两份更新清单、六项公开资产和 Windows HTTPS 更新复验均通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.12.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47640884997) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47641996868)

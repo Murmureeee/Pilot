@@ -11,6 +11,7 @@ import type {
   THINKING_LEVELS,
 } from "./constants";
 import type { ProjectTrustRequest } from "./project-config";
+import type { SessionImportOrigin } from "./session-import";
 
 export const IPC = {
   ping: "app:ping",
@@ -54,6 +55,10 @@ export const IPC = {
   agentContinueNextTurns: "agent:continue-next-turns",
   agentGetSnapshot: "agent:get-snapshot",
   sessionNew: "session:new",
+  sessionImportPreview: "session:import-preview",
+  sessionImportApply: "session:import-apply",
+  sessionImportCancel: "session:import-cancel",
+  sessionImportPickProject: "session:import-pick-project",
   sessionSaveDraft: "session:save-draft",
   sessionSaveDraftImages: "session:save-draft-images",
   sessionUpdateSettings: "session:update-settings",
@@ -783,6 +788,7 @@ export type SessionRunResult = (typeof SESSION_RUN_RESULTS)[number];
 export type NewSessionTarget = { directory: string } | { standalone: true };
 
 export interface SessionMeta extends SessionSettings {
+  importedFrom?: SessionImportOrigin;
   worktree?: ManagedWorktree;
   scheduled?: true;
   standalone?: true;

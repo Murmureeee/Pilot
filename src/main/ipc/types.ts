@@ -19,6 +19,7 @@ import type { DesktopBackground } from "../desktop-background";
 import type { DesktopExit } from "../desktop-exit";
 import type { DiagnosticLog } from "../diagnostics";
 import type { ScheduledTasks } from "../scheduled-tasks";
+import type { SessionImportManager } from "../session-import";
 import type { Settings } from "../settings/types";
 import type { TerminalManager } from "../terminal";
 import type { DesktopUpdater } from "../updater";
@@ -45,6 +46,7 @@ export type RendererEvents = {
 
 export interface IpcContext {
   scheduledTasks: ScheduledTasks;
+  sessionImports: SessionImportManager;
   settingsDir: string;
   sessionsDir: string;
   skillsDir: string;

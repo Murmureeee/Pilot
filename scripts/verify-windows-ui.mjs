@@ -60,6 +60,8 @@ import {
   verifyProjectInstructions,
   verifyProjectEntry,
   verifyProjectHooks,
+  verifySessionImport,
+  verifySessionImportRestored,
   verifyQuickMemory,
   verifyRestoredMemory,
   verifyRestoredAfterTurnVerification,
@@ -577,6 +579,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runOperationFeedbackScene();
+  await runSessionImportScenes();
   await runNextTurnQueueScenes();
   await runPlanAcceptanceScene();
   await withApp(profile, async (page, window, app) => {
@@ -705,6 +708,25 @@ async function runCoreDesktopScenes() {
       }),
     );
   }, entryProject);
+}
+
+async function runSessionImportScenes() {
+  const importProfile = join(scratch, "session-import-profile");
+  const importSources = join(scratch, "session-import-sources");
+  const importDestination = join(scratch, "session-import-project");
+  mkdirSync(importSources);
+  mkdirSync(importDestination);
+  let imported;
+  await withApp(importProfile, async (page, window, app) => {
+    await runScene("Preview and import Codex and Claude Code chats with individual results", async () => {
+      imported = await verifySessionImport(page, window, app, importSources, importDestination);
+    });
+  });
+  await withApp(importProfile, async (page, _window, app) => {
+    await runScene("Search the imported text after a restart and reject copied duplicates", () =>
+      verifySessionImportRestored(page, app, imported),
+    );
+  });
 }
 
 async function runOperationFeedbackScene() {
@@ -863,6 +885,7 @@ try {
   if (shard) await runDesktopScenes(shard);
   else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
+  else if (process.argv.includes("--session-import")) await runSessionImportScenes();
   else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--next-turn-queue")) {

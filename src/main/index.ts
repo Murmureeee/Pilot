@@ -57,6 +57,7 @@ import {
   projectEntryFromInstance,
 } from "./project-entry";
 import { ScheduledTasks } from "./scheduled-tasks";
+import { SessionImportManager } from "./session-import";
 import { getLogLevel, loadSettings, saveSettings } from "./settings";
 import type { Settings } from "./settings/types";
 import { createSleepBlocker } from "./sleep-blocker";
@@ -384,6 +385,7 @@ function startDesktop(): (entry: ProjectEntry) => void {
   app.once("will-quit", () => background.dispose());
   registerIpc({
     scheduledTasks,
+    sessionImports: new SessionImportManager(store),
     settingsDir: userData,
     sessionsDir,
     skillsDir,

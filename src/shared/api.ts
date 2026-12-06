@@ -107,6 +107,11 @@ import type {
 import type { McpOAuthRef, McpServerInfo, McpServerInput } from "./mcp";
 import type { PagePreviewReport } from "./page-preview";
 import type { ProjectConfigInfo, ProjectTrustDecision } from "./project-config";
+import type {
+  SessionImportPreview,
+  SessionImportResult,
+  SessionImportSelection,
+} from "./session-import";
 import type { UsageReport } from "./usage";
 
 export interface PiApi {
@@ -173,6 +178,14 @@ export interface PiApi {
   /** 清空排队中的插话（steer + followUp） */
   clearQueue(run: RunRef): Promise<void>;
   sessionNew(target?: NewSessionTarget): Promise<Snapshot>;
+  previewSessionImport(mode: "files" | "folder"): Promise<SessionImportPreview | null>;
+  applySessionImport(
+    previewId: string,
+    defaultProject: string | null,
+    selected: SessionImportSelection[],
+  ): Promise<SessionImportResult[]>;
+  cancelSessionImport(previewId: string): Promise<void>;
+  pickSessionImportProject(): Promise<string | null>;
   sessionSaveDraft(composerId: string, draft: ComposerDraft): Promise<void>;
   sessionSaveDraftImages(composerId: string, images: ImageAttachment[]): Promise<void>;
   getPathForFile(file: File): string;

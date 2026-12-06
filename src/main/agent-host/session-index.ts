@@ -9,6 +9,7 @@ import {
   type SessionMeta,
   type SessionSettings,
 } from "../../shared/contract";
+import type { SessionImportOrigin } from "../../shared/session-import";
 import { SESSION_FILE_ID, SESSION_FORMAT_VERSION } from "../constants";
 import { formatVersion, parseStoredJson } from "../storage-format";
 import { GIT_OBJECT_ID } from "../workspace/constants";
@@ -16,6 +17,12 @@ import { planCriteriaSchema } from "./plan-criteria";
 import type { NewChatDraft, SessionIndex } from "./types";
 
 const optionalText = z.string().optional();
+export const sessionImportOriginSchema = z.object({
+  source: z.enum(["codex", "claude-code"]),
+  identity: z.string().regex(/^[a-f0-9]{64}$/),
+  originalId: optionalText,
+  workingDirectory: optionalText,
+}) satisfies z.ZodType<SessionImportOrigin>;
 const executionMode = z.enum(EXECUTION_APPROVAL_MODES);
 const sessionSettings = z.object({
   approvalMode: executionMode.optional(),
@@ -54,6 +61,7 @@ const sessionMeta = z.looseObject({
   archived: z.boolean().optional(),
   unread: z.boolean().optional(),
   personaOverride: optionalText,
+  importedFrom: sessionImportOriginSchema.optional().catch(undefined),
 }) satisfies z.ZodType<SessionMeta>;
 
 const newChatDraft = z.object({

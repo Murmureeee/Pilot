@@ -20,6 +20,9 @@ export const TRANSCRIPT_FORMAT_HEADER = "pilot_transcript";
 export const SESSION_DRAFT_EXTENSION = ".draft.json";
 export const SESSION_DRAFT_IMAGES_EXTENSION = ".draft-images.json";
 export const SESSION_NEXT_TURN_QUEUE_EXTENSION = ".next-turns.json";
+export const SESSION_PENDING_IMPORT_FILE = "session-import.pending.json";
+export const SESSION_IMPORT_RECOVERY_FAILED =
+  "无法恢复未完成的会话导入。请恢复数据目录的访问权限后重试。";
 export const NEW_CHAT_DRAFTS_FILE = "new-chat-drafts.json";
 export const SESSION_FILE_ID = /^[a-z\d_-]+$/i;
 export const SESSION_INDEX_SAVE_BLOCKED = "无法备份原会话索引，暂时不能保存会话索引。";
@@ -118,6 +121,9 @@ export const NATIVE_DIALOG_TITLES = {
   zh: {
     skill: "选择技能目录（须含 SKILL.md）",
     importProject: "选择导入来源项目",
+    sessionImportFiles: "选择旧会话文件",
+    sessionImportFolder: "选择旧会话文件夹",
+    sessionImportProject: "选择会话归属项目",
     pluginDirectory: "选择插件文件夹",
     pluginZip: "选择插件 ZIP 压缩包",
     workingDirectory: "选择工具工作目录",
@@ -130,6 +136,9 @@ export const NATIVE_DIALOG_TITLES = {
   "zh-TW": {
     skill: "選擇技能資料夾（須包含 SKILL.md）",
     importProject: "選擇匯入來源專案",
+    sessionImportFiles: "選擇舊對話檔案",
+    sessionImportFolder: "選擇舊對話資料夾",
+    sessionImportProject: "選擇對話歸屬專案",
     pluginDirectory: "選擇外掛資料夾",
     pluginZip: "選擇外掛 ZIP 壓縮檔",
     workingDirectory: "選擇工具工作目錄",
@@ -142,6 +151,9 @@ export const NATIVE_DIALOG_TITLES = {
   en: {
     skill: "Choose a skill folder containing SKILL.md",
     importProject: "Choose a project to import from",
+    sessionImportFiles: "Choose old chat files",
+    sessionImportFolder: "Choose a folder of old chats",
+    sessionImportProject: "Choose the project for imported chats",
     pluginDirectory: "Choose a plugin folder",
     pluginZip: "Choose a plugin ZIP archive",
     workingDirectory: "Choose the tools’ working directory",
@@ -156,6 +168,9 @@ export const NATIVE_DIALOG_TITLES = {
   {
     skill: string;
     importProject: string;
+    sessionImportFiles: string;
+    sessionImportFolder: string;
+    sessionImportProject: string;
     pluginDirectory: string;
     pluginZip: string;
     workingDirectory: string;
