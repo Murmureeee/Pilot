@@ -8,6 +8,16 @@
 
 ## 近期交付
 
+### 2026-12-07
+
+<a name="pilot-0140-release"></a>
+
+- **Pilot v0.14.0 正式发布。** 通知历史、定时任务的模型与思考档位、Windows 安装版原生通知修复分别由 [PR #9](https://github.com/Murmureeee/Pilot/pull/9)、[PR #10](https://github.com/Murmureeee/Pilot/pull/10) 和 [PR #11](https://github.com/Murmureeee/Pilot/pull/11) 合入 `main`。发行标签指向 `844c089`。Windows 本机八步通过，847 项 Vitest 通过、3 项按环境跳过。Windows 两组桌面场景、新装和卸载、从公开 v0.13.0 升级，以及 Linux AppImage 和 Debian 安装包的启动与升级均通过。核对公开最新版本、标签提交、六项资产和两份更新清单。Windows 公开 HTTPS 更新复验通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.14.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47677494060) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47678868945)
+
+<a name="windows-native-notification-delivery"></a>
+
+- **0.14.0 Windows 安装版通知跳转。** 在 Windows Server 2025 的隔离桌面从系统通知中心点击带标记的审批通知。修复前系统收到通知，但点击后原会话没有恢复。修复为安装快捷方式绑定激活器，并为通知正文提供本次通知的标识。复验恢复原窗口、会话与原审批焦点，拒绝后未写入测试文件。专项在交互断言完成后显式退出测试实例，常规退出由安装冒烟验收。最初两次尝试在原生点击后的 Playwright 退出阶段超时，该退出路径仍待验证。Windows 本机八步与通知历史桌面场景通过，847 项 Vitest 通过、3 项按环境跳过。[PR #11](https://github.com/Murmureeee/Pilot/pull/11) · [安装版专项验收](https://github.com/Murmureeee/Pilot/actions/runs/47676723789)
+
 ### 2026-12-06
 
 <a name="scheduled-model-delivery"></a>

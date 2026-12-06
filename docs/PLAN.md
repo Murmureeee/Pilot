@@ -76,7 +76,8 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 
 ### 日用版桌面通知
 
-- [ ] **Windows 安装版原生通知跳转。** 在 Windows 安装版让任务在后台等待审批，点击系统通知并核对原窗口恢复、原会话定位和审批仍可处理。开发版遇到的原生通知启动问题见真实项目记录。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [日用版验收路径](#首个日用版验收)
+- [x] **Windows 安装版原生通知跳转。** 在 Windows Server 2025 的隔离桌面安装 v0.14.0，开启勿扰模式并从系统通知中心点击等待审批的通知。原窗口、原会话和审批焦点均恢复，拒绝审批后未写入测试文件。[安装版专项验收](./DEVELOPMENT_HISTORY.md#windows-native-notification-delivery) · [日用版验收路径](#首个日用版验收)
+- [ ] **Windows 原生通知后的正常退出。** 在普通 Windows 安装版或无 Playwright 调试连接的隔离环境复验，处理审批后从应用菜单退出。安装版专项中的正常退出曾超时。[安装版专项验收](./DEVELOPMENT_HISTORY.md#windows-native-notification-delivery)
 
 ## 待评估方向
 
@@ -90,7 +91,7 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 
 ## 首个日用版验收
 
-用以下路径复验真实项目的计划、审批、修复、验证、提交和恢复。安装版通知跳转单列为平台待验。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [中文入门](./guide/first-project.md) · [通知平台待验](#日用版桌面通知)
+用以下路径复验真实项目的计划、审批、修复、验证、提交和恢复。安装版系统通知的验收记录见桌面通知章节。[真实项目验收](./DEVELOPMENT_HISTORY.md#2026-12-04) · [中文入门](./guide/first-project.md) · [桌面通知验收](#日用版桌面通知)
 
 1. 打开一个已有用户改动的真实 Git 项目，使用真实模型修复导致测试失败的 bug。任务足够长，至少触发一次上下文压缩。
 2. 在任务中审批操作，对测试命令授权一次前缀规则。切换到另一个项目再切回来，检查原任务状态、草稿、工具步骤与工作目录。[通知复验](#日用版桌面通知)
