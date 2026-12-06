@@ -58,6 +58,8 @@ export async function verifyScheduledTasks(page, app, model, directory) {
     thinkingLevel: "medium", thinkingLevels: ["off", "medium", "high"],
   }), { baseUrl: model.baseUrl, modelId: model.modelId, explicitModelId: model.visionModelId, thinkingModel });
   await page.evaluate(() => window.pi.settingsSetNotificationsEnabled(false));
+  // Direct settings IPC does not refresh the renderer's existing model catalog.
+  await page.reload();
   await openTasks(page);
   const create = button(page, "创建任务…");
   await create.and(page.locator(":enabled")).waitFor();
@@ -74,7 +76,9 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   }, directory);
   await button(dialog, "选择目录…").press("Enter");
   await dialog.getByText(directory, { exact: true }).waitFor();
-  await dialog.getByRole("combobox", { name: "模型", exact: true }).press("Enter");
+  await dialog.getByRole("combobox", { name: "模型", exact: true })
+    .and(page.locator(":enabled"))
+    .press("Enter");
   await page.getByRole("option", { name: /^Scheduled thinking fixture/ }).click();
   await dialog.getByRole("combobox", { name: "思考强度", exact: true }).press("Enter");
   await page.getByRole("option", { name: "高", exact: true }).click();
