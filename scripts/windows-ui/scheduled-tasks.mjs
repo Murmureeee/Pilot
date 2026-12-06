@@ -5,6 +5,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+const thinkingModel = "Scheduled thinking fixture";
+const staleModel = "定时任务的模型已不可用。请编辑任务并重新选择模型。";
+
 function button(scope, name) {
   return scope.getByRole("button", { name, exact: true });
 }
@@ -45,10 +48,15 @@ async function chooseTaskAction(page, title, action) {
 }
 
 export async function verifyScheduledTasks(page, app, model, directory) {
-  await page.evaluate(({ baseUrl, modelId }) => window.pi.settingsSave({
-    providers: [{ id: "schedule", kind: "openai-compatible", name: "Schedule fixture", baseUrl, modelId }],
+  await page.evaluate(({ baseUrl, modelId, explicitModelId, thinkingModel }) => window.pi.settingsSave({
+    providers: [{ id: "schedule", kind: "openai-compatible", name: "Schedule fixture", baseUrl, modelId,
+      models: [{ id: modelId, name: "Schedule default fixture" }, {
+        id: explicitModelId, name: thinkingModel,
+        supportsThinking: true, thinkingLevels: ["off", "medium", "high"],
+      }] }],
     activeProviderId: "schedule", approvalMode: "full-access",
-  }), { baseUrl: model.baseUrl, modelId: model.modelId });
+    thinkingLevel: "medium", thinkingLevels: ["off", "medium", "high"],
+  }), { baseUrl: model.baseUrl, modelId: model.modelId, explicitModelId: model.visionModelId, thinkingModel });
   await page.evaluate(() => window.pi.settingsSetNotificationsEnabled(false));
   await openTasks(page);
   const create = button(page, "创建任务…");
@@ -66,6 +74,10 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   }, directory);
   await button(dialog, "选择目录…").press("Enter");
   await dialog.getByText(directory, { exact: true }).waitFor();
+  await dialog.getByRole("combobox", { name: "模型", exact: true }).press("Enter");
+  await page.getByRole("option", { name: /^Scheduled thinking fixture/ }).click();
+  await dialog.getByRole("combobox", { name: "思考强度", exact: true }).press("Enter");
+  await page.getByRole("option", { name: "高", exact: true }).click();
   const at = (Math.floor(Date.now() / 60_000) + (Date.now() % 60_000 > 50_000 ? 2 : 1)) * 60_000;
   await dialog.getByLabel("开始时间").fill(new Date(at).toISOString().slice(0, 16));
   await dialog.getByLabel("时区").fill("UTC");
@@ -76,10 +88,15 @@ export async function verifyScheduledTasks(page, app, model, directory) {
 
   const tasks = () => page.evaluate(() => window.pi.scheduledTasksList());
   const [{ id }] = await tasks();
+  const selection = { providerId: "schedule", modelId: model.visionModelId };
+  assert.deepEqual((await tasks())[0].model, selection);
+  assert.equal((await tasks())[0].thinkingLevel, "high");
   assert.equal((await tasks())[0].nextAt, at);
   const snapshotBefore = await page.evaluate(() => window.pi.getSnapshot());
   await button(page, "立即运行").press("Enter");
   const manual = await model.nextCompletion();
+  assert.equal(manual.input.model, model.visionModelId);
+  assert.equal(manual.input.reasoning_effort, "high");
   assert.deepEqual(manual.input.tools.map(({ function: tool }) => tool.name).sort(), ["glob", "grep", "read_file"]);
   await assert.rejects(page.evaluate((id) => window.pi.scheduledTasksRun(id), id), /正在运行/);
   manual.write({ content: "Manual scheduled chat result." });
@@ -92,6 +109,8 @@ export async function verifyScheduledTasks(page, app, model, directory) {
 
   await waitForRun(page, "schedule", "running", 80_000);
   const scheduled = await model.nextCompletion();
+  assert.equal(scheduled.input.model, manual.input.model);
+  assert.equal(scheduled.input.reasoning_effort, manual.input.reasoning_effort);
   scheduled.write({ content: "On-time scheduled chat result." });
   scheduled.finish();
   await waitForRun(page, "schedule", "success");
@@ -131,15 +150,43 @@ export function seedScheduleRecovery(profile) {
 
 export async function verifyRecoveredSchedules(page, model) {
   await openTasks(page);
+  const [restored] = await page.evaluate(() => window.pi.scheduledTasksList());
+  assert.deepEqual(restored.model, { providerId: "schedule", modelId: model.visionModelId });
+  assert.equal(restored.thinkingLevel, "high");
   await page.getByText("执行记录", { exact: true }).press("Enter");
   const history = page.locator("[data-scheduled-task] ol");
   await history.getByText("已错过", { exact: true }).waitFor();
   await history.getByText("已中断", { exact: true }).waitFor();
   await button(page, "重跑").first().press("Enter");
   const rerun = await model.nextCompletion();
+  assert.equal(rerun.input.model, model.visionModelId);
+  assert.equal(rerun.input.reasoning_effort, "high");
   rerun.write({ content: "Recovered scheduled chat result." });
   rerun.finish();
   await waitForRun(page, "retry", "success");
+  const currentSettings = await page.evaluate(({ baseUrl, modelId }) => window.pi.settingsSave({
+    providers: [{ id: "schedule", kind: "openai-compatible", name: "Schedule fixture", baseUrl, modelId,
+      models: [{ id: modelId, name: "Schedule default fixture" }] }],
+    activeProviderId: "schedule",
+  }), { baseUrl: model.baseUrl, modelId: model.modelId });
+  assert.ok(!currentSettings.providers[0].models.some(({ id }) => id === model.visionModelId));
+  await page.reload();
+  await openTasks(page);
+  await chooseTaskAction(page, "Check project again", "编辑…");
+  const edit = page.getByRole("dialog", { name: "编辑定时任务" });
+  await edit.getByText(staleModel, { exact: true }).and(edit.getByRole("alert")).waitFor();
+  const modelField = edit.getByRole("combobox", { name: "模型", exact: true });
+  assert.equal(await modelField.getAttribute("aria-invalid"), "true");
+  assert.equal(await modelField.innerText(), model.visionModelId);
+  await button(edit, "取消").press("Enter");
+  await edit.waitFor({ state: "hidden" });
+  await button(page, "立即运行").press("Enter");
+  await waitForRun(page, "manual", "failed");
+  await page.getByText("执行记录", { exact: true }).press("Enter");
+  await history.getByText(staleModel, { exact: true }).waitFor();
+  const [unavailable] = await page.evaluate(() => window.pi.scheduledTasksList());
+  assert.equal(unavailable.runs[0].error, staleModel);
+  assert.deepEqual(unavailable.model, restored.model);
   const more = await chooseTaskAction(page, "Check project again", "删除…");
   const dialog = page.getByRole("dialog", { name: "删除定时任务？" });
   await button(dialog, "取消").press("Enter");

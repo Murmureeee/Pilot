@@ -30,6 +30,7 @@ import {
 } from "@shared/scheduled-tasks";
 
 import { FREQUENCY_LABELS } from "./scheduled-task-copy";
+import { ScheduledTaskModelFields } from "./ScheduledTaskModelFields";
 
 type Props = {
   task?: ScheduledTask;
@@ -109,111 +110,119 @@ export function ScheduledTaskDialog({ task, returnFocus, onSave, onClose }: Prop
       }}
     >
       <DialogContent
+        layout="scrollable"
         finalFocus={returnFocus}
         closeLabel={t("关闭", locale)}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        className="grid-rows-[auto_minmax(0,1fr)] gap-3 transition-none sm:max-w-lg"
       >
         <DialogHeader className="pr-8">
           <DialogTitle>{t(task ? "编辑定时任务" : "创建定时任务", locale)}</DialogTitle>
           <DialogDescription>
-            {t("每次执行使用独立的只读会话和运行时的默认模型。", locale)}
+            {t("每次执行创建独立的只读会话，使用下方选择的模型和思考强度。", locale)}
           </DialogDescription>
         </DialogHeader>
         <form
-          className="grid gap-4"
+          className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
-          <label className="grid gap-1.5">
-            {t("任务名称", locale)}
-            <Input
-              value={draft.title}
-              required
-              maxLength={120}
-              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-            />
-          </label>
-          <label className="grid gap-1.5">
-            {t("任务提示词", locale)}
-            <Textarea
-              value={draft.prompt}
-              required
-              maxLength={20_000}
-              rows={3}
-              onChange={(event) => setDraft({ ...draft, prompt: event.target.value })}
-            />
-          </label>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div>{t("工作目录", locale)}</div>
-              <div className="text-xs wrap-anywhere text-muted-foreground">
-                {draft.directory || t("未选择项目", locale)}
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void pickDirectory()}
-            >
-              {t("选择目录…", locale)}
-            </Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid min-w-0 gap-1.5">
-              <div id="scheduled-task-frequency">{t("重复频率", locale)}</div>
-              <Select
-                value={draft.frequency}
-                onValueChange={(frequency) => {
-                  if (frequency) setDraft({ ...draft, frequency });
-                }}
-              >
-                <SelectTrigger aria-labelledby="scheduled-task-frequency">
-                  <SelectValue>{t(FREQUENCY_LABELS[draft.frequency], locale)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {SCHEDULE_FREQUENCIES.map((frequency) => (
-                      <SelectItem key={frequency} value={frequency}>
-                        {t(FREQUENCY_LABELS[frequency], locale)}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-            <label className="grid min-w-0 gap-1.5">
-              {t("开始时间", locale)}
+          <div className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-1">
+            <label className="grid gap-1.5">
+              {t("任务名称", locale)}
               <Input
-                type="datetime-local"
-                value={draft.start}
+                value={draft.title}
                 required
-                onChange={(event) => setDraft({ ...draft, start: event.target.value })}
+                maxLength={120}
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
               />
             </label>
-          </div>
-          <label className="grid gap-1.5">
-            {t("时区", locale)}
-            <Input
-              value={draft.timeZone}
-              required
-              maxLength={100}
-              onChange={(event) => setDraft({ ...draft, timeZone: event.target.value })}
+            <label className="grid gap-1.5">
+              {t("任务提示词", locale)}
+              <Textarea
+                value={draft.prompt}
+                required
+                maxLength={20_000}
+                rows={3}
+                onChange={(event) => setDraft({ ...draft, prompt: event.target.value })}
+              />
+            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div>{t("工作目录", locale)}</div>
+                <div className="text-xs wrap-anywhere text-muted-foreground">
+                  {draft.directory || t("未选择项目", locale)}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void pickDirectory()}
+              >
+                {t("选择目录…", locale)}
+              </Button>
+            </div>
+            <ScheduledTaskModelFields
+              draft={draft}
+              busy={busy}
+              onChange={(change) => setDraft((value) => ({ ...value, ...change }))}
             />
-          </label>
-          <p className="text-xs text-muted-foreground" aria-live="polite">
-            {next === null
-              ? t("暂无下次执行时间", locale)
-              : t("下次执行 {0}", locale, [dateFormat.format(next)])}
-          </p>
-          {error && (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid min-w-0 gap-1.5">
+                <div id="scheduled-task-frequency">{t("重复频率", locale)}</div>
+                <Select
+                  value={draft.frequency}
+                  onValueChange={(frequency) => {
+                    if (frequency) setDraft({ ...draft, frequency });
+                  }}
+                >
+                  <SelectTrigger aria-labelledby="scheduled-task-frequency">
+                    <SelectValue>{t(FREQUENCY_LABELS[draft.frequency], locale)}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {SCHEDULE_FREQUENCIES.map((frequency) => (
+                        <SelectItem key={frequency} value={frequency}>
+                          {t(FREQUENCY_LABELS[frequency], locale)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <label className="grid min-w-0 gap-1.5">
+                {t("开始时间", locale)}
+                <Input
+                  type="datetime-local"
+                  value={draft.start}
+                  required
+                  onChange={(event) => setDraft({ ...draft, start: event.target.value })}
+                />
+              </label>
+            </div>
+            <label className="grid gap-1.5">
+              {t("时区", locale)}
+              <Input
+                value={draft.timeZone}
+                required
+                maxLength={100}
+                onChange={(event) => setDraft({ ...draft, timeZone: event.target.value })}
+              />
+            </label>
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {next === null
+                ? t("暂无下次执行时间", locale)
+                : t("下次执行 {0}", locale, [dateFormat.format(next)])}
             </p>
-          )}
-          <DialogFooter>
+            {error && (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+          <DialogFooter className="flex-row flex-wrap justify-end">
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
               {t("取消", locale)}
             </Button>

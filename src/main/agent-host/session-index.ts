@@ -1,7 +1,11 @@
 // @env node
 import { z } from "zod";
 
-import { EXECUTION_APPROVAL_MODES, PLAN_PROPOSAL_MAX_LENGTH } from "../../shared/constants";
+import {
+  EXECUTION_APPROVAL_MODES,
+  PLAN_PROPOSAL_MAX_LENGTH,
+  THINKING_LEVELS,
+} from "../../shared/constants";
 import {
   SESSION_RUN_RESULTS,
   type ComposerDraft,
@@ -40,6 +44,7 @@ const sessionSettings = z.object({
     })
     .optional(),
   model: z.object({ providerId: z.string(), modelId: z.string() }).optional(),
+  scheduledThinkingLevel: z.enum(THINKING_LEVELS).optional().catch(undefined),
 }) satisfies z.ZodType<SessionSettings>;
 
 const sessionMeta = z.looseObject({

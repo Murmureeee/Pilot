@@ -1,4 +1,6 @@
 // @env all
+import type { SessionModelSelection, ThinkingLevel } from "./contract";
+
 export const SCHEDULE_FREQUENCIES = ["once", "daily", "weekly"] as const;
 export const SCHEDULE_RUN_STATUSES = [
   "running",
@@ -16,6 +18,8 @@ export interface ScheduledTaskInput {
   start: string;
   timeZone: string;
   paused: boolean;
+  model?: SessionModelSelection;
+  thinkingLevel?: ThinkingLevel;
 }
 
 export interface ScheduledTaskRun {

@@ -353,12 +353,16 @@ function startDesktop(): (entry: ProjectEntry) => void {
     file: join(userData, "scheduled-tasks.json"),
     run: (task, id) => {
       exit.checkWorkAllowed();
-      return host.runScheduledTask(id, task.title, task.directory, task.prompt);
+      return host.runScheduledTask(id, task);
     },
-    settled: (id) => ({
-      status: store.getMeta(id)?.lastRunResult,
-      error: store.checkpoint(id)?.failure?.detail,
-    }),
+    settled: (id) => {
+      const scheduledSession = store.getMeta(id);
+      if (scheduledSession)
+        return {
+          status: scheduledSession.lastRunResult,
+          error: store.checkpoint(id)?.failure?.detail,
+        };
+    },
     reportError: () => log.write("warn", "main", "scheduled-task-storage"),
   });
   scheduledTasks.start();

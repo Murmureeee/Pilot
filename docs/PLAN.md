@@ -53,7 +53,7 @@
 - [x] **Pilot 短时操作反馈。** 聊天、审查、设置和扩展入口共用 Sonner 顶部悬浮提示。按主列、覆盖式面板和对话框定位，提示出现时内容位置保持稳定。Windows 专项验收覆盖提示位置、单条反馈、错误原因和取消导出。[操作反馈规格](./spec/operation-feedback.md) · [设计规范](./DESIGN.md#57-短时操作反馈)
 - [ ] **MCP 安装表单。** 用户可按 Registry 的连接声明查看字段说明和默认值，填写并校验安装参数。验收切换连接方式、必填缺失、敏感值遮掩与诊断脱敏、取消及失败重试，复核高级 JSON 编辑和加密保存。[MCP 设置实现](../src/renderer/src/components/ai/mcp-settings.tsx) · [PI Desktop MCP 安装](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
 - [x] **任务通知历史。** 从「待处理」旁回看通知并打开原会话。已复验去重、处理状态、重启、会话归档和删除。[通知历史规格](./spec/background-tasks.md#通知历史) · [实际验收](./DEVELOPMENT_HISTORY.md#notification-history-delivery)
-- [ ] **定时任务的模型与思考强度。** 用户可为定时任务选择模型和思考档位，供手动与计划执行使用。验收旧任务跟随默认模型、提供方变更、模型删除后的说明、重启和只读执行范围。[定时任务设计](./DESIGN.md#2124-常规用量与定时任务) · [PI Desktop 定时任务](https://docs.aiuo.net/guide/automations)
+- [x] **定时任务的模型与思考强度。** 手动运行、按时触发和重跑共用已保存配置。已复验旧任务默认值、模型失效、重启与只读执行。[后台任务规格](./spec/background-tasks.md#定时任务的模型与思考档位) · [实际验收](./DEVELOPMENT_HISTORY.md#scheduled-model-delivery)
 
 ## 发行待办
 
