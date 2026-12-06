@@ -462,6 +462,10 @@ async function verifyReleaseCandidate() {
       assert.deepEqual(await evaluate(async () => (await window.pi.getSnapshot()).sessions), []);
       await sendTurn(evaluate, "Hello from the release candidate");
     }, { profile: smokeProfile, offlineProxy });
+    if (process.env.PILOT_VERIFY_INSTALLED_NOTIFICATION === "true") {
+      const { verifyInstalledNotification } = await import("./windows-ui/installed-notification.mjs");
+      await verifyInstalledNotification(join(pilotInstall, pilotExeName), candidateVersion, root, pilotProfile);
+    }
     await uninstall(pilotInstall);
     console.log(`Verified the exact Windows ${candidateVersion} installer with an offline conversation.`);
 

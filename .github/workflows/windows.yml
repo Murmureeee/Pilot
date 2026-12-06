@@ -21,6 +21,10 @@ on:
         description: Verify the Windows release candidate without staging artifacts
         type: boolean
         default: false
+      verify_installed_notification:
+        description: Verify a real Windows notification click on the installed candidate
+        type: boolean
+        default: false
       prepare_release:
         description: Verify Windows and Linux packages and prepare a GitHub release draft
         type: boolean
@@ -60,6 +64,10 @@ jobs:
       - name: Validate standalone Windows candidate verification
         if: inputs.verify_windows_candidate && (inputs.build_test_packages || inputs.verify_installation || inputs.prepare_release || inputs.include_macos_release || inputs.verify_published_update)
         run: throw 'Run Windows candidate verification separately from other manual checks.'
+
+      - name: Validate installed notification verification
+        if: inputs.verify_installed_notification && !inputs.verify_windows_candidate
+        run: throw 'Run installed notification verification with Windows candidate verification.'
 
       - &windows_checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -287,6 +295,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PILOT_CANDIDATE_VERSION: ${{ steps.release_assets.outputs.version }}
+          PILOT_VERIFY_INSTALLED_NOTIFICATION: ${{ inputs.verify_installed_notification }}
         run: |
           $version = $env:PILOT_CANDIDATE_VERSION
           if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable Windows candidate version.' }
@@ -331,6 +340,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+      - name: Save failed notification desktop capture
+        if: failure() && inputs.verify_installed_notification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-notification-center
+          path: ${{ runner.temp }}/pilot-toast-center*.png
+          retention-days: 1
 
   windows-ui:
     name: Windows desktop UI (${{ matrix.shard }})
