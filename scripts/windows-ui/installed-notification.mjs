@@ -65,6 +65,7 @@ export async function verifyInstalledNotification(executable, version, scratch) 
       const { stdout, stderr } = await execute("powershell.exe", [
         "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper,
         "-Title", "Waiting for approval", "-BodyMarker", marker, "-TimeoutSeconds", "30",
+        "-ScreenshotPath", join(process.env.RUNNER_TEMP, "pilot-toast-center.png"),
       ], { windowsHide: true, timeout: 40_000 });
       if (stdout.trim()) console.log(stdout.trim());
       if (stderr.trim()) console.error(stderr.trim());

@@ -12,6 +12,9 @@ param(
     [ValidateRange(5, 45)]
     [int] $TimeoutSeconds = 30,
 
+    [Parameter(ParameterSetName = 'Click')]
+    [string] $ScreenshotPath,
+
     [Parameter(Mandatory, ParameterSetName = 'Compile')]
     [switch] $CompileOnly
 )
@@ -143,6 +146,30 @@ function Find-ToastBody {
                 continue
             }
             $shellWindows++
+            # The notification center may expose the full card as one accessible name.
+            foreach ($node in $window.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                $name = $node.Current.Name
+                if ($node.Current.IsOffscreen -or !$name.Contains($Title) -or !$name.Contains($BodyMarker)) {
+                    continue
+                }
+                $bounds = $node.Current.BoundingRectangle
+                if ($bounds.Width -le 0 -or $bounds.Width -gt 700 -or $bounds.Height -le 0 -or $bounds.Height -gt 180) {
+                    continue
+                }
+                $point = [System.Windows.Point]::new(
+                    [Math]::Round($bounds.Left + $bounds.Width * 0.35),
+                    [Math]::Round($bounds.Top + $bounds.Height * 0.5)
+                )
+                $hit = [System.Windows.Automation.AutomationElement]::FromPoint($point)
+                while ($hit -and !$hit.Equals($window)) {
+                    if ($hit.Equals($node)) {
+                        if (!$points.Contains($point)) { $points.Add($point) }
+                        break
+                    }
+                    if ($hit.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) { break }
+                    $hit = $walker.GetParent($hit)
+                }
+            }
             foreach ($titleNode in $window.FindAll($descendants, $titleCondition)) {
                 if ($titleNode.Current.IsOffscreen) {
                     continue
@@ -243,5 +270,18 @@ try {
     Write-Output "Pilot Start entries $registered. Toast setting $notifierSetting. Native history matches $fixtureToasts of $($pilotToasts.Count)."
 } catch {
     Write-Output "Windows native toast history query failed with $($_.Exception.GetType().Name)."
+}
+if ($ScreenshotPath) {
+    Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+        $bitmap.Save($ScreenshotPath, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    }
 }
 throw "Could not find a clickable Pilot toast body with the requested title and marker. Windows push service states $pushStates."

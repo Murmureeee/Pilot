@@ -341,6 +341,14 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+      - name: Save failed notification desktop capture
+        if: failure() && inputs.verify_installed_notification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-notification-center
+          path: ${{ runner.temp }}/pilot-toast-center.png
+          retention-days: 1
+
   windows-ui:
     name: Windows desktop UI (${{ matrix.shard }})
     if: github.event_name != 'workflow_dispatch' || inputs.prepare_release || inputs.verify_published_update
