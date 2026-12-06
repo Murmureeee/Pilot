@@ -62,6 +62,8 @@ import { getLogLevel, loadSettings, saveSettings } from "./settings";
 import type { Settings } from "./settings/types";
 import { createSleepBlocker } from "./sleep-blocker";
 import { TaskNotifications } from "./task-notifications";
+import { WINDOWS_TOAST_ACTIVATOR_ID } from "./task-notifications/constants";
+import { registerInstalledToastShortcut } from "./task-notifications/windows-toast";
 import { TerminalManager } from "./terminal";
 import type { ProjectEntry } from "./types";
 import { DesktopUpdater } from "./updater";
@@ -73,8 +75,10 @@ import { loadWindowState, rememberWindow } from "./window-state";
 
 const isDev = !app.isPackaged;
 
-if (process.platform === "win32")
+if (process.platform === "win32") {
   app.setAppUserModelId(app.isPackaged ? WINDOWS_APP_ID : process.execPath);
+  if (app.isPackaged) app.setToastActivatorCLSID(WINDOWS_TOAST_ACTIVATOR_ID);
+}
 
 // Phase 0 无窗冒烟：electron . --smoke → 跑通 pi Agent 即退出
 async function runSmoke(): Promise<void> {
@@ -488,6 +492,7 @@ if (firstEntryFlag === "--smoke") {
       open(projectEntryFromInstance(data)),
     );
     app.once("ready", () => {
+      if (process.platform === "win32" && app.isPackaged) registerInstalledToastShortcut();
       open = startDesktop();
       for (const entry of pending.splice(0)) open(entry);
     });

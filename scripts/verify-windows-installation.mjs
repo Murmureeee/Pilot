@@ -464,7 +464,7 @@ async function verifyReleaseCandidate() {
     }, { profile: smokeProfile, offlineProxy });
     if (process.env.PILOT_VERIFY_INSTALLED_NOTIFICATION === "true") {
       const { verifyInstalledNotification } = await import("./windows-ui/installed-notification.mjs");
-      await verifyInstalledNotification(join(pilotInstall, pilotExeName), candidateVersion, root);
+      await verifyInstalledNotification(join(pilotInstall, pilotExeName), candidateVersion, root, pilotProfile);
     }
     await uninstall(pilotInstall);
     console.log(`Verified the exact Windows ${candidateVersion} installer with an offline conversation.`);
