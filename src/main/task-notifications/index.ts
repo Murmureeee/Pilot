@@ -17,6 +17,7 @@ import type {
   PendingApproval,
   TaskNotificationOptions,
 } from "./types";
+import { windowsToastOptions } from "./windows-toast";
 
 function approvalAction(
   event: Extract<UiAgentEvent, { type: "permission_request" | "project_trust_request" }>,
@@ -178,10 +179,13 @@ export class TaskNotifications {
       const locale = this.options.getLocale();
       const title = TASK_NOTICE_TITLES[locale][kind];
       const sessionTitle = notificationTitle(session);
+      const body = action ? `${sessionTitle}\n${action.summary}` : sessionTitle;
+      const actions = action ? APPROVAL_ACTIONS[locale] : undefined;
       const notification = new Notification({
         title,
-        body: action ? `${sessionTitle}\n${action.summary}` : sessionTitle,
-        ...(action && { actions: APPROVAL_ACTIONS[locale] }),
+        body,
+        actions,
+        ...(process.platform === "win32" && windowsToastOptions(title, body, actions)),
       });
       const notice: ActiveNotice = { kind, notification, action };
       this.notices.set(id, notice);

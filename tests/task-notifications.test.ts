@@ -4,6 +4,7 @@ import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { load } from "cheerio";
 import type { BrowserWindow, NotificationConstructorOptions } from "electron";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
@@ -121,6 +122,13 @@ function historyFile(): string {
 
 function sessionsChanged(sessions: SessionMeta[]): UiAgentEvent {
   return { type: "sessions", sessions, recentProjects: [] };
+}
+
+function emulatePlatform(platform: NodeJS.Platform): void {
+  vi.stubGlobal("process", Object.create(process, { platform: { value: platform } }));
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
 }
 
 it("records approvals and terminal outcomes once, even when desktop alerts are disabled", () => {
@@ -308,7 +316,7 @@ it("alerts once for a pending approval when the user leaves its chat", () => {
   controller.handleEvent({ ...request("two"), position: { index: 2, total: 2 } });
   expect(native.items).toHaveLength(1);
   const notice = native.items[0];
-  expect(notice.options).toEqual({ title: "等待审批", body: "Working chat" });
+  expect(notice.options).toMatchObject({ title: "等待审批", body: "Working chat" });
   controller.handleEvent(respond("one"));
   expect(notice.close).not.toHaveBeenCalled();
   expect(window.flashFrame.mock.calls).toEqual(isWindows ? [[true]] : []);
@@ -398,6 +406,72 @@ it("opens the request in the app without answering when the desktop notice body 
   expect(respondPermission).not.toHaveBeenCalled();
 });
 
+it("routes Windows toast body and approval buttons through the same per-notice tag", () => {
+  emulatePlatform("win32");
+  const { controller, view, session } = fixture("en");
+  session.title = 'Inspect <files> & "changes"';
+  view.visible = null;
+  controller.handleEvent({ ...request("one"), label: "Write <fixture> & 'notes'" });
+  const [{ options }] = native.items;
+  expect(options.id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+  expect(options.toastXml).toBeTruthy();
+  const xml = load(options.toastXml!, { xmlMode: true }, false);
+  expect(xml("toast").attr("launch")).toBe(`type=click&tag=${options.id}`);
+  expect(
+    xml("visual text")
+      .map((_index, node) => xml(node).text())
+      .get(),
+  ).toEqual(["Waiting for approval", `${session.title}\nWrite <fixture> & 'notes'`]);
+  expect(xml("files, fixture")).toHaveLength(0);
+  expect(
+    xml("actions action")
+      .map((_index, node) => ({
+        label: xml(node).attr("content"),
+        arguments: xml(node).attr("arguments"),
+        activationType: xml(node).attr("activationType"),
+      }))
+      .get(),
+  ).toEqual([
+    {
+      label: "Allow once",
+      arguments: `type=action&action=0&tag=${options.id}`,
+      activationType: "foreground",
+    },
+    {
+      label: "Deny",
+      arguments: `type=action&action=1&tag=${options.id}`,
+      activationType: "foreground",
+    },
+  ]);
+
+  controller.handleEvent(request("two"));
+  const replacement = native.items[1].options;
+  expect(replacement.id).not.toBe(options.id);
+  const next = load(replacement.toastXml!, { xmlMode: true }, false);
+  expect(next("toast").attr("launch")).toBe(`type=click&tag=${replacement.id}`);
+  expect(next("actions action")).toHaveLength(0);
+});
+
+it.each(["darwin", "linux"] as const)(
+  "leaves native toast construction unchanged on %s",
+  (platform) => {
+    emulatePlatform(platform);
+    const { controller, view } = fixture("en");
+    view.visible = null;
+    controller.handleEvent(request("one"));
+    const [{ options }] = native.items;
+    expect(options.toastXml).toBeUndefined();
+    expect(options).toMatchObject({
+      title: "Waiting for approval",
+      body: "Working chat\nWrite file",
+      actions: [
+        { type: "button", text: "Allow once" },
+        { type: "button", text: "Deny" },
+      ],
+    });
+  },
+);
+
 it.each([
   { ...request("danger"), danger: true },
   { ...request("batch"), position: { index: 1, total: 2 } },
@@ -468,7 +542,7 @@ it("announces pending plans and dismisses their notice after the plan is discard
     proposal: { id: run.runId, workingDirectory: null, markdown: "Inspect the project." },
   };
   controller.handleEvent(idle("success"));
-  expect(native.items[0].options).toEqual({
+  expect(native.items[0].options).toMatchObject({
     title: "Plan awaiting confirmation",
     body: session.title,
   });
