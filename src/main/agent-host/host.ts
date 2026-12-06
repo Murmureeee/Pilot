@@ -64,6 +64,7 @@ import type {
   VerificationTask,
 } from "@shared/contract";
 import type { ProjectTrustDecision } from "@shared/project-config";
+import type { ProjectRelocationPreview, ProjectRelocationResult } from "@shared/project-relocation";
 import type { UsageReport } from "@shared/usage";
 
 import { compactFocus } from "../../shared/compact-command";
@@ -79,6 +80,7 @@ import { applyMessageEvent } from "../../shared/message-events";
 import { effectiveModelCapabilities } from "../../shared/model-capabilities";
 import { hasSavedModel, resolveSessionModel, selectedCatalogModel } from "../../shared/providers";
 import { loadProjectConfig, projectTrustState } from "../project-config";
+import { ProjectRelocation } from "../project-relocation";
 import { toPublicSettings } from "../settings";
 import { decryptSecret } from "../settings/secrets";
 import type { ProviderConfig, Settings } from "../settings/types";
@@ -162,6 +164,7 @@ import { planCriteriaSchema } from "./plan-criteria";
 import { ProjectInstructionScopes, loadProjectInstructions } from "./project-instructions";
 import { failedRunOf, interruptedRunOf } from "./recovery";
 import { AgentRun, finishedGitView } from "./run";
+import { rebaseRelocationDraft, sameProjectPath } from "./session-relocation";
 import { messageParts, toUiMessages } from "./session-store";
 import { firstCompletedReply, requestSessionTitle } from "./session-title";
 import { scanSkills, skillCatalog } from "./skills";
@@ -219,6 +222,7 @@ export class AgentHost {
   private readonly deletingSessions = new Set<string>();
   private sessionId: string | null = null;
   private newChatDraft: NewChatDraft;
+  private readonly projectRelocation: ProjectRelocation;
 
   usageReport(): Promise<UsageReport> {
     return readUsageReport(this.deps.store);
@@ -226,6 +230,16 @@ export class AgentHost {
 
   constructor(private readonly deps: HostDeps) {
     this.newChatDraft = deps.store.newChatDraft() ?? this.emptyDraft();
+    this.projectRelocation = new ProjectRelocation(
+      deps.store,
+      (directories) =>
+        this.applyingGitRollback ||
+        this.applyingGitSelection ||
+        directories.some(
+          (directory) =>
+            this.workspaceRuns(directory).length || deps.hasWorkspaceProcesses?.(directory),
+        ),
+    );
   }
 
   private emptyDraft(workingDirectory?: string, standalone?: true): NewChatDraft {
@@ -355,8 +369,60 @@ export class AgentHost {
     const active = this.currentRun?.run.state;
     if (active) return active.workingDirectory ?? undefined;
     const interrupted = this.sessionId && this.deps.store.checkpoint(this.sessionId);
-    if (interrupted) return interrupted.workingDirectory ?? undefined;
+    if (interrupted && !this.isRelocatedHistory(this.composerId, interrupted.workingDirectory))
+      return interrupted.workingDirectory ?? undefined;
     return this.chatWorkingDirectory ?? this.deps.getSettings().workingDirectory;
+  }
+
+  private isRelocatedHistory(id: string, directory: string | null): boolean {
+    const session = this.deps.store.getMeta(id);
+    return Boolean(
+      directory &&
+      !sameProjectPath(session?.workingDirectory, directory) &&
+      session?.relocatedFrom?.some((source) => sameProjectPath(source, directory)),
+    );
+  }
+
+  checkRelocatedHistory(id: string, directory: string | null): void {
+    if (this.isRelocatedHistory(id, directory))
+      throw new Error("此任务记录属于项目的原目录。可分叉此聊天，在新目录发起任务。");
+  }
+
+  canRelocateProject(source: string): boolean {
+    return this.projectRelocation.canRelocate(source);
+  }
+
+  previewProjectRelocation(source: string, destination: string): Promise<ProjectRelocationPreview> {
+    return this.projectRelocation.preview(source, destination);
+  }
+
+  cancelProjectRelocation(previewId: string): void {
+    this.projectRelocation.cancel(previewId);
+  }
+
+  async applyProjectRelocation(previewId: string): Promise<ProjectRelocationResult> {
+    const selectedDirectory = this.chatWorkingDirectory;
+    const result = await this.projectRelocation.confirm(previewId);
+    const { source, destination } = result;
+    const draftMoved =
+      !this.sessionId && sameProjectPath(this.newChatDraft.workingDirectory, source);
+    if (draftMoved) {
+      const moved = this.deps.store.newChatDraft(destination);
+      this.newChatDraft =
+        moved?.id === this.newChatDraft.id
+          ? moved
+          : {
+              ...this.newChatDraft,
+              workingDirectory: destination,
+              draft: rebaseRelocationDraft(this.newChatDraft.draft, source, destination),
+            };
+    }
+    const selectedMoved =
+      sameProjectPath(selectedDirectory, source) &&
+      sameProjectPath(this.chatWorkingDirectory, destination);
+    if (selectedMoved) this.cachedAgent = undefined;
+    this.publishSnapshot(selectedMoved || draftMoved ? "relocated" : undefined);
+    return result;
   }
 
   hasActiveRun(): boolean {
@@ -1111,6 +1177,7 @@ export class AgentHost {
     if (checkpoint?.runId !== ref.runId) {
       throw new Error("该任务已更新，请重新打开会话。");
     }
+    this.checkRelocatedHistory(ref.sessionId, checkpoint.workingDirectory);
     if (compact && checkpoint.failure?.kind !== "context-limit")
       throw new Error("该任务没有上下文超限错误。");
     const directory = checkpoint.workingDirectory ?? undefined;
@@ -1237,6 +1304,8 @@ export class AgentHost {
     > = {},
   ): Promise<void> {
     const { sessionId, agent, provider, environment, tools, instructions, view } = sessionAgent;
+    const checkpoint = this.deps.store.checkpoint(sessionId);
+    if (checkpoint) this.checkRelocatedHistory(sessionId, checkpoint.workingDirectory);
     if (this.deps.store.messageHistory(sessionId).rollback)
       throw new Error("此聊天有未完成的撤销。请重新打开「回到此处」。");
     const sessionRules = this.sessionRules.get(sessionId) ?? [];

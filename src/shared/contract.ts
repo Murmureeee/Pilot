@@ -69,6 +69,10 @@ export const IPC = {
   sessionSelectProject: "session:select-project",
   sessionOpenDroppedProject: "session:open-dropped-project",
   sessionUseRecentProject: "session:use-recent-project",
+  sessionCanRelocateProject: "session:can-relocate-project",
+  sessionPreviewProjectRelocation: "session:preview-project-relocation",
+  sessionApplyProjectRelocation: "session:apply-project-relocation",
+  sessionCancelProjectRelocation: "session:cancel-project-relocation",
   sessionOpenProjectFolder: "session:open-project-folder",
   sessionRemoveRecentProject: "session:remove-recent-project",
   sessionGitHead: "session:git-head",
@@ -677,7 +681,7 @@ export type AgentRunEvent =
   | { type: "question_resolved"; requestId: string }
   | { type: "error"; message: string };
 
-export type SessionNavigation = "record" | "reset" | "reveal";
+export type SessionNavigation = "record" | "reset" | "reveal" | "relocated";
 
 export type UiAgentEvent =
   | { type: "snapshot"; snapshot: Snapshot; navigation?: SessionNavigation }
@@ -789,6 +793,7 @@ export type NewSessionTarget = { directory: string } | { standalone: true };
 
 export interface SessionMeta extends SessionSettings {
   importedFrom?: SessionImportOrigin;
+  relocatedFrom?: string[];
   worktree?: ManagedWorktree;
   scheduled?: true;
   standalone?: true;

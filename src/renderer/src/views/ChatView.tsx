@@ -498,7 +498,7 @@ export function ChatView({
         <Activity mode={dockBlocked ? "hidden" : "visible"}>
           {composerId && !composerUnavailable && (
             <Composer
-              key={composerId}
+              key={JSON.stringify([composerId, workingDirectory])}
               composerId={composerId}
               workingDirectory={workingDirectory}
               projectDirectory={projectDirectory}

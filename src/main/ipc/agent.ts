@@ -28,7 +28,7 @@ import {
 import { searchWorkspace } from "../workspace/search";
 import { getCommandShell } from "../workspace/shell";
 import { firstWslDistribution } from "../workspace/wsl";
-import { handle } from "./transport";
+import { getRendererLocale, handle } from "./transport";
 import type { IpcContext } from "./types";
 
 export function registerAgentRoutes({
@@ -45,6 +45,8 @@ export function registerAgentRoutes({
 >): void {
   const memory = new MemoryChanges({ getSettings, saveSettings });
   const sessionSearches = new WeakMap<WebContents, AbortController>();
+  const relocationPreviews = new WeakMap<WebContents, string>();
+  const watchedRelocation = new WeakSet<WebContents>();
   handle(IPC.runAgentSmoke, () => runAgentSmoke());
   handle(IPC.agentGetSnapshot, (event) =>
     host.publishSnapshot(background.rendererReady(event.sender) ? "reveal" : undefined),
@@ -140,6 +142,51 @@ export function registerAgentRoutes({
   handle(IPC.sessionUseRecentProject, (_event, directory, sessionId) =>
     host.useRecentProject(directory, sessionId),
   );
+  handle(IPC.sessionCanRelocateProject, (_event, source) => host.canRelocateProject(source));
+  handle(IPC.sessionPreviewProjectRelocation, async ({ sender }, source) => {
+    exit.checkWorkAllowed();
+    if (!host.canRelocateProject(source)) throw new Error("只能重新定位失效的项目目录。");
+    const parent = BrowserWindow.fromWebContents(sender);
+    const options = {
+      title: NATIVE_DIALOG_TITLES[getRendererLocale(sender)].relocateProject,
+      properties: ["openDirectory" as const],
+    };
+    const result = parent
+      ? await dialog.showOpenDialog(parent, options)
+      : await dialog.showOpenDialog(options);
+    const destination = result.filePaths[0];
+    if (result.canceled || !destination || sender.isDestroyed()) return null;
+    exit.checkWorkAllowed();
+    const preview = await host.previewProjectRelocation(source, destination);
+    if (sender.isDestroyed()) {
+      host.cancelProjectRelocation(preview.id);
+      return null;
+    }
+    const previous = relocationPreviews.get(sender);
+    if (previous) host.cancelProjectRelocation(previous);
+    relocationPreviews.set(sender, preview.id);
+    if (!watchedRelocation.has(sender)) {
+      watchedRelocation.add(sender);
+      sender.once("destroyed", () => {
+        const active = relocationPreviews.get(sender);
+        if (active) host.cancelProjectRelocation(active);
+      });
+    }
+    return preview;
+  });
+  handle(IPC.sessionApplyProjectRelocation, async ({ sender }, previewId) => {
+    exit.checkWorkAllowed();
+    if (relocationPreviews.get(sender) !== previewId)
+      throw new Error("项目重定位预览已失效。请重新选择目录。");
+    const result = await host.applyProjectRelocation(previewId);
+    relocationPreviews.delete(sender);
+    return result;
+  });
+  handle(IPC.sessionCancelProjectRelocation, ({ sender }, previewId) => {
+    if (relocationPreviews.get(sender) !== previewId) return;
+    relocationPreviews.delete(sender);
+    host.cancelProjectRelocation(previewId);
+  });
   handle(IPC.sessionOpenDroppedProject, (_event, directory) => {
     exit.checkWorkAllowed();
     host.openProject(directory, "reveal");
@@ -464,6 +511,7 @@ export function registerAgentRoutes({
     const previous = await verification.result(verificationRef(composerId, runId));
     exit.checkWorkAllowed();
     host.checkComposerId(composerId);
+    host.checkRelocatedHistory(composerId, previous.workingDirectory);
     host.checkWorkspaceAvailable(previous.workingDirectory);
     return verification.rerun(previous);
   });

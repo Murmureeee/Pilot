@@ -62,6 +62,7 @@ const sessionMeta = z.looseObject({
   unread: z.boolean().optional(),
   personaOverride: optionalText,
   importedFrom: sessionImportOriginSchema.optional().catch(undefined),
+  relocatedFrom: z.array(z.string().min(1)).optional().catch(undefined),
 }) satisfies z.ZodType<SessionMeta>;
 
 const newChatDraft = z.object({
@@ -85,6 +86,7 @@ const indexFields = z.looseObject({
   sessions: z.unknown().optional(),
   recentProjects: z.unknown().optional(),
   worktrees: z.unknown().optional(),
+  lastProjectRelocation: z.uuid().optional().catch(undefined),
 });
 
 const worktreeRecord = z.object({

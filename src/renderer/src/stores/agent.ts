@@ -227,18 +227,21 @@ export function selectWorkingDirectory(
 ): string | null {
   const run = selectCurrentRun(state);
   if (run) return run.workingDirectory;
-  if (state.interruptedRun?.sessionId === state.sessionId)
-    return state.interruptedRun.workingDirectory;
-  if (state.failedRun?.sessionId === state.sessionId) return state.failedRun.workingDirectory;
-  const directory = state.sessionId
-    ? selectActiveSession(state)?.workingDirectory
-    : state.draftWorkingDirectory;
+  const session = selectActiveSession(state);
+  const savedRun = state.interruptedRun ?? state.failedRun;
+  if (
+    savedRun?.sessionId === state.sessionId &&
+    !(savedRun.workingDirectory && session?.relocatedFrom?.includes(savedRun.workingDirectory))
+  )
+    return savedRun.workingDirectory;
+  const directory = state.sessionId ? session?.workingDirectory : state.draftWorkingDirectory;
   return directory ?? state.settings?.workingDirectory ?? null;
 }
 
 function sessionSnapshot(
   snapshot: Snapshot,
   current: Pick<AgentStore, "composerId" | "composerDraft" | "draftImages">,
+  keepDraft = true,
 ): AgentUiState &
   Pick<
     AgentStore,
@@ -256,9 +259,13 @@ function sessionSnapshot(
     sessionId: snapshot.sessionId,
     composerId: snapshot.composerId,
     composerDraft:
-      snapshot.composerId === current.composerId ? current.composerDraft : snapshot.composerDraft,
+      keepDraft && snapshot.composerId === current.composerId
+        ? current.composerDraft
+        : snapshot.composerDraft,
     draftImages:
-      snapshot.composerId === current.composerId ? current.draftImages : snapshot.draftImages,
+      keepDraft && snapshot.composerId === current.composerId
+        ? current.draftImages
+        : snapshot.draftImages,
     draftSettings: snapshot.draftSettings,
     draftWorkingDirectory: snapshot.draftWorkingDirectory,
     draftStandalone: snapshot.draftStandalone,
@@ -369,7 +376,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             nav = pushNav(nav, snapshot.sessionId);
           }
           return {
-            ...sessionSnapshot(snapshot, state),
+            ...sessionSnapshot(snapshot, state, navigation !== "relocated"),
             questionDrafts: retainQuestionDrafts(state.questionDrafts, snapshot.activeRuns),
             chatFind: state.chatFind?.sessionId === snapshot.sessionId ? state.chatFind : null,
             nav,

@@ -33,7 +33,7 @@
 
 - [x] **用户手册。** 中文手册已补齐审批与审查、技能与 MCP 的专题指南，主流程已在简体中文桌面验收。[Pilot 中文手册](./guide/README.md) · [交付记录](./DEVELOPMENT_HISTORY.md#2026-12-05)
 - [x] **旧会话导入。** 可从「存储与诊断」导入 Codex 和 Claude Code 的本地文本会话。已复验双来源、项目归属、来源变化、部分失败和重启去重。[导入规格](./spec/session-migration.md#导入旧会话) · [实际验收](./DEVELOPMENT_HISTORY.md#session-import-delivery)
-- [ ] **项目重定位。** 项目目录移动后，用户可预览影响并将受影响的聊天和草稿恢复到无归属冲突的目录。[重定位规格](./spec/session-migration.md#项目重定位)
+- [x] **项目重定位。** 可为失效项目预览并更新会话、草稿和已核对工作树。已复验目标冲突、信任重验、原目录历史和写入回滚。[重定位规格](./spec/session-migration.md#项目重定位) · [实际验收](./DEVELOPMENT_HISTORY.md#project-relocation-delivery)
 
 ### 11. 会话与工作台改进
 **P1，剩余交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)

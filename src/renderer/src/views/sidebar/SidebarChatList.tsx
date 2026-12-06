@@ -44,8 +44,10 @@ import { selectProjectGroup, selectWorkingDirectory, useAgentStore } from "@rend
 import { usePinnedFiles } from "@renderer/stores/pinned-files";
 import { openWorkspaceReference } from "@renderer/stores/review";
 import type { SessionMeta } from "@shared/contract";
+import type { ProjectRelocationPreview, ProjectRelocationResult } from "@shared/project-relocation";
 
 import { SIDEBAR_ITEM_ICON_CLASS, SIDEBAR_ITEM_ICON_STROKE } from "./constants";
+import { ProjectRelocationDialog } from "./ProjectRelocationDialog";
 import { ProjectRow } from "./ProjectRow";
 import { SessionRow } from "./SessionRow";
 import { SidebarRecentOptions, SidebarSortMenu } from "./SidebarOptions";
@@ -78,6 +80,10 @@ export function SidebarChatList(): JSX.Element {
   const [renameTarget, setRenameTarget] = useState<SessionMeta | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SessionMeta | null>(null);
   const [personaTarget, setPersonaTarget] = useState<SessionMeta | null>(null);
+  const [relocation, setRelocation] = useState<{
+    preview: ProjectRelocationPreview;
+    opener: HTMLButtonElement | null;
+  } | null>(null);
   const [collapsed, setCollapsed] = useState(loadCollapsedProjects);
   const [preferences, setPreferences] = useState(loadSidebarPreferences);
   const [focusRequest, setFocusRequest] = useState<{
@@ -89,6 +95,7 @@ export function SidebarChatList(): JSX.Element {
   const nav = useRef<HTMLElement>(null);
   const openProject = useRef<HTMLButtonElement>(null);
   const recentOptionsTrigger = useRef<HTMLButtonElement>(null);
+  const openingRelocation = useRef(false);
 
   const { pinned, projects, recent } = useMemo(
     () => buildSidebarLists(sessions, recentProjects, preferences),
@@ -252,13 +259,81 @@ export function SidebarChatList(): JSX.Element {
     setFocusRequest({ attribute: "data-project-directory", value: directory });
   };
 
-  const focusProjectOrOpenProject = (directory: string | null | undefined): void => {
+  const findProjectFocus = (directory: string | null | undefined): HTMLElement | null => {
+    if (!nav.current || nav.current.closest("[inert]"))
+      return document.getElementById("sidebar-toggle");
     const row = directory
       ? nav.current?.querySelector<HTMLButtonElement>(
           '[data-project-directory="' + CSS.escape(directory) + '"]',
         )
       : null;
-    (row ?? openProject.current)?.focus({ preventScroll: true });
+    return row ?? openProject.current;
+  };
+
+  const focusProjectOrOpenProject = (directory: string | null | undefined): void => {
+    findProjectFocus(directory)?.focus({ preventScroll: true });
+  };
+
+  const startRelocation = async (
+    directory: string,
+    opener: HTMLButtonElement | null,
+  ): Promise<void> => {
+    if (relocation || openingRelocation.current) return;
+    openingRelocation.current = true;
+    try {
+      const preview = await window.pi.previewProjectRelocation(directory);
+      if (preview && nav.current) setRelocation({ preview, opener });
+      else {
+        if (preview) await window.pi.cancelProjectRelocation(preview.id);
+        (opener?.isConnected ? opener : findProjectFocus(directory))?.focus({
+          preventScroll: true,
+        });
+      }
+    } catch (cause) {
+      showFeedbackError("无法预览项目重定位。", cause);
+      (opener?.isConnected ? opener : findProjectFocus(directory))?.focus({
+        preventScroll: true,
+      });
+    } finally {
+      openingRelocation.current = false;
+    }
+  };
+
+  const finishRelocation = ({ source, destination }: ProjectRelocationResult): void => {
+    const replaceDirectory = (values: string[]): string[] => [
+      ...new Set(values.map((value) => (value === source ? destination : value))),
+    ];
+    setCollapsed(replaceDirectory);
+    setPreferences((current) => {
+      const projectNames = { ...current.projectNames };
+      if (projectNames[source] && !projectNames[destination]) {
+        projectNames[destination] = projectNames[source];
+      }
+      delete projectNames[source];
+      const orders = { ...current.orders };
+      if (orders.projects) orders.projects = replaceDirectory(orders.projects);
+      if (orders.pinned) {
+        orders.pinned = [
+          ...new Set(
+            orders.pinned.map((id) => (id === "project:" + source ? "project:" + destination : id)),
+          ),
+        ];
+      }
+      if (orders["project:" + source]) {
+        orders["project:" + destination] = orders["project:" + source];
+        delete orders["project:" + source];
+      }
+      return {
+        ...current,
+        pinnedProjects: replaceDirectory(current.pinnedProjects),
+        removedProjects: current.removedProjects.filter(
+          (item) => item !== source && item !== destination,
+        ),
+        projectNames,
+        orders,
+      };
+    });
+    showFeedback("已重新定位项目。");
   };
 
   const archiveSession = async (session: SessionMeta): Promise<void> => {
@@ -329,6 +404,7 @@ export function SidebarChatList(): JSX.Element {
         onNewChat={() => void useAgentStore.getState().newSession({ directory })}
         onResume={() => void useAgentStore.getState().selectProject({ directory })}
         onPin={() => pinProject(directory, isPinned)}
+        onRelocate={(opener) => void startRelocation(directory, opener)}
         onRename={(name) => {
           setPreferences((current) => {
             const projectNames = { ...current.projectNames };
@@ -571,6 +647,16 @@ export function SidebarChatList(): JSX.Element {
           </output>
         )}
       </nav>
+      {relocation && (
+        <ProjectRelocationDialog
+          key={relocation.preview.id}
+          initial={relocation.preview}
+          opener={relocation.opener}
+          onClose={() => setRelocation(null)}
+          onRelocated={finishRelocation}
+          findProjectFocus={findProjectFocus}
+        />
+      )}
       <SessionRenameDialog target={renameTarget} onClose={() => setRenameTarget(null)} />
       <SessionDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} />
       <SessionPersonaDialog target={personaTarget} onClose={() => setPersonaTarget(null)} />

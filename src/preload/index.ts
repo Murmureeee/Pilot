@@ -84,6 +84,11 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionImportApply, id, project, selected),
   cancelSessionImport: (id) => ipcRenderer.invoke(IPC.sessionImportCancel, id),
   pickSessionImportProject: () => ipcRenderer.invoke(IPC.sessionImportPickProject),
+  canRelocateProject: (directory) => ipcRenderer.invoke(IPC.sessionCanRelocateProject, directory),
+  previewProjectRelocation: (directory) =>
+    ipcRenderer.invoke(IPC.sessionPreviewProjectRelocation, directory),
+  applyProjectRelocation: (id) => ipcRenderer.invoke(IPC.sessionApplyProjectRelocation, id),
+  cancelProjectRelocation: (id) => ipcRenderer.invoke(IPC.sessionCancelProjectRelocation, id),
   sessionSaveDraft: (composerId, draft) =>
     ipcRenderer.invoke(IPC.sessionSaveDraft, composerId, draft),
   sessionSaveDraftImages: (composerId, images) =>
