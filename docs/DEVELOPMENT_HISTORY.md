@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="scheduled-model-delivery"></a>
+
+- **0.14.0 定时任务模型与思考档位。** 定时任务可跟随默认值或保存显式选择，手动、到期及重跑共用配置。Windows 本机八步与 `--scheduled-models` 两个桌面场景通过。回环模型的收包记录确认手动和按时运行使用同一模型与高思考档位，重启重跑沿用配置。移除模型后，编辑面板保留原选择并显示失效提示，运行历史保存失败原因。主进程测试覆盖旧任务、跨供应商、恢复和只读工具。Vitest 两 worker 共 844 项通过、3 项按环境跳过。[后台任务规格](./spec/background-tasks.md#定时任务的模型与思考档位) · [桌面场景](../scripts/windows-ui/scheduled-tasks.mjs)
+
 <a name="notification-history-delivery"></a>
 
 - **0.14.0 通知历史。** 命令面板在「待处理」旁提供按时间查看的历史，支持原会话跳转、重启恢复和归档、删除状态。Windows 本机八步及 `--notification-history` 两个桌面场景通过。系统提示关闭时能用键盘打开并聚焦原审批，重启后保留已处理和完成记录。Vitest 两 worker 共 841 项通过、3 项按环境跳过。安装版的 Windows 系统通知点击单列平台待验。[后台任务规格](./spec/background-tasks.md#通知历史) · [平台待验](./PLAN.md#日用版桌面通知)

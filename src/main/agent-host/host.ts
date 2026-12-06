@@ -60,6 +60,7 @@ import type {
   SessionSettingsInput,
   SkillMeta,
   Snapshot,
+  ThinkingLevel,
   ToolRule,
   VerificationTask,
 } from "@shared/contract";
@@ -79,8 +80,14 @@ import {
 import { applyMessageEvent } from "../../shared/message-events";
 import { effectiveModelCapabilities } from "../../shared/model-capabilities";
 import { hasSavedModel, resolveSessionModel, selectedCatalogModel } from "../../shared/providers";
+import { effectiveModelThinkingLevels } from "../../shared/thinking";
 import { loadProjectConfig, projectTrustState } from "../project-config";
 import { ProjectRelocation } from "../project-relocation";
+import {
+  SCHEDULED_MODEL_UNAVAILABLE,
+  SCHEDULED_THINKING_UNAVAILABLE,
+} from "../scheduled-tasks/constants";
+import type { ScheduledTaskExecution } from "../scheduled-tasks/types";
 import { toPublicSettings } from "../settings";
 import { decryptSecret } from "../settings/secrets";
 import type { ProviderConfig, Settings } from "../settings/types";
@@ -157,7 +164,7 @@ import {
   prepareMessageRollback,
   recoverMessageRollbackFiles,
 } from "./message-rollback";
-import { selectModelThinkingLevel } from "./model-capabilities";
+import { capabilitiesFromModel, selectModelThinkingLevel } from "./model-capabilities";
 import { resolveModel } from "./models";
 import { planAcceptanceDiff, planAcceptanceEvidence } from "./plan-acceptance";
 import { planCriteriaSchema } from "./plan-criteria";
@@ -202,6 +209,22 @@ function createSessionView(): AgentSessionView {
     contextTokens: 0,
     contextWindow: null,
   };
+}
+
+function thinkingForRun(
+  model: Agent["state"]["model"],
+  settings: Settings,
+  scheduled?: ThinkingLevel,
+): ThinkingLevel {
+  if (scheduled === undefined)
+    return selectModelThinkingLevel(model, settings.thinkingLevels, settings.thinkingLevel);
+  const capabilities = capabilitiesFromModel(model);
+  if (
+    effectiveModelThinkingLevels(capabilities).includes(scheduled) ||
+    (!capabilities.supportsThinking && scheduled === "off")
+  )
+    return scheduled;
+  throw new Error(SCHEDULED_THINKING_UNAVAILABLE);
 }
 
 export class AgentHost {
@@ -551,6 +574,7 @@ export class AgentHost {
     workingDirectory: string | undefined,
     skills?: readonly SkillMeta[],
     sessionId = this.composerId,
+    scheduled?: ScheduledTaskExecution,
   ): SessionAgent {
     this.checkWorkspaceAvailable(workingDirectory);
     const settings = this.deps.getSettings();
@@ -560,11 +584,21 @@ export class AgentHost {
     this.deps.store.assertSessionFormat(sessionId);
     const meta = this.deps.store.getMeta(sessionId);
     const sessionSettings = meta ?? this.currentSettings;
-    const selection = resolveSessionModel(settings, sessionSettings.model);
+    const scheduledModel = scheduled ? scheduled.model : meta?.scheduled ? meta.model : undefined;
+    if (scheduledModel && !hasSavedModel(settings.providers, scheduledModel))
+      throw new Error(SCHEDULED_MODEL_UNAVAILABLE);
+    const selection =
+      scheduledModel ??
+      resolveSessionModel(settings, scheduled ? undefined : sessionSettings.model);
     const provider = selection && settings.providers.find((p) => p.id === selection.providerId);
     if (!selection || !provider) throw new Error("尚未配置 provider，请先到设置页添加");
     const active = { ...provider, modelId: selection.modelId };
     const entry = active.models?.find(({ id }) => id === active.modelId);
+    const scheduledThinking = scheduled
+      ? scheduled.thinkingLevel
+      : meta?.scheduled
+        ? meta.scheduledThinkingLevel
+        : undefined;
 
     if (workingDirectory) createToolPathResolver(workingDirectory)(".");
     const instructions = this.loadInstructions(settings, workingDirectory, skills, meta);
@@ -590,16 +624,17 @@ export class AgentHost {
       cached.environment.commandShell === toolEnvironment.commandShell
     ) {
       cached.instructions = instructions;
-      cached.agent.state.thinkingLevel = selectModelThinkingLevel(
+      cached.agent.state.thinkingLevel = thinkingForRun(
         cached.agent.state.model,
-        settings.thinkingLevels,
-        settings.thinkingLevel,
+        settings,
+        scheduledThinking,
       );
       return cached;
     }
 
     const apiKey = decryptSecret(active.apiKey);
     const { model, streamFn } = resolveModel(active, apiKey, this.deps.request);
+    const thinkingLevel = thinkingForRun(model, settings, scheduledThinking);
     const { contextWindow } = model;
     const view = createSessionView();
     view.contextWindow = Number.isFinite(contextWindow) && contextWindow > 0 ? contextWindow : null;
@@ -615,17 +650,25 @@ export class AgentHost {
         model,
         tools,
         messages,
-        thinkingLevel: selectModelThinkingLevel(
-          model,
-          settings.thinkingLevels,
-          settings.thinkingLevel,
-        ),
+        thinkingLevel,
       },
       streamFn,
       getApiKey: () => apiKey,
     });
 
-    if (!meta && !this.sessionId) this.startSession(workingDirectory);
+    if (scheduled) {
+      this.deps.store.create(
+        workingDirectory,
+        sessionId,
+        {
+          approvalMode: "read-only",
+          model: scheduled.model,
+          scheduledThinkingLevel: scheduled.thinkingLevel,
+        },
+        { title: scheduled.title },
+      );
+      this.sendSessions();
+    } else if (!meta && !this.sessionId) this.startSession(workingDirectory);
     const compactions = this.deps.store.compactions(sessionId);
     view.messages = toUiMessages(
       agent.state.messages,
@@ -738,8 +781,18 @@ export class AgentHost {
     return droppedWorkspaceReferences(workingDirectory, paths);
   }
 
-  private supportsImages(selection = this.currentSettings.model): boolean {
-    const model = selectedCatalogModel(toPublicSettings(this.deps.getSettings()), selection);
+  private catalogModel(
+    settings: ReturnType<typeof toPublicSettings>,
+    session: Pick<SessionMeta, "model" | "scheduled">,
+  ): ReturnType<typeof selectedCatalogModel> {
+    const { model, scheduled } = session;
+    if (!scheduled || !model) return selectedCatalogModel(settings, model);
+    const provider = settings.providers.find(({ id }) => id === model.providerId);
+    return provider?.models.find(({ id }) => id === model.modelId);
+  }
+
+  private supportsImages(session = this.getCurrentSession() ?? this.currentSettings): boolean {
+    const model = this.catalogModel(toPublicSettings(this.deps.getSettings()), session);
     return Boolean(
       model && effectiveModelCapabilities(model.automatic, model.overrides).supportsImages,
     );
@@ -747,6 +800,12 @@ export class AgentHost {
 
   updateSessionSettings(id: string, input: SessionSettingsInput): void {
     this.checkComposerId(id);
+    if (
+      input.model !== undefined &&
+      this.getCurrentSession()?.scheduled &&
+      this.deps.store.checkpoint(id)
+    )
+      throw new Error("请先完成定时任务的执行，再更改会话模型。");
     if (input.model) {
       const settings = this.deps.getSettings();
       const chosen = resolveSessionModel(settings, input.model);
@@ -857,16 +916,13 @@ export class AgentHost {
 
   async runScheduledTask(
     id: string,
-    title: string,
-    workingDirectory: string,
-    text: string,
+    task: ScheduledTaskExecution,
   ): Promise<"success" | "interrupted"> {
+    const { directory: workingDirectory, prompt: text } = task;
     this.requireRunSlot(workingDirectory, id);
     createToolPathResolver(workingDirectory)(".");
     const { store } = this.deps;
-    store.create(workingDirectory, id, { approvalMode: "read-only" }, { title });
-    this.sendSessions();
-    const agent = this.ensureAgent(workingDirectory, [], id);
+    const agent = this.ensureAgent(workingDirectory, [], id, task);
     await this.beginRun(agent, {
       initialMessage: { role: "user", content: text, timestamp: Date.now() },
       planning: false,
@@ -1012,7 +1068,7 @@ export class AgentHost {
     this.checkWorkingDirectory(expectedDirectory);
     const session = store.getMeta(id);
     if (!session || session.archived) throw new Error("请选择未归档的会话。");
-    if (input.images?.length && !this.supportsImages(session.model))
+    if (input.images?.length && !this.supportsImages(session))
       throw new Error("当前模型仅支持文本。请选择支持图像的模型或移除图片。");
     const skills = scanSkills(
       this.deps.skillsDir,
@@ -1149,7 +1205,7 @@ export class AgentHost {
     if (this.deps.store.checkpoint(session.id))
       throw new Error("请先处理尚未完成的任务，再继续发送。");
     if (session.planMode?.proposal) throw new Error("请先确认或放弃此计划。");
-    if (entry.input.images?.length && !this.supportsImages(session.model))
+    if (entry.input.images?.length && !this.supportsImages(session))
       throw new Error("当前模型仅支持文本。请切换到支持图片的模型或撤回这条消息。");
     if (directory) createToolPathResolver(directory)(".");
     const skills = scanSkills(this.deps.skillsDir, settings.skillsEnabled ?? [], directory);
@@ -1482,7 +1538,7 @@ export class AgentHost {
     const parts = action === "fork" ? [] : messageParts(messages[userIndex]);
     const draft = draftFromMessageParts(parts, directory);
     const images = imagesFromMessageParts(parts);
-    if (action === "retry" && images.length && !this.supportsImages(origin.model))
+    if (action === "retry" && images.length && !this.supportsImages(origin))
       throw new Error("请选用支持图像的模型后重试此消息。");
     const end = action === "fork" ? index + 1 : userIndex;
     const planning = (messages[userIndex] as ReferencedUserMessage).pilotPlanning;
@@ -2485,7 +2541,7 @@ export class AgentHost {
     const checkpoint =
       !ownRun && this.sessionId ? this.deps.store.checkpoint(this.sessionId) : undefined;
     const settings = toPublicSettings(this.deps.getSettings());
-    const selected = selectedCatalogModel(settings, this.currentSettings.model);
+    const selected = this.catalogModel(settings, this.getCurrentSession() ?? this.currentSettings);
     const configured = selected
       ? effectiveModelCapabilities(selected.automatic, selected.overrides)
       : null;

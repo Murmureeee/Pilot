@@ -86,6 +86,45 @@ describe("scheduled tasks", () => {
     tasks.stop();
   });
 
+  it("reuses the saved model and thinking level for manual, retry and timed runs after restart", async () => {
+    const run = vi
+      .fn<(task: ScheduledTaskInput, sessionId: string) => Promise<"success">>()
+      .mockRejectedValueOnce(new Error("Fixture failed"))
+      .mockResolvedValue("success");
+    const settled = (): undefined => undefined;
+    const initial = new ScheduledTasks({ file, run, reportError, settled });
+    const [legacy] = initial.saveTask(input);
+    expect(new ScheduledTasks({ file, run, reportError }).list()[0]).toMatchObject(input);
+    expect(legacy).not.toHaveProperty("model");
+    expect(legacy).not.toHaveProperty("thinkingLevel");
+    const choices = {
+      model: { providerId: "secondary", modelId: "saved-model" },
+      thinkingLevel: "high",
+    } as const;
+    initial.saveTask({ ...input, ...choices }, legacy.id);
+    const restarted = new ScheduledTasks({ file, run, reportError, settled });
+    expect(restarted.list()[0]).toMatchObject(choices);
+    restarted.start();
+    try {
+      restarted.runNow(legacy.id);
+      await vi.advanceTimersByTimeAsync(0);
+      const [failed] = restarted.list()[0].runs;
+      expect(failed.sessionId).toBeUndefined();
+      restarted.runNow(legacy.id, failed.id);
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(restarted.list()[0].runs.map(({ trigger, status }) => [trigger, status])).toEqual([
+        ["schedule", "success"],
+        ["retry", "success"],
+        ["manual", "failed"],
+      ]);
+      expect(
+        run.mock.calls.map(([task]) => ({ model: task.model, thinkingLevel: task.thinkingLevel })),
+      ).toEqual([choices, choices, choices]);
+    } finally {
+      restarted.stop();
+    }
+  });
+
   it("previews a one-time or weekly schedule in its stored time zone", () => {
     const timing = { start: "2026-11-27T22:30", timeZone: "Asia/Shanghai" };
     const first = Date.parse("2026-11-27T14:30:00Z");

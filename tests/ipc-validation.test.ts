@@ -39,6 +39,8 @@ const valid: Record<IpcChannel, unknown[]> = {
       start: "2026-11-28T07:30",
       timeZone: "Asia/Shanghai",
       paused: false,
+      model: { providerId: "local", modelId: "example" },
+      thinkingLevel: "high",
     },
     null,
   ],

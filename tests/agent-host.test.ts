@@ -1358,19 +1358,26 @@ it("admits a scheduled run by its target workspace while a foreground run stays 
 
     const overlappingId = randomUUID();
     await expect(
-      host.runScheduledTask(overlappingId, "Overlapping task", nested, "Inspect files"),
+      host.runScheduledTask(overlappingId, {
+        title: "Overlapping task",
+        directory: nested,
+        prompt: "Inspect files",
+      }),
     ).rejects.toThrow("当前工作区");
     expect(store.getMeta(overlappingId)).toBeNull();
 
     const scheduledId = randomUUID();
     const capacityId = randomUUID();
-    const scheduled = host.runScheduledTask(
-      scheduledId,
-      "Independent task",
-      second,
-      "Inspect files",
-    );
-    const atCapacity = host.runScheduledTask(capacityId, "Extra task", third, "Inspect files");
+    const scheduled = host.runScheduledTask(scheduledId, {
+      title: "Independent task",
+      directory: second,
+      prompt: "Inspect files",
+    });
+    const atCapacity = host.runScheduledTask(capacityId, {
+      title: "Extra task",
+      directory: third,
+      prompt: "Inspect files",
+    });
     await Promise.all([
       expect(scheduled).resolves.toBe("success"),
       expect(atCapacity).rejects.toThrow("并行任务已达上限"),

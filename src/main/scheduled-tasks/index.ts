@@ -128,8 +128,10 @@ export class ScheduledTasks {
       const status = await this.deps.run(task, sessionId);
       result = { ...run, status };
     } catch (error) {
+      const sessionExists = !this.deps.settled || this.deps.settled(sessionId) !== undefined;
       result = {
         ...run,
+        sessionId: sessionExists ? sessionId : undefined,
         status: "failed",
         error: error instanceof Error ? error.message : String(error),
       };

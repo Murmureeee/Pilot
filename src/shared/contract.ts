@@ -730,6 +730,7 @@ export interface SessionSettings {
   model?: SessionModelSelection;
   approvalMode?: ApprovalMode;
   planMode?: PlanMode;
+  scheduledThinkingLevel?: ThinkingLevel;
 }
 
 export interface SessionSettingsInput {

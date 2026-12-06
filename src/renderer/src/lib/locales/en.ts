@@ -2340,4 +2340,11 @@ export const EN_MESSAGES: Record<string, string> = {
   "正在读取通知历史…": "Loading notification history…",
   没有通知记录: "No notification history",
   "无法打开通知。": "Could not open the notification.",
+  模型: "Model",
+  "定时任务的模型已不可用。请编辑任务并重新选择模型。":
+    "The scheduled task model is unavailable. Edit the task and reselect a model.",
+  "定时任务的思考档位已不可用。请编辑任务并重新选择档位。":
+    "The scheduled task thinking level is unavailable. Edit the task and reselect a level.",
+  "每次执行创建独立的只读会话，使用下方选择的模型和思考强度。":
+    "Each run creates a separate read-only chat and uses the model and thinking effort selected below.",
 };

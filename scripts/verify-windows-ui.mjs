@@ -346,13 +346,13 @@ async function runSubtaskScene() {
 async function runScheduledTaskScenes() {
   const scheduledProfile = join(scratch, "scheduled-task-profile");
   await withApp(scheduledProfile, async (page, _window, app) => {
-    await runScene("Create, edit and execute isolated read-only scheduled chats", () =>
+    await runScene("Use the same model and thinking effort for manual and timed read-only tasks", () =>
       verifyScheduledTasks(page, app, model, project),
     );
   });
   seedScheduleRecovery(scheduledProfile);
   await withApp(scheduledProfile, async (page) => {
-    await runScene("Recover missed and interrupted schedules and retry from history", () =>
+    await runScene("Recover scheduled configuration and report an unavailable model after restart", () =>
       verifyRecoveredSchedules(page, model),
     );
   });
@@ -951,6 +951,11 @@ try {
   else if (process.argv.includes("--notification-history")) {
     model = await startModelFixture();
     await runNotificationHistoryScenes();
+  }
+  else if (process.argv.includes("--scheduled-models")) {
+    model = await startModelFixture();
+    mkdirSync(project);
+    await runScheduledTaskScenes();
   }
   else if (process.argv.includes("--project-relocation")) {
     model = await startModelFixture();
