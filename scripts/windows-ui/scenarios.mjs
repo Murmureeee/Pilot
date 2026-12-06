@@ -3641,9 +3641,33 @@ async function verifyFileBreadcrumb(page, window, review) {
   const popup = page.locator("[data-workspace-breadcrumb-popover]:visible");
   const file = (path) => popup.locator(`[data-reference-entry="${path}"]`);
   const folder = (path) => popup.locator(`[data-reference-directory="${path}"]`);
+  const opened = page.locator('[aria-expanded="true"]');
+  const currentRow = page.locator('[aria-current="true"][data-workspace-breadcrumb-current]');
+  const waitForCurrentRowInView = async (row) => {
+    const target = await row.elementHandle();
+    await page.waitForFunction((element) => {
+      const scroller = element.closest("[data-workspace-breadcrumb-popover]");
+      if (!scroller || scroller.scrollTop <= 0) return false;
+      const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+      const item = element.getBoundingClientRect();
+      return item.top >= top - 1 && item.bottom <= top + scroller.clientHeight + 1;
+    }, target);
+  };
 
   await resize(page, window, wide);
   await searchReviewFile(page, review, original);
+  const closeButton = tab(original).locator("..").locator("[data-review-close-tab]");
+  const closeLabel = await closeButton.getAttribute("aria-label");
+  assert.match(closeLabel ?? "", /notes\.txt/);
+  await closeButton.hover();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await closeButton.getAttribute("title"), null);
+  assert.equal(await closeButton.getAttribute("aria-describedby"), null);
+  assert.equal(
+    await page.locator('[data-slot="tooltip-content"]:visible').filter({ hasText: closeLabel }).count(),
+    0,
+  );
+  await page.mouse.move(0, 0);
   await segment(".").click();
   await popup.and(page.locator('[data-workspace-breadcrumb-popover="."]')).waitFor();
   await file("notes.txt").waitFor();
@@ -3654,9 +3678,17 @@ async function verifyFileBreadcrumb(page, window, review) {
   await segment(".").and(page.locator(":focus")).waitFor();
 
   const nested = "references/nested";
-  await segment(nested).press("Enter");
+  await segment(".").click();
+  await segment(".").and(opened).waitFor();
+  await segment("references").click();
+  await segment("references").and(opened).waitFor();
+  await folder("references").and(opened).and(currentRow).waitFor();
+  await segment(nested).click();
+  await segment(nested).and(opened).waitFor();
   await popup.and(page.locator('[data-workspace-breadcrumb-popover="references"]')).waitFor();
-  await folder(nested).and(page.locator('[aria-expanded="true"]')).waitFor();
+  const currentFolder = folder(nested).and(opened).and(currentRow);
+  await currentFolder.waitFor();
+  await waitForCurrentRowInView(currentFolder);
   await file("references/summary.txt").waitFor();
   await file(original).waitFor();
   await page.keyboard.press("Escape");
@@ -3668,9 +3700,10 @@ async function verifyFileBreadcrumb(page, window, review) {
   await segment(original).press("Enter");
   await popup.and(page.locator('[data-workspace-breadcrumb-popover="references/nested"]')).waitFor();
   await assertFits(popup);
-  const current = file(original).and(page.locator('[aria-current="true"]'));
+  const current = file(original).and(currentRow);
   await current.waitFor();
   assert.ok(await current.isDisabled(), "The open file should be marked and disabled in its parent listing");
+  await waitForCurrentRowInView(current);
   assert.equal(await tab(appendix).count(), 0);
   await page.keyboard.press("Escape");
   await popup.waitFor({ state: "hidden" });
@@ -3929,6 +3962,11 @@ export async function verifySubtasks(page, window, app, model, project) {
   const nestedPath = "references/nested/notes.txt";
   writeFileSync(join(project, nestedPath), "嵌套文件预览\n" + "Nested note\n".repeat(120));
   writeFileSync(join(project, "references", "nested", "appendix.txt"), "Breadcrumb sibling fixture\n");
+  for (let index = 0; index < 24; index++) {
+    const suffix = String(index).padStart(2, "0");
+    mkdirSync(join(project, "references", "branch-" + suffix));
+    writeFileSync(join(project, "references", "nested", "details-" + suffix + ".txt"), "Breadcrumb scroll fixture\n");
+  }
   const longFolder = join(project, "workspace-layout", "release-notes");
   mkdirSync(longFolder, { recursive: true });
   writeFileSync(join(longFolder, "release-notes.md"), "# Breadcrumb layout fixture\n");

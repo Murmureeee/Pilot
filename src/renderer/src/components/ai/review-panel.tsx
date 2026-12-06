@@ -469,10 +469,10 @@ export function ReviewPanel({
                       trigger
                     )}
                     {canClose && (
-                      <IconButton
+                      <Button
+                        variant="ghost"
                         size="icon-xs"
-                        label={dismiss}
-                        side="bottom"
+                        aria-label={dismiss}
                         data-review-close-tab={value}
                         tabIndex={active ? 0 : -1}
                         className={cn(
@@ -483,7 +483,7 @@ export function ReviewPanel({
                         onClick={() => closeTabs(value)}
                       >
                         <XIcon aria-hidden="true" />
-                      </IconButton>
+                      </Button>
                     )}
                   </div>
                 );

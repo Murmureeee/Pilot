@@ -1,7 +1,16 @@
 // @env browser
 import { cn } from "cn";
 import { Popover } from "radix-ui";
-import { useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type RefObject,
+} from "react";
 
 import { Button, buttonVariants } from "@renderer/components/ui/button";
 import { t, useLocale } from "@renderer/lib/i18n";
@@ -37,19 +46,55 @@ function BreadcrumbListing({
   segment,
   workingDirectory,
   currentPath,
+  viewport,
   onOpenFile,
 }: {
   segment: BreadcrumbSegment;
   workingDirectory: string;
   currentPath?: string;
+  viewport: RefObject<HTMLDivElement | null>;
   onOpenFile(path: string): void;
 }): JSX.Element {
   const [expanded] = useState(() => new Set(segment.expanded ? [segment.expanded] : []));
+  const parent = currentPath?.slice(0, currentPath.lastIndexOf("/")) || ".";
+  const revealCurrent = Boolean(segment.expanded || (currentPath && parent === segment.listing));
+
+  useEffect(() => {
+    const container = viewport.current;
+    if (!container || !revealCurrent) return;
+    const reveal = (): void => {
+      const row = container.querySelector<HTMLElement>("[data-workspace-breadcrumb-current]");
+      if (
+        !row?.getClientRects().length ||
+        !Number.isFinite(parseFloat(getComputedStyle(container).maxHeight))
+      )
+        return;
+      const bounds = container.getBoundingClientRect();
+      const top = bounds.top + container.clientTop;
+      const bottom = top + container.clientHeight;
+      const target = row.getBoundingClientRect();
+      if (target.top < top) container.scrollTop += target.top - top;
+      else if (target.bottom > bottom) container.scrollTop += target.bottom - bottom;
+      stop();
+    };
+    const rows = new MutationObserver(reveal);
+    const size = new ResizeObserver(reveal);
+    const stop = (): void => {
+      rows.disconnect();
+      size.disconnect();
+    };
+    rows.observe(container, { childList: true, subtree: true });
+    size.observe(container);
+    reveal();
+    return stop;
+  }, [revealCurrent, viewport]);
+
   return (
     <WorkspaceDirectoryTree
       path={segment.listing}
       workingDirectory={workingDirectory}
       selectedPath={currentPath}
+      selectedDirectoryPath={segment.expanded}
       disableCurrentFile
       expanded={expanded}
       onOpenFile={onOpenFile}
@@ -69,7 +114,11 @@ export function WorkspaceFileBreadcrumb({
   const locale = useLocale();
   const available = useRef<HTMLDivElement>(null);
   const measurements = useRef<HTMLDivElement>(null);
-  const overflowContent = useRef<HTMLDivElement>(null);
+  const breadcrumb = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(true);
+  const contentId = useId();
   const [hiddenCount, setHiddenCount] = useState(0);
   const [openSegment, setOpenSegment] = useState<string | typeof OVERFLOW>();
   const [overflowPick, setOverflowPick] = useState<BreadcrumbSegment>();
@@ -134,97 +183,59 @@ export function WorkspaceFileBreadcrumb({
     return () => observer.disconnect();
   }, [middle]);
 
-  useLayoutEffect(() => {
-    if (openSegment === OVERFLOW && overflowPick) overflowContent.current?.focus();
-  }, [openSegment, overflowPick]);
-
   const overflowLabel = t("隐藏的路径段", locale);
+  const listing =
+    openSegment === OVERFLOW
+      ? overflowPick
+      : [root, ...middle, file].find((segment) => segment.path === openSegment);
+
+  useLayoutEffect(() => {
+    if (openSegment === undefined || !content.current) return;
+    content.current.scrollTop = 0;
+    content.current.focus({ preventScroll: true });
+  }, [openSegment, overflowPick]);
 
   function renderSegment(
     segment: BreadcrumbSegment | undefined,
     placement: "root" | "middle" | "file" | "overflow",
   ): JSX.Element {
     const isFile = placement === "file";
-    const anchor = segment?.path ?? OVERFLOW;
-    const current = openSegment === anchor;
-    const listing = segment ?? overflowPick;
+    const key = segment?.path ?? OVERFLOW;
+    const current = openSegment === key;
     return (
-      <Popover.Root
-        open={current}
-        onOpenChange={(open) => {
-          if (open && anchor === OVERFLOW) setOverflowPick(undefined);
-          setOpenSegment((active) => (open ? anchor : active === anchor ? undefined : active));
+      <Button
+        size="xs"
+        variant="ghost"
+        title={
+          isFile ? path : placement === "root" ? workingDirectory : (segment?.path ?? overflowLabel)
+        }
+        aria-label={segment ? undefined : overflowLabel}
+        aria-current={isFile ? "location" : undefined}
+        aria-haspopup="dialog"
+        aria-expanded={current}
+        aria-controls={current ? contentId : undefined}
+        data-workspace-breadcrumb-segment={segment?.path}
+        data-workspace-breadcrumb-overflow={segment ? undefined : ""}
+        className={cn(
+          SEGMENT_CLASS,
+          isFile ? "shrink font-medium" : "text-muted-foreground",
+          placement === "root" && "shrink-[2]",
+        )}
+        onClick={(event) => {
+          anchor.current = event.currentTarget;
+          restoreFocus.current = true;
+          if (current) {
+            setOpenSegment(undefined);
+            return;
+          }
+          setOverflowPick(undefined);
+          setOpenSegment(key);
         }}
       >
-        <Popover.Trigger asChild>
-          <Button
-            size="xs"
-            variant="ghost"
-            title={
-              isFile
-                ? path
-                : placement === "root"
-                  ? workingDirectory
-                  : (segment?.path ?? overflowLabel)
-            }
-            aria-label={segment ? undefined : overflowLabel}
-            aria-current={isFile ? "location" : undefined}
-            data-workspace-breadcrumb-segment={segment?.path}
-            data-workspace-breadcrumb-overflow={segment ? undefined : ""}
-            className={cn(
-              SEGMENT_CLASS,
-              isFile ? "shrink font-medium" : "text-muted-foreground",
-              placement === "root" && "shrink-[2]",
-            )}
-          >
-            <span dir="auto" className="truncate">
-              {segment?.name ?? "…"}
-            </span>
-          </Button>
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            align="start"
-            sideOffset={5}
-            collisionPadding={8}
-            ref={anchor === OVERFLOW ? overflowContent : undefined}
-            tabIndex={-1}
-            aria-label={listing ? t("浏览 {0}", locale, [listing.name]) : overflowLabel}
-            data-workspace-breadcrumb-popover={listing?.listing}
-            className="z-50 max-h-[min(23rem,var(--radix-popover-content-available-height))] w-72 max-w-[calc(100vw-1rem)] scrollbar-thin overflow-auto overscroll-contain rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg outline-none"
-          >
-            {listing ? (
-              <BreadcrumbListing
-                key={listing.path}
-                segment={listing}
-                workingDirectory={workingDirectory}
-                currentPath={safePath ? relative : undefined}
-                onOpenFile={(nextPath) => {
-                  setOpenSegment(undefined);
-                  onOpenFile(nextPath);
-                }}
-              />
-            ) : (
-              <ul data-workspace-breadcrumb-overflow-list>
-                {middle.slice(0, hiddenCount).map((hidden) => (
-                  <li key={hidden.path}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full justify-start"
-                      title={hidden.path}
-                      data-workspace-breadcrumb-segment={hidden.path}
-                      onClick={() => setOverflowPick(hidden)}
-                    >
-                      <span className="truncate">{hidden.name}</span>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+        <span dir="auto" className="truncate">
+          {segment?.name ?? "…"}
+        </span>
+      </Button>
     );
   }
 
@@ -253,23 +264,96 @@ export function WorkspaceFileBreadcrumb({
           </div>
         </div>
       )}
-      <nav aria-label={t("文件路径", locale)} data-workspace-file-breadcrumb className={PILL_CLASS}>
-        {renderSegment(root, "root")}
-        <Separator />
-        {hiddenCount > 0 && (
-          <>
-            {renderSegment(undefined, "overflow")}
-            <Separator />
-          </>
-        )}
-        {middle.slice(hiddenCount).map((segment) => (
-          <span key={segment.path} className="flex shrink-0 items-center">
-            {renderSegment(segment, "middle")}
-            <Separator />
-          </span>
-        ))}
-        {renderSegment(file, "file")}
-      </nav>
+      <Popover.Root
+        open={openSegment !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setOpenSegment(undefined);
+        }}
+      >
+        <Popover.Anchor virtualRef={anchor} />
+        <nav
+          ref={breadcrumb}
+          aria-label={t("文件路径", locale)}
+          data-workspace-file-breadcrumb
+          className={PILL_CLASS}
+        >
+          {renderSegment(root, "root")}
+          <Separator />
+          {hiddenCount > 0 && (
+            <>
+              {renderSegment(undefined, "overflow")}
+              <Separator />
+            </>
+          )}
+          {middle.slice(hiddenCount).map((segment) => (
+            <span key={segment.path} className="flex shrink-0 items-center">
+              {renderSegment(segment, "middle")}
+              <Separator />
+            </span>
+          ))}
+          {renderSegment(file, "file")}
+        </nav>
+        <Popover.Portal>
+          <Popover.Content
+            align="start"
+            sideOffset={5}
+            collisionPadding={8}
+            id={contentId}
+            ref={content}
+            tabIndex={-1}
+            aria-label={listing ? t("浏览 {0}", locale, [listing.name]) : overflowLabel}
+            data-workspace-breadcrumb-popover={listing?.listing}
+            className="z-50 max-h-[min(23rem,var(--radix-popover-content-available-height))] w-72 max-w-[calc(100vw-1rem)] scrollbar-thin overflow-auto overscroll-contain rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg outline-none"
+            onInteractOutside={(event) => {
+              const target = event.target;
+              if (
+                target instanceof Element &&
+                breadcrumb.current?.contains(target) &&
+                target.closest("button")
+              ) {
+                event.preventDefault();
+              } else {
+                restoreFocus.current = false;
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (restoreFocus.current) anchor.current?.focus({ preventScroll: true });
+            }}
+          >
+            {listing ? (
+              <BreadcrumbListing
+                key={listing.path}
+                segment={listing}
+                workingDirectory={workingDirectory}
+                currentPath={safePath ? relative : undefined}
+                viewport={content}
+                onOpenFile={(nextPath) => {
+                  setOpenSegment(undefined);
+                  onOpenFile(nextPath);
+                }}
+              />
+            ) : (
+              <ul data-workspace-breadcrumb-overflow-list>
+                {middle.slice(0, hiddenCount).map((hidden) => (
+                  <li key={hidden.path}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start"
+                      title={hidden.path}
+                      data-workspace-breadcrumb-segment={hidden.path}
+                      onClick={() => setOverflowPick(hidden)}
+                    >
+                      <span className="truncate">{hidden.name}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }

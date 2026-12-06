@@ -35,6 +35,7 @@ interface TreeActions {
   workingDirectory: string;
   onOpenFile(path: string, trigger?: HTMLElement): void;
   selectedPath?: string;
+  selectedDirectoryPath?: string;
   expanded: Set<string>;
   disableCurrentFile?: boolean;
 }
@@ -117,6 +118,7 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
   const [open, setOpen] = useState(() => actions.expanded.has(path));
   const [visited, setVisited] = useState(open);
   const Icon = open ? FolderOpenIcon : FolderIcon;
+  const current = path === actions.selectedDirectoryPath;
   return (
     <Collapsible
       asChild
@@ -134,14 +136,17 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
       <li className="min-w-0">
         <CollapsibleTrigger asChild>
           <Button
-            variant="ghost"
+            variant={current ? "secondary" : "ghost"}
             size="sm"
             className={cn(
               TREE_ROW,
-              "group px-1.5 aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
+              "group px-1.5",
+              !current && "aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
             )}
             title={path}
             data-reference-directory={path}
+            aria-current={current || undefined}
+            data-workspace-breadcrumb-current={current ? "" : undefined}
           >
             <ChevronRightIcon
               aria-hidden="true"
@@ -173,14 +178,18 @@ function DirectoryEntries({
           return <DirectoryBranch key={entry.path} path={entry.path} {...actions} />;
         }
         const current = entry.path === actions.selectedPath;
+        const highlighted = current && !actions.selectedDirectoryPath;
         return (
           <li key={entry.path} className="min-w-0">
             <Button
-              variant={current ? "secondary" : "ghost"}
+              variant={highlighted ? "secondary" : "ghost"}
               size="sm"
               className={TREE_ROW + " ps-7 pe-1.5 disabled:opacity-100"}
               title={entry.path}
-              aria-current={current || undefined}
+              aria-current={highlighted || undefined}
+              data-workspace-breadcrumb-current={
+                highlighted && actions.disableCurrentFile ? "" : undefined
+              }
               disabled={current && actions.disableCurrentFile}
               data-reference-entry={entry.path}
               onClick={(event) => actions.onOpenFile(entry.path, event.currentTarget)}
