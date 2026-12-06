@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="next-turn-queue-delivery"></a>
+
+- **0.11.0 下一轮发送输入坞。** 复用 IconButton、Collapsible、ImageAttachments 和项目配置对话框，可查看、撤回和继续原聊天的待发消息。Windows 本机八步、`--next-turn-queue` 三个场景和 `--composer-workbench` 通过。桌面专项在 1100 × 750 简中亮色和 720 × 480（150%）英文暗色下验证键盘入队、展开与撤回，另外复验插话与待发回合归属、工作树隔离、重载、草稿与图片、停止和应用重启。Vitest 两 worker 共 808 项通过、3 项按环境跳过，其中主进程新增覆盖模型图像能力、待审阅计划和信任变更。[输入坞设计](./DESIGN.md#28-输入坞) · [桌面场景](../scripts/verify-windows-ui.mjs) · [主进程验收](#next-turn-queue-host)
+
 <a name="next-turn-queue-host"></a>
 
 - **0.11.0 下一轮发送主进程。** 会话分别保存待发内容、图片与提交回执，正常结算后自动启动队首。启动前重验工作目录、引用、模型、待审阅计划和项目信任。主进程专项覆盖插话、顺序、撤回竞态、运行容量、停止、失败、重启和写入失败，备份测试覆盖队列图片恢复和删除清理。Windows 本机八步验证、`--composer-workbench` 和 `--operation-feedback` 通过。Vitest 两 worker 共 805 项通过、3 项按环境跳过。[待发队列规格](./spec/next-turn-queue.md) · [主进程测试](../tests/next-turn-host.test.ts)

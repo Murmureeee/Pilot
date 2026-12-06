@@ -5,16 +5,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { createModels, fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai";
+import {
+  createModels,
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+} from "@earendil-works/pi-ai";
 import { expect, it, vi } from "vitest";
 
 import { AgentHost } from "../src/main/agent-host/host";
 import { McpManager } from "../src/main/agent-host/mcp";
 import * as models from "../src/main/agent-host/models";
 import { SessionStore } from "../src/main/agent-host/session-store";
+import { projectConfigInfo, trustProjectRevision } from "../src/main/project-config";
 import type { Settings } from "../src/main/settings/types";
-import type { PromptInput, UiAgentEvent } from "../src/shared/contract";
+import type { ImageAttachment, PromptInput, UiAgentEvent } from "../src/shared/contract";
 import { promptFromDraft } from "../src/shared/mentions";
+import { PROJECT_CONFIG_FILE } from "../src/shared/project-config";
 import { fixtureTitle } from "./model-fixture";
 
 vi.mock("electron", () => ({ safeStorage: {} }));
@@ -25,6 +33,8 @@ interface QueueFixture extends AsyncDisposable {
   project: string;
   otherProject: string;
   events: UiAgentEvent[];
+  mcp: McpManager;
+  settings: Settings;
   holdNextRun(): () => void;
   reopen(): { host: AgentHost; store: SessionStore };
 }
@@ -44,11 +54,14 @@ function queueFixture(firstReply?: ReturnType<typeof fauxAssistantMessage>): Que
   faux.appendResponses([firstReply ?? reply, ...Array.from({ length: 10 }, () => reply)]);
   const catalog = createModels();
   catalog.setProvider(faux.provider);
-  const resolveModel = vi.spyOn(models, "resolveModel").mockReturnValue({
-    model: faux.getModel()!,
+  const resolveModel = vi.spyOn(models, "resolveModel").mockImplementation((config) => ({
+    model: {
+      ...faux.getModel()!,
+      input: config.models?.[0]?.overrides?.supportsImages ? ["text", "image"] : ["text"],
+    },
     streamFn: (model, context, options) =>
       fixtureTitle(context) ?? catalog.streamSimple(model, context, options),
-  });
+  }));
 
   const mcp = new McpManager(() => settings, "0.0.0");
   const pendingPreparations: Promise<AgentTool[]>[] = [];
@@ -77,6 +90,8 @@ function queueFixture(firstReply?: ReturnType<typeof fauxAssistantMessage>): Que
     project,
     otherProject,
     events,
+    mcp,
+    settings,
     holdNextRun: () => {
       const { promise, resolve } = Promise.withResolvers<AgentTool[]>();
       const release = (): void => resolve([]);
@@ -318,6 +333,107 @@ it("pauses when a queued file reference disappears and launches after it is rest
   renameSync(moved, path);
   host.continueNextTurns(id);
   await expectFinished(host, store, id, [["Original"], [input.text]]);
+});
+
+it("retains a queued image when the selected model becomes text-only before launch", async () => {
+  await using fixture = queueFixture();
+  const { host, store, project, settings } = fixture;
+  const [provider] = settings.providers;
+  const imageModel = {
+    id: provider.modelId,
+    name: "Image model",
+    overrides: { supportsImages: true },
+  };
+  provider.models = [imageModel];
+  const release = fixture.holdNextRun();
+  const { composerId: id } = host.openProject(project);
+  const first = host.prompt("Original", id);
+  const queued = randomUUID();
+  const image: ImageAttachment = {
+    type: "image",
+    name: "fixture.png",
+    mimeType: "image/png",
+    data: "iVBORw0KGgo=",
+  };
+  const input = { ...prompt("Inspect the image"), images: [image] };
+  host.queueNextTurn(id, queued, input, project);
+  provider.models = [{ ...imageModel, overrides: { supportsImages: false } }];
+  release();
+  await first;
+  expect(host.nextTurnQueue(id)).toMatchObject({
+    entries: [{ id: queued, input }],
+    pause: { kind: "blocked", detail: expect.stringContaining("仅支持文本") },
+  });
+  expect(userTurns(store, id)).toEqual([["Original"]]);
+
+  provider.models = [imageModel];
+  host.continueNextTurns(id);
+  const { name, ...imageContent } = image;
+  await expectFinished(host, store, id, [
+    ["Original"],
+    [[{ type: "text", text: input.text }, imageContent]],
+  ]);
+  expect(host.nextTurnQueue(id).entries).toEqual([]);
+  expect(store.load(id)).toContainEqual(expect.objectContaining({ pilotImageNames: [name] }));
+});
+
+it("keeps the queue paused until the pending plan is handled and the user continues", async () => {
+  await using fixture = queueFixture(
+    fauxAssistantMessage([fauxToolCall("propose_plan", { markdown: "Check the workspace." })]),
+  );
+  const { host, store, project } = fixture;
+  const { composerId: id } = host.openProject(project);
+  host.setPlanMode(id, true);
+  const first = host.prompt("Make a plan", id);
+  const queued = randomUUID();
+  host.queueNextTurn(id, queued, prompt("After the plan"), project);
+  await first;
+  const proposal = store.getMeta(id)?.planMode?.proposal;
+  expect(proposal).toMatchObject({ markdown: "Check the workspace." });
+  expect(host.nextTurnQueue(id)).toMatchObject({
+    entries: [{ id: queued }],
+    pause: { kind: "blocked", detail: expect.stringContaining("确认或放弃此计划") },
+  });
+  host.reviewPlan(id, proposal!.id, { type: "discard" });
+  expect(host.nextTurnQueue(id).entries).toHaveLength(1);
+  expect(host.hasActiveRun()).toBe(false);
+  host.continueNextTurns(id);
+  await expectFinished(host, store, id, [["Make a plan"], ["After the plan"]]);
+});
+
+it("requires review of a changed project revision before starting a queued turn", async () => {
+  await using fixture = queueFixture();
+  const { host, store, project, settings, mcp } = fixture;
+  const release = fixture.holdNextRun();
+  const config = join(project, PROJECT_CONFIG_FILE);
+  mkdirSync(join(project, ".pilot"));
+  const writeRules = (path: string): void => {
+    writeFileSync(
+      config,
+      JSON.stringify({ permissions: { allow: [{ tool: "write_file", path }] } }),
+    );
+  };
+  writeRules("original");
+  const original = projectConfigInfo(settings, project);
+  settings.projectTrust = trustProjectRevision(settings, project, original.revision).projectTrust;
+  const { composerId: id } = host.openProject(project);
+  const first = host.prompt("Original", id);
+  await vi.waitFor(() => expect(mcp.openToolSession).toHaveBeenCalledOnce(), { timeout: 5_000 });
+  const queued = randomUUID();
+  host.queueNextTurn(id, queued, prompt("Use the reviewed project setup"), project);
+  writeRules("revised");
+  release();
+  await first;
+  expect(host.nextTurnQueue(id)).toMatchObject({
+    entries: [{ id: queued }],
+    pause: { kind: "blocked", action: "project-trust" },
+  });
+  expect(host.getSnapshot().pendingProjectTrust).toBeNull();
+  const revised = projectConfigInfo(settings, project);
+  expect(revised.trust).toBe("changed");
+  settings.projectTrust = trustProjectRevision(settings, project, revised.revision).projectTrust;
+  host.continueNextTurns(id);
+  await expectFinished(host, store, id, [["Original"], ["Use the reviewed project setup"]]);
 });
 
 it("keeps the draft and allows the same submission to retry after a failed queue write", async () => {

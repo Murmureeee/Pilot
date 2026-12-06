@@ -1,7 +1,7 @@
 // @env node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -45,6 +45,9 @@ import {
   verifyLayouts,
   verifyManualVerification,
   verifyMcpOAuth,
+  verifyNextTurnOrder,
+  verifyNextTurnRestart,
+  verifyNextTurnStopAndExit,
   verifyOperationFeedback,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
@@ -255,6 +258,33 @@ async function runParallelSessionScene() {
       verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
     );
   }, parallelProjects[0]);
+}
+
+async function runNextTurnQueueScenes() {
+  const queueProfile = join(scratch, "next-turn-queue-profile");
+  const queueProject = join(scratch, "next-turn-queue-project");
+  mkdirSync(queueProfile);
+  mkdirSync(queueProject);
+  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: queueProject });
+  execFileSync("git", [
+    "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
+    "-c", "commit.gpgSign=false", "commit", "--allow-empty", "-qm", "Fixture baseline",
+  ], { cwd: queueProject });
+  const imageData = readFileSync(join(repository, "resources", "icon.png"), "base64");
+  let sessionId;
+  await withApp(queueProfile, async (page, window, app) => {
+    await runScene("Steer the active turn and send queued messages in order after switching worktrees", async () => {
+      sessionId = await verifyNextTurnOrder(page, window, model, queueProject, imageData);
+    });
+    await runScene("Pause a queue on stop, continue it, and quit with a queued turn", () =>
+      verifyNextTurnStopAndExit(page, app, model, sessionId),
+    );
+  }, queueProject);
+  await withApp(queueProfile, async (page) => {
+    await runScene("Restore the paused queue and resume its interrupted predecessor independently", () =>
+      verifyNextTurnRestart(page, model, sessionId),
+    );
+  });
 }
 
 async function runSubtaskControlScene() {
@@ -526,6 +556,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runOperationFeedbackScene();
+  await runNextTurnQueueScenes();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
       verifyFirstRun(page, window, app, model, project),
@@ -812,6 +843,10 @@ try {
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
   else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
+  else if (process.argv.includes("--next-turn-queue")) {
+    model = await startModelFixture();
+    await runNextTurnQueueScenes();
+  }
   else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();

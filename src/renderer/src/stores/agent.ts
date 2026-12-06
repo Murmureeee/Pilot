@@ -87,6 +87,7 @@ interface AgentStore extends AgentUiState {
     input: PromptInput,
     workingDirectory: string | null,
     composerId: string,
+    nextTurnId?: string,
   ): Promise<boolean | RunBlocker>;
   resumeRun(run: RunRef, compact?: boolean): Promise<void>;
   compactContext(composerId: string): Promise<void>;
@@ -405,16 +406,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   setView: (view) => set({ view, settingsFocus: null }),
 
-  prompt: async (input, workingDirectory, composerId) => {
+  prompt: async (input, workingDirectory, composerId, nextTurnId) => {
     const { composerDraft, draftImages } = get();
-    const blockedBy = await window.pi.agentPrompt(input, workingDirectory, composerId);
-    if (blockedBy) return blockedBy;
+    if (nextTurnId) await window.pi.queueNextTurn(composerId, nextTurnId, input, workingDirectory);
+    else {
+      const blockedBy = await window.pi.agentPrompt(input, workingDirectory, composerId);
+      if (blockedBy) return blockedBy;
+    }
     const current = get();
     if (current.composerId !== composerId) return false;
     const clearText = current.composerDraft === composerDraft;
     set({
       composerDraft: clearText ? [] : current.composerDraft,
-      draftImages: current.draftImages === draftImages ? [] : current.draftImages,
+      draftImages:
+        current.draftImages === draftImages && (!nextTurnId || input.images?.length)
+          ? []
+          : current.draftImages,
     });
     return clearText;
   },
