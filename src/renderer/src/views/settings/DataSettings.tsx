@@ -9,6 +9,7 @@ import type { AppInfo } from "@shared/contract";
 
 import { BackupSettings } from "./BackupSettings";
 import { DiagnosticSettings } from "./DiagnosticSettings";
+import { SessionImportSettings } from "./SessionImportSettings";
 import { SettingsGroup } from "./SettingsGroup";
 
 function StorageLocation({
@@ -74,6 +75,7 @@ export function DataSettings({ appInfo }: { appInfo: AppInfo | null }): JSX.Elem
           <StorageLocation target="sessions" path={appInfo?.sessionsDir} />
         </div>
       </SettingsGroup>
+      <SessionImportSettings />
       <BackupSettings />
       <DiagnosticSettings />
     </div>

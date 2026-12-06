@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, type ToolResultMessage } from "@earendil-works/pi-ai";
 
 import type {
   ComposerDraft,
@@ -31,6 +31,7 @@ import {
 import { visibleMessageText } from "../../shared/mentions";
 import { insertCompactionMarker } from "../../shared/message-events";
 import { applyPlanUpdate } from "../../shared/plan";
+import type { SessionImportOrigin } from "../../shared/session-import";
 import { findTranscript, transcriptSegments } from "../../shared/transcript-search";
 import { isWebTool, webSources } from "../../shared/web";
 import {
@@ -39,11 +40,14 @@ import {
   SESSION_DRAFT_IMAGES_EXTENSION,
   SESSION_FILE_ID,
   SESSION_FORMAT_VERSION,
+  SESSION_IMPORT_RECOVERY_FAILED,
   SESSION_INDEX_SAVE_BLOCKED,
   SESSION_NEXT_TURN_QUEUE_EXTENSION,
+  SESSION_PENDING_IMPORT_FILE,
   SESSION_TRANSCRIPT_EXTENSION,
 } from "../constants";
 import { backupCorruptFile } from "../corrupt-file";
+import type { ParsedImportSession } from "../session-import/types";
 import { toolRuleSchema } from "../settings/schema";
 import {
   formatVersion,
@@ -67,7 +71,7 @@ import {
   transcriptHeader,
   transcriptPrefix,
 } from "./session-format";
-import { parseNewChatDrafts, parseSessionIndex } from "./session-index";
+import { parseNewChatDrafts, parseSessionIndex, sessionImportOriginSchema } from "./session-index";
 import { readSubtaskTrace } from "./subtask-record";
 import { labelOf } from "./tools";
 import { PLAN_TOOL_NAME, PROPOSE_MEMORY_TOOL_NAME } from "./tools/constants";
@@ -310,6 +314,16 @@ export class SessionStore {
       return { sessions: [] };
     }
     const { index, damaged } = parsed;
+    let pendingImportId: string | undefined;
+    try {
+      pendingImportId = this.pendingImportId();
+      if (pendingImportId && this.indexBackupPending)
+        throw new Error(SESSION_IMPORT_RECOVERY_FAILED);
+      this.recoverPendingImport(index, pendingImportId);
+      pendingImportId = undefined;
+    } catch {
+      console.warn("[session] " + SESSION_IMPORT_RECOVERY_FAILED);
+    }
     for (const meta of index.sessions) {
       if (
         meta.lastRunResult === "interrupted" ||
@@ -324,7 +338,7 @@ export class SessionStore {
     }
     if (text !== undefined && !damaged) return index;
     this.indexBackupPending ||= damaged;
-    const rebuilt = this.rebuildIndex(index);
+    const rebuilt = this.rebuildIndex(index, pendingImportId);
     if (this.indexBackupPending || rebuilt.sessions.length) {
       try {
         this.writeIndex(rebuilt);
@@ -336,7 +350,7 @@ export class SessionStore {
     return rebuilt;
   }
 
-  private rebuildIndex(index: SessionIndex): SessionIndex {
+  private rebuildIndex(index: SessionIndex, pendingImportId?: string): SessionIndex {
     const sessions = new Map(index.sessions.map((entry) => [entry.id, entry]));
     const ids = new Set<string>();
     for (const entry of readdirSync(this.dir, { withFileTypes: true })) {
@@ -346,20 +360,20 @@ export class SessionStore {
       );
       if (!extension) continue;
       const id = entry.name.slice(0, -extension.length);
-      if (SESSION_FILE_ID.test(id) && !sessions.has(id)) ids.add(id);
+      if (SESSION_FILE_ID.test(id) && !sessions.has(id) && id !== pendingImportId) ids.add(id);
     }
     for (const id of ids) {
       const file =
         statSync(this.filePath(id), { throwIfNoEntry: false }) ??
         statSync(this.draftPath(id), { throwIfNoEntry: false });
       if (!file) continue;
-      let record: SessionRecord | undefined;
+      let record: ReturnType<SessionStore["read"]> | undefined;
       try {
         record = this.read(id);
       } catch (error) {
         if (!(error instanceof NewerFormatError)) console.warn("[session] 暂时无法读取聊天记录。");
       }
-      const { messages = [], checkpoint, gitChanges } = record ?? {};
+      const { messages = [], checkpoint, gitChanges, importedFrom } = record ?? {};
       const started = (messages[0] ?? checkpoint?.pending?.[0])?.timestamp;
       const workingDirectory = checkpoint?.workingDirectory ?? gitChanges?.workingDirectory;
       sessions.set(id, {
@@ -370,6 +384,9 @@ export class SessionStore {
         ),
         updatedAt: Math.round(file.mtimeMs),
         workingDirectory: typeof workingDirectory === "string" ? workingDirectory : undefined,
+        standalone: importedFrom && !workingDirectory ? true : undefined,
+        titleCustom: importedFrom ? true : undefined,
+        importedFrom,
         lastRunResult: checkpointResult(checkpoint),
       });
     }
@@ -425,6 +442,92 @@ export class SessionStore {
 
   private filePath(id: string): string {
     return join(this.dir, `${id}${SESSION_TRANSCRIPT_EXTENSION}`);
+  }
+
+  private pendingImportId(): string | undefined {
+    const path = join(this.dir, SESSION_PENDING_IMPORT_FILE);
+    const text = readStoredText(path);
+    if (text === undefined) return;
+    const id = parseStoredJson(text);
+    if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+      throw new Error(SESSION_IMPORT_RECOVERY_FAILED);
+    return id;
+  }
+
+  private recoverPendingImport(index: SessionIndex, id: string | undefined): void {
+    if (!id) return;
+    if (!index.sessions.some((session) => session.id === id)) {
+      rmSync(this.filePath(id), { force: true });
+      rmSync(this.filePath(id) + ".tmp", { force: true });
+      rmSync(this.indexPath() + ".tmp", { force: true });
+    }
+    rmSync(join(this.dir, SESSION_PENDING_IMPORT_FILE), { force: true });
+  }
+
+  importedSession(identity: string): SessionMeta | undefined {
+    return this.index.sessions.find(({ importedFrom }) => importedFrom?.identity === identity);
+  }
+
+  importSession(
+    source: ParsedImportSession,
+    importedFrom: SessionImportOrigin,
+    workingDirectory?: string,
+  ): { sessionId: string; duplicate: boolean } {
+    this.checkIndexFormat();
+    const existing = this.importedSession(importedFrom.identity);
+    if (existing) return { sessionId: existing.id, duplicate: true };
+    this.recoverPendingImport(this.index, this.pendingImportId());
+    const id = randomUUID();
+    const createdAt =
+      source.timestamp ??
+      source.messages.find((message) => message.timestamp !== undefined)?.timestamp ??
+      Date.now();
+    const messages = source.messages.map(({ role, text, timestamp = createdAt }): AgentMessage =>
+      role === "user"
+        ? { role, content: text, timestamp }
+        : fauxAssistantMessage(text, { timestamp }),
+    );
+    const meta: SessionMeta = {
+      id,
+      title: source.title,
+      titleCustom: true,
+      createdAt,
+      updatedAt: messages.reduce((latest, { timestamp }) => Math.max(latest, timestamp), createdAt),
+      workingDirectory,
+      standalone: workingDirectory ? undefined : true,
+      importedFrom,
+    };
+    const journal = join(this.dir, SESSION_PENDING_IMPORT_FILE);
+    try {
+      writeStorageAtomic(journal, JSON.stringify(id), 0o600);
+      this.writeTranscript(id, messages, undefined, null, [], { tasks: [] }, importedFrom);
+      this.writeIndex({
+        ...this.index,
+        sessions: [...this.index.sessions, meta],
+        recentProjects: workingDirectory
+          ? this.projectOpened(this.projectOf(workingDirectory) ?? workingDirectory)
+          : this.index.recentProjects,
+      });
+    } catch (error) {
+      try {
+        this.recoverPendingImport(this.index, this.pendingImportId());
+        rmSync(journal + ".tmp", { force: true });
+      } catch {
+        // The journal remains available for the next startup or import attempt.
+      }
+      this.checkpoints.delete(id);
+      this.gitChanges.delete(id);
+      this.contextCompactions.delete(id);
+      this.messageHistories.delete(id);
+      this.transcriptWrites.delete(id);
+      throw error;
+    }
+    try {
+      this.recoverPendingImport(this.index, id);
+    } catch {
+      // The committed index lets startup recognize that this import finished.
+    }
+    return { sessionId: id, duplicate: false };
   }
 
   private hasCheckpointHeader(id: string): boolean {
@@ -1033,7 +1136,7 @@ export class SessionStore {
     ]);
   }
 
-  read(id: string): SessionRecord {
+  read(id: string): SessionRecord & Pick<SessionMeta, "importedFrom"> {
     if (this.indexUpgrade) throw this.indexUpgrade;
     const text = readStoredText(this.filePath(id)) ?? "";
     const record = this.parseTranscript(id, text);
@@ -1048,12 +1151,16 @@ export class SessionStore {
     return record;
   }
 
-  private parseTranscript(id: string, text: string): SessionRecord {
+  private parseTranscript(
+    id: string,
+    text: string,
+  ): SessionRecord & Pick<SessionMeta, "importedFrom"> {
     const lines = text.split("\n");
     const start = headerVersion(text, this.filePath(id)) ? 1 : 0;
     const messages: AgentMessage[] = [];
     let checkpoint: RunCheckpoint | undefined;
     let gitChanges: SavedGitChanges | undefined;
+    let importedFrom: SessionImportOrigin | undefined;
     const compactions: SavedCompaction[] = [];
     const messageHistory: MessageHistory = { tasks: [] };
     const completedTools = new Map<string, ToolResultMessage>();
@@ -1066,6 +1173,7 @@ export class SessionStore {
           | SavedGitChanges
           | SavedCompaction
           | SavedMessageTask
+          | { type: "pilot_session_import"; origin: unknown }
           | MessageRollbackJournal
           | AgentMessage;
         if ("role" in value) messages.push(value);
@@ -1082,7 +1190,9 @@ export class SessionStore {
             completedTools.set(value.completedTool.toolCallId, value.completedTool);
           checkpoint = value.checkpoint;
         } else if (value.type === "pilot_git_changes") gitChanges = value;
-        else if (value.type === "pilot_message_task" && validMessageTask(value))
+        else if (value.type === "pilot_session_import") {
+          importedFrom = sessionImportOriginSchema.safeParse(value.origin).data;
+        } else if (value.type === "pilot_message_task" && validMessageTask(value))
           messageHistory.tasks.push(value);
         else if (value.type === "pilot_message_rollback" && Array.isArray(value.files))
           messageHistory.rollback = value;
@@ -1097,7 +1207,14 @@ export class SessionStore {
     messageHistory.tasks = messageHistory.tasks.filter(
       ({ endIndex }) => endIndex <= messages.length,
     );
-    return { messages, checkpoint, gitChanges, compactions: saved, messageHistory };
+    return {
+      messages,
+      checkpoint,
+      gitChanges,
+      compactions: saved,
+      messageHistory,
+      ...(importedFrom && { importedFrom }),
+    };
   }
 
   startCheckpoint(
@@ -1264,6 +1381,7 @@ export class SessionStore {
     gitChanges = this.lastGitChanges(id) ?? null,
     compactions = this.compactions(id),
     messageHistory = this.messageHistory(id),
+    importedFrom = this.getMeta(id)?.importedFrom,
   ): void {
     if (this.indexUpgrade) throw this.indexUpgrade;
     const path = this.filePath(id);
@@ -1279,6 +1397,7 @@ export class SessionStore {
       : messageHistory.tasks;
     // The checkpoint and its transcript commit together, including the transition to a finished run.
     const records = [
+      ...(importedFrom ? [{ type: "pilot_session_import", origin: importedFrom }] : []),
       ...(checkpoint ? [checkpoint] : []),
       ...(gitChanges ? [gitChanges] : []),
       ...tasks,

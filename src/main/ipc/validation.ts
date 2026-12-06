@@ -267,6 +267,16 @@ const inputs = {
       .optional(),
   ]),
   [IPC.sessionSaveDraft]: z.tuple([z.uuid(), composerDraftSchema]),
+  [IPC.sessionImportPreview]: z.tuple([z.enum(["files", "folder"])]),
+  [IPC.sessionImportApply]: z.tuple([
+    z.uuid(),
+    projectDirectory.nullable(),
+    z
+      .array(z.strictObject({ id: z.uuid(), project: projectDirectory.nullable().optional() }))
+      .min(1),
+  ]),
+  [IPC.sessionImportCancel]: session,
+  [IPC.sessionImportPickProject]: none,
   [IPC.sessionSaveDraftImages]: z.tuple([z.uuid(), imageAttachmentsSchema]),
   [IPC.agentResolveDroppedPaths]: z.tuple([z.uuid(), nonBlank, z.array(mentionId).max(100)]),
   [IPC.sessionUpdateSettings]: z.tuple([

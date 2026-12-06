@@ -183,6 +183,7 @@ export const SETTINGS_SEARCH_TARGETS: Partial<
   data: {
     应用数据目录: [],
     聊天记录目录: [],
+    导入旧会话: ["Codex", "Claude Code"],
     数据备份与恢复: [],
     导出备份: [],
     恢复备份: [],
