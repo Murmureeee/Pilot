@@ -32,6 +32,7 @@ import {
   summarizeChanges,
 } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
+import { resolveKeybinding } from "@renderer/lib/keybindings";
 import { pendingActionFocusSelector } from "@renderer/lib/palette";
 import {
   loadMarketplaceShortcut,
@@ -54,7 +55,7 @@ import type {
   PromptTemplateRequest,
   ReviewTab,
 } from "@renderer/lib/types";
-import { isTerminalShortcut, windowShortcutAction } from "@renderer/lib/window-shortcuts";
+import { windowShortcutAction } from "@renderer/lib/window-shortcuts";
 import {
   selectCurrentRun,
   selectPlanReview,
@@ -63,8 +64,14 @@ import {
   useAgentStore,
 } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
-import { activateReview, closeReview, useReviewStore } from "@renderer/stores/review";
-import { useWorkspaceReferenceStore } from "@renderer/stores/workspace-reference";
+import { useKeybindingStore } from "@renderer/stores/keybindings";
+import {
+  activateReview,
+  closeReview,
+  isFileReviewTab,
+  openWorkspaceReference,
+  useReviewStore,
+} from "@renderer/stores/review";
 import { ChatView } from "@renderer/views/ChatView";
 import { SettingsView } from "@renderer/views/SettingsView";
 import { SidebarPanel } from "@renderer/views/Sidebar";
@@ -121,9 +128,14 @@ export default function App(): JSX.Element {
       : null,
   );
   const reviewAttached = useReviewStore(
-    (state) => composerId !== null && state.composerId === composerId,
+    (state) =>
+      composerId !== null &&
+      state.composerId === composerId &&
+      state.workingDirectory === workingDirectory,
   );
   const requestedOpen = useReviewStore((state) => state.open);
+  const fullWidth = useReviewStore((state) => state.fullWidth);
+  const previewTarget = useReviewStore((state) => state.previewTarget);
   const tab = useReviewStore((state) => state.tab);
   const canReview = Boolean(composerId && (workingDirectory || sessionId));
   const reviewOpen = view === "chat" && canReview && reviewAttached && requestedOpen;
@@ -142,7 +154,8 @@ export default function App(): JSX.Element {
     reviewOpen,
     preferredReviewWidth,
   );
-  const reviewOverlay = reviewOpen && layout.overlay;
+  const reviewCoversChat = reviewAttached && requestedOpen && (layout.overlay || fullWidth);
+  const reviewOverlay = reviewOpen && reviewCoversChat;
   const conversationVisible = view === "chat" && !sidebarOverlay && !reviewOverlay;
   const { showHint, press, clear } = useStopShortcut(conversationVisible ? stoppableRunId : null);
   const enabledComposerShortcuts = useMemo<Record<ComposerShortcut, boolean>>(
@@ -156,29 +169,35 @@ export default function App(): JSX.Element {
     [composerId, canEdit, canRecall, sessionId, stoppableRunId],
   );
 
-  const openChatFind = useCallback((query?: string, location?: TranscriptLocation): void => {
-    const store = useAgentStore.getState();
-    const { sessionId: activeSessionId, chatFind } = store;
-    if (!activeSessionId) return;
-    store.setView("chat");
-    setOpenSidebarScope(null);
-    if (window.innerWidth < REVIEW_TWO_COLUMN_WIDTH) useReviewStore.getState().close();
-    if (query !== undefined || chatFind?.sessionId !== activeSessionId)
-      store.setChatFind({ sessionId: activeSessionId, query: query ?? "", location });
-    requestAnimationFrame(() => {
-      if (useAgentStore.getState().sessionId !== activeSessionId) return;
-      const input = document.querySelector<HTMLInputElement>("[data-chat-find-input]");
-      input?.focus({ preventScroll: true });
-      if (query === undefined) input?.select();
-    });
-  }, []);
+  const openChatFind = useCallback(
+    (query?: string, location?: TranscriptLocation): void => {
+      const store = useAgentStore.getState();
+      const { sessionId: activeSessionId, chatFind } = store;
+      if (!activeSessionId) return;
+      store.setView("chat");
+      setOpenSidebarScope(null);
+      if (reviewCoversChat) useReviewStore.getState().close();
+      if (query !== undefined || chatFind?.sessionId !== activeSessionId)
+        store.setChatFind({ sessionId: activeSessionId, query: query ?? "", location });
+      requestAnimationFrame(() => {
+        if (useAgentStore.getState().sessionId !== activeSessionId) return;
+        const input = document.querySelector<HTMLInputElement>("[data-chat-find-input]");
+        input?.focus({ preventScroll: true });
+        if (query === undefined) input?.select();
+      });
+    },
+    [reviewCoversChat],
+  );
 
-  const editComposer = useCallback((action: ComposerAction): void => {
-    useAgentStore.getState().setView("chat");
-    setOpenSidebarScope(null);
-    if (window.innerWidth < REVIEW_TWO_COLUMN_WIDTH) useReviewStore.getState().close();
-    setComposerAction(action);
-  }, []);
+  const editComposer = useCallback(
+    (action: ComposerAction): void => {
+      useAgentStore.getState().setView("chat");
+      setOpenSidebarScope(null);
+      if (reviewCoversChat) useReviewStore.getState().close();
+      setComposerAction(action);
+    },
+    [reviewCoversChat],
+  );
 
   const retrySubtask = useCallback(
     (question: string): void => {
@@ -311,8 +330,16 @@ export default function App(): JSX.Element {
   const toolReview = useFileChangesStore((state) =>
     state.review?.sessionId === sessionId ? state.review.replyId : undefined,
   );
-  const reference = useWorkspaceReferenceStore((state) =>
-    state.reference?.sessionId === sessionId ? state.reference : null,
+  const fileTab = useReviewStore((state) => state.fileTab);
+  const reference = useReviewStore((state) =>
+    isFileReviewTab(state.fileTab)
+      ? (state.fileReferences.get(state.fileTab) ?? null)
+      : state.directoryReference,
+  );
+  const referenceLoad = useReviewStore((state) => state.referenceLoad);
+  const fileScrollPositions = useReviewStore((state) => state.fileScrollPositions);
+  const markdownReading = useReviewStore((state) =>
+    isFileReviewTab(state.fileTab) ? state.markdownFiles.get(state.fileTab) : undefined,
   );
   const changeCount = useMemo(() => {
     if (git.view?.changes) return new Set(git.view.changes.map(({ path }) => path)).size;
@@ -364,7 +391,12 @@ export default function App(): JSX.Element {
     const onKey = (event: KeyboardEvent): void => {
       const store = useAgentStore.getState();
       if (event.key !== "Escape" || event.defaultPrevented) clear();
-      if (event.defaultPrevented || event.isComposing) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        (event.target instanceof Element && event.target.closest("[data-keybinding-capture]"))
+      )
+        return;
       if (event.key === "Escape") {
         if (event.repeat) return;
         if (
@@ -415,63 +447,71 @@ export default function App(): JSX.Element {
         void store.menuAction(windowAction);
         return;
       }
-      if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
-      const key = event.key.toLowerCase();
-      if (key === "l" && !event.shiftKey) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
+      const action = resolveKeybinding(event, useKeybindingStore.getState().overrides);
+      if (!action) return;
+      if (event.repeat) {
         event.preventDefault();
-        runComposerShortcut("focus-composer");
-      } else if (key === "f" && !event.shiftKey && store.view === "chat" && store.sessionId) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        runComposerShortcut("find-chat");
-      } else if (key === "k") {
-        event.preventDefault();
-        setPaletteOpen(!store.paletteOpen);
-      } else if (key === "n") {
-        event.preventDefault();
-        store.setView("chat");
-        void store.newSession();
-      } else if (key === "o") {
-        event.preventDefault();
-        void store.selectProject();
-      } else if (key === "[") {
-        event.preventDefault();
-        void store.navBack();
-      } else if (key === "]") {
-        event.preventDefault();
-        void store.navForward();
-      } else if (key === ",") {
-        event.preventDefault();
-        setCollapsed(false);
-        store.setView("settings");
-      } else if (key === "s" && event.shiftKey) {
-        event.preventDefault();
-        togglePanel();
-      } else if (isTerminalShortcut(event) && store.view === "chat" && canReview) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        const trigger = document.activeElement;
-        activateReview(
-          "terminal",
-          trigger instanceof HTMLElement &&
-            !document.getElementById(REVIEW_PANEL_ID)?.contains(trigger)
-            ? trigger
-            : undefined,
-        );
-      } else if (event.shiftKey && key === "b" && store.view === "chat" && canReview) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        activateReview();
-      } else if (
-        event.shiftKey &&
-        (key === "d" || key === "t") &&
-        store.view === "chat" &&
-        canReview
-      ) {
-        if (event.repeat || store.paletteOpen || popupOwnsShortcut(event)) return;
-        event.preventDefault();
-        activateReview(key === "d" ? "changes" : "verification");
+        return;
+      }
+      if (action !== "command-palette" && (store.paletteOpen || popupOwnsShortcut(event))) return;
+      if (action === "command-palette" && !store.paletteOpen && popupOwnsShortcut(event)) return;
+      if (action === "find-chat" && (store.view !== "chat" || !store.sessionId)) return;
+      if (
+        (action === "toggle-review" ||
+          action === "changes" ||
+          action === "verification" ||
+          action === "terminal") &&
+        (store.view !== "chat" || !canReview)
+      )
+        return;
+
+      event.preventDefault();
+      switch (action) {
+        case "focus-composer":
+        case "find-chat":
+          runComposerShortcut(action);
+          break;
+        case "command-palette":
+          setPaletteOpen(!store.paletteOpen);
+          break;
+        case "new-chat":
+          store.setView("chat");
+          void store.newSession();
+          break;
+        case "open-project":
+          void store.selectProject();
+          break;
+        case "nav-back":
+          void store.navBack();
+          break;
+        case "nav-forward":
+          void store.navForward();
+          break;
+        case "settings":
+          setCollapsed(false);
+          store.setView("settings");
+          break;
+        case "sidebar":
+          togglePanel();
+          break;
+        case "toggle-review":
+          activateReview();
+          break;
+        case "changes":
+        case "verification":
+          activateReview(action);
+          break;
+        case "terminal": {
+          const trigger = document.activeElement;
+          activateReview(
+            "terminal",
+            trigger instanceof HTMLElement &&
+              !document.getElementById(REVIEW_PANEL_ID)?.contains(trigger)
+              ? trigger
+              : undefined,
+          );
+          break;
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -586,9 +626,12 @@ export default function App(): JSX.Element {
             </main>
             {reviewAttached && composerId && (
               <ReviewPanel
-                key={composerId}
+                key={JSON.stringify([composerId, workingDirectory])}
+                composerId={composerId}
+                workingDirectory={workingDirectory}
                 open={reviewOpen}
                 overlay={layout.overlay}
+                fullWidth={fullWidth}
                 inert={sidebarOverlay}
                 resizingSidebar={dragging}
                 width={layout.reviewWidth}
@@ -619,7 +662,16 @@ export default function App(): JSX.Element {
                     composerId={composerId}
                     workingDirectory={workingDirectory}
                     reference={reference}
-                    active={reviewOpen && tab === "files"}
+                    initialLoad={referenceLoad}
+                    tabId={fileTab}
+                    scrollPositions={fileScrollPositions}
+                    markdownReading={markdownReading}
+                    onMarkdownViewChange={(markdownView) => {
+                      if (isFileReviewTab(fileTab))
+                        useReviewStore.getState().setMarkdownView(fileTab, markdownView);
+                    }}
+                    onOpenReference={openWorkspaceReference}
+                    active={reviewOpen && tab === fileTab}
                     onAppendFile={
                       workingDirectory && canEdit
                         ? (mention) =>
@@ -649,11 +701,18 @@ export default function App(): JSX.Element {
                     <TerminalPanel composerId={composerId} workingDirectory={workingDirectory} />
                   </Suspense>
                 }
-                subagents={<SubagentsPanel />}
+                subagents={
+                  <SubagentsPanel
+                    composerId={composerId}
+                    workingDirectory={workingDirectory}
+                    active={reviewOpen && tab === "subagents" && !sidebarOverlay}
+                    onRetrySubtask={retrySubtask}
+                  />
+                }
                 preview={
                   <PagePreviewPanel
-                    key={workingDirectory}
                     composerId={composerId}
+                    target={previewTarget}
                     canEdit={canEdit}
                     onAppend={(prompt) => editComposer({ prompt, composerId })}
                   />

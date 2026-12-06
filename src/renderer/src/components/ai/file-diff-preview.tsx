@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { LoaderCircleIcon, Undo2Icon } from "lucide-react";
+import { ArrowUpRightIcon, LoaderCircleIcon, Undo2Icon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -15,6 +15,7 @@ import {
 import { loadHighlighter } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
+import { openWorkspaceReference } from "@renderer/stores/review";
 import type { FileChangeSummary, FileDiff, FileDiffLine } from "@shared/contract";
 
 function hunkHeader(lines: FileDiffLine[]): string {
@@ -58,6 +59,7 @@ async function highlightDiff(diff: FileDiff, path: string): Promise<ReactNode[][
 export function DiffLines({
   diff,
   path,
+  onOpenFile,
   onOpenLine,
   lineTargets,
   hunkAction,
@@ -65,6 +67,7 @@ export function DiffLines({
 }: {
   diff: FileDiff;
   path: string;
+  onOpenFile?(line: number): void;
   onOpenLine?(line: number): void;
   lineTargets?: Record<number, number>;
   hunkAction?(index: number): ReactNode;
@@ -123,18 +126,30 @@ export function DiffLines({
                     {line.before}
                   </td>
                   <td className="w-9 min-w-9 px-1.5 text-right text-muted-foreground tabular-nums select-none">
-                    {target !== undefined && onOpenLine ? (
+                    {target !== undefined && onOpenFile ? (
                       <button
                         type="button"
-                        title={t("在编辑器中打开第 {0} 行", locale, [target])}
-                        aria-label={t("在编辑器中打开第 {0} 行", locale, [target])}
+                        data-diff-open-file-line={target}
+                        title={t("在文件标签打开第 {0} 行", locale, [target])}
+                        aria-label={t("在文件标签打开第 {0} 行", locale, [target])}
                         className="rounded-sm underline underline-offset-2 outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => onOpenLine(target)}
+                        onClick={() => onOpenFile(target)}
                       >
                         {line.after}
                       </button>
                     ) : (
                       line.after
+                    )}
+                    {target !== undefined && onOpenLine && (
+                      <button
+                        type="button"
+                        title={t("在编辑器中打开第 {0} 行", locale, [target])}
+                        aria-label={t("在编辑器中打开第 {0} 行", locale, [target])}
+                        className="ms-1 inline-flex rounded-sm align-middle outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => onOpenLine(target)}
+                      >
+                        <ArrowUpRightIcon aria-hidden="true" className="size-3" />
+                      </button>
                     )}
                   </td>
                   <td
@@ -166,12 +181,14 @@ export function DiffLines({
 
 export function FileDiffPreview({
   sessionId,
+  workingDirectory,
   change,
   busy,
   confirming,
   active,
 }: {
   sessionId: string;
+  workingDirectory: string | null;
   change: FileChangeSummary;
   busy: boolean;
   confirming: boolean;
@@ -226,7 +243,19 @@ export function FileDiffPreview({
         aria-label={diff ? t("逐行差异", locale) : undefined}
       >
         {diff ? (
-          <DiffLines diff={diff} path={change.path} />
+          <DiffLines
+            diff={diff}
+            path={change.path}
+            onOpenFile={
+              workingDirectory && !change.reverted
+                ? (line) =>
+                    void openWorkspaceReference(
+                      { path: change.path, kind: "file", line },
+                      workingDirectory,
+                    )
+                : undefined
+            }
+          />
         ) : loadError ? (
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             <p role="alert" className="text-xs wrap-anywhere text-destructive">

@@ -34,9 +34,11 @@ import { IconButton } from "@renderer/components/ui/icon-button";
 import { openWorkbenchSettings } from "@renderer/hooks/use-workbench-commands";
 import { COMPOSER_SHORTCUTS, REVIEW_SHORTCUTS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
+import { keybindingLabel, type KeybindingAction } from "@renderer/lib/keybindings";
 import { canBack, canForward } from "@renderer/lib/nav";
 import type { ComposerShortcut } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
+import { useKeybindingStore } from "@renderer/stores/keybindings";
 import { activateReview } from "@renderer/stores/review";
 import { useUpdateStore } from "@renderer/stores/update";
 import { APP_NAME } from "@shared/constants";
@@ -84,6 +86,9 @@ export function TopBar({
   onComposerShortcut(shortcut: ComposerShortcut): void;
 }): JSX.Element {
   const locale = useLocale();
+  const overrides = useKeybindingStore((state) => state.overrides);
+  const shortcut = (action: KeybindingAction): string | undefined =>
+    keybindingLabel(action, overrides);
   const nav = useAgentStore((s) => s.nav);
   const navBack = useAgentStore((s) => s.navBack);
   const navForward = useAgentStore((s) => s.navForward);
@@ -140,7 +145,7 @@ export function TopBar({
             <DropdownMenuGroup>
               <Item
                 label={t("新聊天", locale)}
-                shortcut="Ctrl+N"
+                shortcut={shortcut("new-chat")}
                 onRun={() => {
                   setView("chat");
                   void newSession();
@@ -148,7 +153,7 @@ export function TopBar({
               />
               <Item
                 label={t("打开项目…", locale)}
-                shortcut="Ctrl+O"
+                shortcut={shortcut("open-project")}
                 disabled={choosingProject}
                 onRun={() => void selectProject()}
               />
@@ -161,7 +166,7 @@ export function TopBar({
               )}
               <Item
                 label={t("搜索…", locale)}
-                shortcut="Ctrl+K"
+                shortcut={shortcut("command-palette")}
                 onRun={() => setPaletteOpen(true)}
               />
             </DropdownMenuGroup>
@@ -171,28 +176,32 @@ export function TopBar({
                 <DropdownMenuSubTrigger>{t("视图", locale)}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="min-w-52">
                   <DropdownMenuGroup>
-                    <Item label={sidebarLabel} shortcut="Ctrl+Shift+S" onRun={onToggleSidebar} />
+                    <Item
+                      label={sidebarLabel}
+                      shortcut={shortcut("sidebar")}
+                      onRun={onToggleSidebar}
+                    />
                     <Item
                       label={t(reviewOpen ? "隐藏标签页" : "显示标签页", locale)}
-                      shortcut={REVIEW_SHORTCUTS.toggle.keys}
+                      shortcut={shortcut("toggle-review")}
                       disabled={!canReview}
                       onRun={() => activateReview(undefined, menuTrigger.current ?? undefined)}
                     />
                     <Item
                       label={t(REVIEW_SHORTCUTS.changes.label, locale)}
-                      shortcut={REVIEW_SHORTCUTS.changes.keys}
+                      shortcut={shortcut("changes")}
                       disabled={!canReview}
                       onRun={() => activateReview("changes", menuTrigger.current ?? undefined)}
                     />
                     <Item
                       label={t(REVIEW_SHORTCUTS.verification.label, locale)}
-                      shortcut={REVIEW_SHORTCUTS.verification.keys}
+                      shortcut={shortcut("verification")}
                       disabled={!canReview}
                       onRun={() => activateReview("verification", menuTrigger.current ?? undefined)}
                     />
                     <Item
                       label={t(REVIEW_SHORTCUTS.terminal.label, locale)}
-                      shortcut={REVIEW_SHORTCUTS.terminal.keys}
+                      shortcut={shortcut("terminal")}
                       disabled={!canReview}
                       onRun={() => activateReview("terminal", menuTrigger.current ?? undefined)}
                     />
@@ -245,7 +254,9 @@ export function TopBar({
                         <Item
                           key={id}
                           label={t(COMPOSER_SHORTCUTS[id].label, locale)}
-                          shortcut={COMPOSER_SHORTCUTS[id].keys}
+                          shortcut={
+                            id === "focus-composer" ? shortcut(id) : COMPOSER_SHORTCUTS[id].keys
+                          }
                           disabled={!composerShortcuts[id]}
                           onRun={() => {
                             shortcutAfterClose.current = id;
@@ -275,7 +286,7 @@ export function TopBar({
                     />
                     <Item
                       label={t(COMPOSER_SHORTCUTS["find-chat"].label, locale)}
-                      shortcut={COMPOSER_SHORTCUTS["find-chat"].keys}
+                      shortcut={shortcut("find-chat")}
                       disabled={!composerShortcuts["find-chat"]}
                       onRun={() => {
                         shortcutAfterClose.current = "find-chat";
@@ -287,7 +298,11 @@ export function TopBar({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <Item label={t("设置", locale)} shortcut="Ctrl+," onRun={() => setView("settings")} />
+              <Item
+                label={t("设置", locale)}
+                shortcut={shortcut("settings")}
+                onRun={() => setView("settings")}
+              />
               <Item
                 label={t("检查更新…", locale)}
                 onRun={() => {
@@ -314,7 +329,8 @@ export function TopBar({
           className="app-titlebar-control w-7"
           disabled={!canBack(nav)}
           onClick={() => void navBack()}
-          label={t("后退 (Ctrl+[)", locale)}
+          label={t("后退", locale)}
+          shortcutAction="nav-back"
           side="bottom"
         >
           <ArrowLeftIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
@@ -323,7 +339,8 @@ export function TopBar({
           className="app-titlebar-control w-7"
           disabled={!canForward(nav)}
           onClick={() => void navForward()}
-          label={t("前进 (Ctrl+])", locale)}
+          label={t("前进", locale)}
+          shortcutAction="nav-forward"
           side="bottom"
         >
           <ArrowRightIcon className="size-4" strokeWidth={1.7} aria-hidden="true" />
@@ -333,6 +350,7 @@ export function TopBar({
           onClick={onToggleSidebar}
           id="sidebar-toggle"
           label={sidebarLabel}
+          shortcutAction="sidebar"
           aria-expanded={!collapsed}
           aria-controls="sidebar-panel"
           side="bottom"

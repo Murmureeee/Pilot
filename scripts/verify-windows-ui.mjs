@@ -16,6 +16,7 @@ import {
   seedBackupProfile,
   seedDiagnosticProfile,
   seedStorageProfiles,
+  seedSubagentHistory,
   verifyAgentMemory,
   verifyAfterTurnVerification,
   verifyApprovals,
@@ -30,7 +31,9 @@ import {
   verifyCredentialMigration,
   verifyDiagnostics,
   verifyDiscovery,
+  verifyEditableShortcuts,
   verifyExternalEditor,
+  verifyFileTabContextMenu,
   verifyFirstRun,
   verifyGitAnnotations,
   verifyGitPublishing,
@@ -59,6 +62,7 @@ import {
   verifyRestoredPromptTemplates,
   verifyRestoredSettings,
   verifyRestoredExternalEditor,
+  verifyRestoredPinnedFile,
   verifyRestoredAuxiliaryModels,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
@@ -69,6 +73,7 @@ import {
   verifySidebarOrganization,
   verifyStreamingReply,
   verifyStorageUpgradeNotice,
+  verifySubagentHistory,
   verifySubtasks,
   verifySubtaskControls,
   verifyUnsentDraft,
@@ -266,9 +271,16 @@ async function runSubtaskControlScene() {
 
 async function runSubtaskScene() {
   mkdirSync(subtaskProject);
-  await withApp(subtaskProfile, async (page, window) => {
+  await withApp(subtaskProfile, async (page, window, app) => {
     await runScene("Delegate read-only research, restore its trace and open file evidence", () =>
-      verifySubtasks(page, window, model, subtaskProject),
+      verifySubtasks(page, window, app, model, subtaskProject),
+    );
+  }, subtaskProject);
+  const historyProfile = join(scratch, "subagent-history-profile");
+  const fixture = seedSubagentHistory(historyProfile, subtaskProject);
+  await withApp(historyProfile, async (page, window) => {
+    await runScene("Review recent and older subtasks with keyboard focus and chat isolation", () =>
+      verifySubagentHistory(page, window, fixture),
     );
   }, subtaskProject);
 }
@@ -352,12 +364,13 @@ async function runGitWorktreeScene() {
   execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: worktreeProject });
   execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], { cwd: worktreeProject });
   execFileSync("git", ["config", "user.email", "pilot@example.invalid"], { cwd: worktreeProject });
+  execFileSync("git", ["config", "commit.gpgSign", "false"], { cwd: worktreeProject });
   execFileSync("git", ["config", "core.autocrlf", "false"], { cwd: worktreeProject });
   writeFileSync(join(worktreeProject, "initial.txt"), "Baseline\n");
   execFileSync("git", ["add", "initial.txt"], { cwd: worktreeProject });
   execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline"], { cwd: worktreeProject });
   await withApp(worktreeProfile, async (page, window) => {
-    await runScene("Create parallel worktrees, merge one, and archive and discard the other", () =>
+    await runScene("Review evidence, annotate and commit in one worktree, then merge and discard in isolation", () =>
       verifyGitWorktrees(page, window, model, worktreeProject),
     );
   }, worktreeProject);
@@ -391,8 +404,12 @@ async function runReviewWorkbenchScenes() {
     await runScene("Create and switch branches, preview commits, and push to a bare Git remote", () =>
       verifyGitPublishing(page, window, app, gitProject, gitRemote),
     );
-    await runScene("Select a file for committing, then send selected Git diff comments", () =>
-      verifyGitAnnotations(page, window, app, model, annotationRepository),
+    let annotations;
+    await runScene("Select a file for committing, then send selected Git diff comments", async () => {
+      annotations = await verifyGitAnnotations(page, window, app, model, annotationRepository);
+    });
+    await runScene("Open a workspace file tab and a Git line in the configured external editor", () =>
+      verifyExternalEditor(page, window, externalEditorFixture, annotations),
     );
   });
   await runGitWorktreeScene();
@@ -416,6 +433,38 @@ async function runReviewResourceScenes() {
   }, commandProject);
   await runGitWorktreeScene();
   await runSubtaskScene();
+  await runFileTabContextScene();
+}
+
+async function runFileTabContextScene() {
+  const project = join(scratch, "file-tab-menu-project");
+  const worktree = join(scratch, "file-tab-menu-worktree");
+  const profile = join(scratch, "file-tab-menu-profile");
+  const copy = join(scratch, "file-tab-menu-export.txt");
+  mkdirSync(project);
+  const git = (...args) => execFileSync("git", args, { cwd: project, windowsHide: true });
+  git("init", "-q", "--initial-branch=main");
+  git("config", "user.name", "Pilot Desktop Test");
+  git("config", "user.email", "pilot@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  git("config", "core.autocrlf", "false");
+  writeFileSync(join(project, "source.txt"), "File tab menu fixture\n");
+  writeFileSync(join(project, "second.txt"), "Second fixture\n");
+  git("add", ".");
+  git("commit", "-qm", "File tab menu fixtures");
+  git("remote", "add", "origin", "https://github.com/pilot-fixtures/file-tabs.git");
+  git("worktree", "add", "-qb", "codex/file-tab-fixture", worktree);
+  writeFileSync(join(project, "untracked.txt"), "Untracked fixture\n");
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Use the file tab context menu on the selected and inactive tabs", () =>
+      verifyFileTabContextMenu(page, window, app, project, copy),
+    );
+  }, project);
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Restore pinned files within their worktree after restart", () =>
+      verifyRestoredPinnedFile(page, window, app, project, worktree),
+    );
+  }, worktree);
 }
 
 async function runDesktopScenes(shard) {
@@ -470,6 +519,7 @@ async function runInitialIntegrationScenes() {
     });
   }
   await runSubtaskScene();
+  await runFileTabContextScene();
   await runGitWorktreeScene();
   await runParallelSessionScene();
 }
@@ -729,6 +779,9 @@ async function runNavigationWorkbenchScenes() {
     await runScene("Keep search fixed across sidebar states and window sizes", () =>
       verifyLayouts(page, window),
     );
+    await runScene("Find, rebind and reset the workbench shortcut", () =>
+      verifyEditableShortcuts(page, window),
+    );
     await runScene("Organize the sidebar and choose a new chat project", () =>
       verifySidebarOrganization(page, window, project),
     );
@@ -763,6 +816,7 @@ try {
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
+  else if (process.argv.includes("--file-tab-context-menu")) await runFileTabContextScene();
   else if (process.argv.includes("--operation-feedback")) {
     model = await startModelFixture();
     await runOperationFeedbackScene();

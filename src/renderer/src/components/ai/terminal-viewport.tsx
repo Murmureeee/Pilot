@@ -15,7 +15,8 @@ import { Button } from "@renderer/components/ui/button";
 import { DEFAULT_TERMINAL_SIZE, TERMINAL_SCROLLBACK } from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import { isTerminalShortcut } from "@renderer/lib/window-shortcuts";
+import { resolveKeybinding } from "@renderer/lib/keybindings";
+import { useKeybindingStore } from "@renderer/stores/keybindings";
 import type { TerminalOutput, TerminalRecord } from "@shared/contract";
 
 import "@xterm/xterm/css/xterm.css";
@@ -105,7 +106,9 @@ export function TerminalViewport({
     terminal.open(host);
     terminal.element?.querySelector('[aria-live="assertive"]')?.setAttribute("aria-live", "polite");
     view.current = terminal;
-    terminal.attachCustomKeyEventHandler((event) => !isTerminalShortcut(event));
+    terminal.attachCustomKeyEventHandler(
+      (event) => resolveKeybinding(event, useKeybindingStore.getState().overrides) !== "terminal",
+    );
     let disposed = false;
     let restoring = true;
     let offset: number | undefined;
@@ -227,7 +230,11 @@ export function TerminalViewport({
         data-terminal-screen
         className="mx-2 mb-2 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-background px-2 py-1 focus-within:border-ring"
         onKeyDown={(event) => {
-          if (isTerminalShortcut(event.nativeEvent)) return;
+          if (
+            resolveKeybinding(event.nativeEvent, useKeybindingStore.getState().overrides) ===
+            "terminal"
+          )
+            return;
           if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.code === "KeyC") {
             event.preventDefault();
             onCopy();

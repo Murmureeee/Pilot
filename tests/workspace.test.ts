@@ -1,6 +1,10 @@
 import {
+  existsSync,
+  linkSync,
   mkdirSync,
   mkdtempDisposableSync,
+  readFileSync,
+  readdirSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
@@ -10,8 +14,76 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { previewWorkspaceReference, workspaceFileForEditor } from "../src/main/workspace/reference";
+import { MAX_FILE_SNAPSHOT_BYTES } from "../src/main/workspace/constants";
+import { readGit } from "../src/main/workspace/git";
+import {
+  previewWorkspaceReference,
+  saveWorkspaceFileCopy,
+  workspaceFileForEditor,
+  workspaceFileGitHubUrl,
+} from "../src/main/workspace/reference";
 import { searchWorkspace } from "../src/main/workspace/search";
+
+it("links a committed file to the selected worktree's GitHub repository and revision", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-workspace-github-"));
+  const root = realpathSync(fixture.path);
+  const project = join(root, "project");
+  const worktree = join(root, "worktree");
+  const path = "docs/说明 #%.md";
+  mkdirSync(join(project, "docs"), { recursive: true });
+  writeFileSync(join(project, path), "Project version");
+  await readGit(project, ["init", "-q", "-b", "main", "--template="]);
+  await readGit(project, ["add", "--", path]);
+  const commit = ["-c", "user.name=Pilot", "-c", "user.email=pilot@example.com", "commit", "-qm"];
+  await readGit(project, [...commit, "Start"]);
+  await readGit(project, ["remote", "add", "origin", "git@github.com:pilot-fixture/primary.git"]);
+  await readGit(project, [
+    "remote",
+    "add",
+    "fork",
+    "https://github.com/pilot-fixture/worktree.git",
+  ]);
+  await readGit(project, ["worktree", "add", "-q", "-b", "feature", worktree]);
+  await readGit(worktree, ["config", "branch.feature.remote", "fork"]);
+  writeFileSync(join(worktree, path), "Worktree version");
+  await readGit(worktree, ["add", "--", path]);
+  await readGit(worktree, [...commit, "Worktree update"]);
+  const head = (await readGit(worktree, ["rev-parse", "HEAD"])).trim();
+  await expect(
+    workspaceFileGitHubUrl(worktree, { path, workingDirectory: worktree }, 3),
+  ).resolves.toBe(
+    "https://github.com/pilot-fixture/worktree/blob/" +
+      head +
+      "/docs/" +
+      encodeURIComponent("说明 #%.md") +
+      "#L3",
+  );
+  await expect(
+    workspaceFileGitHubUrl(worktree, { path, workingDirectory: project }),
+  ).rejects.toThrow("工作目录已变更");
+  writeFileSync(join(worktree, "untracked.txt"), "Untracked");
+  await expect(workspaceFileGitHubUrl(worktree, { path: "untracked.txt" })).resolves.toBeNull();
+});
+
+it("saves workspace file bytes and leaves an existing copy intact if the scope changes", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-workspace-save-as-"));
+  const source = join(fixture.path, "original.bin");
+  const target = join(fixture.path, "exported.bin");
+  const bytes = Buffer.from([0, 10, 255, 3]);
+  writeFileSync(source, bytes);
+  writeFileSync(target, "previous contents");
+
+  await expect(
+    saveWorkspaceFileCopy(source, target, () => {
+      throw new Error("scope changed");
+    }),
+  ).rejects.toThrow("scope changed");
+  expect(readFileSync(target, "utf8")).toBe("previous contents");
+  await saveWorkspaceFileCopy(source, target, () => {});
+  expect(readFileSync(target)).toEqual(bytes);
+  expect(readFileSync(source)).toEqual(bytes);
+  expect(readdirSync(fixture.path).sort()).toEqual(["exported.bin", "original.bin"]);
+});
 
 describe("workspace reference search", () => {
   it("finds files and folders by name or workspace-relative path", async () => {
@@ -56,21 +128,36 @@ it("previews the root and local references within their configured workspace", (
   mkdirSync(outside);
   const file = join(root, "src", "说明 文档.txt");
   writeFileSync(file, "第一行\n第二行\n");
+  const originalLink = join(root, "src", "original.txt");
+  writeFileSync(originalLink, "linked content");
+  linkSync(originalLink, join(root, "src", "hardlink.txt"));
   writeFileSync(join(root, "src", "asset.dat"), Buffer.from([0, 255]));
+  writeFileSync(join(root, "src", "large.txt"), Buffer.alloc(MAX_FILE_SNAPSHOT_BYTES + 1, "a"));
   writeFileSync(join(root, ".git"), "gitdir: test-worktree");
   writeFileSync(join(outside, "sample.txt"), "outside");
   symlinkSync(outside, join(root, "external"), "junction");
+  symlinkSync(join(root, "src"), join(root, "internal"), "junction");
   expect(previewWorkspaceReference(root, { path: ".", workingDirectory: root })).toEqual({
     kind: "directory",
     path: ".",
     entries: [{ kind: "directory", path: "src" }],
     truncated: false,
   });
-  expect(previewWorkspaceReference(root, { path: file, workingDirectory: root })).toEqual({
+  const textPreview = {
     kind: "file",
     path: "src/说明 文档.txt",
     text: "第一行\n第二行\n",
-  });
+  };
+  expect(previewWorkspaceReference(root, { path: file, workingDirectory: root })).toEqual(
+    textPreview,
+  );
+  const aliases = ["./internal/说明 文档.txt"];
+  if (process.platform === "win32" && existsSync(join(root, "SRC", "说明 文档.TXT"))) {
+    aliases.push("SRC\\说明 文档.TXT");
+  }
+  for (const path of aliases) {
+    expect(previewWorkspaceReference(root, { path })).toEqual(textPreview);
+  }
   expect(workspaceFileForEditor(root, { path: "src/说明 文档.txt", workingDirectory: root })).toBe(
     file,
   );
@@ -81,10 +168,19 @@ it("previews the root and local references within their configured workspace", (
       { kind: "file", path: "src/asset.dat" },
     ]),
   });
-  expect(previewWorkspaceReference(root, { path: "src/asset.dat" })).toMatchObject({
-    kind: "file",
-    text: null,
-  });
+  for (const [path, unavailable] of [
+    ["src/asset.dat", "binary"],
+    ["src/large.txt", "too-large"],
+    ["src/hardlink.txt", "unreadable"],
+  ] as const) {
+    expect(previewWorkspaceReference(root, { path })).toEqual({
+      kind: "file",
+      path,
+      text: null,
+      unavailable,
+    });
+  }
+  expect(() => previewWorkspaceReference(root, { path: "src/missing.txt" })).toThrow("无法预览");
   for (const path of ["../other/sample.txt", "external/sample.txt", join(outside, "sample.txt")]) {
     expect(() => previewWorkspaceReference(root, { path })).toThrow("无法预览");
     expect(() => workspaceFileForEditor(root, { path })).toThrow("文件不可用");

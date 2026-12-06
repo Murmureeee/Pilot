@@ -88,8 +88,7 @@ export function AppRail({
           className={RAIL_CONTROL}
           onClick={() => setPaletteOpen(true)}
           label={t("搜索", locale)}
-          tooltip={t("搜索 (Ctrl+K)", locale)}
-          aria-keyshortcuts="Control+K Meta+K"
+          shortcutAction="command-palette"
         >
           <SearchIcon strokeWidth={1.7} aria-hidden="true" />
         </IconButton>
@@ -103,6 +102,7 @@ export function AppRail({
               void newSession();
             }}
             label={t("新聊天", locale)}
+            shortcutAction="new-chat"
           >
             <SquarePenIcon strokeWidth={1.7} aria-hidden="true" />
           </IconButton>
@@ -160,6 +160,7 @@ export function AppRail({
               view === "settings" && (!inMarketplace || !marketplaceShortcut) ? "page" : undefined
             }
             label={t("设置", locale)}
+            shortcutAction="settings"
           >
             <SettingsIcon strokeWidth={1.7} aria-hidden="true" />
           </IconButton>

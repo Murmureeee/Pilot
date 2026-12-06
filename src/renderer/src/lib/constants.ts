@@ -531,9 +531,9 @@ export const REVIEW_TRIGGER_ID = "review-trigger";
 export const REVIEW_TABS = [
   { value: "start", label: "新标签页" },
   { value: "files", label: "文件" },
+  { value: "subagents", label: "子智能体" },
   { value: "changes", label: "变更" },
   { value: "terminal", label: "终端" },
-  { value: "subagents", label: "子智能体" },
   { value: "verification", label: "验证" },
   { value: "preview", label: "预览" },
 ] as const;
@@ -546,7 +546,7 @@ export const TERMINAL_STATUS_LABELS = {
   failed: "失败",
   stopped: "已停止",
 } as const;
-export const FILE_CHANGES_TREE_MIN_WIDTH = 500;
+export const FILE_CHANGES_TREE_MIN_WIDTH = 544;
 export const VERIFICATION_LABELS: Record<VerificationKind, string> = {
   test: "测试",
   typecheck: "类型检查",
@@ -560,6 +560,7 @@ export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   stopped: "已停止",
   interrupted: "已中断",
 };
+export const SUBAGENTS_RECENT_LIMIT = 10;
 export const SUBTASK_STATUS_LABELS: Record<SubtaskTrace["status"], string> = {
   running: "运行中",
   success: "已完成",

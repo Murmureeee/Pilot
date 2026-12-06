@@ -8,6 +8,8 @@ import {
   FolderOpenIcon,
   GitCompareArrowsIcon,
   ListChecksIcon,
+  MaximizeIcon,
+  MinimizeIcon,
   PanelRightCloseIcon,
   PlusIcon,
   TerminalIcon,
@@ -20,6 +22,7 @@ import {
   type CSSProperties,
   type JSX,
   type ReactNode,
+  type Ref,
 } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -35,10 +38,15 @@ import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@renderer/components/ui/
 import { REVIEW_PANEL_ID, REVIEW_TABS } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { ReviewResizeRange, ReviewTab } from "@renderer/lib/types";
-import { closeReview, useReviewStore } from "@renderer/stores/review";
+import { referenceName } from "@renderer/lib/workspace-links";
+import { usePinnedFiles } from "@renderer/stores/pinned-files";
+import { closeReview, isFileReviewTab, useReviewStore } from "@renderer/stores/review";
 import type { VerificationStatus } from "@shared/contract";
 
+import { ReviewFileSearch } from "./review-file-search";
 import { ChangeCount, VerificationMark } from "./review-indicators";
+import { ReviewTabContextMenu } from "./review-tab-context-menu";
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 const RESIZE_STEP = 16;
 
@@ -52,13 +60,34 @@ const REVIEW_ICONS = {
   preview: EyeIcon,
 } satisfies Record<ReviewTab, typeof PlusIcon>;
 
-function ReviewStart({ onOpen }: { onOpen(tab: ReviewTab): void }): JSX.Element {
+function ReviewStart({
+  composerId,
+  workingDirectory,
+  searchRef,
+  onCancelSearch,
+  onOpen,
+  onOpenPreview,
+}: {
+  composerId: string;
+  workingDirectory: string | null;
+  searchRef: Ref<HTMLInputElement>;
+  onCancelSearch(): void;
+  onOpen(tab: ReviewTab): void;
+  onOpenPreview(address: string): void;
+}): JSX.Element {
   const locale = useLocale();
   const more = t("更多打开方式", locale);
   return (
-    <div className="flex min-h-0 flex-1 overflow-auto p-4 sm:p-6">
-      <div className="m-auto w-full max-w-xl py-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="@container-size min-h-0 flex-1 overflow-auto px-4">
+      <div className="mx-auto w-full max-w-xl pt-[clamp(2.5rem,24cqh,9.5rem)] pb-6 @max-[30rem]:pt-[clamp(1rem,12cqh,5rem)] @min-[30rem]:w-4/5">
+        <ReviewFileSearch
+          composerId={composerId}
+          workingDirectory={workingDirectory}
+          focusRef={searchRef}
+          onCancel={onCancelSearch}
+          onOpenPreview={onOpenPreview}
+        />
+        <div className="mt-4 mb-2 flex items-center justify-between gap-2">
           <h2 className="text-xs font-medium text-muted-foreground">{t("打开", locale)}</h2>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -98,7 +127,7 @@ function ReviewStart({ onOpen }: { onOpen(tab: ReviewTab): void }): JSX.Element 
                   key={value}
                   variant="secondary"
                   data-review-open={value}
-                  className="h-auto min-h-16 min-w-0 flex-col items-start gap-2 px-3 py-2.5 text-start whitespace-normal"
+                  className="h-auto min-h-16 min-w-0 flex-col items-start gap-2 px-3 py-2.5 text-start whitespace-normal @max-[440px]:min-h-12 @max-[440px]:gap-1 @max-[440px]:py-2"
                   onClick={() => onOpen(value)}
                 >
                   <Icon aria-hidden="true" />
@@ -184,8 +213,11 @@ function ResizeHandle({
 }
 
 export function ReviewPanel({
+  composerId,
+  workingDirectory,
   open,
   overlay,
+  fullWidth,
   inert,
   resizingSidebar,
   width,
@@ -202,8 +234,11 @@ export function ReviewPanel({
   subagents,
   preview,
 }: {
+  composerId: string;
+  workingDirectory: string | null;
   open: boolean;
   overlay: boolean;
+  fullWidth: boolean;
   inert: boolean;
   resizingSidebar: boolean;
   width: number;
@@ -225,27 +260,58 @@ export function ReviewPanel({
   const focusRequest = useReviewStore((state) => state.focusRequest);
   const selectTab = useReviewStore((state) => state.selectTab);
   const tabs = useReviewStore((state) => state.tabs);
+  const fileTab = useReviewStore((state) => state.fileTab);
+  const fileReferences = useReviewStore((state) => state.fileReferences);
   const openTab = useReviewStore((state) => state.openTab);
-  const closeTab = useReviewStore((state) => state.closeTab);
+  const openPreview = useReviewStore((state) => state.openPreview);
+  const closeTabs = useReviewStore((state) => state.closeTabs);
+  const pinnedFiles = usePinnedFiles((state) =>
+    workingDirectory ? state.directories.get(workingDirectory) : undefined,
+  );
+  const toggleFullWidth = useReviewStore((state) => state.toggleFullWidth);
   const tabList = useRef<HTMLDivElement>(null);
+  const newTabButton = useRef<HTMLButtonElement>(null);
+  const returningSearchFocus = useRef(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = useRef(false);
   const focusedRequest = useRef(0);
   const [resizing, setResizing] = useState(false);
   const closeLabel = t("隐藏标签页", locale);
   const backLabel = t("返回对话", locale);
+  const fillPane = overlay || fullWidth;
   const showStatus =
     verificationStatus &&
     verificationStatus !== "success" &&
     verificationStatus !== "stopped" &&
     verificationStatus !== "interrupted";
   const contents = {
-    start: <ReviewStart onOpen={openTab} />,
+    start: (
+      <ReviewStart
+        composerId={composerId}
+        workingDirectory={workingDirectory}
+        searchRef={searchInput}
+        onCancelSearch={() => {
+          returningSearchFocus.current = true;
+          newTabButton.current?.focus({ preventScroll: true });
+          returningSearchFocus.current = false;
+        }}
+        onOpen={openTab}
+        onOpenPreview={openPreview}
+      />
+    ),
     changes,
-    files,
     verification,
     terminal,
     subagents,
     preview,
   };
+  const fileNames = new Map<string, number>();
+  for (const { path } of fileReferences.values()) {
+    const name = referenceName(path);
+    fileNames.set(name, (fileNames.get(name) ?? 0) + 1);
+  }
+  const panelClassName =
+    "flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
   useLayoutEffect(() => {
     if (!open || inert || !tabList.current) return;
@@ -263,7 +329,9 @@ export function ReviewPanel({
     const focused = document.activeElement;
     if (focusedRequest.current !== focusRequest || (overlay && focused === document.body)) {
       focusedRequest.current = focusRequest;
-      selected.focus({ preventScroll: true });
+      const next = focusSearch.current && tab === "start" ? searchInput.current : selected;
+      focusSearch.current = false;
+      next?.focus({ preventScroll: true });
     }
     const observer = new ResizeObserver(revealTab);
     observer.observe(list);
@@ -277,10 +345,10 @@ export function ReviewPanel({
       aria-label={t("标签页", locale)}
       data-open={open}
       data-resizing={resizing || resizingSidebar ? "" : undefined}
-      data-review-layout={overlay ? "overlay" : "split"}
+      data-review-layout={overlay ? "overlay" : fullWidth ? "full" : "split"}
       className={cn(
         "workbench-pane min-h-0 min-w-0 shrink-0 bg-background",
-        overlay ? "workbench-tabs-overlay absolute inset-0 z-10" : "workbench-tabs-split relative",
+        fillPane ? "workbench-tabs-overlay absolute inset-0 z-10" : "workbench-tabs-split relative",
       )}
       style={{ "--tabs-width": width + "px" } as CSSProperties}
       onKeyDown={(event) => {
@@ -295,7 +363,7 @@ export function ReviewPanel({
         closeReview();
       }}
     >
-      {!overlay && (
+      {!fillPane && (
         <ResizeHandle
           width={width}
           range={range}
@@ -308,15 +376,12 @@ export function ReviewPanel({
         <Tabs
           activationMode="automatic"
           value={tab}
-          onValueChange={(value) => {
-            const selected = REVIEW_TABS.find((item) => item.value === value);
-            if (selected) selectTab(selected.value);
-          }}
+          onValueChange={selectTab}
           className={cn(
             "absolute inset-y-0 right-0 flex min-h-0 flex-col",
-            !overlay && "border-s border-border",
+            !fillPane && "border-s border-border",
           )}
-          style={{ width: overlay ? "100%" : width }}
+          style={{ width: fillPane ? "100%" : width }}
         >
           <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/65 px-2">
             {overlay && (
@@ -327,13 +392,49 @@ export function ReviewPanel({
             <TabsList
               ref={tabList}
               aria-label={t("标签页", locale)}
-              className="flex-1 [scrollbar-width:none] border-b-0"
+              className="shrink [scrollbar-width:none] border-b-0"
             >
-              {tabs.map((value) => {
-                const label = t(REVIEW_TABS.find((item) => item.value === value)!.label, locale);
-                const Icon = REVIEW_ICONS[value];
+              {tabs.map((value, index) => {
+                const file = isFileReviewTab(value) ? fileReferences.get(value) : undefined;
+                const staticTab = isFileReviewTab(value) ? undefined : value;
+                if (!file && !staticTab) return null;
+                const name = file ? referenceName(file.path) : undefined;
+                const duplicate = name !== undefined && (fileNames.get(name) ?? 0) > 1;
+                const label = file
+                  ? duplicate
+                    ? file.path
+                    : name!
+                  : t(REVIEW_TABS.find((item) => item.value === staticTab)!.label, locale);
+                const Icon = REVIEW_ICONS[staticTab ?? "files"];
                 const active = value === tab;
                 const dismiss = t("关闭标签页 {0}", locale, [label]);
+                const canClose = value !== "start" || tabs.length > 1;
+                const trigger = (
+                  <TabsTrigger
+                    value={value}
+                    data-review-tab={staticTab ?? "file"}
+                    data-review-file={file?.path}
+                    title={file?.path}
+                    className="h-7 max-w-48 min-w-0 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
+                    onKeyDown={(event) => {
+                      if (canClose && event.key === "Delete") {
+                        event.preventDefault();
+                        closeTabs(value);
+                      }
+                    }}
+                  >
+                    {file ? (
+                      <WorkspaceEntryIcon path={file.path} className="size-3.5" />
+                    ) : (
+                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{label}</span>
+                    {value === "changes" && count !== undefined && <ChangeCount count={count} />}
+                    {value === "verification" && showStatus && (
+                      <VerificationMark status={verificationStatus} />
+                    )}
+                  </TabsTrigger>
+                );
                 return (
                   <div
                     key={value}
@@ -342,29 +443,36 @@ export function ReviewPanel({
                       active ? "bg-muted" : "hover:bg-muted/60",
                     )}
                   >
-                    <TabsTrigger
-                      value={value}
-                      data-review-tab={value}
-                      className="h-7 gap-1.5 rounded-md px-1.5 text-xs after:hidden"
-                      onKeyDown={(event) => {
-                        if (event.key === "Delete") {
-                          event.preventDefault();
-                          closeTab(value);
+                    {canClose ? (
+                      <ReviewTabContextMenu
+                        file={file}
+                        composerId={composerId}
+                        label={label}
+                        pinned={file ? pinnedFiles?.includes(file.path) : undefined}
+                        onTogglePinned={
+                          file && workingDirectory && file.workingDirectory === workingDirectory
+                            ? () => usePinnedFiles.getState().toggle(workingDirectory, file.path)
+                            : undefined
                         }
-                      }}
-                    >
-                      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span>{label}</span>
-                      {value === "changes" && count !== undefined && <ChangeCount count={count} />}
-                      {value === "verification" && showStatus && (
-                        <VerificationMark status={verificationStatus} />
-                      )}
-                    </TabsTrigger>
-                    {!(value === "start" && tabs.length === 1) && (
-                      <IconButton
+                        onClose={() => closeTabs(value)}
+                        onCloseOthers={
+                          tabs.length > 1 ? () => closeTabs(value, "others") : undefined
+                        }
+                        onCloseRight={
+                          index + 1 < tabs.length ? () => closeTabs(value, "right") : undefined
+                        }
+                        onCloseAll={() => closeTabs(value, "all")}
+                      >
+                        {trigger}
+                      </ReviewTabContextMenu>
+                    ) : (
+                      trigger
+                    )}
+                    {canClose && (
+                      <Button
+                        variant="ghost"
                         size="icon-xs"
-                        label={dismiss}
-                        side="bottom"
+                        aria-label={dismiss}
                         data-review-close-tab={value}
                         tabIndex={active ? 0 : -1}
                         className={cn(
@@ -372,38 +480,69 @@ export function ReviewPanel({
                           !active &&
                             "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                         )}
-                        onClick={() => closeTab(value)}
+                        onClick={() => closeTabs(value)}
                       >
                         <XIcon aria-hidden="true" />
-                      </IconButton>
+                      </Button>
                     )}
                   </div>
                 );
               })}
             </TabsList>
             <IconButton
+              ref={newTabButton}
               label={t("新标签页", locale)}
               side="bottom"
               data-review-new-tab
-              onClick={() => openTab("start")}
+              onFocus={(event) => {
+                if (returningSearchFocus.current) event.preventDefault();
+              }}
+              onClick={() => {
+                focusSearch.current = true;
+                openTab("start");
+              }}
             >
               <PlusIcon aria-hidden="true" />
             </IconButton>
-            <IconButton label={closeLabel} side="bottom" onClick={closeReview}>
-              <PanelRightCloseIcon aria-hidden="true" />
-            </IconButton>
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
+              {!overlay && (
+                <IconButton
+                  label={t(fullWidth ? "并排" : "全宽", locale)}
+                  side="bottom"
+                  aria-pressed={fullWidth}
+                  data-review-full-width
+                  onClick={toggleFullWidth}
+                >
+                  {fullWidth ? (
+                    <MinimizeIcon aria-hidden="true" />
+                  ) : (
+                    <MaximizeIcon aria-hidden="true" />
+                  )}
+                </IconButton>
+              )}
+              <IconButton
+                label={closeLabel}
+                side="bottom"
+                shortcutAction="toggle-review"
+                onClick={closeReview}
+              >
+                <PanelRightCloseIcon aria-hidden="true" />
+              </IconButton>
+            </div>
           </header>
           {feedback}
-          {tabs.map((value) => (
-            <TabsPanel
-              key={value}
-              value={value}
-              keepMounted
-              className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              {contents[value]}
+          {tabs.map((value) =>
+            value === "files" || isFileReviewTab(value) ? null : (
+              <TabsPanel key={value} value={value} keepMounted className={panelClassName}>
+                {contents[value]}
+              </TabsPanel>
+            ),
+          )}
+          {tabs.includes(fileTab) && (
+            <TabsPanel value={fileTab} keepMounted className={panelClassName}>
+              {files}
             </TabsPanel>
-          ))}
+          )}
         </Tabs>
       </div>
     </aside>

@@ -1,173 +1,249 @@
 // @env browser
-import { cn } from "cn";
-import { ArrowLeftIcon, ChevronRightIcon, ListTreeIcon, LoaderCircleIcon } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { BotIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@renderer/components/ui/empty";
-import { SUBTASK_STATUS_LABELS } from "@renderer/lib/constants";
-import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { SUBAGENTS_RECENT_LIMIT } from "@renderer/lib/constants";
+import { t, useLocale } from "@renderer/lib/i18n";
+import { relativeTime } from "@renderer/lib/relative-time";
+import type { SubagentReading } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
-import type { SubtaskTrace } from "@shared/contract";
+import type { SubtaskTrace, UiPart } from "@shared/contract";
 
-import { SubtaskDetails } from "./tool-trace";
+import { SubagentDetail, SubagentStatus } from "./subagent-detail";
 
-function SubtaskStatus({ status }: { status: SubtaskTrace["status"] }): JSX.Element {
+type SubagentTool = Extract<UiPart, { type: "tool" }> & { trace: SubtaskTrace };
+
+interface SubagentsReading {
+  selectedId?: string;
+  showAllFinished: boolean;
+  listScrollTop: number;
+  details: Map<string, SubagentReading>;
+}
+
+const scopedReading = new Map<string, SubagentsReading>();
+
+function readState(composerId: string, workingDirectory: string | null): SubagentsReading {
+  const key = JSON.stringify([composerId, workingDirectory]);
+  const previous = scopedReading.get(key);
+  if (previous) return previous;
+  const initial = { showAllFinished: false, listScrollTop: 0, details: new Map() };
+  scopedReading.set(key, initial);
+  return initial;
+}
+
+function taskTime(trace: SubtaskTrace): number | undefined {
+  return trace.status === "running" ? trace.startedAt : trace.endedAt;
+}
+
+function sortRecent(a: SubagentTool, b: SubagentTool): number {
+  return (taskTime(b.trace) ?? 0) - (taskTime(a.trace) ?? 0);
+}
+
+function SubagentRow({
+  tool,
+  now,
+  onOpen,
+}: {
+  tool: SubagentTool;
+  now: number;
+  onOpen(id: string): void;
+}): JSX.Element {
   const locale = useLocale();
+  const { callId, trace } = tool;
+  const time = taskTime(trace);
   return (
-    <span
-      data-subagent-status={status}
-      className={cn(
-        "flex w-fit items-center gap-1 text-xs text-muted-foreground",
-        (status === "running" || status === "success") && "text-success",
-        (status === "error" || status === "timed_out") && "text-destructive",
-      )}
-    >
-      {status === "running" && (
-        <LoaderCircleIcon className="size-3 motion-safe:animate-spin" aria-hidden="true" />
-      )}
-      {t(SUBTASK_STATUS_LABELS[status], locale)}
-    </span>
+    <li>
+      <Button
+        data-subagent-row={callId}
+        variant="ghost"
+        title={trace.question}
+        className="h-auto min-h-10 w-full min-w-0 justify-start gap-2 px-2 py-1.5 text-start font-normal"
+        onClick={() => onOpen(callId)}
+      >
+        <BotIcon aria-hidden="true" className="shrink-0 text-muted-foreground" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate">{trace.question}</span>
+          <SubagentStatus status={trace.status} />
+        </span>
+        {time !== undefined && (
+          <time data-subagent-time className="shrink-0 text-xs font-normal text-muted-foreground">
+            {relativeTime(time, locale, now)}
+          </time>
+        )}
+      </Button>
+    </li>
   );
 }
 
-export function SubagentsPanel(): JSX.Element {
+export function SubagentsPanel({
+  composerId,
+  workingDirectory,
+  active,
+  onRetrySubtask,
+}: {
+  composerId: string;
+  workingDirectory: string | null;
+  active: boolean;
+  onRetrySubtask?(question: string): void;
+}): JSX.Element {
   const locale = useLocale();
   const messages = useAgentStore((state) => state.messages);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [reading] = useState(() => readState(composerId, workingDirectory));
+  const [selectedId, setSelectedId] = useState(reading.selectedId);
+  const [showAll, setShowAll] = useState(reading.showAllFinished);
+  const [now, setNow] = useState(Date.now);
   const list = useRef<HTMLDivElement>(null);
-  const listScroll = useRef(0);
-  const opener = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
-  const subtasks = useMemo(
-    () =>
-      messages
-        .flatMap((message) =>
-          message.parts.flatMap((part) =>
-            part.type === "tool" && part.subtask ? [{ ...part, trace: part.subtask }] : [],
-          ),
-        )
-        .reverse(),
-    [messages],
-  );
-  const selected = subtasks.find(({ callId }) => callId === selectedId);
-  const showDetail = Boolean(selected);
-  const groups = Map.groupBy(subtasks, ({ trace }) => trace.status === "running");
+  const listFocus = useRef<{ id: string; restore: boolean }>(null);
+  const focusBack = useRef(false);
+
+  const groups = useMemo(() => {
+    const active: SubagentTool[] = [];
+    const finished: SubagentTool[] = [];
+    for (const message of messages) {
+      for (const part of message.parts) {
+        if (part.type !== "tool" || !part.subtask) continue;
+        const { subtask: trace } = part;
+        (trace.status === "running" ? active : finished).push({ ...part, trace });
+      }
+    }
+    return {
+      active: active.reverse().sort(sortRecent),
+      finished: finished.reverse().sort(sortRecent),
+    };
+  }, [messages]);
+
+  const selectedIdTool = selectedId
+    ? (groups.active.find(({ callId }) => callId === selectedId) ??
+      groups.finished.find(({ callId }) => callId === selectedId))
+    : undefined;
+  const selectedReading = selectedIdTool ? reading.details.get(selectedIdTool.callId) : undefined;
+  const showDetail = Boolean(selectedIdTool && selectedReading);
+  const visibleFinished = showAll
+    ? groups.finished
+    : groups.finished.slice(0, SUBAGENTS_RECENT_LIMIT);
+  const remaining = groups.finished.length - visibleFinished.length;
+
+  useEffect(() => {
+    if (!active || showDetail) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [active, showDetail]);
 
   useLayoutEffect(() => {
+    if (!active) return;
     if (showDetail) {
-      back.current?.focus();
-    } else if (opener.current && list.current) {
-      list.current.scrollTop = listScroll.current;
-      const callId = opener.current.dataset.subagentRow;
-      const target = opener.current.isConnected
-        ? opener.current
-        : (list.current.querySelector<HTMLButtonElement>(
-            `[data-subagent-row="${CSS.escape(callId ?? "")}"]`,
-          ) ?? list.current.querySelector<HTMLButtonElement>("button"));
-      target?.focus({ preventScroll: true });
-      opener.current = null;
+      if (focusBack.current) back.current?.focus({ preventScroll: true });
+      focusBack.current = false;
+      return;
     }
-  }, [showDetail]);
-
-  if (!subtasks.length) {
-    return (
-      <Empty data-subagents-panel className="px-4 py-6">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <ListTreeIcon aria-hidden="true" />
-          </EmptyMedia>
-          <EmptyTitle className="text-sm">{t("暂无子任务", locale)}</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+    const viewport = list.current;
+    if (!viewport) return;
+    const target = listFocus.current;
+    if (!target || target.restore) viewport.scrollTop = reading.listScrollTop;
+    if (!target) return;
+    listFocus.current = null;
+    const row = viewport.querySelector<HTMLElement>(
+      `[data-subagent-row="${CSS.escape(target.id)}"]`,
     );
+    const fallback = viewport.querySelector<HTMLElement>("[data-subagent-row], h2");
+    (row ?? fallback)?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }, [active, reading, showAll, showDetail]);
+
+  function openTask(id: string): void {
+    reading.listScrollTop = list.current?.scrollTop ?? reading.listScrollTop;
+    if (!reading.details.has(id)) reading.details.set(id, { scrollTop: 0 });
+    reading.selectedId = id;
+    focusBack.current = true;
+    setSelectedId(id);
   }
 
-  const report = selected?.trace.conclusion || selected?.error || selected?.output;
-  const failed = selected?.trace.status === "error" || selected?.trace.status === "timed_out";
+  function showFinished(): void {
+    reading.showAllFinished = true;
+    setShowAll(true);
+  }
+
+  function returnToList(): void {
+    if (selectedId) {
+      listFocus.current = { id: selectedId, restore: true };
+      if (
+        groups.finished.findIndex(({ callId }) => callId === selectedId) >= SUBAGENTS_RECENT_LIMIT
+      )
+        showFinished();
+    }
+    reading.selectedId = undefined;
+    setSelectedId(undefined);
+  }
+
   return (
     <div data-subagents-panel className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
         ref={list}
+        data-subagents-list
         hidden={showDetail}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
+        onScroll={(event) => {
+          if (active && !showDetail) reading.listScrollTop = event.currentTarget.scrollTop;
+        }}
+        className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-2"
       >
-        {[true, false].map((active) => {
-          const items = groups.get(active);
-          if (!items) return null;
-          const label = t(active ? "运行中" : "已结束", locale);
+        {(["active", "finished"] as const).map((group) => {
+          const label = t(group === "active" ? "活跃" : "已结束", locale);
+          const items = group === "active" ? groups.active : visibleFinished;
           return (
-            <section key={label} aria-label={label} className="mb-3">
-              <h2 className="px-2 py-1 text-xs text-muted-foreground">{label}</h2>
-              <ul>
-                {items.map(({ callId, trace }) => (
-                  <li key={callId}>
-                    <Button
-                      data-subagent-row={callId}
-                      variant="ghost"
-                      title={trace.question}
-                      className="h-auto w-full min-w-0 justify-start gap-2 px-2 py-2 text-start font-normal"
-                      onClick={(event) => {
-                        opener.current = event.currentTarget;
-                        listScroll.current = list.current?.scrollTop ?? 0;
-                        setSelectedId(callId);
-                      }}
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="truncate">{trace.question}</span>
-                        <SubtaskStatus status={trace.status} />
-                      </span>
-                      <ChevronRightIcon aria-hidden="true" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+            <section
+              key={group}
+              aria-label={label}
+              data-subagent-group={group}
+              data-subagent-count={groups[group].length}
+              className="mb-3"
+            >
+              <h2 tabIndex={-1} className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                {label} <span aria-hidden="true">·</span> {groups[group].length}
+              </h2>
+              {items.length > 0 ? (
+                <ul>
+                  {items.map((tool) => (
+                    <SubagentRow key={tool.callId} tool={tool} now={now} onOpen={openTask} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-2 py-2 text-xs text-muted-foreground">
+                  {t(group === "active" ? "暂无活跃的子智能体" : "暂无子任务", locale)}
+                </p>
+              )}
+              {group === "finished" && remaining > 0 && (
+                <Button
+                  data-subagents-show-more
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    listFocus.current = {
+                      id: groups.finished[SUBAGENTS_RECENT_LIMIT].callId,
+                      restore: false,
+                    };
+                    showFinished();
+                  }}
+                >
+                  {t("再显示 {0} 个", locale, [remaining])}
+                </Button>
+              )}
             </section>
           );
         })}
       </div>
-      {selected && (
-        <section
-          data-subagent-detail={selected.callId}
-          aria-label={selected.trace.question}
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
-        >
-          <header className="border-b border-border/65 px-2 py-1.5">
-            <Button
-              ref={back}
-              data-subagents-back
-              size="sm"
-              variant="ghost"
-              onClick={() => setSelectedId(undefined)}
-            >
-              <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-              {t("返回子任务列表", locale)}
-            </Button>
-          </header>
-          <div className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-3">
-            <div className="grid min-w-0 gap-1">
-              <h2 className="text-sm font-medium wrap-anywhere">{selected.trace.question}</h2>
-              <SubtaskStatus status={selected.trace.status} />
-            </div>
-            {report && report !== "(无输出)" && selected.trace.status !== "running" && (
-              <div className="grid min-w-0 gap-1">
-                <h3 className="text-xs text-muted-foreground">
-                  {t(failed ? "错误详情" : "调研结论", locale)}
-                </h3>
-                <p
-                  data-subagent-report
-                  className={cn(
-                    "text-sm wrap-anywhere whitespace-pre-wrap",
-                    failed && "text-destructive",
-                  )}
-                >
-                  {selected.trace.conclusion ? report : localizeError(report, locale)}
-                </p>
-              </div>
-            )}
-            <SubtaskDetails trace={selected.trace} />
-          </div>
-        </section>
+      {selectedIdTool && selectedReading && (
+        <SubagentDetail
+          key={selectedIdTool.callId}
+          tool={selectedIdTool}
+          reading={selectedReading}
+          backRef={back}
+          active={active}
+          onBack={returnToList}
+          onRetrySubtask={onRetrySubtask}
+        />
       )}
     </div>
   );

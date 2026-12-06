@@ -165,7 +165,12 @@ it("reverts selected task hunks and whole files while preserving user work and t
       join(realpathSync.native(project), name),
     );
 
-    expect(detail(name)).toMatchObject({ wholeFile: true, hunks: [true, true], canOpen: true });
+    expect(detail(name)).toMatchObject({
+      wholeFile: true,
+      hunks: [true, true],
+      canOpen: true,
+      referencePath: name,
+    });
     const first = await preview(name, [0]);
     expect(first.diff.hunks.flat().filter((line) => line.kind !== "context")).toEqual([
       { kind: "removed", before: 19, text: "first task hunk" },

@@ -1,6 +1,6 @@
 // @env browser
 import type { LucideIcon } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import type {
   ComposerDraft,
@@ -112,7 +112,7 @@ export interface ComposerSuggestion {
   detail?: string;
   group?: string;
   shortcut?: string;
-  icon: LucideIcon;
+  icon: ReactNode;
   attached?: boolean;
   select(): void;
 }
@@ -210,11 +210,6 @@ export interface ToolFailure {
 
 export interface WorkspaceReferenceTab extends WorkspaceReferenceRequest, WorkspaceLink {
   sessionId: string;
-}
-
-export interface WorkspaceReferenceStore {
-  reference: WorkspaceReferenceTab | null;
-  open(reference: WorkspaceReferenceTab): void;
 }
 
 export type WorkspaceReferenceLoad =
@@ -341,6 +336,13 @@ export interface FileChangesReview {
   selectedId?: string;
   jump: { changeId?: string };
   undoChangeId: string | null;
+  viewer: {
+    scrollTop: number;
+    treeScrollTop: number;
+    filter: string;
+    wideTreeOpen: boolean;
+    narrowTreeOpen: boolean;
+  };
 }
 
 export type FileChangeNode =
@@ -349,6 +351,7 @@ export type FileChangeNode =
 
 export interface FileChangesStore {
   review: FileChangesReview | null;
+  savedReviews: ReadonlyMap<string, FileChangesReview>;
   open(request: OpenFileChanges): void;
   close(): void;
   toggleFile(id: string): void;
@@ -367,27 +370,55 @@ export type ReviewTab =
   | "subagents"
   | "preview";
 
+export type FileReviewTab = `file:${string}`;
+export type ReviewPage = ReviewTab | FileReviewTab;
+
+export type MarkdownFileView = "source" | "preview" | "split";
+
+export interface MarkdownFileReading {
+  view: MarkdownFileView;
+  scrollTop: number;
+}
+
+export interface SubagentReading {
+  scrollTop: number;
+  stepsOpen?: boolean;
+}
+
 export interface ReviewTabSet {
-  tab: ReviewTab;
-  tabs: readonly ReviewTab[];
+  tab: ReviewPage;
+  tabs: readonly ReviewPage[];
+  fileTab: "files" | FileReviewTab;
+  fileReferences: ReadonlyMap<FileReviewTab, WorkspaceReferenceTab>;
+  directoryReference: WorkspaceReferenceTab | null;
+  fileScrollPositions: Map<string, number>;
+  markdownFiles: ReadonlyMap<FileReviewTab, MarkdownFileReading>;
+  fullWidth: boolean;
 }
 
 export interface ReviewStore extends ReviewTabSet {
   composerId: string | null;
+  workingDirectory: string | null;
   open: boolean;
   savedTabs: ReadonlyMap<string, ReviewTabSet>;
   focusRequest: number;
   trigger: HTMLElement | null;
   verificationTarget?: { runId: string };
+  previewTarget?: { address: string };
+  referenceLoad?: WorkspaceReferenceLoad;
   show(
     composerId: string,
     tab?: ReviewTab,
     trigger?: HTMLElement,
     verificationRunId?: string,
+    referenceLoad?: WorkspaceReferenceLoad,
   ): void;
-  selectTab(tab: ReviewTab): void;
+  selectTab(tab: string): void;
   openTab(tab: ReviewTab): void;
-  closeTab(tab: ReviewTab): void;
+  openPreview(address: string): void;
+  setMarkdownView(tab: FileReviewTab, view: MarkdownFileView): void;
+  closeTabs(tab: ReviewPage, mode?: "single" | "others" | "right" | "all"): void;
+  toggleFullWidth(): void;
   close(): void;
 }
 
@@ -402,6 +433,15 @@ export interface GitReview {
   error: string | null;
   refresh(): void;
 }
+
+export type GitChangesRange =
+  | "live"
+  | "staged"
+  | "unstaged"
+  | "untracked"
+  | "history"
+  | "checkpoint"
+  | "turn";
 
 export interface GitAnnotationSource {
   id: string;

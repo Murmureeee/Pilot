@@ -8,7 +8,50 @@
 
 ## 近期交付
 
+### 2026-12-06
+
+- **0.10.0 文件标签的 GitHub 链接兼容。** Windows 上用真实 NTFS 8.3 临时路径复现 PR 检查中的失败。Git 返回工作树的完整路径，生成链接时改用同样规范化的文件路径判断归属。在相同短路径和与 CI 同版的 Git for Windows 下，工作区测试 5 项通过。Windows 八步验证与文件标签菜单专项通过，Vitest 单 worker 共 790 项通过、3 项按环境跳过。[首次 PR 检查](https://github.com/Murmureeee/Pilot/actions/runs/47602457303) · [文件标签桌面场景](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 文件树筛选与定位。** 筛选使用可折叠的目录层级。筛选框旁的定位按钮复用 IconButton，在筛选结果包含当前文件时保留条件，否则清除筛选。目标行滚入视野并获得焦点，已加载目录缺少对应条目时刷新目录。Windows 八步验证和 `--review-resources` 通过，覆盖 1100 × 750、720 × 480（150% 缩放）、亮暗主题、简中鼠标提示及点击、英文键盘焦点、新建文件定位和工作树隔离。审查资源场景一次在终端可见性检查超时，同一构建重跑通过。Vitest 单 worker 共 790 项通过、3 项按环境跳过。[文件树设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 文件路径浮层交互修正。** 路径段共用一个 Popover，可直接切换到相邻路径段。文件树标出所点目录或当前文件，条目加载后只滚动一次以将其带入视野。页签关闭图标使用共享 Button 和可访问名称，悬停由按钮样式反馈。Windows 八步验证、`--subtasks` 和 `--navigation-workbench` 通过，复核相邻段连续点击、长文件和目录清单定位、窄窗省略号、Escape 焦点归还，以及关闭页签图标的悬停。Vitest 单 worker 共 790 项通过、3 项按环境跳过。[文件页设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 文件路径显示修正。** 文件页头用纯文字和 `/` 显示路径，路径栏按可用宽度显示完整的目录段。空间不足时把前部目录收进「…」，保留可点击的目录入口和文件名。Windows 八步验证及 `--subtasks` 通过。在 880 × 580 复核完整路径及分隔符，在 720 × 480（150% 缩放）复核折叠目录、键盘打开、Escape 归还焦点与恢复宽度。Vitest 单 worker 共 790 项通过、3 项按环境跳过。[文件页设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 文件路径导航。** 文件页的路径段通过 Popover 打开目录浏览，复用右侧文件树的分支与当前文件样式。中间路径可横向滚动，隐藏滚动条以维持页头高度和文件阅读位置。Windows 的 `--subtasks` 和 `--review-resources` 通过。在 1100 × 750 与 720 × 480（150% 缩放）复核根目录、展开目录段、当前文件不可重复选择、新文件打开、已有标签复用、Escape 归还焦点与窄窗浮层位置。八步验证通过，Vitest 单 worker 共 790 项通过、3 项按环境跳过。[文件页设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 文件标签右键菜单。** 顶部标签复用 ContextMenu，支持鼠标右键、菜单键和 Shift+F10。文件菜单提供固定到侧边栏、编辑器选择、GitHub、另存、复制路径和文本、在文件管理器显示，以及四种关闭范围。Windows 的 `--file-tab-context-menu` 和 `--review-resources` 通过。专项在 1100 × 750 和 720 × 480（150% 缩放）的英文窗口复验鼠标与键盘、未选中标签的操作对象、原生剪贴板、另存取消与成功、菜单收起焦点和批量关闭。外部打开与另存对话框使用主进程夹具。重启后复验固定文件按工作目录恢复，以及文件已删除时仍可取消固定。Windows 八步验证通过，Vitest 单 worker 共 790 项通过、3 项按环境跳过。[工作台规格](./spec/workbench-tabs.md#标签栏和文件) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 文件页工具栏与快捷键设置。** 文件页使用左侧路径胶囊和右侧圆角操作，文件树开关固定在最右端。共享 IconButton 的悬停与焦点提示显示当前按键。快捷键页复用 SettingsGroup、Dialog、Select 和 InputGroup，可搜索应用动作、录入多个快捷键、解除绑定和恢复默认值。Windows 导航场景录入新组合，核对旧键停用、提示和实际按键一起更新、冲突不可保存、Escape 取消及恢复默认。审查资源场景复核文件工具栏顺序、文件树的状态提示、终端快捷键及工作树隔离。设置场景和 Windows 八步验证通过，覆盖亮暗主题、1100 × 750、720 × 480、150% 缩放及三种界面语言的设置导航。Vitest 单 worker 共 784 项通过、3 项按环境跳过。[键盘设计](./DESIGN.md#6-键盘) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 彩色文件图标与文件树选中状态。** 文件标签、目录树、搜索和 `@` 文件候选共用 VS Code 的 Seti 图标及内置语言映射，按完整文件名和扩展名匹配。构建输出包含 37,284 字节的字体和两份许可证声明。展开目录用箭头和文件夹图标表示，选中底色只留在当前文件行。Windows 的 `--subtasks`、`--composer-suggestions` 和 `--navigation-workbench` 均通过。复核 Seti 字体实际加载、亮暗配色、`css.d.ts`、`tsconfig.json`、`.gitignore`、Dockerfile、Rust 和未知类型。打开两个目录后移开指针和焦点，并切换当前文件，核对仅该文件行保留底色。复验覆盖 1100 × 750、720 × 480、150% 缩放、简中及英文。八步验证通过，Vitest 单 worker 共 784 项通过、3 项按环境跳过。[工作台规格](./spec/workbench-tabs.md#标签栏和文件) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+- **0.10.0 工作台 Markdown 视图。** `.md` 和 `.markdown` 文件复用 DropdownMenu、CodeBlock 和 Streamdown，支持源码、预览及并排显示。Windows Electron 在 1100 × 750 和 720 × 480（150% 缩放）验证左右及上下布局、两区独立滚动、键盘切换和焦点归还。复验暗色英文、亮色简中、标题、表格、代码块、相对文件链接、预览定位到源码行，以及各文件标签和会话分别恢复视图。导航、审查资源和子智能体场景全部通过。子智能体的缺失文件用例在按下证据入口前等待面板归还焦点，复跑通过。八步验证通过，Vitest 以单 worker 运行，72 个文件共 784 项通过、3 项按环境跳过。[标签页工作台规格](./spec/workbench-tabs.md#标签栏和文件) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
 ### 2026-12-05
+
+- **0.10.0 标签页工作台文件预览修正。** 文件树、搜索结果和文件页签复用输入坞的文件类型图标。只读预览复用 Pilot 的 Shiki 语法与亮暗主题，未知语法和超过高亮阈值的文本使用纯文本。顶部「+」打开新标签页并聚焦文件搜索，`Esc` 清空搜索并归还焦点。Windows 的 `--navigation-workbench`、`--review-resources` 和 `--subtasks` 均通过，复核 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文、文件行定位、会话与工作树隔离和键盘焦点。审查资源场景按面板的打开状态和布局就绪状态等待过渡后复跑通过。八步验证通过，Vitest 默认并行时 Git 与市场测试超时，使用 `VITEST_MAX_WORKERS=1` 复跑后 72 个文件共 784 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过，测试进程与临时目录已清理。[标签页工作台规格](./spec/workbench-tabs.md) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+<a name="workbench-tabs-acceptance"></a>
+
+- **0.10.0 标签页工作台版本验收。** Windows 在同一项目的两个工作树中打开相同相对路径的文件。第二个工作树的子智能体证据和对话引用复用 `result.txt:1` 文件标签，差异批注加入原草稿。第一个工作树保留自己的文件内容和空草稿，返回第二个工作树后恢复已展开差异及草稿。在界面中暂存、预览与确认提交，核对只有第二个工作树的 HEAD 前进，再复验测试工作树的合并和移除。`--worktrees`、`--review-workbench`、`--navigation-workbench` 和 `--subtasks` 均通过。相关场景覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文和键盘焦点。Windows 八步验证通过，Vitest 以 `VITEST_MAX_WORKERS=1` 运行，72 个测试文件共 784 项通过、3 项按环境跳过。[桌面场景入口](../scripts/verify-windows-ui.mjs)
+- **Linux 工作台复验。** 在 Debian 12 x64 容器从 `2fc797a` 安装锁定依赖并构建，使用 Electron 45.3.3、Xvfb 和 Openbox 运行 `verifyLayouts` 与 `verifySubagentHistory`。复核 1100 × 750、720 × 480、150% 缩放、亮暗主题、简中与英文，以及标签键盘操作、旧子任务回看、返回焦点和会话隔离。容器内以非特权用户使用 `--no-sandbox` 启动。原生 Linux 桌面集成留待对应环境复验。Windows 和 Linux 的测试进程及临时配置已清理。[标签页工作台规格](./spec/workbench-tabs.md#验收)
+
+<a name="workbench-tabs-subagents-delivery"></a>
+
+- **0.10.0 标签页工作台第四批。** 子智能体页复用 Button、IconButton、Collapsible 和已有工具轨迹，同一标签内呈现活跃和已结束列表及任务详情。Windows Electron 的 `--subtasks` 复核详情打开时任务从活跃转入已结束、失败和停止状态、模型、耗时、步骤、复制结论及证据打开文件行。用 12 条已结束记录在 720 × 480、150% 缩放的暗色英文窗口复核最近 10 条、展开更多、旧记录缺字段、状态色和返回时的滚动与焦点。另复核切到空会话后回到原会话恢复详情。导航与审查资源专项通过，审查资源首次在工作树模型夹具超时，同一构建复跑通过。测试进程和临时配置已清理。八步验证通过，Electron 冒烟、开发版挂载和单实例恢复通过。Vitest 在默认并行设置下两次出现既有 Git 或市场测试超时，限制为 4 个 worker 后 Git 测试仍超时。Git 相关测试单独运行 3 项通过，整套以 `VITEST_MAX_WORKERS=1` 运行，72 个测试文件共 784 项通过、3 项按环境跳过。[子智能体设计](./DESIGN.md#子智能体) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+<a name="workbench-tabs-changes-delivery"></a>
+
+- **0.10.0 标签页工作台第三批。** 变更页复用 Select、ResourceRow、DiffLines 和现有确认对话框。范围在工具栏左侧，操作在右侧。多个文件差异可原位展开，右侧文件目录按正文顺序定位。Windows Electron 的 `--review-workbench` 复核同路径的暂存和未暂存差异同时展开、范围切换、宽窄目录、差异行打开文件及返回后恢复位置，以及批注、暂存范围、提交预览、外部编辑器、检查点取消、分支和 PR 检查。`--navigation-workbench` 复核普通目录原位差异和撤销取消。`--review-resources` 重跑通过，覆盖独立工作树和文件页签。相关界面及对话框覆盖 1100 × 750 与 720 × 480、100% 与 150% 缩放、简中和英文、亮暗主题。八步验证通过，72 个 Vitest 测试文件共 784 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过。[变更页设计](./DESIGN.md#变更与发布) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+<a name="workbench-tabs-files-delivery"></a>
+
+- **0.10.0 标签页工作台第二批。** 目录树、搜索、聊天引用和子任务证据统一打开独立文件页签。右侧目录树复用 Collapsible、Button 和 InputGroup，文件操作使用 DropdownMenu 和 Dialog。Windows Electron 的 `--review-resources`、`--review-workbench`、`--navigation-workbench` 和 `--subtasks` 场景通过。文件预览验收覆盖 1100 × 750 与 720 × 480、100% 和 150% 缩放、简中与英文、亮暗主题。复核右侧目录树与窄面板切换、筛选、同名文件区分、独立滚动、引用行标记、手动定位行的取消与确认、焦点归还，以及缺失重试、空文件、二进制和超限状态。两个工作树使用相同相对路径和不同内容复核标签恢复，并验证配置的外部编辑器收到对应行号。八步验证通过，72 个 Vitest 测试文件共 783 项通过、3 项按环境跳过。Electron 冒烟、开发版挂载和单实例恢复通过，验证进程和临时配置已清理。[文件页设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
+
+<a name="workbench-tabs-launcher-delivery"></a>
+
+- **0.10.0 标签页工作台第一批。** 共用标签栏和启动页复用 Radix Tabs、DropdownMenu 和 Pilot 的 Button、IconButton、InputGroup。「打开文件」可搜索当前工作目录中的文件和目录，也可将本机 URL 交给预览。四个入口依次为文件、子智能体、变更和终端。Windows Electron 的 `--navigation-workbench`、`--review-resources` 和 `--review-workbench` 场景通过，覆盖 1100 × 750、720 × 480、150% 缩放、亮暗主题及简中和英文，并核对全宽与收起、标签溢出、方向键循环、`Delete` 相邻关闭、`Esc` 取消与焦点归还、本机 URL、PowerShell 和 Git Bash 终端，以及子智能体证据入口。两个工作树使用同名异内容文件复核了会话和工作目录隔离及标签顺序恢复。八步验证通过，72 个 Vitest 测试文件共 783 项通过、3 项按环境跳过。[工作台设计](./DESIGN.md#210-审查面板) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
 
 <a name="pilot-090-release"></a>
 

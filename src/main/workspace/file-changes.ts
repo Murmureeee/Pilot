@@ -18,7 +18,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { MAX_FILE_SNAPSHOT_BYTES } from "./constants";
 import { createToolPathResolver, isWithinDirectory } from "./paths";
 import { buildTextDiff } from "./text-diff";
-import type { RecordedFileChange } from "./types";
+import type { FileSnapshotResult, RecordedFileChange } from "./types";
 
 export function textSnapshot(buffer: Buffer): string | undefined {
   return buffer.length <= MAX_FILE_SNAPSHOT_BYTES && !buffer.includes(0) && isUtf8(buffer)
@@ -27,10 +27,17 @@ export function textSnapshot(buffer: Buffer): string | undefined {
 }
 
 export function readFileSnapshot(path: string): string | null | undefined {
+  const result = readFileSnapshotResult(path);
+  if (result.text !== null) return result.text;
+  return result.unavailable === "missing" ? null : undefined;
+}
+
+export function readFileSnapshotResult(path: string): FileSnapshotResult {
   try {
     const stat = lstatSync(path, { throwIfNoEntry: false });
-    if (!stat) return null;
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_FILE_SNAPSHOT_BYTES) return undefined;
+    if (!stat) return { text: null, unavailable: "missing" };
+    if (!stat.isFile() || stat.nlink !== 1) return { text: null, unavailable: "unreadable" };
+    if (stat.size > MAX_FILE_SNAPSHOT_BYTES) return { text: null, unavailable: "too-large" };
     const fd = openSync(path, "r");
     try {
       const content = Buffer.allocUnsafe(MAX_FILE_SNAPSHOT_BYTES + 1);
@@ -40,12 +47,14 @@ export function readFileSnapshot(path: string): string | null | undefined {
         if (!count) break;
         size += count;
       }
-      return textSnapshot(content.subarray(0, size));
+      if (size > MAX_FILE_SNAPSHOT_BYTES) return { text: null, unavailable: "too-large" };
+      const text = textSnapshot(content.subarray(0, size));
+      return text === undefined ? { text: null, unavailable: "binary" } : { text };
     } finally {
       closeSync(fd);
     }
   } catch {
-    return undefined;
+    return { text: null, unavailable: "unreadable" };
   }
 }
 

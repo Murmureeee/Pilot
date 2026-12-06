@@ -1,5 +1,5 @@
 // @env browser
-import { FolderOpenIcon, PlusIcon, SquarePenIcon } from "lucide-react";
+import { FolderOpenIcon, PinOffIcon, PlusIcon, SquarePenIcon } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -15,6 +15,7 @@ import {
   SessionPersonaDialog,
   SessionRenameDialog,
 } from "@renderer/components/ai/session-edit-dialogs";
+import { WorkspaceEntryIcon } from "@renderer/components/ai/workspace-entry-icon";
 import { Button } from "@renderer/components/ui/button";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
@@ -38,7 +39,10 @@ import type {
   SidebarSectionId,
   SidebarSort,
 } from "@renderer/lib/types";
-import { selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
+import { referenceName } from "@renderer/lib/workspace-links";
+import { selectProjectGroup, selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
+import { usePinnedFiles } from "@renderer/stores/pinned-files";
+import { openWorkspaceReference } from "@renderer/stores/review";
 import type { SessionMeta } from "@shared/contract";
 
 import { SIDEBAR_ITEM_ICON_CLASS, SIDEBAR_ITEM_ICON_STROKE } from "./constants";
@@ -62,6 +66,11 @@ export function SidebarChatList(): JSX.Element {
   const sessionId = useAgentStore((s) => s.sessionId);
   const recentProjects = useAgentStore((s) => s.recentProjects);
   const projectDirectory = useAgentStore(selectProjectGroup);
+  const workingDirectory = useAgentStore(selectWorkingDirectory);
+  const pinnedFiles = usePinnedFiles((state) =>
+    workingDirectory ? state.directories.get(workingDirectory) : undefined,
+  );
+  const [pinnedFilesOpen, setPinnedFilesOpen] = useState(true);
   const choosingProject = useAgentStore((s) => s.choosingProject);
   const activeRuns = useAgentStore((s) => s.activeRuns);
   const interruptedRun = useAgentStore((s) => s.interruptedRun);
@@ -420,6 +429,57 @@ export function SidebarChatList(): JSX.Element {
         aria-label={t("聊天", locale)}
         className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto px-3 pb-3"
       >
+        {workingDirectory && pinnedFiles?.length ? (
+          <SidebarSection
+            label={t("置顶文件", locale)}
+            open={pinnedFilesOpen}
+            onOpenChange={setPinnedFilesOpen}
+            actions={null}
+          >
+            {pinnedFiles.map((path, index) => (
+              <div
+                key={path}
+                className="group flex min-w-0 items-center rounded-lg hover:bg-sidebar-accent"
+              >
+                <Button
+                  variant="ghost"
+                  className="min-w-0 flex-1 justify-start gap-2 px-2 text-[13px] font-normal"
+                  title={path}
+                  data-sidebar-pinned-file={path}
+                  onClick={(event) =>
+                    void openWorkspaceReference(
+                      { path, kind: "file" },
+                      workingDirectory,
+                      event.currentTarget,
+                    )
+                  }
+                >
+                  <WorkspaceEntryIcon path={path} className="size-3.5" />
+                  <span className="truncate">{referenceName(path)}</span>
+                </Button>
+                <IconButton
+                  size="icon-xs"
+                  label={t("从侧边栏取消固定", locale)}
+                  className="me-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  onClick={() => {
+                    usePinnedFiles.getState().toggle(workingDirectory, path);
+                    const neighbor = pinnedFiles[index + 1] ?? pinnedFiles[index - 1];
+                    requestAnimationFrame(() => {
+                      const next =
+                        neighbor &&
+                        nav.current?.querySelector<HTMLButtonElement>(
+                          `[data-sidebar-pinned-file="${CSS.escape(neighbor)}"]`,
+                        );
+                      (next || openProject.current)?.focus({ preventScroll: true });
+                    });
+                  }}
+                >
+                  <PinOffIcon aria-hidden="true" />
+                </IconButton>
+              </div>
+            ))}
+          </SidebarSection>
+        ) : null}
         {pinned.length > 0 && (
           <SidebarSection
             label={pinnedLabel}

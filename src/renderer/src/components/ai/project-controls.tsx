@@ -22,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
-import { REVIEW_PANEL_ID, REVIEW_SHORTCUTS, REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
+import { REVIEW_PANEL_ID, REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { selectProjectBinding, useAgentStore } from "@renderer/stores/agent";
@@ -160,16 +160,8 @@ export function ReviewToggle({ open }: { open: boolean }): JSX.Element {
       label={label}
       side="bottom"
       align="end"
-      tooltip={
-        <>
-          {label}
-          <kbd data-slot="kbd" className="bg-background/15 px-1.5 font-mono text-xs">
-            {REVIEW_SHORTCUTS.toggle.keys}
-          </kbd>
-        </>
-      }
+      shortcutAction="toggle-review"
       aria-expanded={open}
-      aria-keyshortcuts="Control+Shift+B Meta+Shift+B"
       aria-controls={open ? REVIEW_PANEL_ID : undefined}
       onClick={(event) => activateReview(undefined, event.currentTarget)}
     >

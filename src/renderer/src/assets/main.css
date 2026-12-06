@@ -6,6 +6,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: "Seti File Icons";
+  src: url("./seti/seti.woff?no-inline") format("woff");
+  font-display: block;
+}
+
+.workspace-entry-icon {
+  font: normal 1.25rem/1 "Seti File Icons";
+  color: color-mix(in oklab, var(--seti-light), var(--foreground) 25%);
+  user-select: none;
+}
+
+.dark .workspace-entry-icon {
+  color: var(--seti-dark);
+}
+
 .workbench-pane[data-open="false"],
 .workbench-sidebar-backdrop[data-open="false"] {
   visibility: hidden;

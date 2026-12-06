@@ -1,7 +1,15 @@
 // @env browser
 import type { WebviewTag } from "electron";
 import { CameraIcon, EllipsisIcon, RotateCwIcon, TerminalIcon } from "lucide-react";
-import { createElement, useCallback, useRef, useState, type FormEvent, type JSX } from "react";
+import {
+  createElement,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type JSX,
+} from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -23,10 +31,12 @@ export function PagePreviewPanel({
   composerId,
   canEdit,
   onAppend,
+  target,
 }: {
   composerId: string;
   canEdit: boolean;
   onAppend(text: string): void;
+  target?: { address: string };
 }): JSX.Element {
   const locale = useLocale();
   const [address, setAddress] = useState("");
@@ -41,6 +51,8 @@ export function PagePreviewPanel({
   const [messages, setMessages] = useState(false);
   const restoringActionsFocus = useRef(false);
   const view = useRef<WebviewTag>(null);
+  const openRequest = useRef(0);
+  const openedTarget = useRef<typeof target>(undefined);
   const bindView = useCallback(
     (element: HTMLElement | null): (() => void) | undefined => {
       if (!element) return;
@@ -114,13 +126,8 @@ export function PagePreviewPanel({
     [opened],
   );
 
-  const open = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (opening) return;
-    setOpening(true);
-    setOpenError("");
-    try {
-      const next = await window.pi.preparePagePreview(address);
+  const openPrepared = useCallback(
+    (next: string): void => {
       if (opened === next) {
         view.current?.reload();
         return;
@@ -131,10 +138,34 @@ export function PagePreviewPanel({
       setLoaded(false);
       setMessages(false);
       setOpened(next);
+    },
+    [opened],
+  );
+
+  useLayoutEffect(() => {
+    if (!target || openedTarget.current === target) return;
+    openedTarget.current = target;
+    openRequest.current++;
+    setAddress(target.address);
+    setOpenError("");
+    setOpening(false);
+    openPrepared(target.address);
+  }, [openPrepared, target]);
+
+  const open = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (opening) return;
+    const request = ++openRequest.current;
+    setOpening(true);
+    setOpenError("");
+    try {
+      const next = await window.pi.preparePagePreview(address);
+      if (request === openRequest.current) openPrepared(next);
     } catch (cause) {
-      setOpenError(cause instanceof Error ? cause.message : String(cause));
+      if (request === openRequest.current)
+        setOpenError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setOpening(false);
+      if (request === openRequest.current) setOpening(false);
     }
   };
 

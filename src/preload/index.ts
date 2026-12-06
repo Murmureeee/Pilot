@@ -136,8 +136,14 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionApplyGitRollback, composerId, token),
   sessionOpenGitLine: (composerId, request, line) =>
     ipcRenderer.invoke(IPC.sessionOpenGitLine, composerId, request, line),
-  sessionOpenWorkspaceFile: (composerId, reference, line) =>
-    ipcRenderer.invoke(IPC.sessionOpenWorkspaceFile, composerId, reference, line),
+  sessionOpenWorkspaceFile: (composerId, reference, line, opener) =>
+    ipcRenderer.invoke(IPC.sessionOpenWorkspaceFile, composerId, reference, line, opener),
+  sessionWorkspaceFileGitHubUrl: (composerId, reference, line) =>
+    ipcRenderer.invoke(IPC.sessionWorkspaceFileGitHubUrl, composerId, reference, line),
+  sessionRevealWorkspaceFile: (composerId, reference) =>
+    ipcRenderer.invoke(IPC.sessionRevealWorkspaceFile, composerId, reference),
+  sessionSaveWorkspaceFileAs: (composerId, reference, locale) =>
+    ipcRenderer.invoke(IPC.sessionSaveWorkspaceFileAs, composerId, reference, locale),
   sessionLoad: (id, record) => ipcRenderer.invoke(IPC.sessionLoad, id, record),
   sessionRename: (id: string, title: string) =>
     ipcRenderer.invoke(IPC.sessionRename, id, title) as Promise<SessionMeta[]>,

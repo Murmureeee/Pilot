@@ -45,6 +45,7 @@ const locales = [
     showTabs: "显示标签页",
     hideTabs: "隐藏标签页",
     back: "返回对话",
+    workbenchSearch: "搜索文件或输入 URL",
     plan: "等待确认计划",
     editPlan: "编辑计划",
     discardPlan: "放弃计划",
@@ -68,6 +69,7 @@ const locales = [
     showTabs: "Show tabs",
     hideTabs: "Hide tabs",
     back: "Back to chat",
+    workbenchSearch: "Search files or enter URL",
     plan: "Plan awaiting confirmation",
     editPlan: "Edit plan",
     discardPlan: "Discard plan",
@@ -382,6 +384,17 @@ export async function verifyApprovals(page, window, model, project) {
   await open.press("Enter");
   const selectedTab = page.getByRole("tab", { name: /^变更/, selected: true });
   await selectedTab.and(page.locator(":focus")).waitFor();
+  const panel = page.locator('[data-file-changes-panel]:visible');
+  const section = panel.locator("[data-change-section]");
+  await section.locator("[data-file-diff]").getByText(fileContents.trim(), { exact: true }).waitFor();
+  const undo = button(section, "撤销…");
+  await undo.press("Enter");
+  const confirmation = page.getByRole("dialog", { name: "预览撤销范围", exact: true });
+  await confirmation.getByText(approvedFile, { exact: true }).waitFor();
+  await button(confirmation, "取消").and(page.locator(":focus")).press("Escape");
+  await confirmation.waitFor({ state: "hidden" });
+  await undo.and(page.locator(":focus")).waitFor();
+  assert.equal(readFileSync(join(project, approvedFile), "utf8"), fileContents);
   await selectedTab.press("Escape");
   await open.and(page.locator(":focus")).waitFor();
 }
@@ -1073,7 +1086,7 @@ export async function verifyStorageUpgradeNotice(page, window, app, profile, fix
   assert.deepEqual(readdirSync(join(profile, "sessions")), ["index.json"]);
 }
 
-async function verifyReviewLayout(page, locale, overlay) {
+async function verifyReviewLayout(page, locale, overlay, zoomed = false) {
   const toggle = page.locator("#review-trigger");
   const trigger = toggle.and(button(page, locale.showTabs));
   await trigger.hover();
@@ -1089,19 +1102,70 @@ async function verifyReviewLayout(page, locale, overlay) {
   const [changes, files, validation, terminal] = locale.tabs;
   const newTab = review.locator("[data-review-new-tab]");
   const selected = review.locator('[data-review-tab][aria-selected="true"]');
+  const fullWidth = review.locator("[data-review-full-width]");
+  const search = review.getByLabel(locale.workbenchSearch, { exact: true });
+  assert.equal(await button(review.locator("header"), locale.lang === "en" ? "Open file" : "打开文件").count(), 0);
   await assertFits(newTab);
   if (overlay) await assertFits(button(review, locale.back));
   await selected.and(page.locator(":focus")).waitFor();
   await newTab.press("Enter");
-  await selected.and(review.locator('[data-review-tab="start"]')).and(page.locator(":focus")).waitFor();
+  const launcherTab = selected.and(review.locator('[data-review-tab="start"]'));
+  await launcherTab.waitFor();
+  await search.and(page.locator(":focus")).waitFor();
+  await assertFits(search);
+  await search.fill("fixture-search-clear");
+  await search.press("Escape");
+  await newTab.and(page.locator(":focus")).waitFor();
+  assert.equal(await search.inputValue(), "");
+  await newTab.press("Escape");
+  await review.waitFor({ state: "hidden" });
+  await toggle.and(page.locator(":focus")).waitFor();
+  await toggle.press("Enter");
+  await launcherTab.waitFor();
+  await waitForReviewTransition(review);
+
+  if (!overlay) {
+    await assertFits(fullWidth);
+    const split = await review.boundingBox();
+    await fullWidth.press("Enter");
+    await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+    await waitForReviewTransition(review);
+    const full = await review.boundingBox();
+    assert.ok(full.width > split.width, "Full width should expand the workbench into the chat column");
+    await launcherTab.waitFor();
+  }
+
+  const entries = review.locator('[data-review-open]:visible');
+  assert.deepEqual(await entries.evaluateAll((elements) => elements.map((node) => node.dataset.reviewOpen)), [
+    "files", "subagents", "changes", "terminal",
+  ]);
   for (const [value, name] of [
     ["files", files],
+    ["subagents", locale.subagents],
     ["changes", changes],
     ["terminal", terminal],
-    ["subagents", locale.subagents],
   ]) {
     await assertFits(button(review, name).and(review.locator(`[data-review-open="${value}"]`)));
   }
+  const [searchBounds, entryBounds] = await Promise.all([
+    search.evaluate((node) =>
+      (node.closest('[data-slot="input-group"]') ?? node).getBoundingClientRect().toJSON()),
+    entries.evaluateAll((elements) => elements.map((node) => node.getBoundingClientRect().toJSON())),
+  ]);
+  const topRow = entryBounds.filter((bounds) => bounds.y === entryBounds[0].y);
+  assert.ok(Math.abs(searchBounds.x - topRow[0].x) <= 1, "Search and launcher entries should start on the same line");
+  assert.ok(Math.abs(searchBounds.x + searchBounds.width - topRow.at(-1).right) <= 1,
+    "Search and launcher entries should end on the same line");
+  if (!overlay || zoomed) assert.equal(topRow.length, overlay ? 2 : 4);
+  assert.ok(entryBounds.every(({ width }) => Math.abs(width - topRow[0].width) <= 1));
+
+  if (!overlay) {
+    await fullWidth.press("Enter");
+    await review.and(page.locator('[data-review-layout="split"]')).waitFor();
+    await waitForReviewTransition(review);
+    await launcherTab.waitFor();
+  }
+
   const more = button(review, locale.reviewOpenMenu);
   await more.press("Enter");
   await page.getByRole("menuitem", { name: validation, exact: true }).waitFor();
@@ -1111,7 +1175,44 @@ async function verifyReviewLayout(page, locale, overlay) {
   const filesTab = selected.and(review.getByRole("tab", { name: files, exact: true }));
   await filesTab.and(page.locator(":focus")).waitFor();
   await assertFits(filesTab);
-  await review.locator('[data-review-close-tab="files"]').press("Enter");
+
+  if (zoomed) {
+    for (const value of ["changes", "subagents", "terminal", "verification"]) {
+      await newTab.press("Enter");
+      await launcherTab.waitFor();
+      if (value === "verification") await more.press("Enter");
+      await page.locator(`[data-review-open="${value}"]:visible`).press("Enter");
+      await selected.and(review.locator(`[data-review-tab="${value}"]`)).and(page.locator(":focus")).waitFor();
+    }
+    const tabList = review.getByRole("tablist");
+    assert.ok(await tabList.evaluate((node) => node.scrollWidth > node.clientWidth),
+      "The tab strip should scroll in the zoomed narrow window");
+    const tabs = tabList.getByRole("tab");
+    await tabs.last().focus();
+    await page.keyboard.press("ArrowRight");
+    await tabs.first().and(selected).and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await tabs.last().and(selected).and(page.locator(":focus")).waitFor();
+    await page.waitForFunction(() => {
+      const tab = document.activeElement;
+      const list = tab?.closest('[role="tablist"]');
+      if (!list) return false;
+      const tabBounds = tab.getBoundingClientRect();
+      const listBounds = list.getBoundingClientRect();
+      return tabBounds.left >= listBounds.left - 1 && tabBounds.right <= listBounds.right + 1;
+    });
+    const order = await tabs.evaluateAll((elements) => elements.map((node) => node.dataset.reviewTab));
+    for (const [index, value] of order.entries()) {
+      const current = review.locator(`[data-review-tab="${value}"]`);
+      await current.press("Delete");
+      await current.waitFor({ state: "hidden" });
+      const next = order[index + 1] ?? "start";
+      await selected.and(review.locator(`[data-review-tab="${next}"]`)).and(page.locator(":focus")).waitFor();
+    }
+    await launcherTab.waitFor();
+  } else {
+    await review.locator('[data-review-close-tab="files"]').press("Enter");
+  }
   await filesTab.waitFor({ state: "hidden" });
   await selected.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
@@ -1127,6 +1228,13 @@ async function openReviewChanges(page) {
     await page.keyboard.press("Control+Shift+d");
   }
   await changes.and(page.locator('[aria-selected="true"]')).waitFor();
+}
+
+async function selectChangesScope(page, name) {
+  const scope = page.locator('[data-changes-scope]:visible');
+  await scope.press("Enter");
+  await page.getByRole("option", { name, exact: true }).and(page.locator("[data-changes-range-option]")).press("Enter");
+  await scope.filter({ hasText: name }).waitFor();
 }
 
 async function verifyFindLayout(page) {
@@ -1178,7 +1286,7 @@ export async function verifyLayouts(page, window) {
   }
 
   await resize(page, window, narrow, 1.5);
-  await verifyReviewLayout(page, current, true);
+  await verifyReviewLayout(page, current, true, true);
   await verifyFindLayout(page);
   await page.keyboard.press("Control+Shift+s");
   await page.waitForFunction(() => document.querySelector("main")?.inert);
@@ -1215,6 +1323,70 @@ export async function verifyLayouts(page, window) {
   const currentChat = await page.evaluate(async () => (await window.pi.getSnapshot()).sessionId);
   assert.equal(currentChat, chat);
   await page.keyboard.press("Control+l");
+}
+
+export async function verifyEditableShortcuts(page, window) {
+  const en = locales[1];
+  const action = page.locator('[data-keybinding-action="toggle-review"]');
+  const trigger = page.locator("#review-trigger");
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const capture = page.locator("[data-keybinding-capture]");
+  const openAction = async () => {
+    await page.keyboard.press("Control+,");
+    const navigation = page.getByRole("navigation", { name: en.settings, exact: true });
+    await navigation.getByRole("searchbox").fill("");
+    await button(navigation, "Keyboard shortcuts").click();
+    const search = page.getByRole("searchbox", { name: "Search shortcuts", exact: true });
+    await search.fill("Show or hide tabs");
+    await action.waitFor();
+  };
+  const edit = async () => {
+    await action.locator("[data-keybinding-edit]").first().press("Enter");
+    await capture.and(page.locator(":focus")).waitFor();
+  };
+  const returnToChat = async () => {
+    await page.keyboard.press("Control+l");
+    await editor(page).and(page.locator(":focus")).waitFor();
+  };
+  const verifyTrigger = async (binding, display) => {
+    await trigger.and(page.locator('[aria-keyshortcuts*="' + binding + '"]')).waitFor();
+    await trigger.hover();
+    await page.locator('[data-slot="tooltip-content"] kbd').filter({ hasText: display }).waitFor();
+    await page.mouse.move(0, 0);
+  };
+
+  await resize(page, window, wide);
+  await openAction();
+  await edit();
+  await capture.press("Control+Shift+U");
+  await button(page.getByRole("dialog"), "Save").press("Enter");
+  await capture.waitFor({ state: "hidden" });
+  await action.getByText("Ctrl+Shift+U", { exact: true }).waitFor();
+  await returnToChat();
+  await verifyTrigger("Control+Shift+U", "Ctrl+Shift+U");
+  await editor(page).press("Control+Shift+B");
+  assert.equal(await review.count(), 0, "The old shortcut should no longer open the workbench");
+  await editor(page).press("Control+Shift+U");
+  await review.waitFor();
+  await page.keyboard.press("Control+Shift+U");
+  await review.waitFor({ state: "hidden" });
+
+  await openAction();
+  await edit();
+  await capture.press("Control+K");
+  await page.locator("[data-keybinding-conflict]").waitFor();
+  assert.ok(await button(page.getByRole("dialog"), "Save").isDisabled());
+  await capture.press("Escape");
+  await capture.waitFor({ state: "hidden" });
+  await action.getByText("Ctrl+Shift+U", { exact: true }).waitFor();
+  await action.locator("[data-keybinding-reset]").press("Enter");
+  await action.getByText("Ctrl+Shift+B", { exact: true }).waitFor();
+  await returnToChat();
+  await verifyTrigger("Control+Shift+B", "Ctrl+Shift+B");
+  await editor(page).press("Control+Shift+B");
+  await review.waitFor();
+  await page.keyboard.press("Control+Shift+B");
+  await review.waitFor({ state: "hidden" });
 }
 
 export async function verifySidebarOrganization(page, window, project) {
@@ -2447,10 +2619,15 @@ export async function verifyInteractiveTerminal(page, window, app, project) {
   await waitForProjectDraft(page, project);
   await button(page.getByRole("main"), basename(project)).waitFor();
   const initial = await page.evaluate(() => window.pi.getSnapshot());
+  await page.locator("#review-trigger").press("Enter");
+  await page.locator('[data-review-open="terminal"]:visible').press("Enter");
+  const tab = page.getByRole("tab", { name: "Terminal", selected: true });
+  await tab.and(page.locator(":focus")).waitFor();
+  assert.deepEqual(await terminalRecords(page, initial.composerId), []);
+  await tab.press("Escape");
+  await page.locator("#review-trigger:focus").waitFor();
   await editor(page).focus();
   await page.keyboard.press("Control+Backquote");
-  const tab = page.getByRole("tab", { name: "Terminal", selected: true });
-  await tab.waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "tab");
   assert.deepEqual(await terminalRecords(page, initial.composerId), []);
   const open = button(page.locator("[data-terminal-panel]"), "Open terminal");
@@ -3132,7 +3309,637 @@ async function waitForProjectDraft(page, directory) {
   }, directory);
 }
 
-export async function verifySubtasks(page, window, model, project) {
+async function searchReviewFile(page, review, path, iconId) {
+  await review.locator("[data-review-new-tab]").press("Enter");
+  const search = review.getByRole("combobox", {
+    name: locales[1].workbenchSearch,
+    exact: true,
+  });
+  await search.and(page.locator(":focus")).waitFor();
+  await search.fill(path);
+  const result = review.getByRole("option").and(review.locator(`[title="${path}"]`));
+  await result.waitFor();
+  if (iconId) await result.locator(`[data-workspace-file-icon="${iconId}"]`).waitFor();
+  await search.press("ArrowDown");
+  await result.and(page.getByRole("option", { selected: true })).waitFor();
+  await search.press("Enter");
+  await review.locator(`[data-review-file="${path}"][aria-selected="true"]`).waitFor();
+}
+
+export async function verifyFileTabContextMenu(page, window, app, project, copy) {
+  const source = "source.txt";
+  const second = "second.txt";
+  const extra = "untracked.txt";
+  const sourcePath = join(project, source);
+  const contents = readFileSync(sourcePath, "utf8");
+  await page.evaluate(() => localStorage.setItem("pilot-locale", "en"));
+  await page.reload();
+  await waitForProjectDraft(page, project);
+  await resize(page, window, wide);
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  await page.locator("#review-trigger").press("Enter");
+  await waitForReviewTransition(review);
+  const tab = (path) => review.locator(`[data-review-file="${path}"]`);
+  const selected = review.getByRole("tab", { selected: true });
+  const menu = page.locator("[data-review-tab-context-menu]:visible");
+  const action = (name) => menu.locator(`[data-review-tab-menu-action="${name}"]`);
+  const openMenu = async (path, keyboard = false) => {
+    if (keyboard) await tab(path).press("Shift+F10");
+    else await tab(path).click({ button: "right" });
+    await menu.waitFor();
+  };
+  const useAction = async (path, name) => {
+    await openMenu(path);
+    await action(name).click();
+    await menu.waitFor({ state: "hidden" });
+  };
+  const waitForCall = async (name, expected) => {
+    const deadline = performance.now() + 5_000;
+    let value;
+    do {
+      value = await app.evaluate(({ clipboard }, name) =>
+        name === "clipboard" ? clipboard.readText() : globalThis.pilotFileTabCalls[name], name);
+      if (name === "clipboard" && typeof value === "string") value = value.replaceAll("\r\n", "\n");
+      if (value === expected) return;
+      await delay(50);
+    } while (performance.now() < deadline);
+    assert.equal(value, expected, name);
+  };
+  await app.evaluate(({ shell }) => {
+    globalThis.pilotFileTabCalls = {};
+    shell.showItemInFolder = (path) => { globalThis.pilotFileTabCalls.reveal = path; };
+    shell.openPath = async (path) => { globalThis.pilotFileTabCalls.open = path; return ""; };
+    shell.openExternal = async (url) => { globalThis.pilotFileTabCalls.github = url; };
+  });
+  const prepareSaveDialog = (filePath) => app.evaluate(({ dialog }, filePath) => {
+    const original = dialog.showSaveDialog;
+    dialog.showSaveDialog = async (_window, options) => {
+      dialog.showSaveDialog = original;
+      globalThis.pilotFileTabCalls.save = options.defaultPath;
+      return filePath ? { canceled: false, filePath } : { canceled: true };
+    };
+  }, filePath);
+
+  for (const path of [source, second, extra]) await searchReviewFile(page, review, path);
+  await openMenu(source);
+  assert.equal(await tab(extra).getAttribute("aria-selected"), "true");
+  await action("copy-path").click();
+  await waitForCall("clipboard", source);
+  await useAction(source, "copy-content");
+  await waitForCall("clipboard", contents);
+
+  await openMenu(extra, true);
+  await action("github").and(page.locator('[aria-disabled="true"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await tab(extra).and(page.locator(":focus")).waitFor();
+  await useAction(source, "github");
+  const deadline = performance.now() + 5_000;
+  let github;
+  do {
+    github = await app.evaluate(() => globalThis.pilotFileTabCalls.github);
+    if (github) break;
+    await delay(50);
+  } while (performance.now() < deadline);
+  assert.match(github ?? "", /^https:\/\/github\.com\/pilot-fixtures\/file-tabs\/blob\/.+\/source\.txt$/);
+
+  await prepareSaveDialog(null);
+  await useAction(source, "save-as");
+  await waitForCall("save", source);
+  assert.ok(!existsSync(copy));
+  await prepareSaveDialog(copy);
+  await useAction(source, "save-as");
+  const saveDeadline = performance.now() + 5_000;
+  while (!existsSync(copy) && performance.now() < saveDeadline) await delay(50);
+  assert.equal(readFileSync(copy, "utf8"), contents);
+  assert.equal(readFileSync(sourcePath, "utf8"), contents);
+
+  await useAction(source, "reveal");
+  await waitForCall("reveal", sourcePath);
+  await openMenu(source);
+  await action("open-with").press("ArrowRight");
+  const systemOpener = page.getByRole("menuitem", { name: "Open with system default", exact: true });
+  await systemOpener.waitFor();
+  await page.keyboard.press("End");
+  await systemOpener.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  await menu.waitFor({ state: "hidden" });
+  await waitForCall("open", sourcePath);
+
+  await openMenu(source);
+  const submenuTrigger = action("open-with");
+  await submenuTrigger.hover();
+  const submenu = page.locator('[data-slot="context-menu-sub-content"]:visible');
+  await submenu.waitFor();
+  const [triggerBox, submenuBox] = await Promise.all([submenuTrigger.boundingBox(), submenu.boundingBox()]);
+  assert.ok(triggerBox && submenuBox);
+  const targetX = submenuBox.x + submenuBox.width / 2;
+  const entryY = Math.max(submenuBox.y + 8, triggerBox.y + triggerBox.height / 2);
+  await page.mouse.move(targetX, entryY, { steps: 8 });
+  const mouseOpener = submenu.getByRole("menuitem", { name: "Open with system default", exact: true });
+  const targetBox = await mouseOpener.boundingBox();
+  assert.ok(targetBox);
+  const targetY = targetBox.y + targetBox.height / 2;
+  await page.mouse.move(targetX, targetY, { steps: 8 });
+  assert.ok(await mouseOpener.evaluate((node, { x, y }) => node.contains(document.elementFromPoint(x, y)), { x: targetX, y: targetY }));
+  await page.mouse.click(targetX, targetY);
+  await menu.waitFor({ state: "hidden" });
+
+  await useAction(source, "pin");
+  const pinned = page.locator(`[data-sidebar-pinned-file="${source}"]`);
+  await pinned.waitFor();
+  await useAction(second, "close-right");
+  await tab(extra).waitFor({ state: "hidden" });
+  await tab(source).waitFor();
+  await tab(second).waitFor();
+  await useAction(second, "close-others");
+  await tab(second).and(selected).waitFor();
+  assert.equal(await review.locator("[data-review-file]").count(), 1);
+  await pinned.press("Enter");
+  await tab(source).and(selected).waitFor();
+  await useAction(source, "close");
+  await tab(source).waitFor({ state: "hidden" });
+  await tab(second).and(selected).waitFor();
+  await useAction(second, "close-all");
+  await review.locator('[data-review-tab="start"]').and(selected).waitFor();
+  assert.equal(await review.locator("[data-review-file]").count(), 0);
+
+  await searchReviewFile(page, review, second);
+  await resize(page, window, narrow, 1.5);
+  await waitForReviewTransition(review);
+  await openMenu(second, true);
+  await assertFits(menu);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await tab(second).and(page.locator(":focus")).waitFor();
+}
+
+export async function verifyRestoredPinnedFile(page, window, app, project, worktree) {
+  await waitForProjectDraft(page, worktree);
+  await resize(page, window, wide);
+  const sidebar = page.locator("#sidebar-toggle");
+  if ((await sidebar.getAttribute("aria-expanded")) === "false") await sidebar.press("Enter");
+  await sidebar.and(page.locator('[aria-expanded="true"]')).waitFor();
+  const source = "source.txt";
+  const pinned = page.locator(`[data-sidebar-pinned-file="${source}"]`);
+  await pinned.waitFor({ state: "hidden" });
+  await app.evaluate(({ dialog }, project) => {
+    const original = dialog.showOpenDialog;
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = original;
+      return { canceled: false, filePaths: [project] };
+    };
+  }, project);
+  await page.evaluate(() => window.pi.sessionSelectProject("en"));
+  await waitForProjectDraft(page, project);
+  await pinned.waitFor();
+  await pinned.press("Enter");
+  const preview = page.locator("[data-workspace-reference-panel]:visible");
+  await preview.getByText("File tab menu fixture", { exact: true }).waitFor();
+  unlinkSync(join(project, source));
+  const tab = page.locator(`[data-review-file="${source}"]:visible`);
+  await tab.press("Delete");
+  await tab.waitFor({ state: "hidden" });
+  await pinned.press("Enter");
+  await preview.getByRole("alert").waitFor();
+  await tab.press("Shift+F10");
+  const menu = page.locator("[data-review-tab-context-menu]:visible");
+  await menu.locator('[data-review-tab-menu-action="pin"]').press("Enter");
+  await pinned.waitFor({ state: "hidden" });
+}
+
+async function verifyMarkdownFileViews(page, window, project, reveal) {
+  const doc = "fixture-markdown.md";
+  const other = "fixture-markdown-other.markdown";
+  const title = "Preview fixture heading";
+  const fence = String.fromCharCode(96).repeat(3);
+  const contents = [
+    "# " + title, "", "| Setting | Value |", "| --- | --- |", "| Engine | Pilot |", "",
+    fence + "ts", "const answer = 42;", fence, "",
+    "[Read the related file](./fixture-markdown-other.markdown)", "",
+    ...Array.from({ length: 75 }, (_, index) => "Preview paragraph " + (index + 1) + ".\n"),
+    "## End of preview fixture",
+  ].join("\n");
+  writeFileSync(join(project, doc), contents);
+  writeFileSync(join(project, other), "# Other Markdown file\n");
+
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const panel = review.getByRole("tabpanel");
+  const mode = panel.getByRole("button", { name: "Markdown view", exact: true })
+    .and(panel.locator("[data-workspace-markdown-view]"));
+  const source = panel.locator("[data-workspace-file-scroll]");
+  const preview = panel.locator("[data-workspace-markdown-preview]");
+  const tab = review.locator('[data-review-file="' + doc + '"]');
+  const item = (name) => page.getByRole("menuitemradio", { name, exact: true });
+  const choose = async (name) => {
+    await mode.press("Enter");
+    await item(name).press("Enter");
+    await mode.and(page.locator(":focus")).waitFor();
+  };
+  const checkMode = async (name) => {
+    await mode.press("Enter");
+    await item(name).and(page.getByRole("menuitemradio", { checked: true })).waitFor();
+    await page.keyboard.press("Escape");
+    await mode.and(page.locator(":focus")).waitFor();
+  };
+  const position = (viewport) => viewport.evaluate((node) => node.scrollTop);
+  const layout = () => Promise.all([source.boundingBox(), preview.boundingBox()]);
+
+  await searchReviewFile(page, review, doc);
+  await source.getByText(title).waitFor();
+  await preview.waitFor({ state: "hidden" });
+  await checkMode("Source code");
+  const treeToggle = button(panel, "File tree");
+  if ((await treeToggle.getAttribute("aria-expanded")) === "true") await treeToggle.press("Enter");
+  await source.evaluate(async (node) => {
+    node.scrollTop = 220;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  const sourceOffset = await position(source);
+  assert.ok(sourceOffset > 0, "The Markdown source fixture should scroll");
+
+  await choose("Preview");
+  await source.waitFor({ state: "hidden" });
+  await preview.getByRole("heading", { name: title, exact: true }).waitFor();
+  await preview.getByRole("table").getByRole("cell", { name: "Pilot", exact: true }).waitFor();
+  await preview.locator("pre").filter({ hasText: /answer\s*=\s*42/ }).waitFor();
+  const related = preview.getByRole("button", { name: "Read the related file", exact: true })
+    .or(preview.getByRole("link", { name: "Read the related file", exact: true }));
+  await related.press("Enter");
+  await review.locator('[data-review-file="' + other + '"][aria-selected="true"]').waitFor();
+  await source.getByText("Other Markdown file").waitFor();
+  await checkMode("Source code");
+
+  await tab.press("Enter");
+  await checkMode("Preview");
+  await preview.getByRole("heading", { name: "End of preview fixture", exact: true }).scrollIntoViewIfNeeded();
+  const previewOffset = await position(preview);
+  assert.ok(previewOffset > 0, "The rendered Markdown fixture should scroll");
+  await choose("Side by side");
+  await source.waitFor();
+  await preview.waitFor();
+  const [wideSource, widePreview] = await layout();
+  assert.ok(wideSource.x + wideSource.width <= widePreview.x + 1 &&
+    Math.abs(wideSource.y - widePreview.y) <= 1, "Wide Markdown should put source and preview in columns");
+  assert.ok(Math.abs((await position(source)) - sourceOffset) <= 1);
+  assert.ok(Math.abs((await position(preview)) - previewOffset) <= 1);
+
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  const [narrowSource, narrowPreview] = await layout();
+  assert.ok(narrowSource.y + narrowSource.height <= narrowPreview.y + 1 &&
+    Math.abs(narrowSource.x - narrowPreview.x) <= 1, "Narrow Markdown should stack source above preview");
+  await assertFits(mode);
+  await choose("Preview");
+  await button(panel, "More actions").press("Enter");
+  await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+  const lineDialog = page.getByRole("dialog", { name: "Go to line" });
+  await lineDialog.getByRole("spinbutton").fill("100");
+  await button(lineDialog, "Go to line").press("Enter");
+  await source.locator('[data-reference-line="100"]').waitFor();
+  await source.and(page.locator(":focus")).waitFor();
+  await preview.waitFor({ state: "hidden" });
+  await checkMode("Source code");
+
+  await choose("Preview");
+  await resize(page, window, wide);
+  const { sessionId } = await page.evaluate(() => window.pi.getSnapshot());
+  assert.ok(sessionId);
+  await page.evaluate((directory) => window.pi.sessionUseRecentProject(directory), project);
+  await waitForProjectDraft(page, project);
+  await reveal();
+  await searchReviewFile(page, review, doc);
+  await checkMode("Source code");
+  await page.locator('[data-session-id="' + sessionId + '"]').click();
+  await page.waitForFunction(async (id) => (await window.pi.getSnapshot()).sessionId === id, sessionId);
+  await reveal();
+  await tab.and(page.getByRole("tab", { selected: true })).waitFor();
+  await checkMode("Preview");
+
+  await selectAppearance(page, locales[1], locales[0], "light");
+  await reveal();
+  await preview.getByRole("heading", { name: title, exact: true }).waitFor();
+  const chineseMode = button(panel, "Markdown 视图");
+  await chineseMode.press("Enter");
+  await item("预览").and(page.getByRole("menuitemradio", { checked: true })).waitFor();
+  await item("并排显示").press("Enter");
+  await chineseMode.and(page.locator(":focus")).waitFor();
+  await source.waitFor();
+  await preview.waitFor();
+}
+
+async function verifyFileBreadcrumb(page, window, review) {
+  const original = "references/nested/notes.txt";
+  const appendix = "references/nested/appendix.txt";
+  const longParent = "workspace-layout";
+  const longFolder = longParent + "/release-notes";
+  const longFile = longFolder + "/release-notes.md";
+  const tab = (path) => review.locator(`[data-review-file="${path}"]`);
+  const activeTab = review.getByRole("tab", { selected: true });
+  const pathBar = review.getByRole("tabpanel").locator("[data-workspace-file-breadcrumb]");
+  const segment = (path) => pathBar.locator(`[data-workspace-breadcrumb-segment="${path}"]`);
+  const popup = page.locator("[data-workspace-breadcrumb-popover]:visible");
+  const file = (path) => popup.locator(`[data-reference-entry="${path}"]`);
+  const folder = (path) => popup.locator(`[data-reference-directory="${path}"]`);
+  const opened = page.locator('[aria-expanded="true"]');
+  const currentRow = page.locator('[aria-current="true"][data-workspace-breadcrumb-current]');
+  const waitForCurrentRowInView = async (row) => {
+    const target = await row.elementHandle();
+    await page.waitForFunction((element) => {
+      const scroller = element.closest("[data-workspace-breadcrumb-popover]");
+      if (!scroller || scroller.scrollTop <= 0) return false;
+      const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+      const item = element.getBoundingClientRect();
+      return item.top >= top - 1 && item.bottom <= top + scroller.clientHeight + 1;
+    }, target);
+  };
+
+  await resize(page, window, wide);
+  await searchReviewFile(page, review, original);
+  const closeButton = tab(original).locator("..").locator("[data-review-close-tab]");
+  const closeLabel = await closeButton.getAttribute("aria-label");
+  assert.match(closeLabel ?? "", /notes\.txt/);
+  await closeButton.hover();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await closeButton.getAttribute("title"), null);
+  assert.equal(await closeButton.getAttribute("aria-describedby"), null);
+  assert.equal(
+    await page.locator('[data-slot="tooltip-content"]:visible').filter({ hasText: closeLabel }).count(),
+    0,
+  );
+  await page.mouse.move(0, 0);
+  await segment(".").click();
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="."]')).waitFor();
+  await file("notes.txt").waitFor();
+  await folder("examples").waitFor();
+  await folder("references").waitFor();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await segment(".").and(page.locator(":focus")).waitFor();
+
+  const nested = "references/nested";
+  await segment(".").click();
+  await segment(".").and(opened).waitFor();
+  await segment("references").click();
+  await segment("references").and(opened).waitFor();
+  await folder("references").and(opened).and(currentRow).waitFor();
+  await segment(nested).click();
+  await segment(nested).and(opened).waitFor();
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="references"]')).waitFor();
+  const currentFolder = folder(nested).and(opened).and(currentRow);
+  await currentFolder.waitFor();
+  await waitForCurrentRowInView(currentFolder);
+  await file("references/summary.txt").waitFor();
+  await file(original).waitFor();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await segment(nested).and(page.locator(":focus")).waitFor();
+
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  await segment(original).press("Enter");
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="references/nested"]')).waitFor();
+  await assertFits(popup);
+  const current = file(original).and(currentRow);
+  await current.waitFor();
+  assert.ok(await current.isDisabled(), "The open file should be marked and disabled in its parent listing");
+  await waitForCurrentRowInView(current);
+  assert.equal(await tab(appendix).count(), 0);
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await segment(original).and(page.locator(":focus")).waitFor();
+  await segment(original).press("Enter");
+  await file(appendix).press("Enter");
+  await popup.waitFor({ state: "hidden" });
+  await tab(appendix).and(activeTab).waitFor();
+  await segment(appendix).press("Enter");
+  await file(original).press("Enter");
+  await popup.waitFor({ state: "hidden" });
+  await tab(original).and(activeTab).waitFor();
+  assert.equal(await tab(original).count(), 1, "Breadcrumb navigation should reuse the existing file tab");
+
+  await resize(page, window, { width: 880, height: 580 });
+  if ((await review.getAttribute("data-review-layout")) === "split") {
+    await review.locator("[data-review-full-width]").press("Enter");
+  }
+  await waitForReviewTransition(review);
+  await searchReviewFile(page, review, longFile);
+  const overflow = pathBar.locator("[data-workspace-breadcrumb-overflow]");
+  await overflow.waitFor({ state: "hidden" });
+  assert.deepEqual(
+    await pathBar.locator("[data-workspace-breadcrumb-separator]:visible").allTextContents(),
+    ["/", "/", "/"],
+  );
+  assert.equal(await pathBar.locator("[data-workspace-file-icon]").count(), 0);
+  for (const path of [".", longParent, longFolder, longFile]) {
+    await assertFits(segment(path));
+    await segment(path).evaluate((control) => {
+      const pathBar = control.closest("[data-workspace-file-breadcrumb]");
+      const rect = control.getBoundingClientRect();
+      for (let parent = control.parentElement; parent; parent = parent.parentElement) {
+        const bounds = parent.getBoundingClientRect();
+        const clipped = getComputedStyle(parent).overflowX !== "visible";
+        if (clipped && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
+          throw new Error("A breadcrumb segment is clipped even though the path fits");
+        }
+        if (parent === pathBar) break;
+      }
+      const label = control.querySelector("[dir]");
+      if (label && label.scrollWidth > label.clientWidth + 1) {
+        throw new Error("A breadcrumb label is truncated even though the path fits");
+      }
+    });
+  }
+
+  await resize(page, window, narrow, 1.5);
+  await assertFits(overflow);
+  await segment(".").waitFor();
+  await segment(longFile).waitFor();
+  await segment(longParent).waitFor({ state: "hidden" });
+  await overflow.press("Enter");
+  const overflowList = page.locator("[data-workspace-breadcrumb-overflow-list]:visible");
+  await assertFits(overflowList);
+  await overflowList.locator(`[data-workspace-breadcrumb-segment="${longParent}"]`).press("Enter");
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="."]')).waitFor();
+  await folder(longParent).and(page.locator('[aria-expanded="true"]')).waitFor();
+  await folder(longFolder).waitFor();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await overflow.and(page.locator(":focus")).waitFor();
+
+  await resize(page, window, wide);
+  await overflow.waitFor({ state: "hidden" });
+  await segment(longParent).waitFor();
+}
+
+async function verifyReviewFilePresentation(page, window, project) {
+  const files = [
+    ["fixture-appearance.ts", "_typescript",
+      "export const first: string = 'themed';\n" + "// preview context\n".repeat(76) +
+      "export const last: number = 123;\n"],
+    ["fixture-appearance.tsx", "_react", "export const Logo = () => <span>Pilot</span>;\n"],
+    ["fixture-appearance.json", "_json", '{"name":"Pilot","active":true,"version":9}\n'],
+    ["fixture-appearance.yaml", "_yml", "active: true\n"],
+    ["fixture-appearance.md", "_markdown", "# File icons\n"],
+    [".gitignore", "_git", "*.local\n"],
+    ["css.d.ts", "_typescript", 'declare module "*.css";\n'],
+    ["tsconfig.json", "_tsconfig", "{}\n"],
+    ["Dockerfile", "_docker", "FROM scratch\n"],
+    ["fixture-appearance.rs", "_rust", "fn main() {}\n"],
+    ["fixture-appearance.raw", "_default", "Generic file\n"],
+  ];
+  for (const [path, , content] of files) writeFileSync(join(project, path), content);
+
+  const en = locales[1];
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const reveal = async () => {
+    if (!(await review.count())) await page.locator("#review-trigger").click();
+    await review.waitFor();
+    await waitForReviewTransition(review);
+  };
+  const tab = (path) => review.locator('[data-review-file="' + path + '"]');
+  const viewport = review.getByRole("tabpanel").locator("[data-workspace-file-scroll]");
+  const tsPath = files[0][0];
+  const jsonPath = files[2][0];
+  const colors = async (path) => {
+    await tab(path).press("Enter");
+    const tokens = viewport.locator("[data-workspace-file-highlighted]")
+      .locator("span[style*='--shiki-light'][style*='--shiki-dark']");
+    await tokens.first().waitFor();
+    const actual = await tokens.evaluateAll((spans) =>
+      [...new Set(spans.map((span) => getComputedStyle(span).color))].sort(),
+    );
+    assert.ok(actual.length >= 2, path + " should display multiple syntax colors");
+    return actual;
+  };
+
+  await selectAppearance(page, en, en, "light");
+  await reveal();
+  for (const [path, icon] of files) {
+    await searchReviewFile(page, review, path, icon);
+    await tab(path).locator(`[data-workspace-file-icon="${icon}"]`).waitFor();
+  }
+  await viewport.getByText("Generic file", { exact: true }).waitFor();
+  assert.equal(await viewport.locator("[data-workspace-file-highlighted]").count(), 0);
+  assert.equal(await review.locator("[data-workspace-markdown-view]").count(), 0);
+  const iconColors = () => tab(tsPath).or(tab(jsonPath)).locator("[data-workspace-file-icon]")
+    .evaluateAll(async (icons) => {
+      await document.fonts.ready;
+      if (![...document.fonts].some((font) => font.family.replaceAll('"', "") === "Seti File Icons" && font.status === "loaded"))
+        throw new Error("Bundled Seti font did not load");
+      return icons.map((icon) => getComputedStyle(icon).color);
+    });
+  const lightIcons = await iconColors();
+  assert.equal(new Set(lightIcons).size, 2, "File types should use distinct icon colors");
+
+  await review.locator("[data-review-full-width]").press("Enter");
+  await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+  await waitForReviewTransition(review);
+  const filePanel = review.getByRole("tabpanel").locator('[data-workspace-file-layout="side"]');
+  await filePanel.waitFor();
+  const tree = filePanel.locator("[data-workspace-file-tree]");
+  const treeToggle = button(filePanel, "File tree");
+  if ((await treeToggle.getAttribute("aria-expanded")) === "false") await treeToggle.click();
+  const header = filePanel.locator("header").first();
+  const breadcrumb = header.locator("[data-workspace-file-breadcrumb]");
+  const editorButton = button(header, "Open in editor");
+  const moreActions = button(header, "More actions");
+  const headerBounds = await Promise.all([breadcrumb, editorButton, moreActions, treeToggle]
+    .map(async (control) => {
+      await assertFits(control);
+      return control.boundingBox();
+    }));
+  assert.ok(headerBounds.every((bounds, index) =>
+    index === 0 || headerBounds[index - 1].x + headerBounds[index - 1].width <= bounds.x + 1
+  ), "The file path should precede the actions and the tree toggle should be farthest right");
+  await treeToggle.hover();
+  await page.locator('[data-slot="tooltip-content"]').getByText("Hide file tree", { exact: true }).waitFor();
+  await page.mouse.move(0, 0);
+  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  await filter.clear();
+  const folders = [button(tree, "references"), button(tree, "examples")];
+  for (const folder of folders) {
+    if ((await folder.getAttribute("aria-expanded")) === "false") await folder.press("Enter");
+    await folder.and(page.locator('[aria-expanded="true"]')).waitFor();
+  }
+  const currentFile = tree.locator('[data-reference-entry][aria-current="true"]:visible');
+  for (const path of ["references/summary.txt", "examples/example.ts"]) {
+    const row = tree.locator(`[data-reference-entry="${path}"]:visible`);
+    await row.press("Enter");
+    await row.and(currentFile).waitFor();
+    await filter.focus();
+    await page.mouse.move(0, 0);
+    assert.equal(await currentFile.count(), 1);
+    for (const folder of folders) {
+      assert.equal(await folder.getAttribute("aria-expanded"), "true");
+      const background = await folder.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+        return getComputedStyle(element).backgroundColor;
+      });
+      assert.equal(background, "rgba(0, 0, 0, 0)", "Expanded directories should keep a clear background");
+    }
+    const highlighted = await tree.locator("[data-reference-entry]:visible").evaluateAll(async (rows) => {
+      const animations = rows.flatMap((element) => element.getAnimations());
+      await Promise.allSettled(animations.map((animation) => animation.finished));
+      return rows
+        .filter((element) => getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)")
+        .map((element) => element.getAttribute("data-reference-entry"));
+    });
+    assert.deepEqual(highlighted, [path], "Only the current file should keep the selected background");
+  }
+  for (const [path, icon] of files) {
+    await filter.fill(path);
+    await tree.locator(`[data-reference-entry="${path}"]:visible [data-workspace-file-icon="${icon}"]`).waitFor();
+  }
+  const locateFile = button(tree, "Locate current file in file tree");
+  await assertFits(locateFile);
+  await locateFile.press("Enter");
+  await currentFile.and(page.locator(":focus-visible")).waitFor();
+  assert.equal(await filter.inputValue(), "");
+
+  const lightJson = await colors(jsonPath);
+  const lightTs = await colors(tsPath);
+  const tsPanel = review.getByRole("tabpanel", { name: tsPath, exact: true });
+  await button(tsPanel, "More actions").press("Enter");
+  await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+  const lineDialog = page.getByRole("dialog", { name: "Go to line" });
+  await lineDialog.getByRole("spinbutton").fill("78");
+  await button(lineDialog, "Go to line").press("Enter");
+  const last = viewport.locator('[data-reference-line="78"]');
+  await last.getByText("last", { exact: true }).waitFor();
+  await viewport.and(page.locator(":focus")).waitFor();
+  const before = await viewport.evaluate((node) => node.scrollTop);
+  assert.ok(before > 0, "Go to line should scroll highlighted TypeScript");
+
+  await selectAppearance(page, en, en, "dark");
+  await reveal();
+  assert.notDeepEqual(await iconColors(), lightIcons, "File icon colors should follow the theme");
+  assert.notDeepEqual(await colors(jsonPath), lightJson, "JSON syntax colors should follow the app theme");
+  assert.notDeepEqual(await colors(tsPath), lightTs, "TypeScript syntax colors should follow the app theme");
+  await last.getByText("last", { exact: true }).waitFor();
+  await last.evaluate((line) => {
+    const scroller = line.closest("[data-workspace-file-scroll]");
+    const rect = line.getBoundingClientRect();
+    const bounds = scroller.getBoundingClientRect();
+    if (rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1)
+      throw new Error("Highlighted line is outside the file viewport after switching theme and tabs");
+  });
+  assert.ok(Math.abs((await viewport.evaluate((node) => node.scrollTop)) - before) <= 1);
+  await selectAppearance(page, en, locales[0], "dark");
+  await reveal();
+  const localizedLocate = button(tree, "在文件树中定位已打开的文件");
+  await assertFits(localizedLocate);
+  await localizedLocate.hover();
+  await page.locator('[data-slot="tooltip-content"]').getByText("在文件树中定位已打开的文件", { exact: true }).waitFor();
+  await localizedLocate.click();
+  await currentFile.and(page.locator(":focus")).waitFor();
+  await selectAppearance(page, locales[0], en, "dark");
+  await reveal();
+  await verifyFileBreadcrumb(page, window, review);
+  await verifyMarkdownFileViews(page, window, project, reveal);
+}
+
+export async function verifySubtasks(page, window, app, model, project) {
   const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
   const tokenUsage = (input, output) => ({
     prompt_tokens: input,
@@ -3142,7 +3949,9 @@ export async function verifySubtasks(page, window, model, project) {
   const toolNames = ({ input }) => input.tools.map(({ function: tool }) => tool.name);
   const question = "What does notes.txt say?";
   const evidence = "Private trace fixture details.";
-  const notes = "Fixture heading.\n" + evidence + "\nFixture context.\n";
+  const notes = ["Fixture heading.", evidence, "Fixture context.", ...Array.from(
+    { length: 140 }, (_, index) => `Root note ${index + 4}`,
+  )].join("\n") + "\n";
   const conclusion = "The workspace note describes the fixture. An unverified location is fake.txt:99.";
   const answer = "The project research is complete.";
   const success = page.locator("[data-subtask-status=success]");
@@ -3161,7 +3970,23 @@ export async function verifySubtasks(page, window, model, project) {
   const notesPath = join(project, "notes.txt");
   writeFileSync(notesPath, notes);
   mkdirSync(join(project, "references", "nested"), { recursive: true });
-  writeFileSync(join(project, "references", "nested", "readme.txt"), "Directory preview fixture");
+  mkdirSync(join(project, "examples"));
+  writeFileSync(join(project, "examples", "example.ts"), "export const example = true;\n");
+  writeFileSync(join(project, "references", "summary.txt"), "Workspace reference summary\n");
+  const nestedPath = "references/nested/notes.txt";
+  writeFileSync(join(project, nestedPath), "嵌套文件预览\n" + "Nested note\n".repeat(120));
+  writeFileSync(join(project, "references", "nested", "appendix.txt"), "Breadcrumb sibling fixture\n");
+  for (let index = 0; index < 24; index++) {
+    const suffix = String(index).padStart(2, "0");
+    mkdirSync(join(project, "references", "branch-" + suffix));
+    writeFileSync(join(project, "references", "nested", "details-" + suffix + ".txt"), "Breadcrumb scroll fixture\n");
+  }
+  const longFolder = join(project, "workspace-layout", "release-notes");
+  mkdirSync(longFolder, { recursive: true });
+  writeFileSync(join(longFolder, "release-notes.md"), "# Breadcrumb layout fixture\n");
+  writeFileSync(join(project, "empty.txt"), "");
+  writeFileSync(join(project, "binary.bin"), Buffer.from([0, 1, 255]));
+  writeFileSync(join(project, "large.txt"), "x".repeat(256 * 1024 + 1));
   await page.evaluate(async ({ baseUrl, modelId }) => {
     await window.pi.settingsSave({
       providers: [{ id: "subtask-model", kind: "openai-compatible", name: "Subtask fixture",
@@ -3202,8 +4027,14 @@ export async function verifySubtasks(page, window, model, project) {
   await page.locator("#review-trigger").press("Enter");
   await review.locator('[data-review-open="subagents"]').press("Enter");
   const subagents = review.locator("[data-subagents-panel]");
-  const row = subagents.locator('[data-subagent-row="fixture-subtask"]');
-  await row.locator('[data-subagent-status="running"]').waitFor();
+  const active = subagents.locator('[data-subagent-group="active"]');
+  const finished = subagents.locator('[data-subagent-group="finished"]');
+  const rowSelector = '[data-subagent-row="fixture-subtask"]';
+  const row = subagents.locator(rowSelector);
+  await active.and(page.locator('[data-subagent-count="1"]')).waitFor();
+  await finished.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  await active.locator(rowSelector).locator('[data-subagent-status="running"]').waitFor();
+  await active.locator(rowSelector).locator("time[data-subagent-time]").waitFor();
   await row.press("Enter");
   const detail = subagents.locator('[data-subagent-detail="fixture-subtask"]');
   const subagentsBack = detail.locator("[data-subagents-back]");
@@ -3215,11 +4046,30 @@ export async function verifySubtasks(page, window, model, project) {
   assert.equal(parentReply.input.messages.at(-1).content,
     conclusion + '\n\nFile locations observed by the subtask:\n- "notes.txt":2-3');
   assert.ok(!JSON.stringify(parentReply.input.messages).includes(evidence));
-  parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)" });
+  parentReply.write({ content: answer + "\n\n[Browse reference folder](./references/)\n\n" +
+    "[Jump to line 120](./notes.txt#L120)" });
   parentReply.finish("stop", tokenUsage(12, 4));
   await detail.locator('[data-subagent-status="success"]').waitFor();
   await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
+  await detail.locator("[data-subagent-model]").filter({ hasText: model.modelId }).waitFor();
+  const duration = detail.locator('[data-subagent-duration][aria-expanded="false"]');
+  await duration.locator("[data-subagent-elapsed]").waitFor();
+  await duration.press("Enter");
+  await detail.getByRole("group", { name: "子任务步骤" }).getByText("读取文件 notes.txt").waitFor();
+  await detail.locator('[data-subagent-duration][aria-expanded="true"]').press("Enter");
+  await detail.getByRole("group", { name: "子任务步骤" }).waitFor({ state: "hidden" });
+  await detail.locator("[data-subagent-copy]").press("Enter");
+  await expectFeedback(page, "已复制");
+  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), conclusion);
+  await button(detail.locator("[data-subtask-evidence]"), "notes.txt:2–3").press("Enter");
+  await review.locator('[data-review-file="notes.txt"][aria-selected="true"]').waitFor();
+  await review.locator('[data-reference-line="2"]').getByText(evidence, { exact: true }).waitFor();
+  await review.locator('[data-review-tab="subagents"]').press("Enter");
+  await detail.locator("[data-subagent-report]").getByText(conclusion, { exact: true }).waitFor();
   await subagentsBack.press("Enter");
+  await active.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  await finished.and(page.locator('[data-subagent-count="1"]')).waitFor();
+  await finished.locator(rowSelector).locator("time[data-subagent-time]").waitFor();
   await row.and(page.locator(":focus")).waitFor();
   await row.press("Escape");
   await review.waitFor({ state: "hidden" });
@@ -3269,6 +4119,15 @@ export async function verifySubtasks(page, window, model, project) {
         contrast = Math.min(contrast, await minimumTextContrast(trace, "[data-slot=trace-title], [data-subtask-usage]"));
         await page.keyboard.press("Enter");
         await read.and(page.locator(':focus-visible[aria-expanded="false"]')).waitFor();
+        await evidenceLink.press("Enter");
+        const fileTab = page.locator('[data-review-file="notes.txt"]')
+          .and(page.getByRole("tab", { selected: true }));
+        await fileTab.and(page.locator(":focus")).waitFor();
+        await waitForReviewTransition(page.locator('[data-review-layout][data-open="true"]'));
+        const citedLine = page.getByRole("tabpanel").locator('[data-reference-line="2"]');
+        await assertFits(citedLine);
+        await fileTab.press("Escape");
+        await evidenceLink.and(page.locator(":focus")).waitFor();
         await subtask.press("Space");
         await subtask.and(page.locator(':focus-visible[aria-expanded="false"]')).waitFor();
       }
@@ -3306,40 +4165,331 @@ export async function verifySubtasks(page, window, model, project) {
   await button(trace, "Read file notes.txt").press("Enter");
   await trace.getByText(evidence, { exact: false }).waitFor();
   assert.equal(readFileSync(notesPath, "utf8"), notes);
-  const preview = page.locator("[data-workspace-reference-panel]");
+  const preview = review.getByRole("tabpanel").locator("[data-workspace-reference-panel]");
   const closeReview = button(page.locator("[data-review-layout]"), "Hide tabs");
   const directory = button(page, "Browse reference folder");
+  const updatedEvidence = "Updated file contents at the cited line.";
+  const nestedTab = review.locator(`[data-review-file="${nestedPath}"]`);
+  const notesTab = review.locator('[data-review-file="notes.txt"]');
+  const scroller = preview.locator("[data-workspace-file-scroll]");
+  const nestedText = scroller.getByText("嵌套文件预览");
+  const updatedLine = scroller.locator('[data-reference-line="2"]').getByText(updatedEvidence, { exact: true });
+  const selected = page.getByRole("tab", { selected: true });
   await directory.press("Enter");
   const nested = button(preview, "nested");
   await nested.press("Enter");
   await preview.getByRole("heading", { name: "nested", exact: true }).waitFor();
-  await button(preview, "readme.txt").press("Enter");
-  await preview.getByText("Directory preview fixture", { exact: true }).waitFor();
+  await button(preview, "notes.txt").press("Enter");
+  await nestedTab.and(selected).waitFor();
+  await nestedText.waitFor();
+  await nestedTab.press("Delete");
+  await nestedTab.waitFor({ state: "hidden" });
+  await review.locator('[data-review-tab="files"]').and(selected).and(page.locator(":focus")).waitFor();
+  await preview.getByRole("heading", { name: "nested", exact: true }).waitFor();
+  await button(preview, "notes.txt").waitFor();
   const back = button(preview, "Back to parent folder");
-  await back.press("Enter");
-  await button(preview, "readme.txt").and(page.locator(":focus")).waitFor();
   await back.press("Enter");
   await nested.and(page.locator(":focus")).waitFor();
   await closeReview.press("Enter");
   await directory.and(page.locator(":focus")).waitFor();
-  const updatedEvidence = "Updated file contents at the cited line.";
   writeFileSync(notesPath, notes.replace(evidence, updatedEvidence));
   try {
     await evidenceLink.press("Enter");
-    await page.getByRole("tab", { name: "Files", selected: true }).waitFor();
+    await notesTab.and(selected).waitFor();
     await preview.getByRole("heading", { name: "notes.txt", exact: true }).waitFor();
-    await preview.locator('[data-reference-line="2"]').getByText(updatedEvidence, { exact: true }).waitFor();
+    await updatedLine.waitFor();
+
+    const fullWidth = review.locator("[data-review-full-width]");
+    await fullWidth.press("Enter");
+    await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+    await waitForReviewTransition(review);
+    const tree = preview.locator("[data-workspace-file-tree]");
+    const treeToggle = button(preview, "File tree");
+    if (!(await tree.isVisible())) await treeToggle.press("Enter");
+    const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+    const locateFile = button(tree, "Locate current file in file tree").and(page.locator(":enabled"));
+    await Promise.all([assertFits(filter), assertFits(locateFile)]);
+    const [treeBounds, fileBounds] = await Promise.all([tree.boundingBox(), scroller.boundingBox()]);
+    assert.ok(treeBounds.x >= fileBounds.x + fileBounds.width - 1, "File tree should be to the right of the preview");
+    const references = tree.locator('[data-reference-directory="references"]:visible');
+    const nestedFolder = tree.locator('[data-reference-directory="references/nested"]:visible');
+    const example = tree.locator('[data-reference-directory="examples"]:visible');
+    const rootTreeRow = tree.locator('[data-reference-entry="notes.txt"]:visible');
+    const nestedTreeRow = tree.locator(`[data-reference-entry="${nestedPath}"]:visible`);
+    const expanded = page.locator('[aria-expanded="true"]');
+    const focused = page.locator('[aria-current="true"]:focus-visible');
+    await references.waitFor();
+    if ((await references.getAttribute("aria-expanded")) === "true") await references.press("Enter");
+
+    await filter.fill("notes.txt");
+    await references.and(expanded).waitFor();
+    await nestedFolder.and(expanded).waitFor();
+    await rootTreeRow.waitFor();
+    await nestedFolder.locator("..").locator(`[data-reference-entry="${nestedPath}"]:visible`).waitFor();
+    await example.waitFor({ state: "hidden" });
+    await tree.locator('[data-reference-entry="references/nested/appendix.txt"]:visible').waitFor({ state: "hidden" });
+    await nestedTreeRow.press("Enter");
+    await nestedTab.and(selected).waitFor();
+    await nestedText.waitFor();
+    await references.press("Enter");
+    await nestedTreeRow.waitFor({ state: "hidden" });
+    await locateFile.press("Enter");
+    await nestedTreeRow.and(focused).waitFor();
+    await references.and(expanded).waitFor();
+    assert.equal(await filter.inputValue(), "notes.txt");
+    await filter.clear();
+    await references.and(page.locator('[aria-expanded="false"]')).waitFor();
+    await nestedTreeRow.waitFor({ state: "hidden" });
+
+    await filter.fill("example.ts");
+    await example.and(expanded).waitFor();
+    await tree.locator('[data-reference-entry="examples/example.ts"]:visible').waitFor();
+    await nestedTreeRow.waitFor({ state: "hidden" });
+    await locateFile.press("Space");
+    await nestedTreeRow.and(focused).waitFor();
+    assert.equal(await filter.inputValue(), "");
+    await references.and(expanded).waitFor();
+    await nestedFolder.and(expanded).waitFor();
+    const located = await nestedTreeRow.evaluate((row) => {
+      const viewport = row.closest(".overflow-auto");
+      const bounds = viewport.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      return viewport.scrollTop > 0 && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+    });
+    assert.ok(located, "Locating a file below the fold should scroll its row into the tree viewport");
+    await filter.fill(nestedPath);
+    const tabNames = await nestedTab.or(notesTab).evaluateAll((tabs) =>
+      tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent.trim()),
+    );
+    assert.equal(new Set(tabNames).size, 2, "Same-name file tabs should be distinguishable");
+    await searchReviewFile(page, review, nestedPath);
+    assert.equal(await nestedTab.count(), 1, "Search and tree should reuse the same file tab");
+    await nestedText.waitFor();
+
+    const scrollToEnd = (node) => {
+      node.scrollTop = node.scrollHeight;
+      return node.scrollTop;
+    };
+    const nestedScroll = await scroller.evaluate(scrollToEnd);
+    assert.ok(nestedScroll > 0, "The nested file should have an independent scroll position");
+    await notesTab.press("Enter");
+    await updatedLine.waitFor();
+    const notesScroll = await scroller.evaluate(scrollToEnd);
+    assert.ok(notesScroll > nestedScroll, "The two fixture files should have different scroll positions");
+    await nestedTab.press("Enter");
+    await nestedText.waitFor();
+    assert.equal(await scroller.evaluate((node) => node.scrollTop), nestedScroll);
+    await notesTab.press("Enter");
+    await updatedLine.waitFor();
+    assert.equal(await scroller.evaluate((node) => node.scrollTop), notesScroll);
+
+    await resize(page, window, narrow, 1.5);
+    await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+    await preview.locator('[data-workspace-file-layout="compact"]').waitFor();
+    await nestedTab.press("Enter");
+    await nestedTab.and(selected).waitFor();
+    if (!(await tree.isVisible())) await treeToggle.press("Enter");
+    await scroller.waitFor({ state: "hidden" });
+    await Promise.all([assertFits(tree.locator('[data-slot="input-group"]')), assertFits(locateFile)]);
+    await locateFile.press("Space");
+    await nestedTreeRow.and(focused).waitFor();
+    assert.equal(await filter.inputValue(), nestedPath);
+    await nestedTreeRow.press("Enter");
+    await nestedTab.and(selected).waitFor();
+    await tree.waitFor({ state: "hidden" });
+    await scroller.waitFor();
+    await resize(page, window, wide);
+    await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+
+    await fullWidth.press("Enter");
+    await review.and(page.locator('[data-review-layout="split"]')).waitFor();
     await closeReview.press("Enter");
     await evidenceLink.and(page.locator(":focus")).waitFor();
+    await button(page, "Jump to line 120").press("Enter");
+    await notesTab.and(selected).waitFor();
+    assert.equal(await notesTab.count(), 1);
+    await preview.locator('[data-reference-line="120"]').getByText("Root note 120", { exact: true }).waitFor();
+    await assertFits(preview.locator('[data-reference-line="120"]'));
+    const more = button(preview, "More actions");
+    const goToLine = async () => {
+      await more.press("Enter");
+      await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+      return page.getByRole("dialog", { name: "Go to line" });
+    };
+    const cancelJump = await goToLine();
+    await cancelJump.getByRole("spinbutton").press("Escape");
+    await more.and(page.locator(":focus")).waitFor();
+    const jump = await goToLine();
+    await jump.getByRole("spinbutton").fill("80");
+    await button(jump, "Go to line").press("Enter");
+    await scroller.and(page.locator(":focus")).waitFor();
+    await assertFits(scroller.locator('[data-reference-line="80"]'));
+    await closeReview.press("Enter");
+    await button(page, "Jump to line 120").and(page.locator(":focus")).waitFor();
 
     unlinkSync(notesPath);
     await evidenceLink.press("Enter");
+    await notesTab.and(selected).waitFor();
     await preview.getByRole("alert").waitFor();
-    await button(preview, "Retry").waitFor();
     assert.equal(await preview.locator("[data-reference-line]").count(), 0);
+    writeFileSync(notesPath, notes);
+    await button(preview, "Retry").press("Enter");
+    await preview.locator('[data-reference-line="2"]').getByText(evidence, { exact: true }).waitFor();
+
+    for (const [path, text] of [
+      ["empty.txt", "Empty file"],
+      ["binary.bin", "Binary files cannot be previewed."],
+      ["large.txt", "This file exceeds the 256 KiB preview limit."],
+    ]) {
+      await searchReviewFile(page, review, path);
+      await preview.getByText(text, { exact: true }).waitFor();
+      await button(preview, "Open in editor").waitFor();
+    }
   } finally {
     writeFileSync(notesPath, notes);
   }
+  await verifyReviewFilePresentation(page, window, project);
+}
+
+export function seedSubagentHistory(profile, project) {
+  const sessions = join(profile, "sessions");
+  mkdirSync(sessions, { recursive: true });
+  const historyId = "c32c4911-d150-4bc1-89b0-169eafb90c89";
+  const otherId = "b492b4aa-76e1-4ef3-90cd-22a31954229e";
+  const timestamp = Date.now() - 3_600_000;
+  const statuses = ["success", "error", "timed_out", "stopped", "interrupted"];
+  const records = Array.from({ length: 11 }, (_, index) => ({
+    id: "history-" + index,
+    question: "Archived question " + index,
+    status: statuses[index % statuses.length],
+    startedAt: timestamp + index * 1_000,
+    endedAt: timestamp + index * 1_000 + 800,
+  }));
+  const legacyConclusion = "Legacy conclusion.\n\n" + "LongRecordedDetail".repeat(22);
+  const legacy = { id: "legacy-task", question: "Legacy question", status: "success" };
+  const chronologicalRecords = [...records.slice(6), legacy, ...records.slice(0, 6).reverse()];
+  const save = (id, messages) => {
+    writeFileSync(join(sessions, id + ".jsonl"), messages.map((message) => JSON.stringify(message)).join("\n") + "\n");
+  };
+  writeFileSync(join(profile, "settings.json"), JSON.stringify({
+    providers: [{ id: "faux-default", kind: "faux", name: "Faux fixture", modelId: "faux-default" }],
+    activeProviderId: "faux-default",
+  }));
+  writeFileSync(join(sessions, "index.json"), JSON.stringify({
+    sessions: [[historyId, "Archived subtasks"], [otherId, "Empty subtask chat"]].map(([id, title]) => ({
+      id, title, titleCustom: true, createdAt: timestamp, updatedAt: timestamp,
+      workingDirectory: project,
+    })),
+  }));
+  save(historyId, [
+    { role: "user", content: "Review historic subtasks.", timestamp },
+    {
+      role: "assistant",
+      content: chronologicalRecords.map(({ id, question }) => ({
+        type: "toolCall", id, name: "run_subtask", arguments: { question },
+      })),
+      timestamp,
+    },
+    ...chronologicalRecords.map(({ id, ...trace }) => {
+      const text = id === legacy.id ? legacyConclusion : "Archived result for " + trace.question;
+      return {
+        role: "toolResult",
+        toolName: "run_subtask",
+        toolCallId: id,
+        content: [{ type: "text", text }],
+        details: {
+          pilotSubtask: {
+            ...trace,
+            steps: [],
+            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0 },
+            ...(trace.status === "success" && { conclusion: text }),
+          },
+        },
+        isError: trace.status === "error" || trace.status === "timed_out",
+        timestamp,
+      };
+    }),
+    { role: "assistant", content: [{ type: "text", text: "End of archived subtasks." }], timestamp },
+  ]);
+  save(otherId, [{ role: "user", content: "No subtasks in this chat.", timestamp }]);
+  return { historyId, otherId, legacyId: legacy.id, newest: records.toReversed().map(({ id }) => id), legacyConclusion };
+}
+
+export async function verifySubagentHistory(page, window, fixture) {
+  const review = page.locator("[data-review-layout]");
+  const subagents = review.locator("[data-subagents-panel]");
+  const subagentTab = review.locator('[data-review-tab="subagents"]');
+  const reviewTrigger = page.locator("#review-trigger");
+  const active = subagents.locator('[data-subagent-group="active"]');
+  const finished = subagents.locator('[data-subagent-group="finished"]');
+  const rows = finished.locator("[data-subagent-row]");
+  const list = subagents.locator("[data-subagents-list]");
+  const legacyRow = finished.locator('[data-subagent-row="' + fixture.legacyId + '"]');
+  const detail = subagents.locator('[data-subagent-detail="' + fixture.legacyId + '"]');
+  const back = detail.locator("[data-subagents-back]");
+  const switchChat = async (id) => {
+    await page.locator('[data-session-id="' + id + '"]').press("Enter");
+    await page.waitForFunction(async (sessionId) => (await window.pi.getSnapshot()).sessionId === sessionId, id);
+  };
+
+  await page.evaluate(() => {
+    localStorage.setItem("pilot-locale", "en");
+    localStorage.setItem("pilot-theme", "dark");
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en" && document.documentElement.classList.contains("dark"));
+  await resize(page, window, wide);
+  await switchChat(fixture.historyId);
+  await reviewTrigger.press("Enter");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  await active.and(page.locator('[data-subagent-count="0"]')).getByText("No active subtasks", { exact: true }).waitFor();
+  await finished.and(page.locator('[data-subagent-count="12"]')).waitFor();
+  assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.subagentRow)), fixture.newest.slice(0, 10));
+  for (const status of ["error", "timed_out", "stopped", "interrupted"]) {
+    await rows.locator('[data-subagent-status="' + status + '"]').first().waitFor();
+  }
+  assert.equal(await finished.locator("time[data-subagent-time]").count(), 10);
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  await button(finished, "Show 2 more").and(page.locator("[data-subagents-show-more]")).press("Enter");
+  await legacyRow.waitFor();
+  assert.deepEqual(await rows.evaluateAll((items) => items.map((item) => item.dataset.subagentRow)), [...fixture.newest, fixture.legacyId]);
+  assert.equal(await legacyRow.locator("time[data-subagent-time]").count(), 0);
+  await legacyRow.scrollIntoViewIfNeeded();
+  const scrollTop = await list.evaluate((node) => node.scrollTop);
+  assert.ok(scrollTop > 0, "The expanded history should overflow at 150% zoom");
+  await legacyRow.press("Enter");
+  await back.and(page.locator(":focus")).waitFor();
+  await assertFits(back);
+  const report = detail.locator("[data-subagent-report]");
+  await report.getByText(fixture.legacyConclusion, { exact: true }).waitFor();
+  assert.equal(await detail.locator("[data-subagent-model], [data-subagent-duration]").count(), 0);
+  assert.ok(await report.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    "Long conclusions should wrap without horizontal overflow");
+  await back.press("Enter");
+  await legacyRow.and(page.locator(":focus")).waitFor();
+  assert.ok(Math.abs((await list.evaluate((node) => node.scrollTop)) - scrollTop) <= 1);
+  assert.equal(await rows.count(), 12);
+  await legacyRow.press("Enter");
+  await back.and(page.locator(":focus")).waitFor();
+  await button(review, "Hide tabs").press("Enter");
+  await review.waitFor({ state: "hidden" });
+
+  await resize(page, window, wide);
+  await switchChat(fixture.otherId);
+  await reviewTrigger.press("Enter");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  await active.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  await finished.and(page.locator('[data-subagent-count="0"]')).waitFor();
+  assert.equal(await rows.count(), 0);
+  await subagentTab.press("Escape");
+  await review.waitFor({ state: "hidden" });
+  await switchChat(fixture.historyId);
+  await reviewTrigger.press("Enter");
+  await detail.waitFor();
+  await back.press("Enter");
+  await legacyRow.and(page.locator(":focus")).waitFor();
+  assert.equal(await rows.count(), 12);
 }
 
 export async function verifySubtaskControls(page, model, project) {
@@ -3444,6 +4594,21 @@ export async function verifySubtaskControls(page, model, project) {
     return document.activeElement === field && field.innerText.startsWith(existing) && field.innerText.includes(question);
   }, [draft, failedQuestion]);
   assert.equal((await snapshot()).activeRuns.length, 0);
+
+  await page.locator("#review-trigger").press("Enter");
+  const review = page.locator("[data-review-layout]");
+  await review.locator('[data-review-open="subagents"]').press("Enter");
+  const subagents = review.locator("[data-subagents-panel]");
+  await subagents.locator('[data-subagent-group="active"][data-subagent-count="0"]').waitFor();
+  const finishedGroup = subagents.locator('[data-subagent-group="finished"][data-subagent-count="3"]');
+  await finishedGroup.locator('[data-subagent-row="control-child-0"] [data-subagent-status="stopped"]').waitFor();
+  const failedRow = finishedGroup.locator('[data-subagent-row="control-child-empty"]');
+  await failedRow.locator('[data-subagent-status="error"]').waitFor();
+  await failedRow.press("Enter");
+  const detail = subagents.locator('[data-subagent-detail="control-child-empty"]');
+  await detail.locator("[data-subagent-report]").waitFor();
+  await detail.locator("[data-subagents-back]").and(page.locator(":focus")).press("Enter");
+  await failedRow.and(page.locator(":focus")).waitFor();
 }
 
 function gitBranchActions(page, locale = locales[1]) {
@@ -3545,24 +4710,188 @@ export async function verifyGitWorktrees(page, window, model, project) {
   assert.deepEqual(runs.map(({ workingDirectory, status }) => [workingDirectory, status]), [
     [first.directory, "waiting_approval"], [second.directory, "waiting_approval"],
   ]);
-  const approve = async (reply) => {
+  const approveWrite = async () => {
     await button(card, "Allow once").press("Enter");
-    const completion = await model.nextCompletion();
-    completion.write({ content: reply });
+    return model.nextCompletion();
+  };
+  const finishWrite = async (completion, reply, link = "") => {
+    completion.write({ content: link ? reply + "\n\n" + link : reply });
     completion.finish();
     await page.getByText(reply, { exact: true }).waitFor();
     await page.waitForFunction(async () => (await window.pi.getSnapshot()).status === "idle");
   };
-  await approve("Second worktree complete.");
+  sendTool(await approveWrite(), "worktree-b-research", "run_subtask", {
+    question: "Read the new result file in this worktree.",
+  });
+  sendTool(await model.nextCompletion(), "worktree-b-evidence", "read_file", {
+    path: "result.txt", offset: 1, limit: 1,
+  });
+  const findings = await model.nextCompletion();
+  assert.match(JSON.stringify(findings.input.messages.at(-1)), /Second worktree/);
+  findings.write({ content: "The second worktree contains its own result." });
+  findings.finish();
+  await finishWrite(await model.nextCompletion(), "Second worktree complete.",
+    "[Review the result in chat](./result.txt#L1)");
   await page.locator('[data-session-id="' + a + '"]').click();
-  await approve("First worktree complete.");
+  await finishWrite(await approveWrite(), "First worktree complete.");
   assert.equal(readFileSync(join(first.directory, "result.txt"), "utf8"), "First worktree");
   assert.equal(readFileSync(join(second.directory, "result.txt"), "utf8"), "Second worktree");
   assert.ok(!existsSync(join(project, "result.txt")));
   assert.deepEqual((await snapshot()).recentProjects, [project]);
 
-  execFileSync("git", ["add", "result.txt"], { cwd: second.directory });
-  execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Second worktree result"], { cwd: second.directory });
+  const reviewPanel = page.locator("[data-review-layout]");
+  const reviewTrigger = page.locator("#review-trigger");
+  const currentTab = reviewPanel.getByRole("tab", { selected: true });
+  await openReviewChanges(page);
+  await selectChangesScope(page, "Task checkpoint");
+  const checkpoint = reviewPanel.locator('[data-checkpoint-file="result.txt"]');
+  const checkpointToggle = button(checkpoint, "result.txt");
+  if ((await checkpointToggle.getAttribute("aria-expanded")) === "false") await checkpointToggle.press("Enter");
+  const revert = button(checkpoint, "Preview reverting file");
+  await revert.press("Enter");
+  const rollback = page.getByRole("dialog", { name: "Preview rollback", exact: true });
+  await rollback.getByText("Delete result.txt", { exact: true }).waitFor();
+  await button(rollback, "Cancel").and(page.locator(":focus")).press("Escape");
+  await rollback.waitFor({ state: "hidden" });
+  await revert.and(page.locator(":focus")).waitFor();
+  assert.equal(readFileSync(join(first.directory, "result.txt"), "utf8"), "First worktree");
+  await selectChangesScope(page, "Task change history");
+  await checkpoint.waitFor({ state: "hidden" });
+  await reviewPanel.locator('[data-git-file="result.txt"]').waitFor();
+  await button(reviewPanel, "Back to live changes").press("Enter");
+  await reviewPanel.locator("[data-changes-scope]").getByText("Live changes", { exact: true }).waitFor();
+  await currentTab.press("Escape");
+  await reviewPanel.waitFor({ state: "hidden" });
+  const resultTab = currentTab.and(reviewPanel.locator('[data-review-file="result.txt"]'));
+  const resultPreview = reviewPanel.getByRole("tabpanel").locator("[data-workspace-file-scroll]");
+  const resultPanel = reviewPanel.getByRole("tabpanel");
+  const fileTree = resultPanel.locator("[data-workspace-file-tree]");
+  const treeToggle = button(resultPanel, "File tree");
+  const fileFilter = fileTree.getByRole("searchbox", { name: "Filter files", exact: true });
+  const revealResultTree = async (expectedFilter) => {
+    if (!(await fileTree.isVisible())) await treeToggle.press("Enter");
+    assert.equal(await fileFilter.inputValue(), expectedFilter);
+  };
+  const openResult = async (content) => {
+    await searchReviewFile(page, reviewPanel, "result.txt");
+    await resultPreview.getByText(content, { exact: true }).waitFor();
+  };
+  const switchWorktreeChat = async (id) => {
+    await currentTab.press("Escape");
+    await reviewPanel.waitFor({ state: "hidden" });
+    await page.locator(`[data-session-id="${id}"]`).click();
+    await page.waitForFunction(async (session) => (await window.pi.getSnapshot()).sessionId === session, id);
+    await reviewTrigger.press("Enter");
+  };
+  await reviewTrigger.press("Enter");
+  await openResult("First worktree");
+  await revealResultTree("");
+  await fileFilter.fill("result.txt");
+  await fileTree.locator('[data-reference-entry="result.txt"]:visible').waitFor();
+  await switchWorktreeChat(b);
+  await currentTab.and(reviewPanel.locator('[data-review-tab="start"]')).waitFor();
+  assert.equal(await reviewPanel.getByRole("tab").count(), 1);
+  await openResult("Second worktree");
+  await revealResultTree("");
+  await fileFilter.fill("second-worktree-only-filter");
+  if (!(await resultPreview.isVisible())) await treeToggle.press("Enter");
+  const resultFile = reviewPanel.locator('[data-review-file="result.txt"]');
+  await reviewPanel.locator("[data-review-new-tab]").press("Enter");
+  await reviewPanel.locator('[data-review-open="subagents"]:visible').press("Enter");
+  await reviewPanel.locator('[data-subagent-row="worktree-b-research"]').press("Enter");
+  const detail = reviewPanel.locator('[data-subagent-detail="worktree-b-research"]');
+  await button(detail.locator("[data-subtask-evidence]"), "result.txt:1").press("Enter");
+  const citedLine = resultPreview.locator('[data-reference-line="1"]');
+  await citedLine.getByText("Second worktree", { exact: true }).waitFor();
+  assert.equal(await resultFile.count(), 1);
+  await resultTab.press("Escape");
+  await reviewPanel.waitFor({ state: "hidden" });
+  await button(page, "Review the result in chat").press("Enter");
+  await resultTab.waitFor();
+  await citedLine.getByText("Second worktree", { exact: true }).waitFor();
+  assert.equal(await resultFile.count(), 1);
+  await reviewPanel.locator("[data-review-new-tab]").press("Enter");
+  await reviewPanel.locator('[data-review-open="terminal"]:visible').press("Enter");
+  await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
+  await switchWorktreeChat(a);
+  await resultTab.waitFor();
+  await revealResultTree("result.txt");
+  await button(fileTree, "Locate current file in file tree").and(page.locator(":enabled")).press("Enter");
+  await fileTree.locator('[data-reference-entry="result.txt"][aria-current="true"]:focus-visible').waitFor();
+  assert.equal(await fileFilter.inputValue(), "result.txt");
+  if (!(await resultPreview.isVisible())) await treeToggle.press("Enter");
+  await resultPreview.getByText("First worktree", { exact: true }).waitFor();
+  await switchWorktreeChat(b);
+  await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
+  await resultFile.press("Enter");
+  await resultPreview.getByText("Second worktree", { exact: true }).waitFor();
+  await revealResultTree("second-worktree-only-filter");
+  if (!(await resultPreview.isVisible())) await treeToggle.press("Enter");
+
+  const draft = "Review the result before sending.";
+  const comment = "Keep this evidence with the second worktree.";
+  await editor(page).fill(draft);
+  await openReviewChanges(page);
+  const changesTab = currentTab.and(reviewPanel.locator('[data-review-tab="changes"]'));
+  const change = reviewPanel.locator('[data-git-area="untracked"] [data-git-file="result.txt"]');
+  const changeToggle = change.locator("[data-git-diff-toggle]");
+  await changeToggle.press("Enter");
+  const annotation = button(change, "Comment on lines…");
+  await annotation.click();
+  const commentDialog = page.getByRole("dialog", { name: "Add diff comment", exact: true });
+  const newLine = button(commentDialog, "Select new line 1");
+  await newLine.press("Space");
+  await commentDialog.getByRole("textbox", { name: "Comment", exact: true }).fill(comment);
+  await button(commentDialog, "Save comment").press("Enter");
+  await commentDialog.waitFor({ state: "hidden" });
+  await button(reviewPanel, "Review comments (1)…").press("Enter");
+  const queue = page.getByRole("dialog", { name: "Diff comments", exact: true });
+  await queue.getByText(comment, { exact: true }).waitFor();
+  await button(queue, "Add to draft").press("Enter");
+  await queue.waitFor({ state: "hidden" });
+  await editor(page).and(page.locator(":focus")).waitFor();
+  await editor(page).getByText("result.txt:1", { exact: true }).waitFor();
+  assert.ok((await editor(page).innerText()).startsWith(draft));
+
+  await switchWorktreeChat(a);
+  await resultTab.waitFor();
+  await resultPreview.getByText("First worktree", { exact: true }).waitFor();
+  assert.equal((await snapshot()).composerDraft.length, 0);
+  assert.equal(await reviewPanel.locator('[data-review-tab="subagents"]').count(), 0);
+  await switchWorktreeChat(b);
+  await changesTab.waitFor();
+  await change.locator('[data-diff-line="added"]').getByText("Second worktree").waitFor();
+  assert.ok((await editor(page).innerText()).startsWith(draft));
+  await editor(page).getByText("result.txt:1", { exact: true }).waitFor();
+
+  const gitAt = (directory, ...args) =>
+    execFileSync("git", args, { cwd: directory, encoding: "utf8", windowsHide: true }).trim();
+  const firstHead = gitAt(first.directory, "rev-parse", "HEAD");
+  const projectHead = gitAt(project, "rev-parse", "HEAD");
+  await button(change, "Stage file").click();
+  const staged = reviewPanel.locator('[data-git-area="staged"] [data-git-file="result.txt"]');
+  const select = staged.locator("[data-git-select-file]");
+  await select.press("Space");
+  await select.and(staged.getByRole("checkbox", { checked: true })).waitFor();
+  await button(reviewPanel, "Preview commit").press("Enter");
+  const commit = page.getByRole("dialog", { name: "Preview commit", exact: true });
+  await commit.getByText("Commit to branch " + second.branch, { exact: true }).waitFor();
+  await commit.locator("[data-git-commit-patch]").getByText(/\+Second worktree/).waitFor();
+  const commitMessage = "Second worktree result";
+  await commit.getByRole("textbox", { name: "Commit message", exact: true }).fill(commitMessage);
+  await button(commit, "Confirm commit").press("Enter");
+  await commit.waitFor({ state: "hidden" });
+  await changesTab.and(page.locator(":focus")).waitFor();
+  assert.equal(gitAt(second.directory, "log", "-1", "--pretty=%s"), commitMessage);
+  assert.equal(gitAt(second.directory, "show", "HEAD:result.txt"), "Second worktree");
+  assert.equal(gitAt(second.directory, "status", "--porcelain"), "");
+  assert.equal(gitAt(first.directory, "rev-parse", "HEAD"), firstHead);
+  assert.equal(gitAt(first.directory, "status", "--porcelain"), "?? result.txt");
+  assert.equal(gitAt(project, "rev-parse", "HEAD"), projectHead);
+  assert.ok(!existsSync(join(project, "result.txt")));
+  await switchWorktreeChat(a);
+  await currentTab.press("Escape");
+
   const worktreeTrigger = await show();
   const review = (branch) => button(dialog.getByRole("listitem").filter({ hasText: branch }), "Review worktree…");
   await review(second.branch).press("Enter");
@@ -4294,6 +5623,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
     await actions.waitFor();
   };
   await openChanges();
+  await page.locator("[data-git-changes-scroll]").getByText("No file changes", { exact: true }).waitFor();
   const branches = gitBranchActions(page);
   const dialog = page.getByRole("dialog", { name: "Create or switch branches" });
   await chooseGitBranchAction(page, branches, "Branches…");
@@ -4360,6 +5690,106 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await page.locator('header [title="Git branch main"]').waitFor({ state: "attached" });
 }
 
+async function verifyLiveDiffLayout(page, window, amended) {
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const scope = review.locator("[data-changes-scope]");
+  const toolbar = review.locator("[data-git-changes-toolbar]");
+  const scroll = review.locator("[data-git-changes-scroll]");
+  const fullWidth = review.locator("[data-review-full-width]");
+  const path = "module/" + amended;
+  const staged = scroll.locator(`[data-git-area="staged"] [data-git-file="${path}"]`);
+  const unstaged = scroll.locator(`[data-git-area="unstaged"] [data-git-file="${path}"]`);
+  const stagedDiff = staged.locator("[data-git-diff]");
+  const worktreeDiff = unstaged.locator("[data-git-diff]");
+  const worktreeToggle = unstaged.locator("[data-git-diff-toggle]");
+
+  await fullWidth.press("Enter");
+  await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+  await waitForReviewTransition(review);
+  if ((await worktreeToggle.getAttribute("aria-expanded")) === "false") await worktreeToggle.press("Enter");
+  await stagedDiff.locator('[data-diff-line="added"]').getByText("New item A", { exact: true }).waitFor();
+  const added = worktreeDiff.locator('[data-diff-line="added"]').getByText("Worktree-only item", { exact: true });
+  await added.waitFor();
+  await scroll.evaluate((node) => { node.scrollTop = 0; });
+  const [toolbarBounds, stagedBounds, worktreeBounds] = await Promise.all([
+    toolbar.boundingBox(), stagedDiff.boundingBox(), worktreeDiff.boundingBox(),
+  ]);
+  assert.ok(toolbarBounds.y + toolbarBounds.height <= stagedBounds.y + 1);
+  assert.ok(stagedBounds.y + stagedBounds.height <= worktreeBounds.y + 1, "Both diffs should be inline and ordered vertically");
+
+  await selectChangesScope(page, "Staged");
+  await staged.waitFor();
+  await unstaged.waitFor({ state: "hidden" });
+  await selectChangesScope(page, "Unstaged");
+  await unstaged.waitFor();
+  await staged.waitFor({ state: "hidden" });
+  await selectChangesScope(page, "Live changes");
+  await stagedDiff.waitFor();
+  await added.waitFor();
+  const removed = scroll.locator('[data-git-file="module/obsolete.txt"]');
+  const removedToggle = removed.locator("[data-git-diff-toggle]");
+  if ((await removedToggle.getAttribute("aria-expanded")) === "false") await removedToggle.press("Enter");
+  await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
+
+  const tree = review.locator("[data-git-changes-tree]");
+  const treeToggle = toolbar.locator("[data-git-changes-tree-toggle]");
+  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  await assertFits(filter);
+  await filter.fill(amended);
+  const treeFiles = tree.locator("[data-git-tree-file]");
+  await tree.locator('[data-git-tree-file="module/obsolete.txt"]').waitFor({ state: "hidden" });
+  const actualOrder = await treeFiles.evaluateAll((elements) => elements.map((row) => [row.dataset.gitTreeArea, row.dataset.gitTreeFile]));
+  assert.deepEqual(actualOrder, [["staged", path], ["unstaged", path]]);
+  const [scrollBounds, treeBounds] = await Promise.all([scroll.boundingBox(), tree.boundingBox()]);
+  assert.ok(treeBounds.x >= scrollBounds.x + scrollBounds.width - 1, "The file navigator should be right of the diffs");
+  const worktreeEntry = tree.locator(`[data-git-tree-area="unstaged"][data-git-tree-file="${path}"]`);
+  await filter.clear();
+  await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
+  const canScroll = await scroll.evaluate((node) => {
+    node.scrollTop = 0;
+    return node.scrollHeight > node.clientHeight;
+  });
+  assert.ok(canScroll, "The unfiltered fixture should overflow the diff viewport");
+  await worktreeEntry.press("Enter");
+  await worktreeToggle.and(page.locator(":focus")).waitFor();
+  const position = await worktreeToggle.evaluate((node) => {
+    const viewport = node.closest("[data-git-changes-scroll]");
+    const bounds = viewport.getBoundingClientRect();
+    const header = node.getBoundingClientRect();
+    return { scrollTop: viewport.scrollTop, visible: header.top >= bounds.top - 1 && header.bottom <= bounds.bottom + 1 };
+  });
+  assert.ok(position.scrollTop > 0 && position.visible, "The navigator should scroll the requested heading into view");
+
+  const fileLine = button(worktreeDiff, "Open line 4 in file tab");
+  await fileLine.focus();
+  const scrollTop = await scroll.evaluate((node) => node.scrollTop);
+  await fileLine.press("Enter");
+  await review.locator(`[data-review-file="${amended}"][aria-selected="true"]`).waitFor();
+  await review.locator('[data-reference-line="4"]').getByText("Worktree-only item", { exact: true }).waitFor();
+  await review.locator('[data-review-tab="changes"]').press("Enter");
+  await stagedDiff.waitFor();
+  await added.waitFor();
+  assert.ok(Math.abs((await scroll.evaluate((node) => node.scrollTop)) - scrollTop) <= 1);
+
+  await resize(page, window, narrow, 1.5);
+  await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
+  await assertFits(scope);
+  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  await filter.fill(amended);
+  await worktreeEntry.press("Enter");
+  await worktreeToggle.and(page.locator(":focus")).waitFor();
+  await tree.waitFor({ state: "hidden" });
+  await resize(page, window, wide);
+  await review.and(page.locator('[data-review-layout="full"]')).waitFor();
+  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  await filter.clear();
+  await treeToggle.press("Enter");
+  await tree.waitFor({ state: "hidden" });
+  await fullWidth.press("Enter");
+  await review.and(page.locator('[data-review-layout="split"]')).waitFor();
+}
+
 export async function verifyGitAnnotations(page, window, app, model, repository) {
   const project = join(repository, "module");
   mkdirSync(project);
@@ -4367,6 +5797,7 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
     cwd: repository, windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
   }).trim();
   const amended = "notes # current.txt";
+  const amendedText = "Header\nNew item A\nNew item B\nFooter\n";
   const deleted = "obsolete.txt";
   const existingDraft = "Keep this original instruction.";
   const firstComment = "Keep the revised lines together.";
@@ -4377,10 +5808,10 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
   git("config", "commit.gpgsign", "false");
   git("config", "core.autocrlf", "false");
   writeFileSync(join(project, amended), "Header\nOld item\nFooter\n");
-  writeFileSync(join(project, deleted), "Previous setting\nObsolete value\nRetired help\n");
+  writeFileSync(join(project, deleted), "Previous setting\nObsolete value\nRetired help\n" + "Retired documentation\n".repeat(40));
   git("add", ".");
   git("commit", "-qm", "Baseline for diff comments");
-  writeFileSync(join(project, amended), "Header\nNew item A\nNew item B\nFooter\n");
+  writeFileSync(join(project, amended), amendedText);
   unlinkSync(join(project, deleted));
   const before = git("status", "--porcelain=v1");
 
@@ -4439,8 +5870,10 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
 
   const en = locales[1];
   await selectAppearance(page, current, en, "light");
+  await resize(page, window, wide);
   await openReviewChanges(page);
   git("add", "module/" + amended);
+  writeFileSync(join(project, amended), amendedText.replace("Footer", "Worktree-only item\nFooter"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const file = page.locator('[data-git-area="staged"] [data-git-file="module/' + amended + '"]');
   const fileToggle = file.locator("[data-git-diff-toggle]");
@@ -4456,9 +5889,13 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
   await fileSelection.press("Space");
   await fileSelection.and(file.getByRole("checkbox", { checked: false })).waitFor();
   assert.equal(await fileToggle.getAttribute("aria-expanded"), "true");
+  await verifyLiveDiffLayout(page, window, amended);
+  writeFileSync(join(project, amended), amendedText);
   git("restore", "--staged", "--", "module/" + amended);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await file.waitFor({ state: "hidden" });
+  const refreshed = page.locator('[data-git-area="unstaged"] [data-git-file="module/' + amended + '"]');
+  await refreshed.locator('[data-diff-line="removed"]').getByText("Old item", { exact: true }).waitFor();
   const add = async (path, comment, select) => {
     const { trigger, dialog } = await openComment(path, en);
     await select(dialog);
@@ -4546,7 +5983,7 @@ export async function verifyExternalEditor(page, window, fixture, { project, ame
   const en = locales[1];
   const reference = button(page, amended + ":2–3");
   const review = page.locator('[data-review-layout][data-open="true"]');
-  const preview = review.locator("[data-workspace-reference-panel]");
+  const preview = review.getByRole("tabpanel").locator("[data-workspace-reference-panel]");
   const openPreview = async locale => {
     if (!(await preview.isVisible())) await reference.press("Enter");
     const action = button(preview, locale === en ? "Open in editor" : "在编辑器中打开");
@@ -5474,12 +6911,12 @@ async function assertComposerSuggestionAlignment(page) {
   await assertFits(popup);
 }
 
-async function assertComposerSuggestionRow(row, title, detail, iconClass) {
+async function assertComposerSuggestionRow(row, title, detail, iconSelector) {
   await row.waitFor();
-  const layout = await row.evaluate((element, { title, detail, iconClass }) => {
+  const layout = await row.evaluate((element, { title, detail, iconSelector }) => {
     const name = element.querySelector("[data-composer-suggestion-label]");
     const secondary = element.querySelector("[data-composer-suggestion-detail]");
-    const icon = element.querySelector("svg." + iconClass);
+    const icon = element.querySelector(iconSelector);
     const centerY = (node) => {
       const bounds = node.getBoundingClientRect();
       return bounds.top + bounds.height / 2;
@@ -5497,7 +6934,7 @@ async function assertComposerSuggestionRow(row, title, detail, iconClass) {
       ellipsis: styles.textOverflow === "ellipsis",
       clipped: secondary.scrollWidth > secondary.clientWidth,
     };
-  }, { title, detail, iconClass });
+  }, { title, detail, iconSelector });
   assert.ok(layout, "Each suggestion shows the expected icon, name and secondary text");
   assert.ok(layout.horizontal && layout.aligned, "Suggestion content shares a single line");
   assert.notEqual(layout.detailColor, layout.titleColor, "Suggestion detail uses muted text");
@@ -5535,14 +6972,14 @@ export async function verifyComposerSuggestions(page, window, project) {
     await field.press("End");
     const first = fileOption(firstName);
     const second = fileOption(secondName);
-    const clipped = await assertComposerSuggestionRow(first, firstName, firstPath, "lucide-file-text");
-    await assertComposerSuggestionRow(second, secondName, secondPath, "lucide-file-code");
+    const clipped = await assertComposerSuggestionRow(first, firstName, firstPath, '[data-workspace-file-icon="_markdown"]');
+    await assertComposerSuggestionRow(second, secondName, secondPath, '[data-workspace-file-icon="_typescript"]');
     if (zoom === 1.5) assert.ok(clipped, "The narrow composer truncates a long relative path");
     await assertComposerSuggestionAlignment(page);
     if (size === wide) {
       await resize(page, window, narrow);
       await assertComposerSuggestionAlignment(page);
-      assert.ok(await assertComposerSuggestionRow(first, firstName, firstPath, "lucide-file-text"));
+      assert.ok(await assertComposerSuggestionRow(first, firstName, firstPath, '[data-workspace-file-icon="_markdown"]'));
     }
     await field.press("ArrowDown");
     assert.equal(await second.getAttribute("aria-selected"), "true");
@@ -5560,7 +6997,7 @@ export async function verifyComposerSuggestions(page, window, project) {
     await field.fill("/init");
     await field.press("End");
     await init.locator("kbd").filter({ hasText: /^\/init$/ }).waitFor();
-    await assertComposerSuggestionRow(init, "Generate project instructions", "Draft a request to create or update AGENTS.md.", "lucide-file-plus");
+    await assertComposerSuggestionRow(init, "Generate project instructions", "Draft a request to create or update AGENTS.md.", "svg.lucide-file-plus");
     await assertComposerSuggestionAlignment(page);
     await field.press("Enter");
     await actions.waitFor({ state: "hidden" });

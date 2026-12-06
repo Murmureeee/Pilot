@@ -5,29 +5,56 @@ import type { FileChangesStore } from "@renderer/lib/types";
 
 import { fileChangeFolderPaths } from "../lib/file-changes";
 
+function replyKey(sessionId: string, replyId: string): string {
+  return JSON.stringify([sessionId, replyId]);
+}
+
 export const useFileChangesStore = create<FileChangesStore>((set) => ({
   review: null,
+  savedReviews: new Map(),
   open: ({ sessionId, replyId, changeId, changePath, confirmUndo }) =>
-    set(({ review }) => {
+    set(({ review, savedReviews }) => {
       const sameReply = review?.sessionId === sessionId && review.replyId === replyId;
-      const expanded = sameReply ? review.expanded : [];
+      const previous = sameReply ? review : savedReviews.get(replyKey(sessionId, replyId));
+      const expanded = previous?.expanded ?? [];
       const reveal = changePath ? fileChangeFolderPaths(changePath) : [];
-      const collapsedFolders = sameReply
-        ? review.collapsedFolders.filter((path) => !reveal.includes(path))
-        : [];
+      const collapsedFolders =
+        previous?.collapsedFolders.filter((path) => !reveal.includes(path)) ?? [];
       return {
+        savedReviews:
+          !sameReply && review
+            ? new Map(savedReviews).set(replyKey(review.sessionId, review.replyId), review)
+            : savedReviews,
         review: {
           sessionId,
           replyId,
           expanded: changeId && !expanded.includes(changeId) ? [...expanded, changeId] : expanded,
           collapsedFolders,
-          selectedId: changeId,
+          selectedId: changeId ?? previous?.selectedId,
           jump: { changeId },
           undoChangeId: confirmUndo && changeId ? changeId : null,
+          viewer: previous?.viewer ?? {
+            scrollTop: 0,
+            treeScrollTop: 0,
+            filter: "",
+            wideTreeOpen: true,
+            narrowTreeOpen: false,
+          },
         },
       };
     }),
-  close: () => set({ review: null }),
+  close: () =>
+    set(({ review, savedReviews }) =>
+      review
+        ? {
+            review: null,
+            savedReviews: new Map(savedReviews).set(
+              replyKey(review.sessionId, review.replyId),
+              review,
+            ),
+          }
+        : { review: null },
+    ),
   setFolderOpen: (path, open) =>
     set((state) => {
       const { review } = state;

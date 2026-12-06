@@ -1,6 +1,8 @@
 // @env node
-import { opendirSync, statSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import { constants, opendirSync, realpathSync, statSync } from "node:fs";
+import { copyFile, rename, rm } from "node:fs/promises";
+import { dirname, join, relative, sep } from "node:path";
 
 import { z } from "zod";
 
@@ -11,9 +13,12 @@ import type {
   WorkspaceReferenceRequest,
 } from "@shared/contract";
 
-import { EDITOR_FILE_UNAVAILABLE, MAX_DIRECTORY_PREVIEW_ENTRIES } from "./constants";
-import { readFileSnapshot } from "./file-changes";
-import { createToolPathResolver, skipWorkspaceDiscoveryEntry } from "./paths";
+import { EDITOR_FILE_UNAVAILABLE, GIT_OBJECT_ID, MAX_DIRECTORY_PREVIEW_ENTRIES } from "./constants";
+import { readFileSnapshotResult } from "./file-changes";
+import { readGit, readOptionalGit } from "./git";
+import { readGitBranchState } from "./git-branch-actions";
+import { githubRepository } from "./git-pull-request";
+import { createToolPathResolver, isWithinDirectory, skipWorkspaceDiscoveryEntry } from "./paths";
 
 const lineNumber = z.number().int().positive();
 const lineSpan = z
@@ -65,16 +70,88 @@ export function workspaceFileForEditor(
   throw new Error(EDITOR_FILE_UNAVAILABLE);
 }
 
+export async function workspaceFileGitHubUrl(
+  workingDirectory: string | undefined,
+  reference: WorkspaceReferenceRequest,
+  line?: number,
+): Promise<string | null> {
+  const directory = requireReferenceDirectory(workingDirectory, reference);
+  const file = workspaceFileForEditor(directory, reference);
+  try {
+    // Git reports the long worktree path on Windows, even when the file was opened by a short name.
+    const target = realpathSync.native(file);
+    const { root, ref, commit } = await readGitBranchState(directory);
+    if (!commit || !GIT_OBJECT_ID.test(commit) || !isWithinDirectory(root, target)) return null;
+    const path = relative(root, target).split(sep).join("/");
+    const entryType = await readGit(root, ["cat-file", "-t", commit + ":" + path]);
+    if (entryType.trimEnd() !== "blob") return null;
+    const [configuredRemote, availableRemotes] = await Promise.all([
+      ref
+        ? readOptionalGit(root, [
+            "config",
+            "--get",
+            "branch." + ref.slice("refs/heads/".length) + ".remote",
+          ])
+        : Promise.resolve(null),
+      readGit(root, ["remote"]),
+    ]);
+
+    const remotes = availableRemotes.trimEnd().split(/\r?\n/).filter(Boolean);
+    for (const remote of new Set([configuredRemote, "origin", ...remotes])) {
+      if (!remote || !remotes.includes(remote)) continue;
+      const url = (await readGit(root, ["remote", "get-url", "--", remote])).trimEnd();
+      const repository = githubRepository(url);
+      if (!repository) continue;
+      const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+      return (
+        "https://github.com/" +
+        repository +
+        "/blob/" +
+        commit +
+        "/" +
+        encodedPath +
+        (line ? "#L" + line : "")
+      );
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveWorkspaceFileCopy(
+  source: string,
+  target: string,
+  assertCurrent: () => void,
+): Promise<void> {
+  const temporary = join(dirname(target), ".pilot-file-" + randomUUID() + ".tmp");
+  await copyFile(source, temporary, constants.COPYFILE_EXCL);
+  try {
+    assertCurrent();
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
 export function previewWorkspaceReference(
   workingDirectory: string | undefined,
   reference: WorkspaceReferenceRequest,
 ): WorkspaceReferencePreview {
   const workspace = requireReferenceDirectory(workingDirectory, reference);
   try {
-    const target = createToolPathResolver(workspace)(reference.path);
-    const path = relative(workspace, target).split(sep).join("/") || ".";
+    const root = realpathSync.native(workspace);
+    // The native path gives tabs the same identity for different accepted spellings on Windows.
+    const target = realpathSync.native(createToolPathResolver(workspace)(reference.path));
+    if (!isWithinDirectory(root, target)) throw new Error("Reference outside workspace");
+    const path = relative(root, target).split(sep).join("/") || ".";
     const file = statSync(target);
-    if (file.isFile()) return { kind: "file", path, text: readFileSnapshot(target) ?? null };
+    if (file.isFile()) {
+      const snapshot = readFileSnapshotResult(target);
+      if (snapshot.text !== null) return { kind: "file", path, text: snapshot.text };
+      const unavailable = snapshot.unavailable === "missing" ? "unreadable" : snapshot.unavailable;
+      return { kind: "file", path, text: null, unavailable };
+    }
     if (!file.isDirectory()) throw new Error("Unsupported workspace entry");
 
     const entries: WorkspaceEntry[] = [];

@@ -1,17 +1,18 @@
 // @env browser
-import { ArrowLeftIcon } from "lucide-react";
-import { useEffect, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
-import { REVIEW_PANEL_ID } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type { AppendGitAnnotations, GitReview } from "@renderer/lib/types";
+import type { AppendGitAnnotations, GitChangesRange, GitReview } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
 
+import { ChangesScopeSelect, gitChangeRanges } from "./changes-scope-select";
 import { FileChangesPanel } from "./file-changes-panel";
 import { GitChangesPanel } from "./git-changes-panel";
 import { GitWorktreeDialog } from "./git-worktree-dialog";
+
+const savedScopes = new Map<string, { gitRange: GitChangesRange; turnReplyId?: string }>();
 
 export function ReviewChanges({
   composerId,
@@ -31,6 +32,16 @@ export function ReviewChanges({
   onAppendAnnotations?: AppendGitAnnotations;
 }): JSX.Element {
   const locale = useLocale();
+  const panel = useRef<HTMLDivElement>(null);
+  const [navigation] = useState<{ gitRange: GitChangesRange; turnReplyId?: string }>(() => {
+    const key = JSON.stringify([composerId, workingDirectory]);
+    const saved = savedScopes.get(key);
+    if (saved) return saved;
+    const initial = { gitRange: "live" as const };
+    savedScopes.set(key, initial);
+    return initial;
+  });
+  const [range, setRange] = useState<GitChangesRange>(navigation.gitRange);
   const review = useFileChangesStore((state) =>
     state.review?.sessionId === sessionId ? state.review : null,
   );
@@ -38,14 +49,42 @@ export function ReviewChanges({
   const currentWorktree = useAgentStore((state) => state.worktree);
   const loading = workingDirectory && git.view === undefined && !git.error;
   const showFileChanges = !gitAvailable || Boolean(review);
+  const canShowTurn = Boolean(sessionId && (latestReply || review));
+  const options: GitChangesRange[] = git.view ? gitChangeRanges(git.view, canShowTurn) : ["turn"];
+  const gitRange = options.includes(range) ? range : "live";
 
   useEffect(() => {
-    if (active && !review && sessionId && latestReply && git.view === null)
-      useFileChangesStore.getState().open({ sessionId, replyId: latestReply });
-  }, [active, git.view, latestReply, review, sessionId]);
+    if (review) navigation.turnReplyId = review.replyId;
+    else if (active && sessionId) {
+      const replyId = navigation.turnReplyId ?? (git.view === null ? latestReply : undefined);
+      if (replyId) useFileChangesStore.getState().open({ sessionId, replyId });
+    }
+  }, [active, git.view, latestReply, navigation, review, sessionId]);
+
+  function changeRange(next: GitChangesRange): void {
+    const switchedPanel = showFileChanges !== (next === "turn");
+    if (next === "turn") {
+      if (!review && sessionId && latestReply)
+        useFileChangesStore.getState().open({ sessionId, replyId: latestReply });
+    } else {
+      navigation.gitRange = next;
+      navigation.turnReplyId = undefined;
+      setRange(next);
+      if (review) useFileChangesStore.getState().close();
+    }
+    if (switchedPanel)
+      requestAnimationFrame(() => {
+        const controls = panel.current?.querySelectorAll<HTMLElement>("[data-changes-scope]");
+        Array.from(controls ?? [])
+          .find((control) => control.getClientRects().length > 0)
+          ?.focus({ preventScroll: true });
+      });
+  }
+
+  const scopeControl = <ChangesScopeSelect value="turn" options={options} onChange={changeRange} />;
 
   return (
-    <>
+    <div ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {gitAvailable && (
         <div hidden={showFileChanges} className="flex min-h-0 flex-1 flex-col">
           <GitChangesPanel
@@ -54,6 +93,9 @@ export function ReviewChanges({
             workingDirectory={workingDirectory}
             active={active && !showFileChanges}
             liveReview={git}
+            range={gitRange}
+            onRangeChange={changeRange}
+            canShowTurn={canShowTurn}
             onAppendAnnotations={onAppendAnnotations}
           />
         </div>
@@ -68,24 +110,6 @@ export function ReviewChanges({
               <GitWorktreeDialog composerId={composerId} onChanged={git.refresh} />
             </div>
           )}
-          {gitAvailable && (
-            <div className="flex shrink-0 border-b border-border/65 px-2 py-1">
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => {
-                  useFileChangesStore.getState().close();
-                  document
-                    .getElementById(REVIEW_PANEL_ID)
-                    ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-                    ?.focus({ preventScroll: true });
-                }}
-              >
-                <ArrowLeftIcon data-icon="inline-start" />
-                {t("返回 Git 变更", locale)}
-              </Button>
-            </div>
-          )}
           {!gitAvailable && git.error && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/65 px-3 py-2">
               <p role="alert" className="text-xs wrap-anywhere text-destructive">
@@ -97,17 +121,28 @@ export function ReviewChanges({
             </div>
           )}
           {review ? (
-            <FileChangesPanel key={review.replyId} review={review} active={active} />
+            <FileChangesPanel
+              key={review.replyId}
+              review={review}
+              active={active}
+              scopeControl={scopeControl}
+              workingDirectory={workingDirectory}
+            />
           ) : (
-            <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
-              {t(
-                loading ? "加载中…" : workingDirectory ? "暂无文件变更" : "请先选择工作目录。",
-                locale,
+            <>
+              {git.view === null && (
+                <div className="shrink-0 border-b border-border/65 px-3 py-1.5">{scopeControl}</div>
               )}
-            </p>
+              <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
+                {t(
+                  loading ? "加载中…" : workingDirectory ? "暂无文件变更" : "请先选择工作目录。",
+                  locale,
+                )}
+              </p>
+            </>
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
