@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="pilot-0120-release"></a>
+
+- **Pilot v0.12.0 正式发布。** 计划验收随 [PR #5](https://github.com/Murmureeee/Pilot/pull/5) 合入 `main`，标签指向 `cd945e5`。Windows 本机八步验证通过，814 项 Vitest 通过、3 项按环境跳过。发布准备通过 Windows 两组桌面场景、新装、卸载和从公开 `v0.11.0` 升级，及 Linux AppImage 和 Debian 包的启动与升级。两份更新清单、六项公开资产和 Windows HTTPS 更新复验均通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.12.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47640884997) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47641996868)
+
 <a name="plan-acceptance-delivery"></a>
 
 - **0.12.0 计划验收。** 确认计划时保存编辑后的条件，从执行任务的原消息查看对应验证输出与历史差异。复用 ComposerRequestCard、Trace、验证页签和只读差异组件。Windows 本机八步、`--plan-acceptance` 和 `--composer-workbench` 通过，Vitest 两 worker 共 814 项通过、3 项按环境跳过。专项断言一项通过、一项失败且退出码为 7、后续同类型检查的归属和重载后的历史差异。复核 1100 × 750 英文亮色、720 × 480（150%）暗色、键盘打开和 Escape 返回。主进程测试覆盖中断恢复后的任务 ID 和跨工作目录证据隔离。[计划验收规格](./spec/plan-acceptance.md) · [桌面场景](../scripts/verify-windows-ui.mjs)
