@@ -319,6 +319,9 @@ function startDesktop(): (entry: ProjectEntry) => void {
   });
   const notifications = new TaskNotifications({
     enabled: initialSettings.notificationsEnabled !== false,
+    historyFile: join(userData, "task-notifications.json"),
+    onHistoryChanged: () =>
+      sendToRenderers(AGENT_EVENT_CHANNEL, { type: "notification_history_changed" }),
     getWindow: () => mainWindow,
     getLocale: () =>
       mainWindow && !mainWindow.isDestroyed()
@@ -385,6 +388,7 @@ function startDesktop(): (entry: ProjectEntry) => void {
   app.once("will-quit", () => background.dispose());
   registerIpc({
     scheduledTasks,
+    notifications,
     sessionImports: new SessionImportManager(store),
     settingsDir: userData,
     sessionsDir,

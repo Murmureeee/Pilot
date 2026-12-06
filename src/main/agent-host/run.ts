@@ -320,8 +320,8 @@ export class AgentRun {
     this.preparation.abort();
     this.deps.agent.abort();
     this.permissions.abortAll();
-    this.finishProjectTrust();
-    this.takeQuestion()?.reject(new Error(QUESTION_INTERRUPTED));
+    this.finishProjectTrust(undefined, true);
+    this.takeQuestion(true)?.reject(new Error(QUESTION_INTERRUPTED));
     this.sendStatus("stopping");
   }
 
@@ -400,7 +400,7 @@ export class AgentRun {
       this.finishedTools.set(request.callId, completed);
     } catch (cause) {
       const error = new Error("无法保存回答。", { cause });
-      this.takeQuestion()?.reject(error);
+      this.takeQuestion(true)?.reject(error);
       throw error;
     }
     this.takeQuestion()?.resolve(result);
@@ -424,11 +424,15 @@ export class AgentRun {
     return wait.promise;
   }
 
-  private takeQuestion(): PendingQuestion | undefined {
+  private takeQuestion(interrupted?: true): PendingQuestion | undefined {
     const pending = this.question;
     if (!pending) return;
     this.question = undefined;
-    this.send({ type: "question_resolved", requestId: pending.request.requestId });
+    this.send({
+      type: "question_resolved",
+      requestId: pending.request.requestId,
+      ...(interrupted && { interrupted }),
+    });
     return pending;
   }
 
@@ -447,11 +451,15 @@ export class AgentRun {
     this.finishProjectTrust(current);
   }
 
-  private finishProjectTrust(config?: ProjectConfig): void {
+  private finishProjectTrust(config?: ProjectConfig, interrupted?: true): void {
     const pending = this.projectTrust;
     if (!pending) return;
     this.projectTrust = undefined;
-    this.send({ type: "project_trust_resolved", requestId: pending.request.requestId });
+    this.send({
+      type: "project_trust_resolved",
+      requestId: pending.request.requestId,
+      ...(interrupted && { interrupted }),
+    });
     pending.resolve(config);
   }
 
@@ -928,8 +936,8 @@ export class AgentRun {
         }
       }
       this.permissions.abortAll();
-      this.finishProjectTrust();
-      this.takeQuestion()?.reject(new Error(QUESTION_INTERRUPTED));
+      this.finishProjectTrust(undefined, true);
+      this.takeQuestion(true)?.reject(new Error(QUESTION_INTERRUPTED));
       await this.mcpSession?.close();
       this.mcpSession = undefined;
       agent.clearAllQueues();

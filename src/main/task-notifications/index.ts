@@ -2,12 +2,14 @@
 import { Notification, type BrowserWindow } from "electron";
 
 import type { UiAgentEvent } from "../../shared/contract";
+import type { NotificationHistoryEntry } from "../../shared/task-notifications";
 import {
   APPROVAL_ACTIONS,
   APPROVAL_DECISIONS,
   APPROVAL_SUMMARY_LIMIT,
   TASK_NOTICE_TITLES,
 } from "./constants";
+import { notificationTitle, TaskNotificationHistory } from "./history";
 import type {
   ActiveNotice,
   ApprovalAction,
@@ -30,12 +32,27 @@ function approvalAction(
 
 export class TaskNotifications {
   private enabled: boolean;
+  private readonly taskHistory: TaskNotificationHistory;
   private readonly approvals = new Map<string, PendingApproval>();
   private readonly notices = new Map<string, ActiveNotice>();
   private flashing?: { window: BrowserWindow; sessionIds: Set<string> };
 
   constructor(private readonly options: TaskNotificationOptions) {
     this.enabled = options.enabled;
+    this.taskHistory = new TaskNotificationHistory(options);
+  }
+
+  history(): NotificationHistoryEntry[] {
+    return this.taskHistory.list();
+  }
+
+  revealHistory(id: string): void {
+    const session = this.taskHistory.revealableSession(id);
+    if (session) {
+      this.closeNotice(session);
+      this.stopFlash();
+      this.openSession(session);
+    }
   }
 
   setEnabled(enabled: boolean): void {
@@ -65,6 +82,7 @@ export class TaskNotifications {
   }
 
   handleEvent(event: UiAgentEvent): void {
+    this.taskHistory.handleEvent(event);
     if (event.type === "snapshot") {
       this.sync();
       return;
@@ -159,7 +177,7 @@ export class TaskNotifications {
       if (!Notification.isSupported()) return;
       const locale = this.options.getLocale();
       const title = TASK_NOTICE_TITLES[locale][kind];
-      const sessionTitle = session.title.replace(/\s+/g, " ").trim().slice(0, 100);
+      const sessionTitle = notificationTitle(session);
       const notification = new Notification({
         title,
         body: action ? `${sessionTitle}\n${action.summary}` : sessionTitle,

@@ -49,9 +49,11 @@ import {
   verifyNextTurnOrder,
   verifyNextTurnRestart,
   verifyNextTurnStopAndExit,
+  verifyNotificationHistory,
   verifyOperationFeedback,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
+  verifyRestoredNotificationHistory,
   verifyPlanAcceptance,
   verifyPlanDraft,
   verifyPlanExecution,
@@ -582,6 +584,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runOperationFeedbackScene();
+  await runNotificationHistoryScenes();
   await runSessionImportScenes();
   await runProjectRelocationScenes();
   await runNextTurnQueueScenes();
@@ -771,6 +774,23 @@ async function runProjectRelocationScenes() {
   });
 }
 
+async function runNotificationHistoryScenes() {
+  const notificationProfile = join(scratch, "notification-history-profile");
+  const notificationProject = join(scratch, "notification-history-project");
+  mkdirSync(notificationProject);
+  let ids;
+  await withApp(notificationProfile, async (page) => {
+    await runScene("Open the original approval from notification history with system notices off", async () => {
+      ids = await verifyNotificationHistory(page, model, notificationProject);
+    });
+  }, notificationProject);
+  await withApp(notificationProfile, async (page) => {
+    await runScene("Restore resolved and completed notifications, open an archive, and disable deleted chats", () =>
+      verifyRestoredNotificationHistory(page, ids),
+    );
+  });
+}
+
 async function runOperationFeedbackScene() {
   mkdirSync(feedbackProject);
   const feedbackProfile = join(scratch, "feedback-profile");
@@ -928,6 +948,10 @@ try {
   else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
   else if (process.argv.includes("--session-import")) await runSessionImportScenes();
+  else if (process.argv.includes("--notification-history")) {
+    model = await startModelFixture();
+    await runNotificationHistoryScenes();
+  }
   else if (process.argv.includes("--project-relocation")) {
     model = await startModelFixture();
     await runProjectRelocationScenes();

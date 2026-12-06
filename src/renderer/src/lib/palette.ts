@@ -6,11 +6,19 @@ import type {
   SessionSearchHit,
   SessionSearchResults,
 } from "@shared/contract";
+import type { NotificationHistoryEntry } from "@shared/task-notifications";
 
 import type { AgentUiState } from "../adapters/agent-events";
 import type { PendingActionTarget, SettingsSection, WorkbenchCommand } from "./types";
 
-export type PaletteTab = "all" | "action" | "project" | "chat" | "pending" | "settings";
+export type PaletteTab =
+  | "all"
+  | "action"
+  | "project"
+  | "chat"
+  | "pending"
+  | "notifications"
+  | "settings";
 
 export interface PaletteEntry {
   kind: Exclude<PaletteTab, "all">;
@@ -24,6 +32,7 @@ export interface PaletteEntry {
   hit?: SessionSearchHit;
   findQuery?: string;
   pending?: PendingActionTarget;
+  notification?: NotificationHistoryEntry;
 }
 
 export interface PaletteSearch {
@@ -38,6 +47,7 @@ export const PALETTE_TABS: { value: PaletteTab; label: string }[] = [
   { value: "project", label: "项目" },
   { value: "chat", label: "聊天" },
   { value: "pending", label: "待处理" },
+  { value: "notifications", label: "通知历史" },
   { value: "settings", label: "设置" },
 ];
 

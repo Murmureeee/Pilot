@@ -234,6 +234,8 @@ const inputs = {
     ]),
   ]),
   [IPC.agentGetSnapshot]: none,
+  [IPC.appTaskNotificationHistory]: none,
+  [IPC.appRevealTaskNotification]: z.tuple([z.string().regex(/^[a-f0-9]{64}$/)]),
   [IPC.agentPrompt]: z.tuple([
     z.union([nonBlank, promptInputSchema]),
     nonBlank.nullable().optional(),

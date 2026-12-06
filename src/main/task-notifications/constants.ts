@@ -5,6 +5,8 @@ import type { Locale } from "../../shared/contract";
 import type { NoticeKind, NotificationPermissionDecision } from "./types";
 
 export const APPROVAL_SUMMARY_LIMIT = 100;
+export const HISTORY_FORMAT_VERSION = 1;
+export const NOTIFICATION_TITLE_LIMIT = 100;
 export const APPROVAL_DECISIONS: readonly NotificationPermissionDecision[] = ["once", "deny"];
 export const APPROVAL_ACTIONS = {
   zh: [

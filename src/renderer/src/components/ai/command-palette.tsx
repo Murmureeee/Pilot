@@ -1,6 +1,7 @@
 // @env browser
 import { cn } from "cn";
 import {
+  BellIcon,
   CircleAlertIcon,
   CheckIcon,
   FolderIcon,
@@ -44,14 +45,16 @@ import { sidebarProjectDirectory } from "@renderer/lib/sidebar";
 import type { PendingActionTarget, SettingsSection, WorkbenchCommand } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { useAgentStore } from "@renderer/stores/agent";
-import { CONVERSATION_QUERY_LENGTH } from "@shared/constants";
+import { CONVERSATION_QUERY_LENGTH, LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
+import type { NotificationHistoryEntry } from "@shared/task-notifications";
 
 const entryIcons = {
   action: ZapIcon,
   project: FolderIcon,
   chat: MessageSquareIcon,
   pending: CircleAlertIcon,
+  notifications: BellIcon,
   settings: SettingsIcon,
 };
 const groupLabels = {
@@ -59,8 +62,24 @@ const groupLabels = {
   project: "项目",
   chat: "聊天",
   pending: "待处理",
+  notifications: "通知历史",
   settings: "设置分区",
   match: "会话内容",
+};
+
+const notificationKinds: Record<NotificationHistoryEntry["kind"], string> = {
+  approval: "工具审批",
+  "project-trust": "项目信任",
+  question: "Agent 提问",
+  plan: "计划确认",
+  success: "任务完成",
+  failed: "任务失败",
+};
+const notificationStatuses: Record<NotificationHistoryEntry["status"], string> = {
+  pending: "待处理",
+  resolved: "已处理",
+  interrupted: "已中断",
+  finished: "已结束",
 };
 
 export function CommandPalette({
@@ -84,6 +103,11 @@ export function CommandPalette({
   const [scope, setScope] = useState("all");
   const [search, setSearch] = useState<PaletteSearch | null>(null);
   const [retrySearch, setRetrySearch] = useState(0);
+  const [notificationHistory, setNotificationHistory] = useState<{
+    items?: NotificationHistoryEntry[];
+    error?: string;
+  }>();
+  const [retryHistory, setRetryHistory] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const entryAfterClose = useRef<PaletteEntry | null>(null);
@@ -92,7 +116,9 @@ export function CommandPalette({
   const term = query.trim();
   const searchKey = JSON.stringify([scope, term, retrySearch]);
   const searchChats = tab === "all" || tab === "chat";
+  const showHistory = tab === "notifications";
   const currentSearch = searchChats && search?.key === searchKey ? search : null;
+  const listError = showHistory ? notificationHistory?.error : currentSearch?.error;
   const searching = Boolean(term && searchChats && !currentSearch);
   const projects = useMemo(
     () => [
@@ -127,7 +153,60 @@ export function CommandPalette({
     };
   }, [open, term, searchChats, directory, searchKey, sessions]);
 
+  useEffect(() => {
+    if (!open || !showHistory) return;
+    let latest = 0;
+    const refresh = (): void => {
+      const request = ++latest;
+      void window.pi.taskNotificationHistory().then(
+        (items) => {
+          if (request === latest) setNotificationHistory({ items });
+        },
+        (error: unknown) => {
+          if (request === latest)
+            setNotificationHistory({
+              error: error instanceof Error ? error.message : String(error),
+            });
+        },
+      );
+    };
+    const unsubscribe = window.pi.onAgentEvent((event) => {
+      if (event.type === "notification_history_changed") refresh();
+    });
+    refresh();
+    return () => {
+      latest++;
+      unsubscribe();
+    };
+  }, [open, showHistory, retryHistory]);
+
   const filtered = useMemo(() => {
+    if (showHistory) {
+      const formatter = new Intl.DateTimeFormat(LOCALE_DETAILS[locale].htmlLang, {
+        dateStyle: "short",
+        timeStyle: "short",
+      });
+      const entries = (notificationHistory?.items ?? [])
+        .toSorted((left, right) => right.createdAt - left.createdAt)
+        .map((notification): PaletteEntry => {
+          const { kind, status, availability, id, title, createdAt } = notification;
+          const detail = [t(notificationKinds[kind], locale)];
+          if (status !== "finished" || (kind !== "success" && kind !== "failed"))
+            detail.push(t(notificationStatuses[status], locale));
+          if (availability !== "active")
+            detail.push(t(availability === "archived" ? "聊天已归档" : "聊天已删除", locale));
+          detail.push(formatter.format(createdAt));
+          return {
+            kind: "notifications",
+            id,
+            label: title,
+            detail: detail.join(" · "),
+            terms: detail,
+            notification,
+          };
+        });
+      return filterEntries(entries, query, tab);
+    }
     if (tab === "pending") {
       const entries = listPendingActions(sessions, activeRuns ?? []).map(({ session, target }) => {
         const status = t(
@@ -225,6 +304,8 @@ export function CommandPalette({
     tab,
     term,
     currentSearch,
+    showHistory,
+    notificationHistory,
   ]);
 
   const activeIndex = Math.max(0, Math.min(selected, filtered.length - 1));
@@ -238,6 +319,10 @@ export function CommandPalette({
   }, [activeId, activeIndex, open]);
 
   const runEntry = async (entry: PaletteEntry): Promise<void> => {
+    if (entry.notification) {
+      await window.pi.revealTaskNotification(entry.notification.id);
+      return;
+    }
     const store = useAgentStore.getState();
     if (entry.pending) {
       const target = entry.pending;
@@ -274,6 +359,7 @@ export function CommandPalette({
   };
 
   const selectEntry = (entry: PaletteEntry): void => {
+    if (entry.notification?.availability === "deleted") return;
     entryAfterClose.current = entry;
     setOpen(false);
   };
@@ -304,7 +390,11 @@ export function CommandPalette({
         entryAfterClose.current = null;
         void runEntry(entry).catch((error: unknown) =>
           showFeedbackError(
-            entry.hit ? "无法打开搜索结果。请重试。" : "无法执行此操作。请重试。",
+            entry.notification
+              ? "无法打开通知。"
+              : entry.hit
+                ? "无法打开搜索结果。请重试。"
+                : "无法执行此操作。请重试。",
             error,
           ),
         );
@@ -328,21 +418,29 @@ export function CommandPalette({
             aria-controls={resultsId}
             aria-activedescendant={activeId ? resultsId + "-" + activeIndex : undefined}
             placeholder={t(
-              tab === "pending" ? "搜索待处理会话…" : "搜索操作、项目、会话和设置…",
+              showHistory
+                ? "搜索通知历史…"
+                : tab === "pending"
+                  ? "搜索待处理会话…"
+                  : "搜索操作、项目、会话和设置…",
               locale,
             )}
             className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
         <div ref={listRef} className="max-h-80 min-h-0 overflow-y-auto py-1">
-          {filtered.length === 0 && !currentSearch?.error && (
+          {filtered.length === 0 && !listError && (
             <p role="status" className="px-4 py-6 text-center text-sm text-muted-foreground">
               {t(
-                searching
-                  ? "正在搜索会话…"
-                  : tab === "pending" && !term
-                    ? "没有待处理请求"
-                    : "没有匹配的结果",
+                showHistory && !notificationHistory
+                  ? "正在读取通知历史…"
+                  : showHistory && !term
+                    ? "没有通知记录"
+                    : searching
+                      ? "正在搜索会话…"
+                      : tab === "pending" && !term
+                        ? "没有待处理请求"
+                        : "没有匹配的结果",
                 locale,
               )}
             </p>
@@ -355,6 +453,7 @@ export function CommandPalette({
               const Icon = entry.command?.icon ?? entryIcons[entry.kind];
               const tone =
                 entry.pending || entry.command?.attention ? PERMISSION_ATTENTION_TEXT : undefined;
+              const notification = entry.notification;
               const shortcut =
                 entry.command?.shortcut ?? (entry.command?.slash && "/" + entry.command.slash);
               return (
@@ -370,11 +469,16 @@ export function CommandPalette({
                     role="option"
                     tabIndex={-1}
                     aria-selected={index === activeIndex}
+                    aria-disabled={notification?.availability === "deleted" || undefined}
                     aria-description={t(groupLabels[kind], locale)}
                     data-index={index}
                     data-session-search-hit={entry.hit?.sessionId}
                     data-pending-action={entry.pending?.kind}
                     data-pending-session={entry.pending?.sessionId}
+                    data-notification-history={notification?.id}
+                    data-notification-kind={notification?.kind}
+                    data-notification-status={notification?.status}
+                    data-notification-availability={notification?.availability}
                     onMouseEnter={() => setSelected(index)}
                     onClick={() => selectEntry(entry)}
                     className={cn(
@@ -421,17 +525,20 @@ export function CommandPalette({
               );
             })}
           </div>
-          {currentSearch?.error && (
+          {listError && (
             <div className="flex items-center justify-between gap-2 px-4 py-2 text-sm">
               <p role="alert" className="min-w-0 wrap-anywhere text-destructive">
-                {localizeError(currentSearch.error, locale)}
+                {localizeError(listError, locale)}
               </p>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setRetrySearch((value) => value + 1)}
+                onClick={() => {
+                  if (showHistory) setRetryHistory((value) => value + 1);
+                  else setRetrySearch((value) => value + 1);
+                }}
               >
-                {t("重试搜索", locale)}
+                {t(showHistory ? "重试" : "重试搜索", locale)}
               </Button>
             </div>
           )}

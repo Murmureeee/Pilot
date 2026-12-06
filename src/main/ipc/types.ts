@@ -21,6 +21,7 @@ import type { DiagnosticLog } from "../diagnostics";
 import type { ScheduledTasks } from "../scheduled-tasks";
 import type { SessionImportManager } from "../session-import";
 import type { Settings } from "../settings/types";
+import type { TaskNotifications } from "../task-notifications";
 import type { TerminalManager } from "../terminal";
 import type { DesktopUpdater } from "../updater";
 import type { VerificationManager } from "../verification";
@@ -46,6 +47,7 @@ export type RendererEvents = {
 
 export interface IpcContext {
   scheduledTasks: ScheduledTasks;
+  notifications: Pick<TaskNotifications, "history" | "revealHistory">;
   sessionImports: SessionImportManager;
   settingsDir: string;
   sessionsDir: string;

@@ -59,6 +59,8 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.appSetTitlebarTheme]: ["system"],
   [IPC.appSetLocale]: ["en"],
   [IPC.appSetConversationVisible]: [true],
+  [IPC.appTaskNotificationHistory]: [],
+  [IPC.appRevealTaskNotification]: ["a".repeat(64)],
   [IPC.appGetUpdateStatus]: [],
   [IPC.appCheckForUpdates]: [],
   [IPC.appDownloadUpdate]: [],

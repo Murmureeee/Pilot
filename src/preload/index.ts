@@ -61,6 +61,8 @@ const api: PiApi = {
     return () => ipcRenderer.removeListener(UPDATE_STATUS_CHANNEL, listener);
   },
   getSnapshot: () => ipcRenderer.invoke(IPC.agentGetSnapshot),
+  taskNotificationHistory: () => ipcRenderer.invoke(IPC.appTaskNotificationHistory),
+  revealTaskNotification: (id) => ipcRenderer.invoke(IPC.appRevealTaskNotification, id),
   agentPrompt: (input, expectedDirectory, composerId) =>
     ipcRenderer.invoke(IPC.agentPrompt, input, expectedDirectory, composerId),
   getNextTurnQueue: (id) => ipcRenderer.invoke(IPC.agentNextTurnQueue, id),

@@ -259,6 +259,11 @@ describe("agent-events adapter", () => {
     );
   });
 
+  it("keeps notification history invalidation separate from run state", () => {
+    const state = initialRunUiState();
+    expect(applyAgentEvent(state, { type: "notification_history_changed" })).toBe(state);
+  });
+
   it("keeps verification output separate from agent messages and usage", () => {
     const state = initialRunUiState();
     expect(
