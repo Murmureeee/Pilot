@@ -1,0 +1,89 @@
+// @env node
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import { withDesktop } from "./desktop.mjs";
+
+const helper = fileURLToPath(new URL("./click-notification.ps1", import.meta.url));
+const execute = promisify(execFile);
+
+export async function verifyInstalledNotification(executable, version, scratch) {
+  const marker = "Pilot native approval " + randomUUID().slice(0, 8);
+  const profile = join(scratch, "notification-profile");
+  const project = join(scratch, "notification-project");
+  mkdirSync(profile);
+  mkdirSync(project);
+
+  await withDesktop(profile, async (page, window, app) => {
+    assert.ok(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged));
+    assert.equal((await page.evaluate(() => globalThis.pi.getAppInfo())).version, version);
+    await page.evaluate(async () => {
+      localStorage.setItem("pilot-locale", "en");
+      await globalThis.pi.settingsSave({
+        providers: [{ id: "native-notification", kind: "faux", name: "Offline fixture", modelId: "faux-default" }],
+        activeProviderId: "native-notification",
+        approvalMode: "standard",
+      });
+      await globalThis.pi.settingsSetNotificationsEnabled(true);
+    });
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await page.evaluate((directory) => globalThis.pi.sessionOpenDroppedProject(directory), project);
+    await page.evaluate(() => globalThis.pi.agentPrompt("Prepare the notification fixture."));
+    await page.waitForFunction(async () => {
+      const snapshot = await globalThis.pi.getSnapshot();
+      return snapshot.sessionId && snapshot.status === "idle" &&
+        snapshot.messages.some(({ role }) => role === "assistant");
+    });
+    const original = (await page.evaluate(() => globalThis.pi.getSnapshot())).sessionId;
+    assert.ok(original);
+    await page.evaluate(({ id, sessionTitle }) => globalThis.pi.sessionRename(id, sessionTitle), {
+      id: original,
+      sessionTitle: marker,
+    });
+    await page.evaluate(() => globalThis.pi.agentPrompt("Run the write-file demo."));
+    const card = page.locator("[data-permission-card]");
+    await card.waitFor();
+    const pending = (await page.evaluate(() => globalThis.pi.getSnapshot())).pendingPermissions;
+    assert.equal(pending.length, 1);
+    const requestId = pending[0].requestId;
+    console.log("Native approval fixture pending", { version, marker, original, requestId });
+
+    const other = await page.evaluate(() => globalThis.pi.sessionNew({ standalone: true }));
+    assert.notEqual(other.composerId, original);
+    await card.waitFor({ state: "hidden" });
+    assert.equal((await page.evaluate(() => globalThis.pi.getSnapshot())).composerId, other.composerId);
+    await window.evaluate((browserWindow) => browserWindow.minimize());
+    assert.equal(await window.evaluate((browserWindow) => browserWindow.isMinimized()), true);
+
+    try {
+      const { stdout, stderr } = await execute("powershell.exe", [
+        "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper,
+        "-Title", "Waiting for approval", "-BodyMarker", marker, "-TimeoutSeconds", "30",
+      ], { windowsHide: true, timeout: 40_000 });
+      if (stdout.trim()) console.log(stdout.trim());
+      if (stderr.trim()) console.error(stderr.trim());
+    } catch (error) {
+      if (error.stdout?.trim()) console.log(error.stdout.trim());
+      if (error.stderr?.trim()) console.error(error.stderr.trim());
+      throw error;
+    }
+    await card.and(page.locator(":focus")).waitFor();
+    const restored = await page.evaluate(() => globalThis.pi.getSnapshot());
+    assert.equal(restored.sessionId, original);
+    assert.equal(restored.pendingPermissions[0]?.requestId, requestId);
+    assert.ok(await window.evaluate((browserWindow) => browserWindow.isVisible() && !browserWindow.isMinimized() && browserWindow.isFocused()));
+    await card.getByRole("button", { name: "Deny", exact: true }).click();
+    await page.waitForFunction(async () => {
+      const snapshot = await globalThis.pi.getSnapshot();
+      return snapshot.status === "idle" && snapshot.pendingPermissions.length === 0;
+    });
+    assert.equal(existsSync(join(project, "pilot-demo.txt")), false);
+    console.log("NATIVE_NOTIFICATION_RESULT " + JSON.stringify({ ok: true, version, marker, original, requestId }));
+  }, project, realpathSync.native(executable));
+}

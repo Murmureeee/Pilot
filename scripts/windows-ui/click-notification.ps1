@@ -1,0 +1,237 @@
+[CmdletBinding(DefaultParameterSetName = 'Click')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Click')]
+    [ValidatePattern('^[ -~]{8,90}$')]
+    [string] $BodyMarker,
+
+    [Parameter(ParameterSetName = 'Click')]
+    [ValidateNotNullOrEmpty()]
+    [string] $Title = 'Waiting for approval',
+
+    [Parameter(ParameterSetName = 'Click')]
+    [ValidateRange(5, 45)]
+    [int] $TimeoutSeconds = 30,
+
+    [Parameter(Mandatory, ParameterSetName = 'Compile')]
+    [switch] $CompileOnly
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+public static class PilotNativeToastInput
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public InputData Data;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputData
+    {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeyboardInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X, Y;
+        public uint Data, Flags, Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort Key, ScanCode;
+        public uint Flags, Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] input, int size);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+    public static void OpenNotificationCenter()
+    {
+        const ushort leftWindowsKey = 0x5b;
+        const ushort nKey = 0x4e;
+        Send(Key(leftWindowsKey, false), Key(nKey, false),
+            Key(nKey, true), Key(leftWindowsKey, true));
+    }
+
+    public static void Click(int x, int y)
+    {
+        IntPtr previousContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try
+        {
+            if (!SetCursorPos(x, y))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "SetCursorPos failed.");
+            Send(Mouse(0x0002), Mouse(0x0004));
+        }
+        finally
+        {
+            if (previousContext != IntPtr.Zero)
+                SetThreadDpiAwarenessContext(previousContext);
+        }
+    }
+
+    private static Input Key(ushort key, bool up)
+    {
+        return new Input { Type = 1, Data = new InputData { Keyboard =
+            new KeyboardInput { Key = key, Flags = up ? 2u : 0u } } };
+    }
+
+    private static Input Mouse(uint flags)
+    {
+        return new Input { Type = 0, Data = new InputData { Mouse =
+            new MouseInput { Flags = flags } } };
+    }
+
+    private static void Send(params Input[] input)
+    {
+        if (SendInput((uint)input.Length, input, Marshal.SizeOf(typeof(Input))) != input.Length)
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "SendInput did not send all events.");
+    }
+}
+'@
+
+if ($CompileOnly) {
+    Write-Output 'Windows UI Automation assemblies loaded and native input helper compiled.'
+    return
+}
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    throw 'Run the notification click only in a disposable GitHub Actions desktop.'
+}
+
+$sessionId = (Get-Process -Id $PID).SessionId
+$shellNames = 'ShellExperienceHost', 'ShellHost', 'explorer', 'ApplicationFrameHost'
+$desktop = [System.Windows.Automation.AutomationElement]::RootElement
+$children = [System.Windows.Automation.TreeScope]::Children
+$descendants = [System.Windows.Automation.TreeScope]::Descendants
+$walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+$titleProperty = [System.Windows.Automation.AutomationElement]::NameProperty
+$titleCondition = [System.Windows.Automation.PropertyCondition]::new($titleProperty, $Title)
+$textCondition = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Text
+)
+
+function Find-ToastBody {
+    $shell = @(Get-Process -Name $shellNames -ErrorAction SilentlyContinue |
+        Where-Object SessionId -eq $sessionId)
+    $shellIds = @($shell.Id)
+    $shellWindows = 0
+    $visibleTitles = 0
+    $points = [System.Collections.Generic.List[System.Windows.Point]]::new()
+
+    foreach ($window in $desktop.FindAll($children, [System.Windows.Automation.Condition]::TrueCondition)) {
+        try {
+            if ($window.Current.ProcessId -notin $shellIds) {
+                continue
+            }
+            $shellWindows++
+            foreach ($titleNode in $window.FindAll($descendants, $titleCondition)) {
+                if ($titleNode.Current.IsOffscreen) {
+                    continue
+                }
+                $visibleTitles++
+                $titleBounds = $titleNode.Current.BoundingRectangle
+                if ($titleBounds.Width -le 0 -or $titleBounds.Height -le 0) {
+                    continue
+                }
+
+                # Limit the search to nearby text in the same toast card.
+                $region = $walker.GetParent($titleNode)
+                for ($depth = 0; $region -and $depth -lt 5 -and !$region.Equals($window); $depth++) {
+                    $regionBounds = $region.Current.BoundingRectangle
+                    if ($regionBounds.Width -le 0 -or $regionBounds.Width -gt 1200 -or
+                        $regionBounds.Height -le 0 -or $regionBounds.Height -gt 500) {
+                        break
+                    }
+                    $markerFound = $false
+                    foreach ($body in $region.FindAll($descendants, $textCondition)) {
+                        if ($body.Current.IsOffscreen -or
+                            $body.Current.Name.IndexOf($BodyMarker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                            continue
+                        }
+                        $bounds = $body.Current.BoundingRectangle
+                        if ($bounds.Width -le 0 -or $bounds.Height -le 0 -or
+                            $bounds.Top -lt ($titleBounds.Top - 4) -or
+                            $bounds.Top -gt ($titleBounds.Bottom + 150) -or
+                            [Math]::Abs($bounds.Left - $titleBounds.Left) -gt 110) {
+                            continue
+                        }
+                        $markerFound = $true
+                        $point = [System.Windows.Point]::new(
+                            [Math]::Round($bounds.Left + $bounds.Width / 2),
+                            [Math]::Round($bounds.Top + $bounds.Height / 2)
+                        )
+                        $hit = [System.Windows.Automation.AutomationElement]::FromPoint($point)
+                        # Require the body at the actual click coordinate rather than an unrelated action.
+                        if ($hit -and $hit.Current.ProcessId -in $shellIds -and
+                            $hit.Current.Name.IndexOf($BodyMarker, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+                            !$points.Contains($point)) {
+                            $points.Add($point)
+                        }
+                    }
+                    if ($markerFound) {
+                        break
+                    }
+                    $region = $walker.GetParent($region)
+                }
+            }
+        }
+        catch [System.Windows.Automation.ElementNotAvailableException] {
+            # Toasts can time out while Windows UI Automation is reading them.
+            continue
+        }
+    }
+    [PSCustomObject]@{
+        Points = $points.ToArray()
+        VisibleTitles = $visibleTitles
+        ShellWindows = $shellWindows
+        Shell = (($shell | Select-Object -ExpandProperty Name -Unique) -join ',')
+    }
+}
+
+$popupSeconds = [Math]::Min(8, [Math]::Floor($TimeoutSeconds / 2))
+$phases = [ordered]@{ Popup = $popupSeconds; NotificationCenter = $TimeoutSeconds - $popupSeconds }
+foreach ($phase in $phases.GetEnumerator()) {
+    if (!$phase.Value) {
+        continue
+    }
+    if ($phase.Key -eq 'NotificationCenter') {
+        [PilotNativeToastInput]::OpenNotificationCenter()
+    }
+    $until = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $result = Find-ToastBody
+        if ($result.Points.Length -gt 1) {
+            throw 'More than one visible toast matched the same title and unique marker.'
+        }
+        if ($result.Points.Length -eq 1) {
+            $point = $result.Points[0]
+            [PilotNativeToastInput]::Click($point.X, $point.Y)
+            Write-Output "Clicked the Windows toast body using $($phase.Key)."
+            return
+        }
+        Start-Sleep -Milliseconds 180
+    } while ($until.Elapsed.TotalSeconds -lt $phase.Value)
+    Write-Output "$($phase.Key) probe. Session $sessionId. Shell processes $($result.Shell). Shell windows $($result.ShellWindows). Visible title matches $($result.VisibleTitles)."
+}
+$pushServices = @(Get-Service -Name 'WpnService', 'WpnUserService*' -ErrorAction SilentlyContinue)
+$pushStates = ($pushServices | ForEach-Object { [string] $_.Status }) -join ','
+throw "Could not find a clickable Pilot toast body with the requested title and marker. Windows push service states $pushStates."
