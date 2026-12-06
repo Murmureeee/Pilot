@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="pilot-0110-release"></a>
+
+- **Pilot v0.11.0 正式发布。** 下一轮发送随 [PR #3](https://github.com/Murmureeee/Pilot/pull/3) 合入 `main`，标签指向 `498feba`。Windows 本机八步验证通过，808 项 Vitest 通过、3 项按环境跳过。发布准备通过 Windows 两组桌面场景、新装与卸载、临时签名的 HTTPS 更新和从公开 `v0.10.0` 升级，以及 Linux AppImage 和 Debian 包的启动与升级。核对两份更新清单和六项公开资产。公开复验前两次在差异批注场景打开对话框时超时，随后通过 [PR #4](https://github.com/Murmureeee/Pilot/pull/4) 修正等待条件，并在两台 runner 上并行执行完整桌面场景。复验提交为 `464141b`。公开 HTTPS 更新、安装包校验和桌面两组场景均通过。两个已合并分支均已在本地和远端删除。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.11.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47632797590) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47637547380)
+
 <a name="next-turn-queue-delivery"></a>
 
 - **0.11.0 下一轮发送输入坞。** 复用 IconButton、Collapsible、ImageAttachments 和项目配置对话框，可查看、撤回和继续原聊天的待发消息。Windows 本机八步、`--next-turn-queue` 三个场景和 `--composer-workbench` 通过。桌面专项在 1100 × 750 简中亮色和 720 × 480（150%）英文暗色下验证键盘入队、展开与撤回，另外复验插话与待发回合归属、工作树隔离、重载、草稿与图片、停止和应用重启。Vitest 两 worker 共 808 项通过、3 项按环境跳过，其中主进程新增覆盖模型图像能力、待审阅计划和信任变更。[输入坞设计](./DESIGN.md#28-输入坞) · [桌面场景](../scripts/verify-windows-ui.mjs) · [主进程验收](#next-turn-queue-host)
