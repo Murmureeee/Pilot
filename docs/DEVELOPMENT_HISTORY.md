@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="pilot-0100-release"></a>
+
+- **Pilot v0.10.0 正式发布。** 标签页工作台随 [PR #2](https://github.com/Murmureeee/Pilot/pull/2) 合入 `main`，发布标签指向 `9b24a35`。Windows 本机八步验证通过，790 项 Vitest 通过、3 项按环境跳过。发布 CI 通过 Windows 两组桌面场景、新装和卸载、临时签名的 HTTPS 更新、从公开 `v0.9.0` 覆盖升级，以及 Linux AppImage 和 Debian 安装包启动与升级。发布后核对了公开最新版本、标签提交和六项发行资产。Windows 通过公开 HTTPS 更新源验收。工作台开发分支已在本地和远端删除。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.10.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47606775959) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47608171051)
+
 - **0.10.0 文件标签的 GitHub 链接兼容。** Windows 上用真实 NTFS 8.3 临时路径复现 PR 检查中的失败。Git 返回工作树的完整路径，生成链接时改用同样规范化的文件路径判断归属。在相同短路径和与 CI 同版的 Git for Windows 下，工作区测试 5 项通过。Windows 八步验证与文件标签菜单专项通过，Vitest 单 worker 共 790 项通过、3 项按环境跳过。[首次 PR 检查](https://github.com/Murmureeee/Pilot/actions/runs/47602457303) · [文件标签桌面场景](../scripts/verify-windows-ui.mjs)
 
 - **0.10.0 文件树筛选与定位。** 筛选使用可折叠的目录层级。筛选框旁的定位按钮复用 IconButton，在筛选结果包含当前文件时保留条件，否则清除筛选。目标行滚入视野并获得焦点，已加载目录缺少对应条目时刷新目录。Windows 八步验证和 `--review-resources` 通过，覆盖 1100 × 750、720 × 480（150% 缩放）、亮暗主题、简中鼠标提示及点击、英文键盘焦点、新建文件定位和工作树隔离。审查资源场景一次在终端可见性检查超时，同一构建重跑通过。Vitest 单 worker 共 790 项通过、3 项按环境跳过。[文件树设计](./DESIGN.md#文件引用) · [桌面场景入口](../scripts/verify-windows-ui.mjs)
