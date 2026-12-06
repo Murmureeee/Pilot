@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,13 +157,20 @@ export async function verifyInstalledNotification(executable, version, scratch, 
         await card.getByRole("button", { name: "Deny", exact: true }).click();
         await page.waitForFunction(async () => {
           const snapshot = await globalThis.pi.getSnapshot();
-          return snapshot.status === "idle" && snapshot.pendingPermissions.length === 0;
+          return snapshot.activeRuns.length === 0 && snapshot.pendingPermissions.length === 0;
         });
         assert.equal(existsSync(join(project, "pilot-demo.txt")), false);
         console.log(
           "NATIVE_NOTIFICATION_RESULT " +
             JSON.stringify({ ok: true, version, marker, original, requestId }),
         );
+        const exited = once(app.process(), "exit", { signal: AbortSignal.timeout(30_000) });
+        exited.catch(() => undefined);
+        await app.evaluate(({ app: electronApp }) => {
+          setTimeout(() => electronApp.quit(), 100);
+        });
+        const [code] = await exited;
+        assert.equal(code, 0, "The installed notification fixture must quit cleanly");
       },
       project,
       realpathSync.native(executable),
