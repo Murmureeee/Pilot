@@ -22,6 +22,8 @@ import type {
   ContextCompaction,
   MessageRollbackPreview,
   ManagedWorktree,
+  NextTurnQueueReceipt,
+  NextTurnQueueState,
   ModelFailure,
   ModelRetryProgress,
   PermissionDecision,
@@ -254,6 +256,10 @@ export interface RunCheckpoint {
   planApprovalMode?: "plan" | ApprovalMode;
 }
 
+export interface NextTurnQueue extends NextTurnQueueState {
+  received: NextTurnQueueReceipt[];
+}
+
 export interface RecordedApproval {
   callId: string;
   approval: ToolApproval;
@@ -423,6 +429,7 @@ export type ReferencedUserMessage = UserMessage & {
   pilotReference?: PromptReference;
   pilotImageNames?: string[];
   pilotPlanning?: true;
+  pilotNextTurnId?: string;
 };
 
 export interface DisplayMention {

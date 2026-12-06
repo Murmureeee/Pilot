@@ -87,3 +87,15 @@ export function promptFromDraft(draft: ComposerDraft, images: ImageAttachment[] 
   }
   return images.length ? { text, mentions, images } : { text, mentions };
 }
+
+export function trimPrompt(input: PromptInput): PromptInput {
+  const text = input.text.trimStart();
+  const removed = input.text.length - text.length;
+  return {
+    ...input,
+    text: text.trimEnd(),
+    mentions: input.mentions.map((mention) =>
+      mention.offset === undefined ? mention : { ...mention, offset: mention.offset - removed },
+    ),
+  };
+}

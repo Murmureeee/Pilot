@@ -16,11 +16,14 @@ import { gzipSync } from "node:zlib";
 
 import { afterEach, beforeEach, expect, it } from "vitest";
 
+import { SessionStore } from "../src/main/agent-host/session-store";
+import type { NextTurnQueue } from "../src/main/agent-host/types";
 import { unpackArchive, writeArchive } from "../src/main/backup/archive";
 import { RESTORE_DIRECTORY } from "../src/main/backup/constants";
 import { checkExportDestination, collectProfileFiles } from "../src/main/backup/files";
 import { inspectProfile, prepareRestoredCredentials } from "../src/main/backup/profile";
 import { applyPendingBackup, armRestore } from "../src/main/backup/restore";
+import { SESSION_FORMAT_VERSION, SESSION_NEXT_TURN_QUEUE_EXTENSION } from "../src/main/constants";
 import type { Settings } from "../src/main/settings/types";
 import { NewerFormatError } from "../src/main/storage-format";
 
@@ -72,6 +75,41 @@ it("round-trips multi-chunk binary data, legacy settings and the session index",
     plugins: 0,
     rules: 1,
   });
+});
+
+it("restores queued messages and images with the original chat and deletes them with it", async () => {
+  const sessions = join(profile, "sessions");
+  const store = new SessionStore(sessions);
+  const { id } = store.create();
+  const receipt = { id: "queued", queuedAt: 2 };
+  const image = {
+    type: "image",
+    name: "pending.png",
+    mimeType: "image/png",
+    data: "iVBORw0KGgo=",
+  } as const;
+  const queue: NextTurnQueue = {
+    entries: [
+      { ...receipt, workingDirectory: null, input: { text: "", mentions: [], images: [image] } },
+    ],
+    received: [receipt],
+  };
+  store.save(id, [{ role: "user", content: "Original turn", timestamp: 1 }]);
+  store.saveNextTurnQueue(id, queue);
+
+  await writeArchive(profile, collectProfileFiles(profile), archive, () => {});
+  const savedCredentials = await unpackArchive(archive, incoming);
+  expect(inspectProfile(incoming, collectProfileFiles(incoming), true).contents.chats).toBe(1);
+  store.remove(id);
+  armRestore(stage, { phase: "pending", locale: "en", credentials: savedCredentials });
+  expect(applyPendingBackup(profile)?.status).toBe("applied");
+  const restored = new SessionStore(sessions);
+  expect(restored.nextTurnQueue(id)).toEqual(queue);
+  expect(restored.load(id)).toEqual([{ role: "user", content: "Original turn", timestamp: 1 }]);
+
+  restored.remove(id);
+  expect(existsSync(join(sessions, id + SESSION_NEXT_TURN_QUEUE_EXTENSION))).toBe(false);
+  expect(restored.getMeta(id)).toBeNull();
 });
 
 it("does not replace an existing backup when the live profile changes during export", async () => {
@@ -127,6 +165,14 @@ it.each([
 
 it("recognizes a newer persisted transcript version before replacing live data", () => {
   put(join(incoming, "sessions", "chat.jsonl"), '{"type":"pilot_transcript","formatVersion":2}\n');
+  expect(() => inspectProfile(incoming, collectProfileFiles(incoming), true)).toThrow(
+    NewerFormatError,
+  );
+});
+
+it("recognizes a newer persisted queue version before replacing live data", () => {
+  const path = join(incoming, "sessions", "chat" + SESSION_NEXT_TURN_QUEUE_EXTENSION);
+  put(path, JSON.stringify({ formatVersion: SESSION_FORMAT_VERSION + 1 }));
   expect(() => inspectProfile(incoming, collectProfileFiles(incoming), true)).toThrow(
     NewerFormatError,
   );

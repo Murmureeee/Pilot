@@ -20,6 +20,7 @@ import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/co
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
+import { composerDraftSchema, promptInputSchema } from "../agent-host/prompt-input";
 import { scheduledTaskInput } from "../scheduled-tasks/schema";
 import {
   afterTurnVerificationSchema,
@@ -33,7 +34,6 @@ import {
   verificationCommandSchema,
 } from "../settings/schema";
 import { GIT_OBJECT_ID } from "../workspace/constants";
-import { gitDiffReferenceSchema } from "../workspace/reference";
 import type { IpcChannel } from "./types";
 
 const none = z.tuple([]);
@@ -58,44 +58,6 @@ const workspaceReference = z.strictObject({
   path: mentionId,
   workingDirectory: nonBlank.optional(),
 });
-const mentionOffset = z.number().int().nonnegative().optional();
-const fileMention = z.strictObject({
-  type: z.literal("file"),
-  id: mentionId,
-  label: id,
-  meta: z.strictObject({ workingDirectory: nonBlank, diff: gitDiffReferenceSchema.optional() }),
-});
-const directoryMention = z.strictObject({
-  type: z.literal("directory"),
-  id: mentionId,
-  label: id,
-  meta: z.strictObject({ workingDirectory: nonBlank }),
-});
-const skillMention = z.strictObject({
-  type: z.literal("skill"),
-  id: mentionId,
-  label: id,
-  meta: z.strictObject({ description: z.string(), workingDirectory: nonBlank.optional() }),
-});
-const composerDraft = z.array(
-  z.union([
-    z.string(),
-    z.discriminatedUnion("type", [fileMention, directoryMention, skillMention]),
-  ]),
-);
-const promptInput = z
-  .strictObject({
-    text: z.string(),
-    mentions: z.array(
-      z.discriminatedUnion("type", [
-        fileMention.extend({ offset: mentionOffset }),
-        directoryMention.extend({ offset: mentionOffset }),
-        skillMention.extend({ offset: mentionOffset }),
-      ]),
-    ),
-    images: imageAttachmentsSchema.optional(),
-  })
-  .refine(({ text, images }) => text.trim().length > 0 || Boolean(images?.length));
 const locale = z.tuple([z.enum(SUPPORTED_LOCALES)]);
 const session = z.tuple([z.uuid()]);
 const runRef = z.strictObject({ sessionId: z.uuid(), runId: z.uuid() });
@@ -271,7 +233,7 @@ const inputs = {
   ]),
   [IPC.agentGetSnapshot]: none,
   [IPC.agentPrompt]: z.tuple([
-    z.union([nonBlank, promptInput]),
+    z.union([nonBlank, promptInputSchema]),
     nonBlank.nullable().optional(),
     z.uuid().optional(),
   ]),
@@ -285,6 +247,15 @@ const inputs = {
   [IPC.agentResume]: z.tuple([runRef, z.boolean().optional()]),
   [IPC.agentCompact]: z.tuple([id, z.string().optional()]),
   [IPC.agentClearQueue]: z.tuple([runRef]),
+  [IPC.agentNextTurnQueue]: session,
+  [IPC.agentQueueNextTurn]: z.tuple([
+    z.uuid(),
+    z.uuid(),
+    promptInputSchema,
+    projectDirectory.nullable(),
+  ]),
+  [IPC.agentWithdrawNextTurn]: sessionChange,
+  [IPC.agentContinueNextTurns]: session,
   [IPC.sessionNew]: z.tuple([
     z
       .union([
@@ -293,7 +264,7 @@ const inputs = {
       ])
       .optional(),
   ]),
-  [IPC.sessionSaveDraft]: z.tuple([z.uuid(), composerDraft]),
+  [IPC.sessionSaveDraft]: z.tuple([z.uuid(), composerDraftSchema]),
   [IPC.sessionSaveDraftImages]: z.tuple([z.uuid(), imageAttachmentsSchema]),
   [IPC.agentResolveDroppedPaths]: z.tuple([z.uuid(), nonBlank, z.array(mentionId).max(100)]),
   [IPC.sessionUpdateSettings]: z.tuple([

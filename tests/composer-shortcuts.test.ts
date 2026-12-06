@@ -7,10 +7,9 @@ import {
   matchesComposerQuery,
   nextApprovalMode,
   quickMemoryText,
-  trimPrompt,
 } from "../src/renderer/src/lib/composer-shortcuts";
 import type { PromptMention } from "../src/shared/contract";
-import { draftFromMessageParts, promptFromDraft } from "../src/shared/mentions";
+import { draftFromMessageParts, promptFromDraft, trimPrompt } from "../src/shared/mentions";
 
 describe("composer shortcuts", () => {
   it("opens quick memory for a single leading hash with an instruction", () => {

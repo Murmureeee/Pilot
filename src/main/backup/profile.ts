@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { BackupContents, BackupCredentials } from "../../shared/backup";
+import { readNextTurnQueue } from "../agent-host/next-turn-storage";
 import { headerVersion, sessionEntries, transcriptPrefix } from "../agent-host/session-format";
 import { parseNewChatDrafts, parseSessionIndex } from "../agent-host/session-index";
 import {
   NEW_CHAT_DRAFTS_FILE,
   SESSION_DRAFT_EXTENSION,
   SESSION_DRAFT_IMAGES_EXTENSION,
+  SESSION_NEXT_TURN_QUEUE_EXTENSION,
   SESSION_TRANSCRIPT_EXTENSION,
   SETTINGS_FILE_NAME,
   SETTINGS_FORMAT_VERSION,
@@ -55,6 +57,13 @@ export function inspectProfile(
         if (strict) throw new Error(BACKUP_INVALID, { cause: error });
       }
       chats.add(name.slice(0, -SESSION_TRANSCRIPT_EXTENSION.length));
+    } else if (name.endsWith(SESSION_NEXT_TURN_QUEUE_EXTENSION)) {
+      try {
+        readNextTurnQueue(target);
+      } catch (error) {
+        if (error instanceof NewerFormatError) throw error;
+        if (strict) throw new Error(BACKUP_INVALID, { cause: error });
+      }
     } else if (
       name === NEW_CHAT_DRAFTS_FILE ||
       name.endsWith(SESSION_DRAFT_EXTENSION) ||

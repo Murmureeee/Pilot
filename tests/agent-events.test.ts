@@ -252,6 +252,13 @@ describe("agent-events adapter", () => {
     });
   });
 
+  it("leaves the current run and steering count unchanged when a next-turn queue changes", () => {
+    const state = initialRunUiState();
+    expect(applyAgentEvent(state, { type: "next_turn_queue", sessionId: run.sessionId })).toBe(
+      state,
+    );
+  });
+
   it("keeps verification output separate from agent messages and usage", () => {
     const state = initialRunUiState();
     expect(

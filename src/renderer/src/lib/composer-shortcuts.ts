@@ -42,18 +42,6 @@ export function matchesComposerQuery(label: string, query: string): boolean {
   return true;
 }
 
-export function trimPrompt(input: PromptInput): PromptInput {
-  const text = input.text.trimStart();
-  const removed = input.text.length - text.length;
-  return {
-    ...input,
-    text: text.trimEnd(),
-    mentions: input.mentions.map((mention) =>
-      mention.offset === undefined ? mention : { ...mention, offset: mention.offset - removed },
-    ),
-  };
-}
-
 export function quickMemoryText(input: PromptInput): string | undefined {
   if (input.mentions.length || input.images?.length) return;
   const text = input.text.trimStart();

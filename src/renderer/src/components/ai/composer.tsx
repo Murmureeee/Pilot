@@ -68,7 +68,6 @@ import {
   matchesComposerQuery,
   nextApprovalMode,
   quickMemoryText,
-  trimPrompt,
 } from "@renderer/lib/composer-shortcuts";
 import type { ComposerSelection } from "@renderer/lib/composer/types";
 import {
@@ -103,7 +102,7 @@ import {
 } from "@shared/constants";
 import type { ApprovalMode, ComposerDraft, PromptMention, SkillMeta } from "@shared/contract";
 import { imagesFromMessageParts } from "@shared/image-attachments";
-import { draftFromMessageParts, promptFromDraft } from "@shared/mentions";
+import { draftFromMessageParts, promptFromDraft, trimPrompt } from "@shared/mentions";
 import { effectiveModelCapabilities } from "@shared/model-capabilities";
 import { selectedCatalogModel } from "@shared/providers";
 

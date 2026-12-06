@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="next-turn-queue-host"></a>
+
+- **0.11.0 下一轮发送主进程。** 会话分别保存待发内容、图片与提交回执，正常结算后自动启动队首。启动前重验工作目录、引用、模型、待审阅计划和项目信任。主进程专项覆盖插话、顺序、撤回竞态、运行容量、停止、失败、重启和写入失败，备份测试覆盖队列图片恢复和删除清理。Windows 本机八步验证、`--composer-workbench` 和 `--operation-feedback` 通过。Vitest 两 worker 共 805 项通过、3 项按环境跳过。[待发队列规格](./spec/next-turn-queue.md) · [主进程测试](../tests/next-turn-host.test.ts)
+
 <a name="pilot-0100-release"></a>
 
 - **Pilot v0.10.0 正式发布。** 标签页工作台随 [PR #2](https://github.com/Murmureeee/Pilot/pull/2) 合入 `main`，发布标签指向 `9b24a35`。Windows 本机八步验证通过，790 项 Vitest 通过、3 项按环境跳过。发布 CI 通过 Windows 两组桌面场景、新装和卸载、临时签名的 HTTPS 更新、从公开 `v0.9.0` 覆盖升级，以及 Linux AppImage 和 Debian 安装包启动与升级。发布后核对了公开最新版本、标签提交和六项发行资产。Windows 通过公开 HTTPS 更新源验收。工作台开发分支已在本地和远端删除。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.10.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47606775959) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47608171051)

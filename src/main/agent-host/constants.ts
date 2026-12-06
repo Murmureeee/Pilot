@@ -52,6 +52,7 @@ export const PLAN_MODE_INSTRUCTIONS = [
 ].join(" ");
 export const CONVERSATION_SEARCH_LIMIT = 80;
 export const CONVERSATION_INDEX_CACHE_SIZE = 48;
+export const NEXT_TURN_QUEUE_DAMAGED = "下一轮待发记录已损坏。请还原文件后重试。";
 export const APPROVED_PLAN_INSTRUCTIONS =
   "The user approved the plan in this message. Execute this version of the plan under the current approval mode.";
 export const HOOK_TIMEOUT_SEC = 30;

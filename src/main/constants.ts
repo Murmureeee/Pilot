@@ -19,6 +19,7 @@ export const SESSION_FORMAT_VERSION = 1;
 export const TRANSCRIPT_FORMAT_HEADER = "pilot_transcript";
 export const SESSION_DRAFT_EXTENSION = ".draft.json";
 export const SESSION_DRAFT_IMAGES_EXTENSION = ".draft-images.json";
+export const SESSION_NEXT_TURN_QUEUE_EXTENSION = ".next-turns.json";
 export const NEW_CHAT_DRAFTS_FILE = "new-chat-drafts.json";
 export const SESSION_FILE_ID = /^[a-z\d_-]+$/i;
 export const SESSION_INDEX_SAVE_BLOCKED = "无法备份原会话索引，暂时不能保存会话索引。";

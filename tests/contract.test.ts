@@ -31,6 +31,14 @@ describe("IPC contract", () => {
     expect(IPC.sessionSaveDraftImages).toBe("session:save-draft-images");
   });
 
+  it("keeps next-turn operations separate from steering and stopping a run", () => {
+    expect(IPC.agentNextTurnQueue).toBe("agent:next-turn-queue");
+    expect(IPC.agentQueueNextTurn).toBe("agent:queue-next-turn");
+    expect(IPC.agentWithdrawNextTurn).toBe("agent:withdraw-next-turn");
+    expect(IPC.agentContinueNextTurns).toBe("agent:continue-next-turns");
+    expect(IPC.agentClearQueue).toBe("agent:clear-queue");
+  });
+
   it("separates backup selection and preview from confirmation and cancellation", () => {
     expect(IPC.appExportBackup).toBe("app:export-backup");
     expect(IPC.appPreviewBackup).toBe("app:preview-backup");
