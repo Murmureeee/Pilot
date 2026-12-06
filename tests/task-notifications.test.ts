@@ -1,8 +1,11 @@
 // @env node
 import { EventEmitter } from "node:events";
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { BrowserWindow, NotificationConstructorOptions } from "electron";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { TaskNotifications } from "../src/main/task-notifications";
 import type { TaskNotificationOptions } from "../src/main/task-notifications/types";
@@ -64,11 +67,17 @@ const respond = (requestId: string): UiAgentEvent => ({
   approval: { decision: "once" },
 });
 
-function idle(result?: "success" | "failed" | "stopped"): UiAgentEvent {
+function idle(
+  result?: "success" | "failed" | "stopped",
+): Extract<UiAgentEvent, { type: "status" }> {
   return { type: "status", status: "idle", run, result };
 }
 
-function fixture(locale: Locale = "zh", others: SessionMeta[] = []) {
+function fixture(
+  locale: Locale = "zh",
+  others: SessionMeta[] = [],
+  overrides: Partial<TaskNotificationOptions> = {},
+) {
   const session: SessionMeta = {
     id: run.sessionId,
     title: "Working chat",
@@ -98,10 +107,197 @@ function fixture(locale: Locale = "zh", others: SessionMeta[] = []) {
     openSession,
     respondPermission,
     reportError: vi.fn<TaskNotificationOptions["reportError"]>(),
+    ...overrides,
   });
   controller.watchWindow(window as unknown as BrowserWindow);
   return { controller, view, openSession, respondPermission, session, setUnread, window };
 }
+
+function historyFile(): string {
+  const directory = mkdtempDisposableSync(join(tmpdir(), "pilot-notification-history-"));
+  onTestFinished(() => directory.remove());
+  return join(directory.path, "notifications.json");
+}
+
+function sessionsChanged(sessions: SessionMeta[]): UiAgentEvent {
+  return { type: "sessions", sessions, recentProjects: [] };
+}
+
+it("records approvals and terminal outcomes once, even when desktop alerts are disabled", () => {
+  const file = historyFile();
+  const onHistoryChanged = vi.fn<() => void>();
+  const { controller, openSession, respondPermission, view } = fixture("en", [], {
+    enabled: false,
+    historyFile: file,
+    onHistoryChanged,
+  });
+  const permission = {
+    ...request("preview"),
+    command: "private command",
+    inputSummary: "private parameters",
+  };
+  controller.handleEvent(permission);
+  const first = controller.history()[0];
+  expect(first).toMatchObject({
+    ...run,
+    title: "Working chat",
+    kind: "approval",
+    status: "pending",
+    availability: "active",
+  });
+  controller.handleEvent(permission);
+  expect(onHistoryChanged).toHaveBeenCalledTimes(1);
+  view.visible = null;
+  controller.revealHistory(first.id);
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
+  expect(respondPermission).not.toHaveBeenCalled();
+  controller.handleEvent(respond("preview"));
+  controller.handleEvent(permission);
+  controller.handleEvent(idle("success"));
+  controller.handleEvent(idle("success"));
+  expect(controller.history()).toHaveLength(2);
+  expect(controller.history().find(({ id }) => id === first.id)).toMatchObject({
+    status: "resolved",
+    createdAt: first.createdAt,
+  });
+  expect(controller.history().find(({ kind }) => kind === "success")).toMatchObject({
+    status: "finished",
+  });
+  expect(onHistoryChanged).toHaveBeenCalledTimes(3);
+  expect(native.items).toHaveLength(0);
+  const saved = readFileSync(file, "utf8");
+  expect(saved).not.toMatch(/private command|private parameters|preview/);
+  const restarted = fixture("en", [], { historyFile: file }).controller;
+  expect(restarted.history()).toEqual(controller.history());
+});
+
+it("recovers unfinished requests, retains a saved plan through editing, and remembers handling", () => {
+  const file = historyFile();
+  const session: SessionMeta = {
+    id: run.sessionId,
+    title: "Saved planning",
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  const getSession = (id: string): SessionMeta | null => (id === session.id ? session : null);
+  const { controller } = fixture("en", [], { historyFile: file, getSession });
+  controller.handleEvent(request("unanswered"));
+  controller.handleEvent({
+    type: "question_request",
+    run,
+    requestId: "question",
+    callId: "question",
+    question: "private question",
+    options: [],
+  });
+  session.planMode = {
+    executionMode: "standard",
+    proposal: { id: run.runId, markdown: "private plan", workingDirectory: null },
+  };
+  controller.handleEvent({ ...idle("success"), run: { ...run, runId: "planning-run" } });
+  session.planMode.proposal!.id = "edited-proposal";
+
+  const restarted = fixture("en", [], { historyFile: file, getSession }).controller;
+  expect(restarted.history().map(({ kind, status }) => [kind, status])).toEqual(
+    expect.arrayContaining([
+      ["approval", "interrupted"],
+      ["question", "interrupted"],
+      ["plan", "pending"],
+    ]),
+  );
+  session.planMode = undefined;
+  restarted.handleEvent(sessionsChanged([session]));
+  restarted.handleEvent({ ...idle("success"), run: { ...run, runId: "planning-run" } });
+  expect(restarted.history()).toHaveLength(3);
+  expect(restarted.history().find(({ kind }) => kind === "plan")).toMatchObject({
+    status: "resolved",
+  });
+  expect(readFileSync(file, "utf8")).not.toMatch(/private (plan|question)/);
+});
+
+it("keeps archived history actionable and makes a deleted chat unavailable", () => {
+  const file = historyFile();
+  let session: SessionMeta | null = {
+    id: run.sessionId,
+    title: "Old name",
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  const getSession = (id: string): SessionMeta | null => (id === run.sessionId ? session : null);
+  const { controller, openSession } = fixture("en", [], { historyFile: file, getSession });
+  controller.handleEvent(idle("failed"));
+  const { id } = controller.history()[0];
+  session = { ...session, archived: true, title: "Renamed archived chat" };
+  controller.handleEvent(sessionsChanged([session]));
+  expect(controller.history()[0]).toMatchObject({
+    id,
+    kind: "failed",
+    status: "finished",
+    availability: "archived",
+    title: "Renamed archived chat",
+  });
+  controller.revealHistory(id);
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
+  session = null;
+  controller.handleEvent(sessionsChanged([]));
+  const restarted = fixture("en", [], { historyFile: file, getSession });
+  expect(restarted.controller.history()[0]).toMatchObject({
+    id,
+    availability: "deleted",
+    title: "Renamed archived chat",
+  });
+  restarted.controller.revealHistory(id);
+  expect(restarted.openSession).not.toHaveBeenCalled();
+});
+
+it("preserves notification history written by a newer app version", () => {
+  const file = historyFile();
+  const data = JSON.stringify({ formatVersion: 99, entries: ["Future history"] });
+  writeFileSync(file, data);
+  const reportError = vi.fn<TaskNotificationOptions["reportError"]>();
+  const { controller } = fixture("en", [], { historyFile: file, reportError });
+  controller.handleEvent(idle("success"));
+  expect(reportError).toHaveBeenCalledExactlyOnceWith("history");
+  expect(readFileSync(file, "utf8")).toBe(data);
+});
+
+it("separates a handled trust request from a question interrupted during cleanup", () => {
+  const { controller } = fixture();
+  controller.handleEvent({
+    type: "project_trust_request",
+    run,
+    requestId: "trust",
+    trust: "untrusted",
+    directory: "/configured-project",
+    files: [".pilot/config.json"],
+    mcpServers: [],
+    toolRules: [],
+    verification: {},
+    issues: [],
+  });
+  controller.handleEvent({
+    type: "question_request",
+    run,
+    requestId: "question",
+    callId: "question",
+    question: "Question text",
+    options: [],
+  });
+  controller.handleEvent({ type: "project_trust_resolved", run, requestId: "trust" });
+  controller.handleEvent({
+    type: "question_resolved",
+    run,
+    requestId: "question",
+    interrupted: true,
+  });
+  controller.handleEvent(idle("stopped"));
+  expect(controller.history().map(({ kind, status }) => [kind, status])).toEqual(
+    expect.arrayContaining([
+      ["project-trust", "resolved"],
+      ["question", "interrupted"],
+    ]),
+  );
+});
 
 it("alerts once for a pending approval when the user leaves its chat", () => {
   const { controller, view, openSession, window } = fixture();

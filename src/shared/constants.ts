@@ -73,6 +73,7 @@ export const DIAGNOSTIC_EVENTS = {
     "task-notification-open",
     "task-notification-respond",
     "task-notification-unread",
+    "task-notification-history",
   ],
   renderer: [
     "mounted",

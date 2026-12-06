@@ -1,0 +1,229 @@
+// @env node
+import { createHash } from "node:crypto";
+
+import { z } from "zod";
+
+import type { RunRef, SessionMeta, UiAgentEvent } from "../../shared/contract";
+import type { NotificationHistoryEntry } from "../../shared/task-notifications";
+import {
+  formatVersion,
+  parseStoredJson,
+  readStoredText,
+  writeStorageAtomic,
+} from "../storage-format";
+import { HISTORY_FORMAT_VERSION, NOTIFICATION_TITLE_LIMIT } from "./constants";
+import type { TaskNotificationOptions } from "./types";
+
+const entrySchema = z.object({
+  id: z.string().regex(/^[a-f0-9]{64}$/),
+  sessionId: z.string().min(1),
+  runId: z.string().min(1),
+  title: z.string().max(NOTIFICATION_TITLE_LIMIT),
+  kind: z.enum(["approval", "project-trust", "question", "plan", "success", "failed"]),
+  status: z.enum(["pending", "resolved", "interrupted", "finished"]),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+  availability: z.enum(["active", "archived", "deleted"]),
+}) satisfies z.ZodType<NotificationHistoryEntry>;
+
+function eventId({ sessionId, runId }: RunRef, kind: string, requestId?: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify([sessionId, runId, kind, requestId]))
+    .digest("hex");
+}
+
+function availability(session: SessionMeta | null): NotificationHistoryEntry["availability"] {
+  return !session ? "deleted" : session.archived ? "archived" : "active";
+}
+
+export function notificationTitle(session: SessionMeta): string {
+  return session.title.replace(/\s+/g, " ").trim().slice(0, NOTIFICATION_TITLE_LIMIT);
+}
+
+export class TaskNotificationHistory {
+  private readonly entries = new Map<string, NotificationHistoryEntry>();
+  private writable = true;
+  private dirty = false;
+
+  constructor(private readonly options: TaskNotificationOptions) {
+    this.read();
+    this.refreshSessions(true);
+  }
+
+  private read(): void {
+    const path = this.options.historyFile;
+    if (!path) return;
+    try {
+      const text = readStoredText(path);
+      if (text === undefined) return;
+      const raw = parseStoredJson(text);
+      if (
+        formatVersion(raw, HISTORY_FORMAT_VERSION, path) !== HISTORY_FORMAT_VERSION ||
+        !raw ||
+        typeof raw !== "object" ||
+        !("entries" in raw) ||
+        !Array.isArray(raw.entries)
+      )
+        throw new Error("Invalid task notification history");
+      for (const value of raw.entries) {
+        const parsed = entrySchema.safeParse(value);
+        if (parsed.success && !this.entries.has(parsed.data.id))
+          this.entries.set(parsed.data.id, parsed.data);
+      }
+    } catch {
+      this.writable = false;
+      this.options.reportError("history");
+    }
+  }
+
+  private flush(): void {
+    if (!this.dirty || !this.writable) return;
+    const file = this.options.historyFile;
+    try {
+      if (file)
+        writeStorageAtomic(
+          file,
+          JSON.stringify({
+            formatVersion: HISTORY_FORMAT_VERSION,
+            entries: [...this.entries.values()],
+          }),
+          0o600,
+        );
+    } catch {
+      this.options.reportError("history");
+      return;
+    }
+    this.dirty = false;
+    this.options.onHistoryChanged?.();
+  }
+
+  private add(
+    run: RunRef,
+    kind: NotificationHistoryEntry["kind"],
+    status: NotificationHistoryEntry["status"],
+    id: string,
+  ): void {
+    if (this.entries.has(id)) return;
+    const session = this.options.getSession(run.sessionId);
+    if (!session) return;
+    const time = Date.now();
+    this.entries.set(id, {
+      id,
+      sessionId: run.sessionId,
+      runId: run.runId,
+      kind,
+      status,
+      title: notificationTitle(session),
+      availability: availability(session),
+      createdAt: time,
+      updatedAt: time,
+    });
+    this.dirty = true;
+  }
+
+  private resolve(id: string, interrupted: boolean): void {
+    const entry = this.entries.get(id);
+    if (entry?.status !== "pending") return;
+    this.entries.set(id, {
+      ...entry,
+      status: interrupted ? "interrupted" : "resolved",
+      updatedAt: Date.now(),
+    });
+    this.dirty = true;
+  }
+
+  refreshSessions(restart = false): void {
+    const now = Date.now();
+    for (const entry of this.entries.values()) {
+      const session = this.options.getSession(entry.sessionId);
+      const currentAvailability = availability(session);
+      const title = session ? notificationTitle(session) : entry.title;
+      let status = entry.status;
+      if (status === "pending") {
+        if (!session || (restart && entry.kind !== "plan")) status = "interrupted";
+        else if (entry.kind === "plan" && !session.planMode?.proposal) status = "resolved";
+      }
+      if (
+        currentAvailability === entry.availability &&
+        status === entry.status &&
+        title === entry.title
+      )
+        continue;
+      this.entries.set(entry.id, {
+        ...entry,
+        status,
+        title,
+        availability: currentAvailability,
+        updatedAt: now,
+      });
+      this.dirty = true;
+    }
+    this.flush();
+  }
+
+  handleEvent(event: UiAgentEvent): void {
+    if (event.type === "sessions") {
+      this.refreshSessions();
+      return;
+    }
+    if (!("run" in event)) return;
+    switch (event.type) {
+      case "permission_request":
+        this.add(event.run, "approval", "pending", eventId(event.run, "approval", event.requestId));
+        break;
+      case "project_trust_request":
+        this.add(
+          event.run,
+          "project-trust",
+          "pending",
+          eventId(event.run, "project-trust", event.requestId),
+        );
+        break;
+      case "question_request":
+        this.add(event.run, "question", "pending", eventId(event.run, "question", event.requestId));
+        break;
+      case "permission_resolved":
+        this.resolve(eventId(event.run, "approval", event.requestId), false);
+        break;
+      case "project_trust_resolved":
+        this.resolve(
+          eventId(event.run, "project-trust", event.requestId),
+          event.interrupted === true,
+        );
+        break;
+      case "question_resolved":
+        this.resolve(eventId(event.run, "question", event.requestId), event.interrupted === true);
+        break;
+      case "status":
+        if (event.status !== "idle") return;
+        this.finishRun(event);
+        break;
+      default:
+        return;
+    }
+    this.flush();
+  }
+
+  private finishRun(event: Extract<UiAgentEvent, { type: "status" }>): void {
+    const { run, result } = event;
+    for (const entry of this.entries.values()) {
+      if (entry.sessionId === run.sessionId && entry.runId === run.runId && entry.kind !== "plan")
+        this.resolve(entry.id, true);
+    }
+    if (result !== "success" && result !== "failed") return;
+    const awaitingPlan =
+      result === "success" && this.options.getSession(run.sessionId)?.planMode?.proposal;
+    const kind = awaitingPlan ? "plan" : result;
+    this.add(run, kind, awaitingPlan ? "pending" : "finished", eventId(run, "completion"));
+  }
+
+  list(): NotificationHistoryEntry[] {
+    this.refreshSessions();
+    return [...this.entries.values()].reverse().sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  revealableSession(id: string): string | undefined {
+    const entry = this.entries.get(id);
+    if (entry && this.options.getSession(entry.sessionId)) return entry.sessionId;
+  }
+}

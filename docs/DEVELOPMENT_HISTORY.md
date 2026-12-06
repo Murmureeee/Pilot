@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="notification-history-delivery"></a>
+
+- **0.14.0 通知历史。** 命令面板在「待处理」旁提供按时间查看的历史，支持原会话跳转、重启恢复和归档、删除状态。Windows 本机八步及 `--notification-history` 两个桌面场景通过。系统提示关闭时能用键盘打开并聚焦原审批，重启后保留已处理和完成记录。Vitest 两 worker 共 841 项通过、3 项按环境跳过。安装版的 Windows 系统通知点击单列平台待验。[后台任务规格](./spec/background-tasks.md#通知历史) · [平台待验](./PLAN.md#日用版桌面通知)
+
 <a name="pilot-0130-release"></a>
 
 - **Pilot v0.13.0 正式发布。** 会话导入与项目重定位分别由 [PR #6](https://github.com/Murmureeee/Pilot/pull/6) 和 [PR #7](https://github.com/Murmureeee/Pilot/pull/7) 合入。发行标签指向 `3e88f7e`。首次发布准备在真实 Git 工作树测试达到 5 秒时限，随后 [PR #8](https://github.com/Murmureeee/Pilot/pull/8) 对齐同文件测试时限。复验八步和桌面场景通过，835 项 Vitest 通过、3 项按环境跳过。Windows 新装、卸载、公开旧版升级及 Linux AppImage 和 Debian 安装包启动与升级通过。核对六项公开资产、两份更新清单，并通过公开 HTTPS 更新复验。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.13.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47652731225) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47653976015)

@@ -58,8 +58,11 @@ export function registerAppRoutes(
     | "exit"
     | "onConversationVisibilityChanged"
     | "background"
+    | "notifications"
   >,
 ): void {
+  handle(IPC.appTaskNotificationHistory, () => ctx.notifications.history());
+  handle(IPC.appRevealTaskNotification, (_event, id) => ctx.notifications.revealHistory(id));
   handle(IPC.ping, (_event, request): PingResponse => {
     return { payload: `pong: ${request.payload}`, receivedAt: Date.now() };
   });

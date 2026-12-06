@@ -409,6 +409,7 @@ export const DIAGNOSTIC_EVENT_LABELS: Record<DiagnosticEventName, string> = {
   "show-project-entry-error": "项目打开提示失败",
   "task-notification-show": "桌面通知发送失败",
   "task-notification-open": "从通知打开会话失败",
+  "task-notification-history": "通知历史存储失败",
   "task-notification-respond": "从通知处理审批失败",
   "task-notification-unread": "未读状态保存失败",
   mounted: "界面已加载",

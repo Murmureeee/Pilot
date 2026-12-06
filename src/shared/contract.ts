@@ -32,6 +32,8 @@ export const IPC = {
   appBackupResult: "app:backup-result",
   appSetLocale: "app:set-locale",
   appSetConversationVisible: "app:set-conversation-visible",
+  appTaskNotificationHistory: "app:task-notification-history",
+  appRevealTaskNotification: "app:reveal-task-notification",
   appSetTitlebarTheme: "app:set-titlebar-theme",
   appGetUpdateStatus: "app:get-update-status",
   appCheckForUpdates: "app:check-for-updates",
@@ -676,9 +678,9 @@ export type AgentRunEvent =
   | PermissionRequest
   | { type: "permission_resolved"; requestId: string; callId: string; approval: ToolApproval }
   | ProjectTrustRequest
-  | { type: "project_trust_resolved"; requestId: string }
+  | { type: "project_trust_resolved"; requestId: string; interrupted?: true }
   | QuestionRequest
-  | { type: "question_resolved"; requestId: string }
+  | { type: "question_resolved"; requestId: string; interrupted?: true }
   | { type: "error"; message: string };
 
 export type SessionNavigation = "record" | "reset" | "reveal" | "relocated";
@@ -693,6 +695,7 @@ export type UiAgentEvent =
     }
   | { type: "run_started"; run: ActiveRun }
   | { type: "next_turn_queue"; sessionId: string }
+  | { type: "notification_history_changed" }
   | { type: "verification_updated"; result: VerificationResult }
   | (AgentRunEvent & { run: RunRef })
   | (Extract<AgentRunEvent, { type: "file_change" }> & { sessionId: string });

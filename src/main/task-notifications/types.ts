@@ -28,6 +28,7 @@ export interface ActiveNotice {
 
 export interface TaskNotificationOptions {
   enabled: boolean;
+  historyFile?: string;
   getWindow(): BrowserWindow | undefined;
   getLocale(): Locale;
   getVisibleSessionId(): string | null;
@@ -35,5 +36,6 @@ export interface TaskNotificationOptions {
   setUnread(id: string, unread: boolean): void;
   openSession(id: string): void;
   respondPermission(run: RunRef, requestId: string, decision: NotificationPermissionDecision): void;
-  reportError(action: "show" | "open" | "unread" | "respond"): void;
+  onHistoryChanged?(): void;
+  reportError(action: "show" | "open" | "unread" | "respond" | "history"): void;
 }

@@ -113,6 +113,7 @@ import type {
   SessionImportResult,
   SessionImportSelection,
 } from "./session-import";
+import type { NotificationHistoryEntry } from "./task-notifications";
 import type { UsageReport } from "./usage";
 
 export interface PiApi {
@@ -154,6 +155,8 @@ export interface PiApi {
   pagePreviewReport(guest: number, includeScreenshot: boolean): Promise<PagePreviewReport>;
   onUpdateStatus(callback: (status: UpdateStatus) => void): () => void;
   getSnapshot(): Promise<Snapshot>;
+  taskNotificationHistory(): Promise<NotificationHistoryEntry[]>;
+  revealTaskNotification(id: string): Promise<void>;
   agentPrompt(
     input: string | PromptInput,
     expectedDirectory?: string | null,
