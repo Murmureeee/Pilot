@@ -234,4 +234,14 @@ foreach ($phase in $phases.GetEnumerator()) {
 }
 $pushServices = @(Get-Service -Name 'WpnService', 'WpnUserService*' -ErrorAction SilentlyContinue)
 $pushStates = ($pushServices | ForEach-Object { [string] $_.Status }) -join ','
+try {
+    $registered = @(Get-StartApps | Where-Object AppID -eq 'dev.pilot.app').Count
+    $toastManager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    $notifierSetting = $toastManager::CreateToastNotifier('dev.pilot.app').Setting
+    $pilotToasts = @($toastManager::History.GetHistory('dev.pilot.app'))
+    $fixtureToasts = @($pilotToasts | Where-Object { $_.Content.GetXml().Contains($BodyMarker) }).Count
+    Write-Output "Pilot Start entries $registered. Toast setting $notifierSetting. Native history matches $fixtureToasts of $($pilotToasts.Count)."
+} catch {
+    Write-Output "Windows native toast history query failed with $($_.Exception.GetType().Name)."
+}
 throw "Could not find a clickable Pilot toast body with the requested title and marker. Windows push service states $pushStates."

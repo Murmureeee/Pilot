@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -71,6 +71,11 @@ export async function verifyInstalledNotification(executable, version, scratch) 
     } catch (error) {
       if (error.stdout?.trim()) console.log(error.stdout.trim());
       if (error.stderr?.trim()) console.error(error.stderr.trim());
+      const logs = join(profile, "logs");
+      for (const file of readdirSync(logs)) {
+        const events = readFileSync(join(logs, file), "utf8").split(/\r?\n/);
+        for (const line of events.filter((event) => event.includes("task-notification-"))) console.error(line);
+      }
       throw error;
     }
     await card.and(page.locator(":focus")).waitFor();
