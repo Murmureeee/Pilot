@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="pilot-0130-release"></a>
+
+- **Pilot v0.13.0 正式发布。** 会话导入与项目重定位分别由 [PR #6](https://github.com/Murmureeee/Pilot/pull/6) 和 [PR #7](https://github.com/Murmureeee/Pilot/pull/7) 合入。发行标签指向 `3e88f7e`。首次发布准备在真实 Git 工作树测试达到 5 秒时限，随后 [PR #8](https://github.com/Murmureeee/Pilot/pull/8) 对齐同文件测试时限。复验八步和桌面场景通过，835 项 Vitest 通过、3 项按环境跳过。Windows 新装、卸载、公开旧版升级及 Linux AppImage 和 Debian 安装包启动与升级通过。核对六项公开资产、两份更新清单，并通过公开 HTTPS 更新复验。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.13.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47652731225) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47653976015)
+
 <a name="project-relocation-delivery"></a>
 
 - **0.13.0 项目重定位。** 从失效项目菜单预览新旧目录、会话、草稿、工作树和归属冲突。Windows 本机八步与 `--project-relocation` 三个桌面场景通过。实测含中文和空格的路径、Git 工作树登记、取消与重选、重启后保留会话与草稿 ID、新路径相对引用和重新信任。窄窗复验覆盖 720 × 480（150%），确认后焦点返回新项目。写入失败回滚和旧工作目录检查点保护由专项测试覆盖。原 Git 工作树测试首次在两 worker 下超时，单 worker 全量复验共 835 项通过、3 项按环境跳过。[迁移规格](./spec/session-migration.md#项目重定位) · [桌面场景](../scripts/verify-windows-ui.mjs)
