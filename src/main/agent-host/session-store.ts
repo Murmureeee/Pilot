@@ -36,6 +36,9 @@ import { findTranscript, transcriptSegments } from "../../shared/transcript-sear
 import { isWebTool, webSources } from "../../shared/web";
 import {
   NEW_CHAT_DRAFTS_FILE,
+  PROJECT_RELOCATION_CONFLICT,
+  PROJECT_RELOCATION_JOURNAL_FILE,
+  PROJECT_RELOCATION_RECOVERY_FAILED,
   SESSION_DRAFT_EXTENSION,
   SESSION_DRAFT_IMAGES_EXTENSION,
   SESSION_FILE_ID,
@@ -72,6 +75,12 @@ import {
   transcriptPrefix,
 } from "./session-format";
 import { parseNewChatDrafts, parseSessionIndex, sessionImportOriginSchema } from "./session-index";
+import {
+  readRelocationJournal,
+  rebaseRelocationDraft,
+  recoverRelocationJournal,
+  sameProjectPath,
+} from "./session-relocation";
 import { readSubtaskTrace } from "./subtask-record";
 import { labelOf } from "./tools";
 import { PLAN_TOOL_NAME, PROPOSE_MEMORY_TOOL_NAME } from "./tools/constants";
@@ -86,6 +95,9 @@ import type {
   NewChatDraft,
   NextTurnQueue,
   ReferencedUserMessage,
+  RelocationDraftWrite,
+  RelocationJournal,
+  RelocationRecords,
   RunCheckpoint,
   SavedCompaction,
   SavedGitChanges,
@@ -277,6 +289,8 @@ export function toUiMessages(
 
 export class SessionStore {
   private indexBackupPending = false;
+  private relocationRecoveryBlocked = false;
+  private uncommittedRelocation?: RelocationJournal;
   private index: SessionIndex = { sessions: [] };
   private indexUpgrade?: NewerFormatError;
   private draftsUpgrade?: NewerFormatError;
@@ -314,6 +328,7 @@ export class SessionStore {
       return { sessions: [] };
     }
     const { index, damaged } = parsed;
+    this.recoverProjectRelocation(index, !this.indexBackupPending && !damaged);
     let pendingImportId: string | undefined;
     try {
       pendingImportId = this.pendingImportId();
@@ -418,6 +433,7 @@ export class SessionStore {
   }
 
   private checkIndexFormat(): void {
+    this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
     const path = this.indexPath();
     formatVersion(parseStoredJson(readStoredText(path)), SESSION_FORMAT_VERSION, path);
@@ -610,13 +626,21 @@ export class SessionStore {
   }
 
   private checkDraftCollection(): void {
+    this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
     if (this.draftsUpgrade) throw this.draftsUpgrade;
     this.readDraftEntries(join(this.dir, NEW_CHAT_DRAFTS_FILE));
   }
 
   private readDraftEntries(path: string): unknown {
-    return sessionEntries(parseStoredJson(readStoredText(path)), path);
+    return sessionEntries(parseStoredJson(this.readDraftText(path)), path);
+  }
+
+  private readDraftText(path: string): string | undefined {
+    const old = this.uncommittedRelocation?.drafts.find(
+      ({ name }) => join(this.dir, name) === path,
+    );
+    return old ? (old.before ?? undefined) : readStoredText(path);
   }
 
   private removeNewChatDraft(id: string): void {
@@ -627,7 +651,7 @@ export class SessionStore {
   loadDraft(id: string): ComposerDraft {
     try {
       const path = this.draftPath(id);
-      const text = readStoredText(path);
+      const text = this.readDraftText(path);
       if (text !== undefined) {
         const draft = sessionEntries(JSON.parse(text), path);
         return Array.isArray(draft) ? (draft as ComposerDraft) : [];
@@ -640,6 +664,7 @@ export class SessionStore {
 
   saveDraft(id: string, draft: ComposerDraft): void {
     const path = this.draftPath(id);
+    this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
     this.readDraftEntries(path);
     if (this.newChatDrafts.some((entry) => entry.id === id)) this.checkDraftCollection();
@@ -660,6 +685,7 @@ export class SessionStore {
 
   saveDraftImages(id: string, images: ImageAttachment[]): void {
     const path = this.draftImagesPath(id);
+    this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
     this.readDraftEntries(path);
     if (images.length) writeSessionEntries(path, images);
@@ -670,6 +696,197 @@ export class SessionStore {
     this.readDraftEntries(this.draftImagesPath(id));
     this.saveDraft(id, []);
     this.saveDraftImages(id, []);
+  }
+
+  relocationRecords(source: string, destination: string): RelocationRecords {
+    const sessions = (directory: string): SessionMeta[] =>
+      this.index.sessions.filter(
+        (session) => !session.standalone && sameProjectPath(session.workingDirectory, directory),
+      );
+    const drafts = (directory: string): NewChatDraft[] =>
+      this.newChatDrafts.filter(
+        (draft) => !draft.standalone && sameProjectPath(draft.workingDirectory, directory),
+      );
+    const worktrees = this.index.worktrees ?? [];
+    const projects = this.listRecentProjects();
+    return {
+      sessions: sessions(source),
+      drafts: drafts(source),
+      worktrees: worktrees.filter(({ projectDirectory }) =>
+        sameProjectPath(projectDirectory, source),
+      ),
+      targetSessions: sessions(destination),
+      targetDrafts: drafts(destination),
+      targetWorktrees: worktrees.filter(
+        ({ directory, projectDirectory }) =>
+          sameProjectPath(projectDirectory, destination) || sameProjectPath(directory, destination),
+      ),
+      sourceRecent: projects.some((project) => sameProjectPath(project, source)),
+      targetRecent: projects.some((project) => sameProjectPath(project, destination)),
+    };
+  }
+
+  relocateProject(
+    source: string,
+    destination: string,
+    verifiedWorktreeIds: readonly string[],
+  ): void {
+    this.checkIndexFormat();
+    this.checkDraftCollection();
+    const records = this.relocationRecords(source, destination);
+    const { sessions, drafts, worktrees, targetSessions, targetDrafts, targetWorktrees } = records;
+    const verified = new Set(verifiedWorktreeIds);
+    if (
+      sameProjectPath(source, destination) ||
+      targetSessions.length ||
+      targetDrafts.length ||
+      targetWorktrees.length ||
+      (!records.sourceRecent && !sessions.length && !drafts.length && !worktrees.length) ||
+      [...verified].some(
+        (id) => !worktrees.some((worktree) => worktree.id === id && !worktree.removed),
+      )
+    )
+      throw new Error(PROJECT_RELOCATION_CONFLICT);
+
+    const sessionIds = new Set(sessions.map(({ id }) => id));
+    const draftIds = new Set(drafts.map(({ id }) => id));
+    const nextDrafts = this.newChatDrafts.map((draft): NewChatDraft =>
+      draftIds.has(draft.id)
+        ? {
+            ...draft,
+            workingDirectory: destination,
+            draft: rebaseRelocationDraft(draft.draft, source, destination),
+          }
+        : draft,
+    );
+    const writes = this.relocationDraftWrites(sessions, nextDrafts, draftIds, source, destination);
+    const oldProjectRemains = worktrees.some(({ id }) => !verified.has(id));
+    const recentProjects = this.listRecentProjects()
+      .filter((project) => !sameProjectPath(project, destination))
+      .flatMap((project) =>
+        sameProjectPath(project, source)
+          ? oldProjectRemains
+            ? [destination, source]
+            : [destination]
+          : [project],
+      );
+    if (!records.sourceRecent)
+      recentProjects.unshift(destination, ...(oldProjectRemains ? [source] : []));
+
+    const journal: RelocationJournal = {
+      id: randomUUID(),
+      drafts: writes.map(({ name, before }) => ({ name, before })),
+    };
+    const index: SessionIndex = {
+      ...this.index,
+      sessions: this.index.sessions.map((session) =>
+        sessionIds.has(session.id)
+          ? {
+              ...session,
+              workingDirectory: destination,
+              relocatedFrom: [...new Set([...(session.relocatedFrom ?? []), source])],
+            }
+          : session,
+      ),
+      worktrees: this.index.worktrees?.map((worktree) =>
+        verified.has(worktree.id) ? { ...worktree, projectDirectory: destination } : worktree,
+      ),
+      recentProjects: [...new Set(recentProjects)],
+      lastProjectRelocation: journal.id,
+    };
+    const journalPath = join(this.dir, PROJECT_RELOCATION_JOURNAL_FILE);
+    // Resolve a prior committed journal before beginning another transaction.
+    const previous = readRelocationJournal(this.dir);
+    if (previous)
+      recoverRelocationJournal(
+        this.dir,
+        previous,
+        this.index.lastProjectRelocation === previous.id,
+      );
+    try {
+      writeStorageAtomic(journalPath, JSON.stringify(journal), 0o600);
+      for (const { name, after } of writes) writeStorageAtomic(join(this.dir, name), after);
+      this.writeIndex(index);
+    } catch (error) {
+      if (existsSync(journalPath)) this.recoverProjectRelocation(this.index, true);
+      try {
+        rmSync(journalPath + ".tmp", { force: true });
+      } catch {
+        // Keep the operation error when storage permissions also prevent temporary-file cleanup.
+      }
+      throw error;
+    }
+    this.newChatDrafts = nextDrafts;
+    this.recoverProjectRelocation(index, true);
+  }
+
+  private relocationDraftWrites(
+    sessions: SessionMeta[],
+    nextDrafts: NewChatDraft[],
+    draftIds: ReadonlySet<string>,
+    source: string,
+    destination: string,
+  ): RelocationDraftWrite[] {
+    const writes: RelocationDraftWrite[] = [];
+    if (draftIds.size) {
+      const path = join(this.dir, NEW_CHAT_DRAFTS_FILE);
+      const before = readStoredText(path) ?? null;
+      const old = sessionEntries(parseStoredJson(before ?? undefined), path);
+      const updates = new Map(
+        nextDrafts.filter(({ id }) => draftIds.has(id)).map((draft) => [draft.id, draft]),
+      );
+      const entries = Array.isArray(old)
+        ? old.map((draft: unknown) => {
+            if (
+              !draft ||
+              typeof draft !== "object" ||
+              !("id" in draft) ||
+              typeof draft.id !== "string"
+            )
+              return draft;
+            const updated = updates.get(draft.id);
+            return updated ? { ...draft, ...updated } : draft;
+          })
+        : nextDrafts;
+      writes.push({ name: NEW_CHAT_DRAFTS_FILE, before, after: sessionEntriesJson(entries) });
+    }
+    for (const { id } of sessions) {
+      const path = this.draftPath(id);
+      const before = readStoredText(path);
+      if (before === undefined) continue;
+      const draft = sessionEntries(parseStoredJson(before), path);
+      if (!Array.isArray(draft)) continue;
+      const next = rebaseRelocationDraft(draft, source, destination);
+      if (next !== draft)
+        writes.push({
+          name: id + SESSION_DRAFT_EXTENSION,
+          before,
+          after: sessionEntriesJson(next),
+        });
+    }
+    return writes;
+  }
+
+  private recoverProjectRelocation(index: SessionIndex, indexReadable: boolean): void {
+    let committed = false;
+    try {
+      const journal = readRelocationJournal(this.dir);
+      if (!journal) return;
+      committed = index.lastProjectRelocation === journal.id;
+      if (!committed) {
+        this.uncommittedRelocation = journal;
+        if (!indexReadable) throw new Error(PROJECT_RELOCATION_RECOVERY_FAILED);
+      }
+      recoverRelocationJournal(this.dir, journal, committed);
+      this.uncommittedRelocation = undefined;
+    } catch {
+      this.relocationRecoveryBlocked = !committed;
+      console.warn("[session] " + PROJECT_RELOCATION_RECOVERY_FAILED);
+    }
+  }
+
+  private checkRelocationRecovery(): void {
+    if (this.relocationRecoveryBlocked) throw new Error(PROJECT_RELOCATION_RECOVERY_FAILED);
   }
 
   list(): SessionMeta[] {
@@ -1487,8 +1704,9 @@ function sessionTitle(messages: AgentMessage[], checkpoint?: RunCheckpoint): str
 }
 
 function writeSessionEntries(path: string, entries: unknown[]): void {
-  writeStorageAtomic(
-    path,
-    JSON.stringify({ formatVersion: SESSION_FORMAT_VERSION, entries }, null, 2),
-  );
+  writeStorageAtomic(path, sessionEntriesJson(entries));
+}
+
+function sessionEntriesJson(entries: unknown[]): string {
+  return JSON.stringify({ formatVersion: SESSION_FORMAT_VERSION, entries }, null, 2);
 }

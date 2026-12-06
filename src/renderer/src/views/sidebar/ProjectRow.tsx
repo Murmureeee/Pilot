@@ -8,6 +8,7 @@ import {
   ClockIcon,
   EllipsisIcon,
   FolderIcon,
+  FolderInputIcon,
   FolderOpenIcon,
   PencilIcon,
   PinIcon,
@@ -75,6 +76,7 @@ export function ProjectRow({
   onResume,
   onPin,
   onRename,
+  onRelocate,
   onArchive,
   onRemove,
   children,
@@ -94,6 +96,7 @@ export function ProjectRow({
   onResume(): void;
   onPin(): void;
   onRename(name: string): void;
+  onRelocate(opener: HTMLButtonElement | null): void;
   onArchive(): Promise<void>;
   onRemove(): Promise<void>;
   children: ReactNode;
@@ -102,13 +105,18 @@ export function ProjectRow({
   const [dialog, setDialog] = useState<"rename" | "archive" | "remove">("rename");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [canRelocate, setCanRelocate] = useState(false);
   const [value, setValue] = useState("");
   const titleButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const dialogOpener = useRef<HTMLButtonElement | null>(null);
-  const nextDialog = useRef<{ action: typeof dialog; opener: HTMLButtonElement | null }>(null);
+  const nextDialog = useRef<{
+    action: typeof dialog | "relocate";
+    opener: HTMLButtonElement | null;
+  }>(null);
+  const menuRequest = useRef(0);
   const inputId = useId();
   const name = displayName || referenceName(directory);
   const pinLabel = t(pinned ? "取消置顶项目" : "置顶项目", locale);
@@ -125,6 +133,18 @@ export function ProjectRow({
     remove: t("将从侧栏移除「{0}」。重新打开文件夹可恢复项目。", locale, [name]),
   }[dialog];
   const Pin = pinned ? PinOffIcon : PinIcon;
+
+  const checkLocation = (open: boolean): void => {
+    if (!open) return;
+    const request = ++menuRequest.current;
+    setCanRelocate(false);
+    void window.pi.canRelocateProject(directory).then(
+      (available) => {
+        if (request === menuRequest.current) setCanRelocate(available);
+      },
+      () => {},
+    );
+  };
 
   const openFolder = async (): Promise<void> => {
     setPending(true);
@@ -147,12 +167,20 @@ export function ProjectRow({
     dismissFeedback();
     const { action, opener } = next;
     dialogOpener.current = opener?.disabled ? moreButton.current : opener;
+    if (action === "relocate") {
+      onRelocate(dialogOpener.current);
+      dialogOpener.current = null;
+      return;
+    }
     setDialog(action);
     setValue(displayName ?? "");
     setDialogOpen(true);
   };
 
-  const queueDialog = (action: typeof dialog, opener: HTMLButtonElement | null): void => {
+  const queueDialog = (
+    action: NonNullable<typeof nextDialog.current>["action"],
+    opener: HTMLButtonElement | null,
+  ): void => {
     nextDialog.current = { action, opener };
   };
 
@@ -214,6 +242,12 @@ export function ProjectRow({
           <ClockIcon aria-hidden="true" />
           {t("恢复项目草稿", locale)}
         </Item>
+        {canRelocate && (
+          <Item disabled={pending} onSelect={() => queueDialog("relocate", opener.current)}>
+            <FolderInputIcon aria-hidden="true" />
+            {t("重新定位项目…", locale)}
+          </Item>
+        )}
         <Separator />
         <Item
           disabled={pending || chatCount === 0}
@@ -236,7 +270,7 @@ export function ProjectRow({
 
   return (
     <section aria-label={directory}>
-      <ContextMenu>
+      <ContextMenu onOpenChange={checkLocation}>
         <ContextMenuTrigger asChild>
           <div
             {...order?.drag}
@@ -293,7 +327,7 @@ export function ProjectRow({
               >
                 <SquarePenIcon aria-hidden="true" />
               </IconButton>
-              <DropdownMenu>
+              <DropdownMenu onOpenChange={checkLocation}>
                 <DropdownMenuTrigger
                   render={
                     <IconButton

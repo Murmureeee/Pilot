@@ -107,6 +107,7 @@ import type {
 import type { McpOAuthRef, McpServerInfo, McpServerInput } from "./mcp";
 import type { PagePreviewReport } from "./page-preview";
 import type { ProjectConfigInfo, ProjectTrustDecision } from "./project-config";
+import type { ProjectRelocationPreview, ProjectRelocationResult } from "./project-relocation";
 import type {
   SessionImportPreview,
   SessionImportResult,
@@ -186,6 +187,10 @@ export interface PiApi {
   ): Promise<SessionImportResult[]>;
   cancelSessionImport(previewId: string): Promise<void>;
   pickSessionImportProject(): Promise<string | null>;
+  canRelocateProject(directory: string): Promise<boolean>;
+  previewProjectRelocation(source: string): Promise<ProjectRelocationPreview | null>;
+  applyProjectRelocation(previewId: string): Promise<ProjectRelocationResult>;
+  cancelProjectRelocation(previewId: string): Promise<void>;
   sessionSaveDraft(composerId: string, draft: ComposerDraft): Promise<void>;
   sessionSaveDraftImages(composerId: string, images: ImageAttachment[]): Promise<void>;
   getPathForFile(file: File): string;

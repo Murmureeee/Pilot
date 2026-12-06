@@ -277,6 +277,10 @@ const inputs = {
   ]),
   [IPC.sessionImportCancel]: session,
   [IPC.sessionImportPickProject]: none,
+  [IPC.sessionCanRelocateProject]: z.tuple([projectDirectory]),
+  [IPC.sessionPreviewProjectRelocation]: z.tuple([projectDirectory]),
+  [IPC.sessionApplyProjectRelocation]: session,
+  [IPC.sessionCancelProjectRelocation]: session,
   [IPC.sessionSaveDraftImages]: z.tuple([z.uuid(), imageAttachmentsSchema]),
   [IPC.agentResolveDroppedPaths]: z.tuple([z.uuid(), nonBlank, z.array(mentionId).max(100)]),
   [IPC.sessionUpdateSettings]: z.tuple([

@@ -37,6 +37,8 @@ describe("IPC contract", () => {
     expect(IPC.sessionImportApply).toBe("session:import-apply");
     expect(IPC.sessionImportCancel).toBe("session:import-cancel");
     expect(IPC.sessionImportPickProject).toBe("session:import-pick-project");
+    expect(IPC.sessionPreviewProjectRelocation).toBe("session:preview-project-relocation");
+    expect(IPC.sessionApplyProjectRelocation).toBe("session:apply-project-relocation");
   });
 
   it("declares separate routes for resolving drops and saving draft images", () => {

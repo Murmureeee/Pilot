@@ -400,6 +400,29 @@ export interface SessionIndex {
   worktrees?: ManagedWorktree[];
   sessions: SessionMeta[];
   recentProjects?: string[];
+  lastProjectRelocation?: string;
+}
+
+export interface RelocationRecords {
+  sessions: SessionMeta[];
+  drafts: NewChatDraft[];
+  worktrees: ManagedWorktree[];
+  targetSessions: SessionMeta[];
+  targetDrafts: NewChatDraft[];
+  targetWorktrees: ManagedWorktree[];
+  sourceRecent: boolean;
+  targetRecent: boolean;
+}
+
+export interface RelocationDraftWrite {
+  name: string;
+  before: string | null;
+  after: string;
+}
+
+export interface RelocationJournal {
+  id: string;
+  drafts: Pick<RelocationDraftWrite, "name" | "before">[];
 }
 
 export interface TranscriptUsageSource {

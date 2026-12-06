@@ -2307,4 +2307,25 @@ export const EN_MESSAGES: Record<string, string> = {
   "未找到会话文件。": "No chat files found.",
   "无法预览旧会话。": "Could not preview old chats.",
   "聊天已不可用。": "The chat is unavailable.",
+  "重新定位项目…": "Relocate project…",
+  重新定位项目: "Relocate project",
+  重新定位: "Relocate",
+  "正在重新定位…": "Relocating…",
+  "重新选择文件夹…": "Choose another folder…",
+  "核对项目移动后需要更新的聊天、草稿和工作树。":
+    "Review the chats, drafts, and worktrees affected by the move.",
+  新项目路径: "New project path",
+  工作树: "Worktrees",
+  "{0} 个聊天，{1} 份草稿，{2} 个工作树": "{0} chats, {1} drafts, {2} worktrees",
+  "目标目录已有聊天或草稿。请选择其他文件夹。":
+    "The destination already has chats or drafts. Choose another folder.",
+  "目标目录已有 {0} 个聊天和 {1} 份草稿。": "The destination has {0} chats and {1} drafts.",
+  "项目有正在运行的任务。结束任务后重新预览。":
+    "This project has a running task. Finish the task and preview again.",
+  "无法确认目标是同一 Git 仓库。请选择原项目移动后的文件夹。":
+    "The destination could not be verified as the same Git repository. Choose the moved project folder.",
+  "已核对 Git 工作树": "Verified Git worktree",
+  "无法核对，保留原工作树记录": "Unverified. The existing worktree record will be kept.",
+  "已重新定位项目。": "Project relocated.",
+  "无法预览项目重定位。": "Could not preview the project relocation.",
 };

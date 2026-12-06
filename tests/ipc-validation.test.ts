@@ -87,6 +87,10 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionImportApply]: [sessionId, null, [{ id: run.runId }]],
   [IPC.sessionImportCancel]: [sessionId],
   [IPC.sessionImportPickProject]: [],
+  [IPC.sessionCanRelocateProject]: ["E:/project"],
+  [IPC.sessionPreviewProjectRelocation]: ["E:/project"],
+  [IPC.sessionApplyProjectRelocation]: [sessionId],
+  [IPC.sessionCancelProjectRelocation]: [sessionId],
   [IPC.sessionSaveDraft]: [
     sessionId,
     [

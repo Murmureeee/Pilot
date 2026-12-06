@@ -10,6 +10,10 @@
 
 ### 2026-12-06
 
+<a name="project-relocation-delivery"></a>
+
+- **0.13.0 项目重定位。** 从失效项目菜单预览新旧目录、会话、草稿、工作树和归属冲突。Windows 本机八步与 `--project-relocation` 三个桌面场景通过。实测含中文和空格的路径、Git 工作树登记、取消与重选、重启后保留会话与草稿 ID、新路径相对引用和重新信任。窄窗复验覆盖 720 × 480（150%），确认后焦点返回新项目。写入失败回滚和旧工作目录检查点保护由专项测试覆盖。原 Git 工作树测试首次在两 worker 下超时，单 worker 全量复验共 835 项通过、3 项按环境跳过。[迁移规格](./spec/session-migration.md#项目重定位) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="session-import-delivery"></a>
 
 - **0.13.0 旧会话导入。** 「存储与诊断」预览 Codex 与 Claude Code 本地文本会话，可按批次和单条设置归属。Windows 本机八步及 `--session-import` 两个场景通过，Vitest 两 worker 共 828 项通过、3 项按环境跳过。桌面在 720 × 480（150%）英文暗色覆盖原生选择取消、项目归属、源修改导致的部分失败、跳过项和打开导入会话。应用重启后能搜索已导入文件内容，重复选择原件与复制件均识别为已导入。专项测试覆盖写入失败回滚、重启和重建索引去重。导入与打开历史未开始模型回合。[迁移规格](./spec/session-migration.md#导入旧会话) · [桌面场景](../scripts/verify-windows-ui.mjs)

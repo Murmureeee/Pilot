@@ -21,6 +21,10 @@ export const SESSION_DRAFT_EXTENSION = ".draft.json";
 export const SESSION_DRAFT_IMAGES_EXTENSION = ".draft-images.json";
 export const SESSION_NEXT_TURN_QUEUE_EXTENSION = ".next-turns.json";
 export const SESSION_PENDING_IMPORT_FILE = "session-import.pending.json";
+export const PROJECT_RELOCATION_JOURNAL_FILE = "project-relocation.pending.json";
+export const PROJECT_RELOCATION_RECOVERY_FAILED =
+  "无法恢复未完成的项目重定位。请恢复数据目录的访问权限后重新启动。";
+export const PROJECT_RELOCATION_CONFLICT = "目标目录已有项目归属，或项目记录已变更。请重新预览。";
 export const SESSION_IMPORT_RECOVERY_FAILED =
   "无法恢复未完成的会话导入。请恢复数据目录的访问权限后重试。";
 export const NEW_CHAT_DRAFTS_FILE = "new-chat-drafts.json";
@@ -124,6 +128,7 @@ export const NATIVE_DIALOG_TITLES = {
     sessionImportFiles: "选择旧会话文件",
     sessionImportFolder: "选择旧会话文件夹",
     sessionImportProject: "选择会话归属项目",
+    relocateProject: "选择项目的新目录",
     pluginDirectory: "选择插件文件夹",
     pluginZip: "选择插件 ZIP 压缩包",
     workingDirectory: "选择工具工作目录",
@@ -139,6 +144,7 @@ export const NATIVE_DIALOG_TITLES = {
     sessionImportFiles: "選擇舊對話檔案",
     sessionImportFolder: "選擇舊對話資料夾",
     sessionImportProject: "選擇對話歸屬專案",
+    relocateProject: "選擇專案的新資料夾",
     pluginDirectory: "選擇外掛資料夾",
     pluginZip: "選擇外掛 ZIP 壓縮檔",
     workingDirectory: "選擇工具工作目錄",
@@ -154,6 +160,7 @@ export const NATIVE_DIALOG_TITLES = {
     sessionImportFiles: "Choose old chat files",
     sessionImportFolder: "Choose a folder of old chats",
     sessionImportProject: "Choose the project for imported chats",
+    relocateProject: "Choose the project's new folder",
     pluginDirectory: "Choose a plugin folder",
     pluginZip: "Choose a plugin ZIP archive",
     workingDirectory: "Choose the tools’ working directory",
@@ -171,6 +178,7 @@ export const NATIVE_DIALOG_TITLES = {
     sessionImportFiles: string;
     sessionImportFolder: string;
     sessionImportProject: string;
+    relocateProject: string;
     pluginDirectory: string;
     pluginZip: string;
     workingDirectory: string;

@@ -1,7 +1,7 @@
 // @env node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,6 +15,7 @@ import {
   prepareTerminalExit,
   seedBackupProfile,
   seedDiagnosticProfile,
+  seedProjectRelocation,
   seedStorageProfiles,
   seedSubagentHistory,
   verifyAgentMemory,
@@ -58,6 +59,7 @@ import {
   verifyProjectConfiguration,
   verifyProjectExtensions,
   verifyProjectInstructions,
+  verifyProjectRelocation,
   verifyProjectEntry,
   verifyProjectHooks,
   verifySessionImport,
@@ -73,6 +75,7 @@ import {
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
+  verifyRestoredProjectRelocation,
   verifySearchAndExport,
   verifySettingLocations,
   verifySettings,
@@ -580,6 +583,7 @@ async function runInitialIntegrationScenes() {
 async function runCoreDesktopScenes() {
   await runOperationFeedbackScene();
   await runSessionImportScenes();
+  await runProjectRelocationScenes();
   await runNextTurnQueueScenes();
   await runPlanAcceptanceScene();
   await withApp(profile, async (page, window, app) => {
@@ -725,6 +729,44 @@ async function runSessionImportScenes() {
   await withApp(importProfile, async (page, _window, app) => {
     await runScene("Search the imported text after a restart and reject copied duplicates", () =>
       verifySessionImportRestored(page, app, imported),
+    );
+  });
+}
+
+async function runProjectRelocationScenes() {
+  const relocationProfile = join(scratch, "project-relocation-profile");
+  const source = join(scratch, "Original project");
+  const destination = join(scratch, "已移动的项目");
+  const conflict = join(scratch, "Existing project");
+  mkdirSync(join(source, ".pilot"), { recursive: true });
+  mkdirSync(conflict);
+  writeFileSync(join(source, "relocation-reference.txt"), "Tracked reference\n");
+  writeFileSync(join(source, ".pilot", "config.json"), JSON.stringify({
+    permissions: { allow: [{ tool: "write_file", path: "drafts" }] },
+  }));
+  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: source });
+  execFileSync("git", ["-c", "core.autocrlf=false", "add", "--", "relocation-reference.txt", ".pilot/config.json"], { cwd: source });
+  execFileSync("git", [
+    "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
+    "-c", "commit.gpgSign=false", "commit", "-qm", "Relocation fixture baseline",
+  ], { cwd: source });
+  const directories = { source, destination, conflict };
+  let seeded;
+  await withApp(relocationProfile, async (page) => {
+    await runScene("Create a project chat, drafts, and a Git worktree before moving the project", async () => {
+      seeded = await seedProjectRelocation(page, model, directories);
+    });
+  }, source);
+  renameSync(source, destination);
+  execFileSync("git", ["worktree", "repair", seeded.worktree.directory], { cwd: destination });
+  await withApp(relocationProfile, async (page, window, app) => {
+    await runScene("Cancel a conflicting relocation, then relocate and review the new directory's trust", () =>
+      verifyProjectRelocation(page, window, app, model, directories, seeded),
+    );
+  });
+  await withApp(relocationProfile, async (page) => {
+    await runScene("Reopen the relocated chat and draft after restarting", () =>
+      verifyRestoredProjectRelocation(page, destination, seeded),
     );
   });
 }
@@ -886,6 +928,10 @@ try {
   else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
   else if (process.argv.includes("--session-import")) await runSessionImportScenes();
+  else if (process.argv.includes("--project-relocation")) {
+    model = await startModelFixture();
+    await runProjectRelocationScenes();
+  }
   else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
   else if (process.argv.includes("--next-turn-queue")) {
