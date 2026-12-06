@@ -340,6 +340,20 @@ if ($ScreenshotPath) {
                         ($screen.X + $markerBounds.Left + $markerBounds.Width / 2),
                         ($screen.Y + $markerBounds.Top + $markerBounds.Height / 2)
                     )
+                    Start-Sleep -Milliseconds 500
+                    $after = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+                    $afterGraphics = [Drawing.Graphics]::FromImage($after)
+                    try {
+                        $afterGraphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+                        $after.Save($ScreenshotPath.Replace('.png', '-after.png'), [Drawing.Imaging.ImageFormat]::Png)
+                    } finally {
+                        $afterGraphics.Dispose()
+                        $after.Dispose()
+                    }
+                    $retained = @($toastManager::History.GetHistory('dev.pilot.app') | Where-Object {
+                        $_.Content.GetXml().Contains($BodyMarker)
+                    }).Count
+                    Write-Output "Windows native history still contains $retained matched entries after clicking."
                     Write-Output 'Clicked the Windows notification center toast identified by its visible title and marker.'
                     return
                 }

@@ -19,8 +19,24 @@ export async function verifyInstalledNotification(executable, version, scratch) 
   mkdirSync(profile);
   mkdirSync(project);
 
+  const previousLogging = process.env.ELECTRON_ENABLE_LOGGING;
+  const previousNotifications = process.env.ELECTRON_DEBUG_NOTIFICATIONS;
+  process.env.ELECTRON_ENABLE_LOGGING = "1";
+  process.env.ELECTRON_DEBUG_NOTIFICATIONS = "1";
+  try {
   await withDesktop(profile, async (page, window, app) => {
     assert.ok(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged));
+    await app.evaluate(({ Notification }) => {
+      Notification.handleActivation(({ type, arguments: activation }) => {
+        console.log("Native activation", { type, hasTag: activation.includes("tag=") });
+      });
+      const show = Notification.prototype.show;
+      Notification.prototype.show = function () {
+        this.on("click", () => console.log("Native notification object clicked"));
+        this.on("close", ({ reason }) => console.log("Native notification object close", reason));
+        return show.call(this);
+      };
+    });
     assert.equal((await page.evaluate(() => globalThis.pi.getAppInfo())).version, version);
     await page.evaluate(async () => {
       localStorage.setItem("pilot-locale", "en");
@@ -92,4 +108,10 @@ export async function verifyInstalledNotification(executable, version, scratch) 
     assert.equal(existsSync(join(project, "pilot-demo.txt")), false);
     console.log("NATIVE_NOTIFICATION_RESULT " + JSON.stringify({ ok: true, version, marker, original, requestId }));
   }, project, realpathSync.native(executable));
+  } finally {
+    if (previousLogging === undefined) delete process.env.ELECTRON_ENABLE_LOGGING;
+    else process.env.ELECTRON_ENABLE_LOGGING = previousLogging;
+    if (previousNotifications === undefined) delete process.env.ELECTRON_DEBUG_NOTIFICATIONS;
+    else process.env.ELECTRON_DEBUG_NOTIFICATIONS = previousNotifications;
+  }
 }
