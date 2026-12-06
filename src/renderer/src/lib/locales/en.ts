@@ -1368,6 +1368,8 @@ export const EN_MESSAGES: Record<string, string> = {
   "部分文件已从当前变更范围移除。": "Some files are no longer in this change range.",
   收起所有差异: "Collapse all diffs",
   筛选文件: "Filter files",
+  在文件树中定位已打开的文件: "Locate current file in file tree",
+  "在文件树中找不到当前文件。": "The current file could not be located in the file tree.",
   "筛选文件…": "Filter files…",
   清除筛选: "Clear filter",
   没有匹配的文件: "No matching files",

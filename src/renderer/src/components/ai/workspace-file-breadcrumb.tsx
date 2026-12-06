@@ -55,7 +55,9 @@ function BreadcrumbListing({
   viewport: RefObject<HTMLDivElement | null>;
   onOpenFile(path: string): void;
 }): JSX.Element {
-  const [expanded] = useState(() => new Set(segment.expanded ? [segment.expanded] : []));
+  const [expanded, setExpanded] = useState(
+    () => new Set(segment.expanded ? [segment.expanded] : []),
+  );
   const parent = currentPath?.slice(0, currentPath.lastIndexOf("/")) || ".";
   const revealCurrent = Boolean(segment.expanded || (currentPath && parent === segment.listing));
 
@@ -97,6 +99,12 @@ function BreadcrumbListing({
       selectedDirectoryPath={segment.expanded}
       disableCurrentFile
       expanded={expanded}
+      onDirectoryChange={(path, open) => {
+        const next = new Set(expanded);
+        if (open) next.add(path);
+        else next.delete(path);
+        setExpanded(next);
+      }}
       onOpenFile={onOpenFile}
     />
   );

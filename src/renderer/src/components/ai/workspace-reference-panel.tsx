@@ -416,9 +416,9 @@ function WorkspaceFiles({
 
   const editorLabel = t("在编辑器中打开", locale);
   const jumpLabel = t("定位行", locale);
-  const selectedPath = kind === "file" ? path : undefined;
   const parent = trail?.parents.at(-1);
   const previewPath = preview?.kind === "file" ? preview.path : undefined;
+  const selectedPath = reference?.workingDirectory === workingDirectory ? previewPath : undefined;
   const name = path ? referenceName(path) : t("文件", locale);
   const directory = path ? path.slice(0, Math.max(0, path.lastIndexOf("/"))) : undefined;
   const pathPrefix = path && (directory || referenceName(workingDirectory));

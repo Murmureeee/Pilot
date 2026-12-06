@@ -3891,7 +3891,11 @@ async function verifyReviewFilePresentation(page, window, project) {
     await filter.fill(path);
     await tree.locator(`[data-reference-entry="${path}"]:visible [data-workspace-file-icon="${icon}"]`).waitFor();
   }
-  await filter.clear();
+  const locateFile = button(tree, "Locate current file in file tree");
+  await assertFits(locateFile);
+  await locateFile.press("Enter");
+  await currentFile.and(page.locator(":focus-visible")).waitFor();
+  assert.equal(await filter.inputValue(), "");
 
   const lightJson = await colors(jsonPath);
   const lightTs = await colors(tsPath);
@@ -3921,6 +3925,16 @@ async function verifyReviewFilePresentation(page, window, project) {
       throw new Error("Highlighted line is outside the file viewport after switching theme and tabs");
   });
   assert.ok(Math.abs((await viewport.evaluate((node) => node.scrollTop)) - before) <= 1);
+  await selectAppearance(page, en, locales[0], "dark");
+  await reveal();
+  const localizedLocate = button(tree, "在文件树中定位已打开的文件");
+  await assertFits(localizedLocate);
+  await localizedLocate.hover();
+  await page.locator('[data-slot="tooltip-content"]').getByText("在文件树中定位已打开的文件", { exact: true }).waitFor();
+  await localizedLocate.click();
+  await currentFile.and(page.locator(":focus")).waitFor();
+  await selectAppearance(page, locales[0], en, "dark");
+  await reveal();
   await verifyFileBreadcrumb(page, window, review);
   await verifyMarkdownFileViews(page, window, project, reveal);
 }
@@ -4193,14 +4207,57 @@ export async function verifySubtasks(page, window, app, model, project) {
     const treeToggle = button(preview, "File tree");
     if (!(await tree.isVisible())) await treeToggle.press("Enter");
     const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
-    await assertFits(filter);
+    const locateFile = button(tree, "Locate current file in file tree").and(page.locator(":enabled"));
+    await Promise.all([assertFits(filter), assertFits(locateFile)]);
     const [treeBounds, fileBounds] = await Promise.all([tree.boundingBox(), scroller.boundingBox()]);
     assert.ok(treeBounds.x >= fileBounds.x + fileBounds.width - 1, "File tree should be to the right of the preview");
-    await filter.fill(nestedPath);
+    const references = tree.locator('[data-reference-directory="references"]:visible');
+    const nestedFolder = tree.locator('[data-reference-directory="references/nested"]:visible');
+    const example = tree.locator('[data-reference-directory="examples"]:visible');
+    const rootTreeRow = tree.locator('[data-reference-entry="notes.txt"]:visible');
     const nestedTreeRow = tree.locator(`[data-reference-entry="${nestedPath}"]:visible`);
+    const expanded = page.locator('[aria-expanded="true"]');
+    const focused = page.locator('[aria-current="true"]:focus-visible');
+    await references.waitFor();
+    if ((await references.getAttribute("aria-expanded")) === "true") await references.press("Enter");
+
+    await filter.fill("notes.txt");
+    await references.and(expanded).waitFor();
+    await nestedFolder.and(expanded).waitFor();
+    await rootTreeRow.waitFor();
+    await nestedFolder.locator("..").locator(`[data-reference-entry="${nestedPath}"]:visible`).waitFor();
+    await example.waitFor({ state: "hidden" });
+    await tree.locator('[data-reference-entry="references/nested/appendix.txt"]:visible').waitFor({ state: "hidden" });
     await nestedTreeRow.press("Enter");
     await nestedTab.and(selected).waitFor();
     await nestedText.waitFor();
+    await references.press("Enter");
+    await nestedTreeRow.waitFor({ state: "hidden" });
+    await locateFile.press("Enter");
+    await nestedTreeRow.and(focused).waitFor();
+    await references.and(expanded).waitFor();
+    assert.equal(await filter.inputValue(), "notes.txt");
+    await filter.clear();
+    await references.and(page.locator('[aria-expanded="false"]')).waitFor();
+    await nestedTreeRow.waitFor({ state: "hidden" });
+
+    await filter.fill("example.ts");
+    await example.and(expanded).waitFor();
+    await tree.locator('[data-reference-entry="examples/example.ts"]:visible').waitFor();
+    await nestedTreeRow.waitFor({ state: "hidden" });
+    await locateFile.press("Space");
+    await nestedTreeRow.and(focused).waitFor();
+    assert.equal(await filter.inputValue(), "");
+    await references.and(expanded).waitFor();
+    await nestedFolder.and(expanded).waitFor();
+    const located = await nestedTreeRow.evaluate((row) => {
+      const viewport = row.closest(".overflow-auto");
+      const bounds = viewport.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      return viewport.scrollTop > 0 && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
+    });
+    assert.ok(located, "Locating a file below the fold should scroll its row into the tree viewport");
+    await filter.fill(nestedPath);
     const tabNames = await nestedTab.or(notesTab).evaluateAll((tabs) =>
       tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent.trim()),
     );
@@ -4229,9 +4286,13 @@ export async function verifySubtasks(page, window, app, model, project) {
     await resize(page, window, narrow, 1.5);
     await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
     await preview.locator('[data-workspace-file-layout="compact"]').waitFor();
+    await nestedTab.press("Enter");
+    await nestedTab.and(selected).waitFor();
     if (!(await tree.isVisible())) await treeToggle.press("Enter");
     await scroller.waitFor({ state: "hidden" });
-    await assertFits(tree.locator('[data-slot="input-group"]'));
+    await Promise.all([assertFits(tree.locator('[data-slot="input-group"]')), assertFits(locateFile)]);
+    await locateFile.press("Space");
+    await nestedTreeRow.and(focused).waitFor();
     assert.equal(await filter.inputValue(), nestedPath);
     await nestedTreeRow.press("Enter");
     await nestedTab.and(selected).waitFor();
@@ -4703,6 +4764,14 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await reviewPanel.waitFor({ state: "hidden" });
   const resultTab = currentTab.and(reviewPanel.locator('[data-review-file="result.txt"]'));
   const resultPreview = reviewPanel.getByRole("tabpanel").locator("[data-workspace-file-scroll]");
+  const resultPanel = reviewPanel.getByRole("tabpanel");
+  const fileTree = resultPanel.locator("[data-workspace-file-tree]");
+  const treeToggle = button(resultPanel, "File tree");
+  const fileFilter = fileTree.getByRole("searchbox", { name: "Filter files", exact: true });
+  const revealResultTree = async (expectedFilter) => {
+    if (!(await fileTree.isVisible())) await treeToggle.press("Enter");
+    assert.equal(await fileFilter.inputValue(), expectedFilter);
+  };
   const openResult = async (content) => {
     await searchReviewFile(page, reviewPanel, "result.txt");
     await resultPreview.getByText(content, { exact: true }).waitFor();
@@ -4716,10 +4785,16 @@ export async function verifyGitWorktrees(page, window, model, project) {
   };
   await reviewTrigger.press("Enter");
   await openResult("First worktree");
+  await revealResultTree("");
+  await fileFilter.fill("result.txt");
+  await fileTree.locator('[data-reference-entry="result.txt"]:visible').waitFor();
   await switchWorktreeChat(b);
   await currentTab.and(reviewPanel.locator('[data-review-tab="start"]')).waitFor();
   assert.equal(await reviewPanel.getByRole("tab").count(), 1);
   await openResult("Second worktree");
+  await revealResultTree("");
+  await fileFilter.fill("second-worktree-only-filter");
+  if (!(await resultPreview.isVisible())) await treeToggle.press("Enter");
   const resultFile = reviewPanel.locator('[data-review-file="result.txt"]');
   await reviewPanel.locator("[data-review-new-tab]").press("Enter");
   await reviewPanel.locator('[data-review-open="subagents"]:visible').press("Enter");
@@ -4740,11 +4815,18 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
   await switchWorktreeChat(a);
   await resultTab.waitFor();
+  await revealResultTree("result.txt");
+  await button(fileTree, "Locate current file in file tree").and(page.locator(":enabled")).press("Enter");
+  await fileTree.locator('[data-reference-entry="result.txt"][aria-current="true"]:focus-visible').waitFor();
+  assert.equal(await fileFilter.inputValue(), "result.txt");
+  if (!(await resultPreview.isVisible())) await treeToggle.press("Enter");
   await resultPreview.getByText("First worktree", { exact: true }).waitFor();
   await switchWorktreeChat(b);
   await currentTab.and(reviewPanel.locator('[data-review-tab="terminal"]')).waitFor();
   await resultFile.press("Enter");
   await resultPreview.getByText("Second worktree", { exact: true }).waitFor();
+  await revealResultTree("second-worktree-only-filter");
+  if (!(await resultPreview.isVisible())) await treeToggle.press("Enter");
 
   const draft = "Review the result before sending.";
   const comment = "Keep this evidence with the second worktree.";

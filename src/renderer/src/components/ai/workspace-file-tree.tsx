@@ -1,7 +1,13 @@
 // @env browser
 import { cn } from "cn";
-import { ChevronRightIcon, FolderIcon, FolderOpenIcon, SearchIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
+import {
+  ChevronRightIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  LocateFixedIcon,
+  SearchIcon,
+} from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type Ref } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -9,16 +15,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type {
-  WorkspaceDirectoryLoad,
-  WorkspaceDirectoryPreview,
-  WorkspaceTreeActions,
-} from "@renderer/lib/types";
+import type { WorkspaceDirectoryLoad, WorkspaceTreeActions } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
 import { WORKSPACE_QUERY_LENGTH } from "@shared/constants";
+import type { WorkspaceEntry } from "@shared/contract";
 
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
@@ -36,8 +40,41 @@ interface TreeActions {
   onOpenFile(path: string, trigger?: HTMLElement): void;
   selectedPath?: string;
   selectedDirectoryPath?: string;
-  expanded: Set<string>;
+  expanded: ReadonlySet<string>;
+  onDirectoryChange(path: string, open: boolean): void;
+  filteredEntries?: ReadonlyMap<string, WorkspaceEntry[]>;
+  location?: FileTreeLocation;
   disableCurrentFile?: boolean;
+}
+
+interface FileTreeLocation {
+  path: string;
+  complete(row?: HTMLButtonElement): void;
+}
+
+function parentDirectories(path: string): string[] {
+  const parts = path.split("/");
+  return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join("/"));
+}
+
+function groupMatchingFiles(entries: WorkspaceEntry[]): Map<string, WorkspaceEntry[]> {
+  const lists = new Map<string, WorkspaceEntry[]>([[".", []]]);
+  for (const file of entries) {
+    if (file.kind !== "file") continue;
+    let parent = ".";
+    for (const path of parentDirectories(file.path)) {
+      if (!lists.has(path)) {
+        lists.get(parent)!.push({ path, kind: "directory" });
+        lists.set(path, []);
+      }
+      parent = path;
+    }
+    lists.get(parent)!.push(file);
+  }
+  for (const list of lists.values()) {
+    list.sort((a, b) => a.kind.localeCompare(b.kind) || a.path.localeCompare(b.path));
+  }
+  return lists;
 }
 
 function WorkspaceLoadFeedback({
@@ -71,13 +108,14 @@ export function WorkspaceDirectoryTree({
   path,
   ...actions
 }: TreeActions & { path: string }): JSX.Element {
-  const { workingDirectory } = actions;
+  const { workingDirectory, location } = actions;
   const [result, setResult] = useState<{
     path: string;
     workingDirectory: string;
     load: WorkspaceDirectoryLoad;
   } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const refreshedFor = useRef<FileTreeLocation>(null);
   const loaded =
     result?.path === path && result.workingDirectory === workingDirectory ? result.load : null;
   useEffect(() => {
@@ -100,6 +138,31 @@ export function WorkspaceDirectoryTree({
     };
   }, [attempt, path, workingDirectory]);
   const preview = loaded && "preview" in loaded && loaded.preview;
+  useLayoutEffect(() => {
+    if (!location) {
+      refreshedFor.current = null;
+      return;
+    }
+    if (!loaded) return;
+    const prefix = path === "." ? "" : path + "/";
+    if (!location.path.startsWith(prefix)) return;
+    const remaining = location.path.slice(prefix.length);
+    const [name, ...descendants] = remaining.split("/");
+    const kind = descendants.length ? "directory" : "file";
+    if (
+      preview &&
+      preview.entries.some((entry) => entry.path === prefix + name && entry.kind === kind)
+    ) {
+      return;
+    }
+    // A cached directory may predate the file the user just opened.
+    if (refreshedFor.current !== location) {
+      refreshedFor.current = location;
+      setAttempt((value) => value + 1);
+      return;
+    }
+    location.complete();
+  }, [loaded, location, path, preview]);
   return (
     <>
       <WorkspaceLoadFeedback
@@ -109,30 +172,24 @@ export function WorkspaceDirectoryTree({
           setAttempt((value) => value + 1);
         }}
       />
-      {preview && <DirectoryEntries preview={preview} {...actions} />}
+      {preview && (
+        <DirectoryEntries entries={preview.entries} truncated={preview.truncated} {...actions} />
+      )}
     </>
   );
 }
 
 function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): JSX.Element {
-  const [open, setOpen] = useState(() => actions.expanded.has(path));
+  const open = actions.expanded.has(path);
   const [visited, setVisited] = useState(open);
+  useEffect(() => {
+    if (open) setVisited(true);
+  }, [open]);
   const Icon = open ? FolderOpenIcon : FolderIcon;
   const current = path === actions.selectedDirectoryPath;
+  const filtered = actions.filteredEntries?.get(path);
   return (
-    <Collapsible
-      asChild
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          actions.expanded.add(path);
-          setVisited(true);
-        } else {
-          actions.expanded.delete(path);
-        }
-      }}
-    >
+    <Collapsible asChild open={open} onOpenChange={(next) => actions.onDirectoryChange(path, next)}>
       <li className="min-w-0">
         <CollapsibleTrigger asChild>
           <Button
@@ -156,8 +213,16 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
             <span className="truncate">{referenceName(path)}</span>
           </Button>
         </CollapsibleTrigger>
-        <CollapsibleContent keepMounted={visited} className="ms-2 border-s border-border/65 ps-1.5">
-          {visited && <WorkspaceDirectoryTree path={path} {...actions} />}
+        <CollapsibleContent
+          keepMounted={open || visited}
+          className="ms-2 border-s border-border/65 ps-1.5"
+        >
+          {(open || visited) &&
+            (filtered ? (
+              <DirectoryEntries entries={filtered} {...actions} />
+            ) : (
+              <WorkspaceDirectoryTree path={path} {...actions} />
+            ))}
         </CollapsibleContent>
       </li>
     </Collapsible>
@@ -165,23 +230,33 @@ function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): 
 }
 
 function DirectoryEntries({
-  preview,
+  entries,
+  truncated,
   ...actions
 }: TreeActions & {
-  preview: WorkspaceDirectoryPreview;
+  entries: WorkspaceEntry[];
+  truncated?: boolean;
 }): JSX.Element {
   const locale = useLocale();
   return (
     <ul>
-      {preview.entries.map((entry) => {
+      {entries.map((entry) => {
         if (entry.kind === "directory") {
           return <DirectoryBranch key={entry.path} path={entry.path} {...actions} />;
         }
         const current = entry.path === actions.selectedPath;
         const highlighted = current && !actions.selectedDirectoryPath;
+        const location = entry.path === actions.location?.path ? actions.location : undefined;
         return (
           <li key={entry.path} className="min-w-0">
             <Button
+              ref={
+                location
+                  ? (row) => {
+                      if (row) location.complete(row);
+                    }
+                  : undefined
+              }
               variant={highlighted ? "secondary" : "ghost"}
               size="sm"
               className={TREE_ROW + " ps-7 pe-1.5 disabled:opacity-100"}
@@ -200,10 +275,10 @@ function DirectoryEntries({
           </li>
         );
       })}
-      {preview.entries.length === 0 && !preview.truncated && (
+      {entries.length === 0 && !truncated && (
         <li className="px-2 py-2 text-xs text-muted-foreground">{t("空文件夹", locale)}</li>
       )}
-      {preview.truncated && (
+      {truncated && (
         <li className="px-2 py-2 text-xs text-muted-foreground">
           {t("仅显示部分目录内容", locale)}
         </li>
@@ -232,13 +307,26 @@ export function WorkspaceFileTree({
   const locale = useLocale();
   const title = referenceName(workingDirectory);
   const [query, setQuery] = useState(state.filter);
+  const [expanded, setExpanded] = useState(state.expanded);
+  const [collapsedMatches, setCollapsedMatches] = useState(() => new Set<string>());
+  const [location, setLocation] = useState<FileTreeLocation>();
+  const [unavailable, setUnavailable] = useState<string>();
   const filter = query.trim();
   const search = useWorkspaceSearch(workingDirectory, !hidden && filter ? filter : null);
+  const locateButton = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDivElement>(null);
+  const filteredViewport = useRef<HTMLDivElement>(null);
   const didRestore = useRef(false);
   const filterLabel = t("筛选文件", locale);
-  const results = search.entries.filter(({ kind }) => kind === "file");
+  const filteredEntries = useMemo(() => groupMatchingFiles(search.entries), [search.entries]);
+  const matches = filteredEntries.get(".")!;
+  const activeLocation = !hidden && location?.path === selectedPath ? location : undefined;
+
+  useLayoutEffect(() => {
+    setLocation(undefined);
+    setUnavailable(undefined);
+  }, [hidden, selectedPath]);
 
   useLayoutEffect(() => {
     if (hidden || !viewport.current || !contents.current || didRestore.current) return;
@@ -256,6 +344,51 @@ export function WorkspaceFileTree({
     return () => observer.disconnect();
   }, [hidden, state]);
 
+  function updateFilter(next: string): void {
+    state.filter = next;
+    setQuery(next);
+    setCollapsedMatches(new Set());
+    setUnavailable(undefined);
+  }
+
+  function locateCurrentFile(): void {
+    if (!selectedPath) return;
+    const inResults = search.entries.some(
+      ({ kind, path }) => kind === "file" && path === selectedPath,
+    );
+    const parents = parentDirectories(selectedPath);
+    setUnavailable(undefined);
+    if (inResults) {
+      setCollapsedMatches(
+        (current) => new Set([...current].filter((path) => !parents.includes(path))),
+      );
+    } else {
+      didRestore.current = true;
+      if (filter) updateFilter("");
+      state.expanded = new Set([...expanded, ...parents]);
+      setExpanded(state.expanded);
+    }
+    setLocation({
+      path: selectedPath,
+      complete(row) {
+        setLocation(undefined);
+        if (document.activeElement !== locateButton.current) return;
+        const scroll = inResults ? filteredViewport.current : viewport.current;
+        if (!row || !scroll) {
+          setUnavailable(selectedPath);
+          return;
+        }
+        const bounds = scroll.getBoundingClientRect();
+        const top = bounds.top + scroll.clientTop;
+        const bottom = top + scroll.clientHeight;
+        const target = row.getBoundingClientRect();
+        if (target.top < top) scroll.scrollTop += target.top - top;
+        else if (target.bottom > bottom) scroll.scrollTop += target.bottom - bottom;
+        row.focus({ preventScroll: true });
+      },
+    });
+  }
+
   return (
     <aside
       id={id}
@@ -267,7 +400,7 @@ export function WorkspaceFileTree({
         compact ? "flex-1" : "max-w-72 min-w-40 flex-[0_0_34%] border-s",
       )}
     >
-      <div className="shrink-0 border-b border-border/65 px-2 py-2">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border/65 px-2 py-2">
         <InputGroup>
           <InputGroupAddon>
             <SearchIcon aria-hidden="true" />
@@ -279,13 +412,29 @@ export function WorkspaceFileTree({
             placeholder={filterLabel}
             value={query}
             maxLength={WORKSPACE_QUERY_LENGTH}
-            onChange={(event) => {
-              state.filter = event.currentTarget.value;
-              setQuery(state.filter);
-            }}
+            onChange={(event) => updateFilter(event.currentTarget.value)}
           />
         </InputGroup>
+        <IconButton
+          ref={locateButton}
+          className="shrink-0"
+          label={t("在文件树中定位已打开的文件", locale)}
+          side="bottom"
+          disabled={!selectedPath || search.pending}
+          onBlur={() => setLocation(undefined)}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            locateCurrentFile();
+          }}
+        >
+          <LocateFixedIcon aria-hidden="true" data-icon="inline-start" />
+        </IconButton>
       </div>
+      {unavailable && unavailable === selectedPath && (
+        <p role="status" className="shrink-0 px-2 py-2 text-xs text-muted-foreground">
+          {t("在文件树中找不到当前文件。", locale)}
+        </p>
+      )}
       <div
         ref={viewport}
         hidden={Boolean(filter)}
@@ -312,35 +461,45 @@ export function WorkspaceFileTree({
             workingDirectory={workingDirectory}
             onOpenFile={onOpenFile}
             selectedPath={selectedPath}
-            expanded={state.expanded}
+            expanded={expanded}
+            onDirectoryChange={(path, open) => {
+              const next = new Set(expanded);
+              if (open) next.add(path);
+              else next.delete(path);
+              state.expanded = next;
+              setExpanded(next);
+            }}
+            location={filter ? undefined : activeLocation}
           />
         </div>
       </div>
       {filter && (
-        <div className="min-h-0 flex-1 scrollbar-thin overflow-auto overscroll-contain p-2">
+        <div
+          ref={filteredViewport}
+          className="min-h-0 flex-1 scrollbar-thin overflow-auto overscroll-contain p-2"
+        >
           {search.error ? (
             <p role="alert" className="px-2 py-2 text-xs text-destructive">
               {localizeError(search.error, locale)}
             </p>
-          ) : results.length > 0 ? (
-            <ul>
-              {results.map(({ path, kind }) => (
-                <li key={path}>
-                  <Button
-                    size="sm"
-                    variant={path === selectedPath ? "secondary" : "ghost"}
-                    title={path}
-                    aria-current={path === selectedPath || undefined}
-                    data-reference-entry={path}
-                    className={TREE_ROW + " px-1.5"}
-                    onClick={(event) => onOpenFile(path, event.currentTarget)}
-                  >
-                    <WorkspaceEntryIcon path={path} kind={kind} />
-                    <span className="truncate">{path}</span>
-                  </Button>
-                </li>
-              ))}
-            </ul>
+          ) : matches.length > 0 ? (
+            <DirectoryEntries
+              entries={matches}
+              filteredEntries={filteredEntries}
+              workingDirectory={workingDirectory}
+              onOpenFile={onOpenFile}
+              selectedPath={selectedPath}
+              expanded={
+                new Set([...filteredEntries.keys()].filter((path) => !collapsedMatches.has(path)))
+              }
+              onDirectoryChange={(path, open) => {
+                const next = new Set(collapsedMatches);
+                if (open) next.delete(path);
+                else next.add(path);
+                setCollapsedMatches(next);
+              }}
+              location={activeLocation}
+            />
           ) : (
             <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
               {t(search.pending ? "正在搜索文件…" : "没有匹配的文件。请调整关键词。", locale)}
