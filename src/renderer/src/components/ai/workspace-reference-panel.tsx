@@ -468,7 +468,9 @@ function WorkspaceFiles({
                   aria-label={name}
                   className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {path && <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />}
+                  {path && kind === "directory" && (
+                    <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />
+                  )}
                   {pathPrefix && (
                     <span
                       aria-hidden="true"

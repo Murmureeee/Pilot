@@ -3631,6 +3631,9 @@ async function verifyMarkdownFileViews(page, window, project, reveal) {
 async function verifyFileBreadcrumb(page, window, review) {
   const original = "references/nested/notes.txt";
   const appendix = "references/nested/appendix.txt";
+  const longParent = "workspace-layout";
+  const longFolder = longParent + "/release-notes";
+  const longFile = longFolder + "/release-notes.md";
   const tab = (path) => review.locator(`[data-review-file="${path}"]`);
   const activeTab = review.getByRole("tab", { selected: true });
   const pathBar = review.getByRole("tabpanel").locator("[data-workspace-file-breadcrumb]");
@@ -3681,7 +3684,59 @@ async function verifyFileBreadcrumb(page, window, review) {
   await popup.waitFor({ state: "hidden" });
   await tab(original).and(activeTab).waitFor();
   assert.equal(await tab(original).count(), 1, "Breadcrumb navigation should reuse the existing file tab");
+
+  await resize(page, window, { width: 880, height: 580 });
+  if ((await review.getAttribute("data-review-layout")) === "split") {
+    await review.locator("[data-review-full-width]").press("Enter");
+  }
+  await waitForReviewTransition(review);
+  await searchReviewFile(page, review, longFile);
+  const overflow = pathBar.locator("[data-workspace-breadcrumb-overflow]");
+  await overflow.waitFor({ state: "hidden" });
+  assert.deepEqual(
+    await pathBar.locator("[data-workspace-breadcrumb-separator]:visible").allTextContents(),
+    ["/", "/", "/"],
+  );
+  assert.equal(await pathBar.locator("[data-workspace-file-icon]").count(), 0);
+  for (const path of [".", longParent, longFolder, longFile]) {
+    await assertFits(segment(path));
+    await segment(path).evaluate((control) => {
+      const pathBar = control.closest("[data-workspace-file-breadcrumb]");
+      const rect = control.getBoundingClientRect();
+      for (let parent = control.parentElement; parent; parent = parent.parentElement) {
+        const bounds = parent.getBoundingClientRect();
+        const clipped = getComputedStyle(parent).overflowX !== "visible";
+        if (clipped && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
+          throw new Error("A breadcrumb segment is clipped even though the path fits");
+        }
+        if (parent === pathBar) break;
+      }
+      const label = control.querySelector("[dir]");
+      if (label && label.scrollWidth > label.clientWidth + 1) {
+        throw new Error("A breadcrumb label is truncated even though the path fits");
+      }
+    });
+  }
+
+  await resize(page, window, narrow, 1.5);
+  await assertFits(overflow);
+  await segment(".").waitFor();
+  await segment(longFile).waitFor();
+  await segment(longParent).waitFor({ state: "hidden" });
+  await overflow.press("Enter");
+  const overflowList = page.locator("[data-workspace-breadcrumb-overflow-list]:visible");
+  await assertFits(overflowList);
+  await overflowList.locator(`[data-workspace-breadcrumb-segment="${longParent}"]`).press("Enter");
+  await popup.and(page.locator('[data-workspace-breadcrumb-popover="."]')).waitFor();
+  await folder(longParent).and(page.locator('[aria-expanded="true"]')).waitFor();
+  await folder(longFolder).waitFor();
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
+  await overflow.and(page.locator(":focus")).waitFor();
+
   await resize(page, window, wide);
+  await overflow.waitFor({ state: "hidden" });
+  await segment(longParent).waitFor();
 }
 
 async function verifyReviewFilePresentation(page, window, project) {
@@ -3874,6 +3929,9 @@ export async function verifySubtasks(page, window, app, model, project) {
   const nestedPath = "references/nested/notes.txt";
   writeFileSync(join(project, nestedPath), "嵌套文件预览\n" + "Nested note\n".repeat(120));
   writeFileSync(join(project, "references", "nested", "appendix.txt"), "Breadcrumb sibling fixture\n");
+  const longFolder = join(project, "workspace-layout", "release-notes");
+  mkdirSync(longFolder, { recursive: true });
+  writeFileSync(join(longFolder, "release-notes.md"), "# Breadcrumb layout fixture\n");
   writeFileSync(join(project, "empty.txt"), "");
   writeFileSync(join(project, "binary.bin"), Buffer.from([0, 1, 255]));
   writeFileSync(join(project, "large.txt"), "x".repeat(256 * 1024 + 1));
