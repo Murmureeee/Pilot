@@ -5,6 +5,7 @@ import {
   MCP_REGISTRY_SERVERS_URL,
   type McpRegistryConnection,
   type McpRegistryEntry,
+  type McpRegistryField,
   type McpRegistryPage,
   type McpRegistrySource,
 } from "../../shared/discovery";
@@ -29,6 +30,8 @@ const envName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const headerName = /^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/;
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
 const packageVersion = /^[0-9][\w.+!-]*$/;
+const inputFormats = new Set(["string", "number", "boolean", "filepath"]);
+const invalidValue = /[\r\n\0]/;
 
 function registryAddress(input: string): URL | undefined {
   const address = URL.parse(input);
@@ -99,53 +102,105 @@ function text(value: unknown): string | undefined {
 }
 
 function valueOf(input: ConfigObject): string | undefined {
-  return input.isSecret === true ? undefined : (text(input.value) ?? text(input.default));
+  return text(input.value) ?? text(input.default);
 }
 
-function fill(textValue: string, variables: unknown): string {
-  const values = object(variables);
-  return textValue.replace(
-    variablePattern,
-    (placeholder, name: string) => valueOf(object(values[name])) ?? placeholder,
-  );
+function usesSecret(template: string, variables: ConfigObject): boolean {
+  for (const [, name] of template.matchAll(/\{([^{}]+)\}/g)) {
+    if (object(variables[name]).isSecret === true) return true;
+  }
+  return false;
+}
+
+function fill(template: string, variables: ConfigObject): string {
+  return template.replace(variablePattern, (placeholder, name: string) => {
+    const variable = object(variables[name]);
+    return variable.isSecret === true ? placeholder : (valueOf(variable) ?? placeholder);
+  });
 }
 
 function keyValues(
   value: unknown,
   pattern: RegExp,
-): Pick<McpRegistryConnection, "values" | "required"> {
-  const values = new Map<string, string>();
-  const required = new Set<string>();
+  caseInsensitive = false,
+): Pick<McpRegistryConnection, "fields" | "values" | "required"> {
+  const fields = new Map<string, McpRegistryField>();
   for (const input of records(value)) {
     const name = text(input.name);
     if (!name || !pattern.test(name)) continue;
-    const initial = fill(valueOf(input) ?? "", input.variables);
-    values.set(name, /[\r\n\0]/.exec(initial) ? "" : initial);
-    if (input.isRequired === true) required.add(name);
+    const key = caseInsensitive ? name.toLowerCase() : name;
+    const previous = fields.get(key);
+    const template = valueOf(input);
+    const variables = object(input.variables);
+    const secret = Boolean(
+      previous?.secret || input.isSecret === true || (template && usesSecret(template, variables)),
+    );
+    const field: McpRegistryField = {
+      name: previous?.name ?? name,
+      required: input.isRequired === true || previous?.required === true,
+      secret,
+    };
+    const description = text(input.description) ?? previous?.description;
+    if (description) field.description = description;
+    const format = text(input.format);
+    if (format && inputFormats.has(format)) field.format = format;
+    if (!secret) {
+      const initial = template && fill(template, variables);
+      if (initial && !invalidValue.test(initial)) field.defaultValue = initial;
+      if (Array.isArray(input.choices)) {
+        const choices = input.choices.filter(
+          (choice): choice is string =>
+            typeof choice === "string" && choice !== "" && !invalidValue.test(choice),
+        );
+        if (choices.length) field.choices = [...new Set(choices)];
+      }
+    }
+    fields.set(key, field);
   }
-  return { values: [...values], required: [...required] };
+  const ordered = [...fields.values()];
+  return {
+    fields: ordered,
+    values: ordered.map(({ name, defaultValue }) => [name, defaultValue ?? ""]),
+    required: ordered.filter(({ required }) => required).map(({ name }) => name),
+  };
 }
 
-function argumentsOf(value: unknown): string[] {
-  return records(value).flatMap((input, index) => {
-    if (input.type !== "named" && input.type !== "positional") return [];
+function argumentsOf(value: unknown): { args: string[]; usesSecret: boolean } {
+  const args: string[] = [];
+  let secret = false;
+  for (const [index, input] of records(value).entries()) {
+    if (input.type !== "named" && input.type !== "positional") continue;
     const name = text(input.name);
-    if (input.type === "named" && (!name || !/^--?[\w-]+$/.test(name))) return [];
+    if (input.type === "named" && (!name || !/^--?[\w-]+$/.test(name))) continue;
     const initial = valueOf(input);
-    if (!initial && input.isRequired !== true) return [];
+    if (!initial && input.isRequired !== true) continue;
+    const variables = object(input.variables);
+    if (input.isSecret === true || (initial && usesSecret(initial, variables))) {
+      secret = true;
+      continue;
+    }
     const hint = text(input.valueHint) ?? name?.replace(/^-+/, "") ?? "argument-" + (index + 1);
-    const argument = initial
-      ? fill(initial, input.variables)
-      : "{" + hint.replace(/[^\w.-]/g, "-") + "}";
-    if (/[\r\n\0]/.exec(argument)) return [];
-    return input.type === "named" && name ? [name, argument] : [argument];
-  });
+    const argument = initial ? fill(initial, variables) : "{" + hint.replace(/[^\w.-]/g, "-") + "}";
+    if (invalidValue.test(argument)) continue;
+    if (input.type === "named" && name) args.push(name);
+    args.push(argument);
+  }
+  return { args, usesSecret: secret };
 }
 
 function httpConnection(remote: ConfigObject): Omit<McpRegistryConnection, "key"> | undefined {
   const template = text(remote.url);
-  if (remote.type !== "streamable-http" || !template || /[\r\n\0]/.exec(template)) return;
-  const url = fill(template, remote.variables);
+  if (remote.type !== "streamable-http" || !template || invalidValue.test(template)) return;
+  const variables = object(remote.variables);
+  if (usesSecret(template, variables)) {
+    return {
+      transport: { type: "http", url: "" },
+      unavailableReason: "secret-transport",
+      ...keyValues(remote.headers, headerName, true),
+    };
+  }
+  const url = fill(template, variables);
+  if (invalidValue.test(url)) return;
   const endpoint = URL.parse(url.replace(variablePattern, "value"));
   if (
     !endpoint ||
@@ -154,7 +209,7 @@ function httpConnection(remote: ConfigObject): Omit<McpRegistryConnection, "key"
     endpoint.password
   )
     return;
-  return { transport: { type: "http", url }, ...keyValues(remote.headers, headerName) };
+  return { transport: { type: "http", url }, ...keyValues(remote.headers, headerName, true) };
 }
 
 function packageConnection(item: ConfigObject): Omit<McpRegistryConnection, "key"> | undefined {
@@ -184,11 +239,16 @@ function packageConnection(item: ConfigObject): Omit<McpRegistryConnection, "key
   )
     return;
   const runtime = argumentsOf(item.runtimeArguments);
+  const packageArguments = argumentsOf(item.packageArguments);
   const target = identifier + (npm ? "@" : "==") + version;
-  if (npm && !runtime.some((arg) => arg === "-y" || arg === "--yes")) runtime.unshift("--yes");
-  const args = [...runtime, target, ...argumentsOf(item.packageArguments)];
+  if (npm && !runtime.args.some((arg) => arg === "-y" || arg === "--yes"))
+    runtime.args.unshift("--yes");
+  const args = [...runtime.args, target, ...packageArguments.args];
   return {
     transport: { type: "stdio", command, args },
+    ...(runtime.usesSecret || packageArguments.usesSecret
+      ? { unavailableReason: "secret-transport" }
+      : {}),
     ...keyValues(item.environmentVariables, envName),
   };
 }
@@ -217,12 +277,15 @@ function registryPage(raw: unknown, location: string): McpRegistryPage {
     const connections = [
       ...records(server.remotes).flatMap((remote) => httpConnection(remote) ?? []),
       ...records(server.packages).flatMap((item) => packageConnection(item) ?? []),
-    ].map((connection) => ({
-      ...connection,
-      key: createHash("sha256")
-        .update(JSON.stringify([location, id, connection.transport]))
-        .digest("hex"),
-    }));
+    ].map((connection, index) => {
+      const identity = [location, id, connection.transport];
+      // Sanitized connections can have identical transports without being the same option.
+      if (connection.unavailableReason) identity.push(String(index));
+      return {
+        ...connection,
+        key: createHash("sha256").update(JSON.stringify(identity)).digest("hex"),
+      };
+    });
     entries.push({
       id,
       name: text(server.title) ?? id,

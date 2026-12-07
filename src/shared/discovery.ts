@@ -37,11 +37,23 @@ export interface PluginMarketplace extends PluginMarketplaceSource {
   entries: MarketplaceEntry[];
 }
 
+export interface McpRegistryField {
+  name: string;
+  description?: string;
+  defaultValue?: string;
+  required: boolean;
+  secret: boolean;
+  format?: string;
+  choices?: string[];
+}
+
 export interface McpRegistryConnection {
   key: string;
   transport: McpTransportConfig;
   values: [string, string][];
   required: string[];
+  fields: McpRegistryField[];
+  unavailableReason?: "secret-transport";
 }
 
 export type MarketplaceMcpServer = Pick<
