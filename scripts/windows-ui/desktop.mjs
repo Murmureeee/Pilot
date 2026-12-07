@@ -1,9 +1,9 @@
 // @env node
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { _electron as electron } from "playwright-core";
@@ -17,6 +17,21 @@ const timeout = 15_000;
 
 function logTiming(profile, phase, startedAt) {
   console.log(`TIMING Electron ${phase} (${basename(profile)}): ${Math.round(performance.now() - startedAt)} ms`);
+}
+
+async function saveFailure(page, profile, error, logs, errors) {
+  const directory = process.env.PILOT_DESKTOP_FAILURE_DIR;
+  if (!directory) return;
+  mkdirSync(directory, { recursive: true });
+  const report = mkdtempSync(join(directory, basename(profile) + "-"));
+  writeFileSync(join(report, "failure.txt"), [
+    error.stack ?? String(error), String(error.cause?.stack ?? ""),
+    ...errors, ...logs,
+  ].join("\n"));
+  console.log("Saved desktop failure evidence to " + report);
+  if (page && !page.isClosed()) {
+    await page.screenshot({ path: join(report, "window.png"), timeout: 2_000 });
+  }
 }
 
 export async function withDesktop(profile, verify, project, executable) {
@@ -86,6 +101,9 @@ export async function withDesktop(profile, verify, project, executable) {
   } catch (error) {
     if (logs.length) console.error(logs.join("").trim());
     if (errors.length) console.error("Renderer exceptions", errors);
+    await saveFailure(page, profile, error, logs, errors).catch((captureError) => {
+      console.error("Could not capture desktop failure evidence:", captureError.message);
+    });
     if (page && !page.isClosed()) {
       const contents = await page
         .locator("body")

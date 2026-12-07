@@ -1,7 +1,7 @@
 // @env node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -95,6 +95,7 @@ import {
 } from "./windows-ui/scenarios.mjs";
 
 const require = createRequire(import.meta.url);
+const timings = [];
 
 async function runScene(label, verify) {
   const startedAt = performance.now();
@@ -104,7 +105,9 @@ async function runScene(label, verify) {
   } catch (error) {
     throw new Error(label + " failed", { cause: error });
   } finally {
-    console.log(`TIMING scene ${label}: ${Math.round(performance.now() - startedAt)} ms`);
+    const duration = Math.round(performance.now() - startedAt);
+    timings.push({ label, duration });
+    console.log(`TIMING scene ${label}: ${duration} ms`);
   }
 }
 
@@ -587,11 +590,8 @@ async function runInitialIntegrationScenes() {
 }
 
 async function runCoreDesktopScenes() {
-  await runOperationFeedbackScene();
   await runNotificationHistoryScenes();
   await runSessionImportScenes();
-  await runProjectRelocationScenes();
-  await runNextTurnQueueScenes();
   await runPlanAcceptanceScene();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
@@ -816,6 +816,9 @@ async function runOperationFeedbackScene() {
 }
 
 async function runRemainingIntegrationScenes() {
+  await runOperationFeedbackScene();
+  await runProjectRelocationScenes();
+  await runNextTurnQueueScenes();
   await runAuxiliaryModelScenes();
   await runInstalledPluginScenes();
   await runMarketplaceScenes();
@@ -1012,6 +1015,9 @@ try {
     model = await startModelFixture();
     await runParallelSessionScene();
   } else await runDesktopScenes();
+} catch (error) {
+  console.error(`Reproduce with: pnpm verify:windows:ui${args.length ? " " + args.join(" ") : ""}`);
+  throw error;
 } finally {
   try {
     await Promise.all([model?.close(), oauthFixture?.close()]);
@@ -1021,5 +1027,13 @@ try {
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     assert.ok(!existsSync(scratch));
     console.log("Removed the Windows UI test profile and project");
+    if (process.env.GITHUB_STEP_SUMMARY && timings.length) {
+      const ranking = timings.sort((a, b) => b.duration - a.duration).slice(0, 10);
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+        "## Slowest desktop scenes", "", "| Scene | Seconds |", "| --- | ---: |",
+        ...ranking.map(({ label, duration }) => `| ${label} | ${(duration / 1_000).toFixed(1)} |`),
+        "",
+      ].join("\n"));
+    }
   }
 }

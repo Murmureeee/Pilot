@@ -8,7 +8,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "build": "electron-vite build",
-    "ci": "pnpm lint && pnpm typecheck && pnpm knip && pnpm test --run",
+    "ci": "pnpm verify:quick",
     "dev": "electron-vite dev",
     "format": "oxfmt --write src tests package.json",
     "format:check": "oxfmt --check src tests package.json",
@@ -21,6 +21,8 @@
     "preview": "electron-vite preview",
     "test": "vitest",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "verify:quick": "pnpm format:check && pnpm typecheck && pnpm exec oxlint src tests && pnpm exec vitest --run && pnpm knip",
+    "verify:windows": "pnpm format && pnpm verify:quick && pnpm build && node scripts/verify-windows.mjs",
     "verify:windows:performance": "node scripts/verify-windows-performance.mjs",
     "verify:windows:ui": "node scripts/verify-windows-ui.mjs"
   },

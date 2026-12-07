@@ -56,7 +56,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Run `pnpm run ci` for formatting, type checking, lint, unit tests, and unused-code checks. Run `pnpm build` for a desktop build, or use `pnpm package:win` or `pnpm package:linux` to create platform packages. [Build workflow](../.github/workflows/windows.yml)
+Run `pnpm verify:quick` for formatting, type checking, lint, tests, and unused-code checks. Run `pnpm verify:windows` for full local verification on Windows. Use `pnpm build` for a desktop build or `pnpm package:win` and `pnpm package:linux` for platform packages. [Engineering instructions](../AGENTS.md) · [Build workflow](../.github/workflows/windows.yml)
 
 ## Documentation and feedback
 

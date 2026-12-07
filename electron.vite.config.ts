@@ -20,6 +20,7 @@ export default defineConfig({
     },
   },
   renderer: {
+    server: process.env.PILOT_VERIFY_DEV === '1' ? { host: '127.0.0.1', port: 0 } : undefined,
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src'),

@@ -37,6 +37,10 @@ on:
         description: Install and update from the public GitHub release
         type: boolean
         default: false
+      expected_version:
+        description: Expected public version for verify_published_update (for example, 0.15.0)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -62,6 +66,15 @@ jobs:
         if: inputs.verify_published_update && (inputs.verify_installation || inputs.prepare_release)
         run: throw 'Run published update verification separately from tests using the loopback feed.'
 
+      - name: Validate expected public version
+        if: inputs.verify_published_update
+        env:
+          PILOT_EXPECTED_RELEASE_VERSION: ${{ inputs.expected_version }}
+        run: |
+          if ($env:PILOT_EXPECTED_RELEASE_VERSION -cnotmatch '^\d+\.\d+\.\d+$') {
+            throw 'Enter the expected public version as MAJOR.MINOR.PATCH.'
+          }
+
       - name: Validate standalone Windows candidate verification
         if: inputs.verify_windows_candidate && (inputs.build_test_packages || inputs.verify_installation || inputs.prepare_release || inputs.include_macos_release || inputs.verify_published_update)
         run: throw 'Run Windows candidate verification separately from other manual checks.'
@@ -84,6 +97,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: '11.21.0'
+          cache: true
 
       - &windows_electron_cache
         name: Cache the Electron download
@@ -128,7 +142,18 @@ jobs:
 
       - name: Windows desktop UI scenes
         if: github.event_name == 'workflow_dispatch' && !inputs.verify_windows_candidate && !inputs.prepare_release && !inputs.verify_published_update
+        env:
+          PILOT_DESKTOP_FAILURE_DIR: ${{ runner.temp }}/pilot-desktop-failures
         run: pnpm verify:windows:ui
+
+      - name: Upload desktop failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-desktop-failure-full-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pilot-desktop-failures
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Build Windows test installer
         if: inputs.build_test_packages && !inputs.prepare_release
@@ -230,6 +255,7 @@ jobs:
         if: inputs.verify_published_update
         env:
           PILOT_PUBLISHED_UPDATE_URL: ${{ env.PILOT_RELEASE_UPDATE_URL }}
+          PILOT_EXPECTED_RELEASE_VERSION: ${{ inputs.expected_version }}
         run: |
           $downloads = Join-Path $env:RUNNER_TEMP ('pilot-public-update-' + [guid]::NewGuid())
           New-Item -Path $downloads -ItemType Directory | Out-Null
@@ -240,6 +266,9 @@ jobs:
             $manifest = Get-Content -Raw -LiteralPath $manifestPath
             $version = [regex]::Match($manifest, '(?m)^version: (?<value>\d+\.\d+\.\d+)\r?$').Groups['value'].Value
             if (!$version) { throw 'Invalid version in the public update manifest.' }
+            if ($version -cne $env:PILOT_EXPECTED_RELEASE_VERSION) {
+              throw "The public update feed reports $version. Expected $env:PILOT_EXPECTED_RELEASE_VERSION."
+            }
             $installerName = [regex]::Match($manifest, '(?m)^path: (?<value>[^\r\n]+)\r?$').Groups['value'].Value
             if ($installerName -cnotin @("pilot-${version}-x64-setup.exe", "pi-desktop-${version}-x64-setup.exe")) { throw 'Unexpected installer path in the public update manifest.' }
             foreach ($asset in @($installerName, "$installerName.blockmap")) {
@@ -369,7 +398,18 @@ jobs:
       - *windows_install
       - *windows_build
       - name: Windows desktop UI scenes
+        env:
+          PILOT_DESKTOP_FAILURE_DIR: ${{ runner.temp }}/pilot-desktop-failures
         run: pnpm verify:windows:ui --shard ${{ matrix.shard }}
+
+      - name: Upload desktop failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-desktop-failure-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pilot-desktop-failures
+          if-no-files-found: ignore
+          retention-days: 3
 
   linux:
     name: Linux · Build & Tests

@@ -58,7 +58,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm run ci` 运行格式检查、类型检查、lint、单测和未用代码检查。构建桌面应用可运行 `pnpm build`，生成安装包可使用 `pnpm package:win` 或 `pnpm package:linux`。 [构建工作流](./.github/workflows/windows.yml)
+`pnpm verify:quick` 运行格式检查、类型检查、lint、测试和未用代码检查。Windows 上可用 `pnpm verify:windows` 执行完整本机验证。构建桌面应用可运行 `pnpm build`，生成安装包可使用 `pnpm package:win` 或 `pnpm package:linux`。 [工程规范](./AGENTS.md) · [构建工作流](./.github/workflows/windows.yml)
 
 ## 文档与反馈
 
