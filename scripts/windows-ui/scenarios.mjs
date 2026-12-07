@@ -3529,6 +3529,186 @@ export async function verifyRestoredPinnedFile(page, window, app, project, workt
   await pinned.waitFor({ state: "hidden" });
 }
 
+const workbenchPreferences = "pilot-workbench-preferences";
+const workbenchReading = "workbench-reading.txt";
+const workbenchNeighbor = "workbench-neighbor.txt";
+const workbenchInactive = "workbench-inactive.txt";
+
+export function seedWorkbenchRestoreSessions(profile, project, worktree, baseCommit) {
+  const sessions = join(profile, "sessions");
+  mkdirSync(sessions, { recursive: true });
+  const timestamp = Date.now() - 6_000;
+  const chats = [
+    { id: "59544a17-aed8-4b5c-900f-0b0410677585", title: "Restore the checkout workbench", workingDirectory: project },
+    { id: "59c7d639-e980-42b6-bd6a-7d8b794a572c", title: "Restore the linked worktree workbench", workingDirectory: worktree },
+  ];
+  writeFileSync(join(sessions, "index.json"), JSON.stringify({
+    formatVersion: 1,
+    sessions: chats.map((chat) => ({ ...chat, titleCustom: true, createdAt: timestamp, updatedAt: timestamp })),
+    recentProjects: [project],
+    worktrees: [{
+      id: "a165b781-ee17-46c0-bc8c-41aeb50ea22a", projectDirectory: project,
+      directory: worktree, branch: "codex/file-tab-fixture", baseBranch: "main", baseCommit,
+    }],
+  }));
+  for (const chat of chats) {
+    const rows = [
+      { type: "pilot_transcript", formatVersion: 1 },
+      { role: "user", content: chat.title, timestamp },
+    ];
+    writeFileSync(join(sessions, chat.id + ".jsonl"), rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+    for (const path of [workbenchReading, workbenchNeighbor, workbenchInactive]) {
+      const text = Array.from({ length: 150 }, (_, index) => `${chat.title}, line ${index + 1}.`).join("\n");
+      writeFileSync(join(chat.workingDirectory, path), text + "\n");
+    }
+  }
+  return chats;
+}
+
+function restoredWorkbench(page) {
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  const trigger = page.locator("#review-trigger");
+  return {
+    review,
+    tabs: review.locator("[data-review-file]"),
+    tab: (path) => review.locator(`[data-review-file="${path}"]`),
+    preview: review.getByRole("tabpanel").locator("[data-workspace-file-scroll]"),
+    async close() {
+      if (await review.isVisible()) await trigger.press("Enter");
+      await review.waitFor({ state: "hidden" });
+    },
+    async open(chat) {
+      await page.evaluate((id) => window.pi.sessionLoad(id), chat.id);
+      await page.locator('[data-slot="message-scroller-viewport"]').getByText(chat.title, { exact: true }).waitFor();
+      await review.waitFor({ state: "hidden" });
+      await trigger.press("Enter");
+      await waitForReviewTransition(review);
+    },
+  };
+}
+
+export async function verifyWorkbenchRestorePreparation(page, window, chats) {
+  const bench = restoredWorkbench(page);
+  await resize(page, window, wide);
+  await bench.close();
+  for (const [index, chat] of chats.entries()) {
+    await bench.open(chat);
+    const files = index === 0 ? [workbenchNeighbor, workbenchReading] : [workbenchReading, workbenchInactive, workbenchNeighbor];
+    for (const path of files) await searchReviewFile(page, bench.review, path);
+    await bench.tab(workbenchReading).press("Enter");
+    await bench.tab(workbenchReading).and(page.locator('[aria-selected="true"]')).waitFor();
+    const panel = bench.review.getByRole("tabpanel");
+    await button(panel, "More actions").press("Enter");
+    await page.getByRole("menuitem", { name: "Go to line" }).press("Enter");
+    const goToLine = page.getByRole("dialog", { name: "Go to line" });
+    const line = index === 0 ? 25 : 50;
+    await goToLine.getByRole("spinbutton").fill(String(line));
+    await button(goToLine, "Go to line").press("Enter");
+    const selectedLine = bench.preview.locator(`[data-reference-line="${line}"]`);
+    await selectedLine.getByText(`${chat.title}, line ${line}.`, { exact: true }).waitFor();
+    const scrollTop = await bench.preview.evaluate((node, offset) => {
+      node.scrollTop += offset;
+      return node.scrollTop;
+    }, index === 0 ? 45 : 90);
+    assert.ok(scrollTop > 0, "The selected line and the manually adjusted offset must be saved");
+    await page.waitForFunction(({ key, id, path, line, scrollTop }) => {
+      const item = JSON.parse(localStorage.getItem(key) ?? "null")?.entries?.find(({ sessionId }) => sessionId === id);
+      const file = item?.files.find((file) => file.path === path);
+      return item?.selectedPath === path && file?.line === line && file?.scrollTop === scrollTop;
+    }, { key: workbenchPreferences, id: chat.id, path: workbenchReading, line, scrollTop });
+    chat.scrollTop = scrollTop;
+    await bench.close();
+  }
+}
+
+export async function verifyWorkbenchRestore(page, chats) {
+  const bench = restoredWorkbench(page);
+  await bench.close();
+  const assertOrder = async (expected) => {
+    assert.deepEqual(await bench.tabs.evaluateAll((tabs) => tabs.map((tab) => tab.dataset.reviewFile)), expected);
+  };
+  for (const [index, chat] of chats.entries()) {
+    await bench.open(chat);
+    await bench.tab(workbenchReading).and(page.locator('[aria-selected="true"]')).waitFor();
+    await assertOrder(index === 0 ? [workbenchNeighbor, workbenchReading] : [workbenchReading, workbenchInactive, workbenchNeighbor]);
+    const line = index === 0 ? 25 : 50;
+    await bench.preview.locator(`[data-reference-line="${line}"]`)
+      .getByText(`${chat.title}, line ${line}.`, { exact: true }).waitFor();
+    await bench.preview.evaluate((node, scrollTop) => new Promise((resolve, reject) => {
+      const deadline = performance.now() + 2_000;
+      const check = () => {
+        if (Math.abs(node.scrollTop - scrollTop) < 2) resolve();
+        else if (performance.now() < deadline) requestAnimationFrame(check);
+        else reject(new Error(`Expected a restored scroll position of ${scrollTop}, received ${node.scrollTop}`));
+      };
+      requestAnimationFrame(check);
+    }), chat.scrollTop);
+    await bench.close();
+  }
+
+  const [root, linked] = chats;
+  unlinkSync(join(linked.workingDirectory, workbenchInactive));
+  await bench.open(linked);
+  assert.ok(await bench.tab(workbenchInactive).isVisible());
+  await bench.tab(workbenchInactive).press("Enter");
+  const unavailable = feedback(page).filter({ hasText: "Could not restore the file tab." });
+  await unavailable.waitFor();
+  await bench.tab(workbenchInactive).waitFor({ state: "hidden" });
+  await bench.tab(workbenchNeighbor).and(page.locator('[aria-selected="true"]:focus')).waitFor();
+  await bench.tab(workbenchReading).press("Enter");
+  await bench.tab(workbenchReading).and(page.locator('[aria-selected="true"]')).waitFor();
+  await bench.close();
+  unlinkSync(join(linked.workingDirectory, workbenchReading));
+  await page.evaluate(({ key, id }) => {
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved.entries.find(({ sessionId }) => sessionId === id).files.push({ path: "../escaped.txt", scrollTop: 0 });
+    localStorage.setItem(key, JSON.stringify(saved));
+  }, { key: workbenchPreferences, id: root.id });
+  await page.reload();
+  await bench.open(linked);
+  await unavailable.locator("[data-description]")
+    .getByText("Pilot could not preview this workspace item.", { exact: true }).waitFor();
+  await bench.tab(workbenchNeighbor).and(page.locator('[aria-selected="true"]:focus')).waitFor();
+  await assertOrder([workbenchNeighbor]);
+  await bench.close();
+  await bench.open(root);
+  await bench.tab(workbenchReading).and(page.locator('[aria-selected="true"]')).waitFor();
+  await assertOrder([workbenchNeighbor, workbenchReading]);
+  await bench.close();
+
+  const archive = (archived) => page.evaluate(({ id, archived }) => window.pi.sessionArchive(id, archived), { id: root.id, archived });
+  await archive(true);
+  await bench.open(root);
+  await bench.review.locator('[data-review-tab="start"][aria-selected="true"]').waitFor();
+  await assertOrder([]);
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), workbenchPreferences);
+  assert.ok(saved.entries.some(({ sessionId }) => sessionId === root.id));
+  await bench.close();
+  await archive(false);
+  await bench.open(root);
+  await bench.tab(workbenchReading).and(page.locator('[aria-selected="true"]')).waitFor();
+  await bench.close();
+  await archive(true);
+  await page.evaluate((id) => window.pi.sessionDelete(id), root.id);
+  await page.waitForFunction(({ key, removed, retained }) => {
+    const entries = JSON.parse(localStorage.getItem(key) ?? "null")?.entries ?? [];
+    return !entries.some(({ sessionId }) => sessionId === removed) && entries.some(({ sessionId }) => sessionId === retained);
+  }, { key: workbenchPreferences, removed: root.id, retained: linked.id });
+
+  unlinkSync(join(linked.workingDirectory, workbenchNeighbor));
+  await page.reload();
+  await bench.open(linked);
+  await unavailable.waitFor();
+  const launcher = bench.review.locator('[data-review-tab="start"][aria-selected="true"]');
+  await launcher.and(page.locator(":focus")).waitFor();
+  await launcher.press("Tab");
+  await bench.review.locator("[data-review-new-tab]:focus").waitFor();
+  await page.keyboard.press("Enter");
+  await bench.review.getByRole("combobox", { name: locales[1].workbenchSearch, exact: true })
+    .and(page.locator(":focus")).waitFor();
+  await assertOrder([]);
+}
+
 async function verifyMarkdownFileViews(page, window, project, reveal) {
   const doc = "fixture-markdown.md";
   const other = "fixture-markdown-other.markdown";
@@ -8209,6 +8389,15 @@ export async function seedProjectRelocation(page, model, { source, conflict }) {
     return { worktree, draftId };
   }, { id: sessionId, oldRoot: source, name: relocationReference, text: relocationDraft, conflict, newDraft: relocationNewDraft });
   await editor(page).locator("[data-mention]").getByText(relocationReference, { exact: true }).waitFor();
+  const bench = restoredWorkbench(page);
+  await page.locator("#review-trigger").press("Enter");
+  await waitForReviewTransition(bench.review);
+  await searchReviewFile(page, bench.review, relocationReference);
+  await page.waitForFunction(({ key, id, directory, path }) => {
+    const entries = JSON.parse(localStorage.getItem(key) ?? "null")?.entries ?? [];
+    return entries.some((entry) => entry.sessionId === id && entry.workingDirectory === directory && entry.selectedPath === path);
+  }, { key: workbenchPreferences, id: sessionId, directory: source, path: relocationReference });
+  await bench.close();
   return { sessionId, draftId, worktree };
 }
 
@@ -8256,6 +8445,10 @@ export async function verifyProjectRelocation(page, window, app, model, { source
   assert.equal(moved.sessions.find(({ id }) => id === sessionId).workingDirectory, destination);
   assert.ok(moved.recentProjects.includes(destination));
   assert.ok(!moved.recentProjects.includes(source));
+  await page.waitForFunction(({ key, id, directory }) => {
+    const entries = JSON.parse(localStorage.getItem(key) ?? "null")?.entries ?? [];
+    return !entries.some((entry) => entry.sessionId === id && entry.workingDirectory === directory);
+  }, { key: workbenchPreferences, id: sessionId, directory: source });
 
   const project = page.getByRole("region", { name: destination, exact: true });
   await button(project, "Project actions for " + basename(destination)).press("Enter");
@@ -8268,6 +8461,11 @@ export async function verifyProjectRelocation(page, window, app, model, { source
   await page.evaluate((id) => window.pi.sessionLoad(id), sessionId);
   await page.getByText(relocationHistory, { exact: true }).waitFor();
   await editor(page).locator("[data-mention]").getByText(relocationReference, { exact: true }).waitFor();
+  const bench = restoredWorkbench(page);
+  await page.locator("#review-trigger").press("Enter");
+  await bench.review.locator('[data-review-tab="start"][aria-selected="true"]').waitFor();
+  assert.equal(await bench.tabs.count(), 0);
+  await bench.close();
   const trees = await page.evaluate((id) => window.pi.sessionGitWorktrees(id), sessionId);
   assert.equal(trees.worktrees.find(({ id }) => id === worktree.id).directory, worktree.directory);
   await editor(page).press("Enter");

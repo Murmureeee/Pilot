@@ -279,6 +279,8 @@ export const EN_MESSAGES: Record<string, string> = {
   "发布者 {0}": "Publisher {0}",
   填入配置: "Use configuration",
   高级配置: "Advanced configuration",
+  "无法恢复文件标签。": "Could not restore the file tab.",
+  "路径已变为文件夹。": "The path now points to a folder.",
   "应用 JSON": "Apply JSON",
   "取消 JSON 编辑": "Cancel JSON edits",
   选择值: "Select a value",

@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="workbench-restore-delivery"></a>
+
+- **0.18.0 工作台重启恢复。** 复用文件标签、只读预览和 Sonner。Windows 本机八步通过，Vitest 857 项通过、3 项按环境跳过。`--file-tab-context-menu` 在重启后复核主目录和关联工作树的标签顺序、选中项、行号、滚动位置、无效记录、归档和永久删除。关闭缺失文件时验证相邻标签及启动页的键盘焦点。`--project-relocation` 复核路径重定位清理，`--review-resources` 复核文件标签、关联工作树、终端、预览和旧子任务证据。专项均清理了临时配置、项目和 Electron 进程。[工作台规格](./spec/workbench-tabs.md#工作台重启恢复) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0170-release"></a>
 
 - **Pilot v0.17.0 正式发布。** 历史渲染优化 `d9a9ef7` 和发版准备 `adc6cf6` 随 [PR #17](https://github.com/Murmureeee/Pilot/pull/17) 合入 `main`，标签指向 `97fe2e3`。Windows 构建、两组桌面场景及 Linux 安装包检查通过。公开更新按 `expected_version=0.17.0` 复验通过。已核对公开标签、三项安装包、Windows blockmap 及两份更新清单的大小和摘要。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.17.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47763365614) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47765087014)
