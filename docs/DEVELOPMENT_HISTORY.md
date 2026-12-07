@@ -10,6 +10,8 @@
 
 ### 2026-12-07
 
+- **技能市场 Git 集成测试。** `main` 的 Windows CI 跑到技能安装、修复和更新的多次本地 Git 检出时达到 Vitest 默认的 5 秒上限。该用例单独使用 15 秒超时。本机八步通过，技能市场专项 5 项通过。[失败记录](https://github.com/Murmureeee/Pilot/actions/runs/47748085918/job/146394393025) · [集成用例](../tests/skills-marketplace.test.ts)
+
 - **桌面测试与 CI 优化。** 定时任务场景推进隔离实例的时钟，继续用真实调度器和本地模型夹具验证到点执行。本机同一场景从 59.3 秒缩短到 5.2 秒，重启恢复场景也已通过。根据场景耗时重新分配操作反馈、项目迁移和下一轮队列，原有断言随场景保留。Windows 八步通过，851 项 Vitest 通过、3 项按环境跳过。另用故意失败的隔离窗口核对错误日志和截图，用旧版本清单验证 `expected_version` 在下载安装包前拦截误验。开发挂载验证由系统分配本地端口，复验通过。[工程验证](../AGENTS.md#验证流水线代码改动后按序全绿缺一不可才能宣布完成) · [桌面工作流](../.github/workflows/windows.yml)
 
 - **GitHub Actions 命名。** 工作流显示名采用「Pilot · 用途」，任务显示名采用「平台 · 检查内容」。同步中英文徽章和发布文档。核对了 GitHub main 分支规则，并解析新旧 YAML，确认工作流触发条件、作业 ID、执行步骤和发布参数一致。[桌面与发布](../.github/workflows/windows.yml) · [Linux 包冒烟](../.github/workflows/linux-smoke.yml)

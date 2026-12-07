@@ -154,6 +154,7 @@ describe("skills.sh discovery", () => {
     );
   });
 
+  // Each preview and install opens a fresh Git checkout.
   it("installs and updates only the selected skill with its resources", async () => {
     await withFixtureRepository(
       { "SKILL.md": "root-skill", "skills/other/SKILL.md": "other" },
@@ -240,5 +241,5 @@ describe("skills.sh discovery", () => {
         "scripts/resource.js": "export const resource = 1;\n",
       },
     );
-  });
+  }, 15_000);
 });
