@@ -1,4 +1,4 @@
-name: Desktop CI
+name: Pilot · Desktop CI & Release
 
 on:
   push:
@@ -47,6 +47,7 @@ concurrency:
 
 jobs:
   windows:
+    name: Windows · Build & Tests
     runs-on: windows-2025
     timeout-minutes: 25
     outputs:
@@ -350,7 +351,7 @@ jobs:
           retention-days: 1
 
   windows-ui:
-    name: Windows desktop UI (${{ matrix.shard }})
+    name: Windows · Desktop UI (${{ matrix.shard }})
     if: github.event_name != 'workflow_dispatch' || inputs.prepare_release || inputs.verify_published_update
     runs-on: windows-2025
     timeout-minutes: 25
@@ -371,6 +372,7 @@ jobs:
         run: pnpm verify:windows:ui --shard ${{ matrix.shard }}
 
   linux:
+    name: Linux · Build & Tests
     if: inputs.build_test_packages || inputs.prepare_release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -432,6 +434,7 @@ jobs:
           compression-level: 0
 
   macos:
+    name: macOS · Build & Tests
     if: inputs.build_test_packages || (inputs.prepare_release && inputs.include_macos_release)
     runs-on: macos-15
     timeout-minutes: 40
@@ -509,6 +512,7 @@ jobs:
           compression-level: 0
 
   release-draft:
+    name: GitHub · Release Draft
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && inputs.prepare_release &&
       needs.windows.result == 'success' && needs.windows-ui.result == 'success' &&

@@ -1,4 +1,4 @@
-name: Linux Packaged Smoke
+name: Pilot · Linux Package Smoke
 
 on:
   push:
@@ -32,6 +32,7 @@ concurrency:
 
 jobs:
   linux-smoke:
+    name: Linux · Package Smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
