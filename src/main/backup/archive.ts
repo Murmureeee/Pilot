@@ -14,11 +14,13 @@ import {
   BACKUP_BYTES_LIMIT,
   BACKUP_CHUNK_BYTES,
   BACKUP_EXPORT_CHANGED,
+  BACKUP_EXTRA_FILES,
   BACKUP_FILE_LIMIT,
   BACKUP_INVALID,
   BACKUP_READ_FAILED,
   BACKUP_TOO_LARGE,
   BACKUP_VERSION,
+  WORKBENCH_TABS_FILE,
 } from "./constants";
 import { validArchivePath } from "./files";
 import type { ArchiveEntry, BackupExportSettings } from "./types";
@@ -29,7 +31,19 @@ export async function writeArchive(
   target: string,
   recheck: () => void,
   settings?: BackupExportSettings,
+  workbench?: Buffer,
 ): Promise<void> {
+  const entries = workbench
+    ? [
+        ...files.filter(({ path }) => path !== WORKBENCH_TABS_FILE),
+        { path: WORKBENCH_TABS_FILE, size: workbench.length, mode: 0o600 },
+      ]
+    : files;
+  if (
+    entries.length > BACKUP_FILE_LIMIT ||
+    entries.reduce((bytes, { size }) => bytes + size, 0) > BACKUP_BYTES_LIMIT
+  )
+    throw new Error(BACKUP_TOO_LARGE);
   const temporary = join(dirname(target), ".pilot-backup-" + randomUUID() + ".tmp");
   async function* records(): AsyncGenerator<string> {
     yield (
@@ -39,8 +53,13 @@ export async function writeArchive(
         omitted: settings?.omitted,
       }) + "\n"
     );
-    for (const { path, size: originalSize, mode } of files) {
-      const contents = path === SETTINGS_FILE_NAME ? settings?.contents : undefined;
+    for (const { path, size: originalSize, mode } of entries) {
+      const contents =
+        path === SETTINGS_FILE_NAME
+          ? settings?.contents
+          : path === WORKBENCH_TABS_FILE
+            ? workbench
+            : undefined;
       const size = contents?.length ?? originalSize;
       yield JSON.stringify({ path, size, mode }) + "\n";
       if (contents) {
@@ -117,12 +136,13 @@ export async function unpackArchive(source: string, directory: string): Promise<
     return await pipeline(createReadStream(source), createGunzip(), async (input) => {
       const lines = recordLines(input);
       const header = parseStoredJson((await lines.next()).value);
+      const version = formatVersion(header, BACKUP_VERSION, source);
       if (
         !header ||
         typeof header !== "object" ||
         !("type" in header) ||
         header.type !== "pilot-backup" ||
-        formatVersion(header, BACKUP_VERSION, source) !== BACKUP_VERSION
+        (version !== 1 && version !== BACKUP_VERSION)
       )
         throw new Error(BACKUP_INVALID);
       const omitted = "omitted" in header ? header.omitted : { providers: 0, services: 0 };
@@ -134,6 +154,8 @@ export async function unpackArchive(source: string, directory: string): Promise<
         const line = (await lines.next()).value;
         if (line === "end") break;
         const { path, size, mode } = readEntry(line);
+        if (version === 1 && BACKUP_EXTRA_FILES.some((name) => name === path))
+          throw new Error(BACKUP_INVALID);
         const key = path.toLowerCase();
         if (files.has(key)) throw new Error(BACKUP_INVALID);
         files.add(key);

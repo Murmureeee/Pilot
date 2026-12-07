@@ -71,6 +71,13 @@ describe("IPC contract", () => {
     expect(IPC.appBackupResult).toBe("app:backup-result");
   });
 
+  it("separates portable settings export, preview, confirmation, and cancellation", () => {
+    expect(IPC.settingsExportMigration).toBe("settings:export-migration");
+    expect(IPC.settingsPreviewMigration).toBe("settings:preview-migration");
+    expect(IPC.settingsApplyMigration).toBe("settings:apply-migration");
+    expect(IPC.settingsCancelMigration).toBe("settings:cancel-migration");
+  });
+
   it("separates opening a local page from collecting a preview report", () => {
     expect(IPC.appPreparePagePreview).toBe("app:prepare-page-preview");
     expect(IPC.appPagePreviewReport).toBe("app:page-preview-report");

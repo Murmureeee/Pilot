@@ -14,6 +14,7 @@ import { createPullRequestCheckFixture, verifyPullRequestChecks } from "./window
 import {
   prepareTerminalExit,
   seedBackupProfile,
+  seedBackupMigrationProfile,
   seedDiagnosticProfile,
   seedPlanAcceptanceHistory,
   seedProjectRelocation,
@@ -29,6 +30,10 @@ import {
   verifyBackupImport,
   verifyBackupRestored,
   verifyBackupSameProfile,
+  verifyBackupMigrationExport,
+  verifyBackupMigrationRestore,
+  verifyBackupMigrationRestored,
+  verifySelectiveBackupMigration,
   verifyCommandsAndTemplates,
   verifyComposerSuggestions,
   verifyCredentialMigration,
@@ -904,6 +909,31 @@ async function runOperationFeedbackScene() {
   }, feedbackProject);
 }
 
+async function runBackupMigrationScenes() {
+  const fixture = seedBackupMigrationProfile(scratch);
+  const { source, destination, project } = fixture;
+  await withApp(source, async (page, window, app) => {
+    await runScene("Export extended backup data and a selected portable configuration", () =>
+      verifyBackupMigrationExport(page, window, app, fixture),
+    );
+  }, project);
+  await withApp(destination, async (page, window, app) => {
+    await runScene("Preview and cancel extended backup data, reject corruption, then restore", () =>
+      verifyBackupMigrationRestore(page, window, app, fixture),
+    );
+  }, project);
+  await withApp(destination, async (page, window, app) => {
+    await runScene("Verify paused schedules, notification ownership and restored tabs before restoring a legacy archive", () =>
+      verifyBackupMigrationRestored(page, window, app, fixture),
+    );
+  }, project);
+  await withApp(destination, async (page, window, app) => {
+    await runScene("Keep and replace selected settings conflicts after reading the legacy archive", () =>
+      verifySelectiveBackupMigration(page, window, app, fixture),
+    );
+  }, project);
+}
+
 async function runRemainingIntegrationScenes() {
   await runOperationFeedbackScene();
   await runProjectRelocationScenes();
@@ -981,6 +1011,7 @@ async function runRemainingIntegrationScenes() {
       verifyBackupRestored(page, app, backup, true),
     );
   });
+  await runBackupMigrationScenes();
   await runComposerSuggestionScene();
   await runPullRequestCheckScene();
   await runProjectExtensionScene();
@@ -1099,6 +1130,8 @@ try {
   } else if (process.argv.includes("--worktrees")) {
     model = await startModelFixture();
     await runGitWorktreeScene();
+  } else if (process.argv.includes("--backup-migration")) {
+    await runBackupMigrationScenes();
   } else if (process.argv.includes("--worker-worktrees")) {
     model = await startModelFixture();
     await runWorkerWorktreeScenes();

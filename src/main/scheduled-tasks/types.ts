@@ -10,6 +10,7 @@ export type ScheduledTaskExecution = Pick<
 export interface ScheduledTasksDependencies {
   file: string;
   now?: () => number;
+  validateResume?(task: ScheduledTaskInput): void;
   run(task: ScheduledTaskInput, sessionId: string): Promise<"success" | "interrupted">;
   settled?(sessionId: string): { status?: SessionRunResult; error?: string } | undefined;
   reportError(): void;

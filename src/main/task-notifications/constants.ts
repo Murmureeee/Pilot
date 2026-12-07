@@ -6,6 +6,7 @@ import type { NoticeKind, NotificationPermissionDecision } from "./types";
 
 export const APPROVAL_SUMMARY_LIMIT = 100;
 export const HISTORY_FORMAT_VERSION = 1;
+export const NOTIFICATION_HISTORY_FILE = "task-notifications.json";
 export const NOTIFICATION_TITLE_LIMIT = 100;
 export const WINDOWS_TOAST_ACTIVATOR_ID = "{089DF803-402E-47D7-944D-889462D7E15A}";
 export const APPROVAL_DECISIONS: readonly NotificationPermissionDecision[] = ["once", "deny"];

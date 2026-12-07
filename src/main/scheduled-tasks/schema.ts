@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { THINKING_LEVELS } from "../../shared/constants";
 import { SCHEDULE_FREQUENCIES, SCHEDULE_RUN_STATUSES } from "../../shared/scheduled-tasks";
+import type { ScheduledTask } from "../../shared/scheduled-tasks";
+import { formatVersion, parseStoredJson, readStoredText } from "../storage-format";
 
 export const scheduledTaskInput = z.strictObject({
   title: z.string().trim().min(1).max(120),
@@ -25,7 +27,7 @@ export const scheduledTaskInput = z.strictObject({
   thinkingLevel: z.enum(THINKING_LEVELS).optional(),
 });
 
-export const scheduledTaskStore = z.strictObject({
+const scheduledTaskStore = z.strictObject({
   formatVersion: z.literal(1),
   tasks: z.array(
     scheduledTaskInput.extend({
@@ -44,3 +46,13 @@ export const scheduledTaskStore = z.strictObject({
     }),
   ),
 });
+
+export function readScheduledTasks(path: string): ScheduledTask[] {
+  const text = readStoredText(path);
+  if (text === undefined) return [];
+  const data = parseStoredJson(text);
+  formatVersion(data, 1, path);
+  const parsed = scheduledTaskStore.safeParse(data);
+  if (!parsed.success) throw new Error("无法读取定时任务。请检查本地任务数据。");
+  return parsed.data.tasks;
+}

@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="backup-migration-delivery"></a>
+
+- **备份与换机迁移。** 沿用存储设置、原生文件选择和恢复预览对话框。Windows 本机八步通过，890 项 Vitest 通过、3 项按环境跳过。两个隔离配置复验格式 1 备份、任务暂停、通知归属、失效工作树、文件标签和取消恢复。按类别迁移复验冲突的保留、替换与跳过、凭据排除、损坏包和原聊天保留。单元与集成测试覆盖分阶段写入失败后的回滚。操作反馈、定时任务模型和文件标签专项通过。[备份与迁移规格](./spec/backup-migration.md) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0210-release"></a>
 
 - **Pilot v0.21.0 正式发布。** 功能 `a2166ca`、发版准备 `d11bf92` 和桌面场景调整随 [PR #23](https://github.com/Murmureeee/Pilot/pull/23) 合入，最终检查提交为 `80f0320`，标签指向 `cd70e4c`。修复了人工核对备注的选择器竞争和恢复审查面板的焦点等待。Windows 两组桌面场景、Windows 与 Linux 打包验收通过。已核对三项公开安装包、blockmap、两份更新清单的下载与大小，以及清单版本和 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.21.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47829000830) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47831607086)

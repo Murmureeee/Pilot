@@ -68,6 +68,7 @@ import type {
   ReviewTab,
 } from "@renderer/lib/types";
 import { windowShortcutAction } from "@renderer/lib/window-shortcuts";
+import { consumeWorkbenchRestore } from "@renderer/lib/workbench-preferences";
 import {
   selectCurrentRun,
   selectPlanReview,
@@ -92,6 +93,7 @@ import { SidebarPanel } from "@renderer/views/Sidebar";
 import { AppRail } from "@renderer/views/sidebar/AppRail";
 import { TaskOverview } from "@renderer/views/tasks/TaskOverview";
 import type { TaskOverviewRow } from "@renderer/views/tasks/types";
+import type { BackupRestoreResult as RestoreResult } from "@shared/backup";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
 import type { WorkerSessionLink } from "@shared/workers";
@@ -103,6 +105,7 @@ export default function App(): JSX.Element {
   const revealRequest = useAgentStore((s) => s.revealRequest);
   const terminalReveal = useAgentStore((s) => s.terminalReveal);
   const init = useAgentStore((s) => s.init);
+  const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(null);
   const sessions = useAgentStore((s) => s.sessions);
   const sessionId = useAgentStore((s) => s.sessionId);
   const composerId = useAgentStore((s) => s.composerId);
@@ -489,8 +492,21 @@ export default function App(): JSX.Element {
   }, []);
 
   useEffect(() => {
-    void init();
-    return watchSystemTheme(() => applyTheme(loadTheme()));
+    let current = true;
+    void window.pi
+      .backupResult()
+      .catch(() => null)
+      .then((result) => {
+        if (!current) return;
+        consumeWorkbenchRestore(result);
+        setRestoreResult(result);
+        void init();
+      });
+    const unwatch = watchSystemTheme(() => applyTheme(loadTheme()));
+    return () => {
+      current = false;
+      unwatch();
+    };
   }, [init]);
 
   useEffect(() => {
@@ -843,7 +859,7 @@ export default function App(): JSX.Element {
         </ProjectDropTarget>
       </div>
 
-      <BackupRestoreResult />
+      {restoreResult && <BackupRestoreResult result={restoreResult} />}
       {workerContext && workerContext === sessionId && (
         <WorkerSessionsDialog
           key={workerContext}

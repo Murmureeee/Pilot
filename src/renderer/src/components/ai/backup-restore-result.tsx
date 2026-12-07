@@ -1,5 +1,5 @@
 // @env browser
-import { useEffect, useState, type JSX } from "react";
+import { useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -13,24 +13,13 @@ import {
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { BackupRestoreResult as RestoreResult } from "@shared/backup";
 
-export function BackupRestoreResult(): JSX.Element {
+export function BackupRestoreResult({ result }: { result: RestoreResult }): JSX.Element {
   const locale = useLocale();
-  const [result, setResult] = useState<RestoreResult | null>(null);
-  useEffect(() => {
-    void window.pi
-      .backupResult()
-      .then(setResult)
-      .catch(() => {});
-  }, []);
+  const [open, setOpen] = useState(true);
 
   const restored = result?.status === "applied";
   return (
-    <Dialog
-      open={result !== null}
-      onOpenChange={(open) => {
-        if (!open) setResult(null);
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className={restored ? undefined : "text-destructive"}>
@@ -45,28 +34,26 @@ export function BackupRestoreResult(): JSX.Element {
             )}
           </DialogDescription>
         </DialogHeader>
-        {restored &&
-          result &&
-          (result.credentials.providers > 0 || result.credentials.services > 0) && (
-            <div className="grid gap-1 text-sm text-warning">
-              {result.credentials.providers > 0 && (
-                <p>
-                  {t("请在「供应商」重新填写 {0} 项失效密钥。", locale, [
-                    result.credentials.providers,
-                  ])}
-                </p>
-              )}
-              {result.credentials.services > 0 && (
-                <p>
-                  {t("请在「MCP 服务」重新填写凭据或登录（{0} 项）。", locale, [
-                    result.credentials.services,
-                  ])}
-                </p>
-              )}
-            </div>
-          )}
+        {restored && (result.credentials.providers > 0 || result.credentials.services > 0) && (
+          <div className="grid gap-1 text-sm text-warning">
+            {result.credentials.providers > 0 && (
+              <p>
+                {t("请在「供应商」重新填写 {0} 项失效密钥。", locale, [
+                  result.credentials.providers,
+                ])}
+              </p>
+            )}
+            {result.credentials.services > 0 && (
+              <p>
+                {t("请在「MCP 服务」重新填写凭据或登录（{0} 项）。", locale, [
+                  result.credentials.services,
+                ])}
+              </p>
+            )}
+          </div>
+        )}
         <DialogFooter>
-          <Button size="sm" onClick={() => setResult(null)}>
+          <Button size="sm" onClick={() => setOpen(false)}>
             {t("知道了", locale)}
           </Button>
         </DialogFooter>

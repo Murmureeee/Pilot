@@ -1,4 +1,5 @@
 // @env node
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -14,18 +15,29 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { SessionStore } from "../src/main/agent-host/session-store";
 import type { NextTurnQueue } from "../src/main/agent-host/types";
 import { unpackArchive, writeArchive } from "../src/main/backup/archive";
-import { RESTORE_DIRECTORY } from "../src/main/backup/constants";
+import { RESTORE_DIRECTORY, WORKBENCH_TABS_FILE } from "../src/main/backup/constants";
 import { checkExportDestination, collectProfileFiles } from "../src/main/backup/files";
+import { ProfileBackup } from "../src/main/backup/index";
 import { inspectProfile, prepareRestoredCredentials } from "../src/main/backup/profile";
 import { applyPendingBackup, armRestore } from "../src/main/backup/restore";
+import { backupWorkbenchJson } from "../src/main/backup/workbench";
 import { SESSION_FORMAT_VERSION, SESSION_NEXT_TURN_QUEUE_EXTENSION } from "../src/main/constants";
+import type { DesktopExit } from "../src/main/desktop-exit";
+import { SCHEDULED_TASKS_FILE } from "../src/main/scheduled-tasks/constants";
+import { readScheduledTasks } from "../src/main/scheduled-tasks/schema";
 import type { Settings } from "../src/main/settings/types";
 import { NewerFormatError } from "../src/main/storage-format";
+import { NOTIFICATION_HISTORY_FILE } from "../src/main/task-notifications/constants";
+import { readNotificationHistory } from "../src/main/task-notifications/history";
+import type { BackupWorkbenchScope } from "../src/shared/backup";
+import type { ScheduledTask } from "../src/shared/scheduled-tasks";
+
+vi.mock("electron", () => ({ safeStorage: { getSelectedStorageBackend: () => "basic_text" } }));
 
 let scratch: string;
 let profile: string;
@@ -74,6 +86,9 @@ it("round-trips multi-chunk binary data, legacy settings and the session index",
     drafts: 0,
     plugins: 0,
     rules: 1,
+    scheduledTasks: 0,
+    notifications: 0,
+    fileTabs: 0,
   });
 });
 
@@ -149,7 +164,11 @@ it("rejects a backup inside a data root when the profile is reached through a di
 });
 
 it.each([
-  ['{"type":"pilot-backup","formatVersion":2}\nend\n', /较新版/],
+  ['{"type":"pilot-backup","formatVersion":3}\nend\n', /较新版/],
+  [
+    '{"type":"pilot-backup","formatVersion":1}\n{"path":"scheduled-tasks.json","size":0,"mode":384}\nend\n',
+    /有效的 Pilot 备份/,
+  ],
   [
     '{"type":"pilot-backup","formatVersion":1}\n{"path":"unknown/data","size":0,"mode":384}\nend\n',
     /有效的 Pilot 备份/,
@@ -257,4 +276,184 @@ it("preserves original data when rollback is blocked and retries on the next sta
   expect(applyPendingBackup(profile)?.status).toBe("rolled-back");
   expect(readFileSync(join(profile, "settings.json"), "utf8")).toBe("local");
   expect(existsSync(stage)).toBe(false);
+});
+
+const immediateRestart = {
+  restartForRestore: async (prepare: () => void) => prepare(),
+} as DesktopExit;
+
+function expandedFixture(
+  directory: string,
+  workingDirectory: string,
+  name: string,
+): {
+  session: ReturnType<SessionStore["create"]>;
+  task: ScheduledTask;
+  tabs: BackupWorkbenchScope[];
+} {
+  const sessions = new SessionStore(join(directory, "sessions"));
+  const session = sessions.create(workingDirectory);
+  const task: ScheduledTask = {
+    id: randomUUID(),
+    title: name,
+    prompt: "Read the report.",
+    directory: workingDirectory,
+    paused: false,
+    frequency: "daily",
+    start: "2037-06-01T12:00",
+    timeZone: "UTC",
+    nextAt: 2_127_471_600_000,
+    model: { providerId: "provider", modelId: "model" },
+    thinkingLevel: "low",
+    runs: [
+      { id: randomUUID(), at: 10, trigger: "manual", status: "success", sessionId: session.id },
+    ],
+  };
+  put(join(directory, SCHEDULED_TASKS_FILE), JSON.stringify({ formatVersion: 1, tasks: [task] }));
+  put(
+    join(directory, NOTIFICATION_HISTORY_FILE),
+    JSON.stringify({
+      formatVersion: 1,
+      entries: [
+        {
+          id: "a".repeat(64),
+          sessionId: session.id,
+          runId: randomUUID(),
+          title: name,
+          kind: "success",
+          status: "finished",
+          workingDirectory,
+          createdAt: 1,
+          updatedAt: 1,
+          availability: "active",
+        },
+      ],
+    }),
+  );
+  const tabs = [
+    {
+      sessionId: session.id,
+      workingDirectory,
+      selectedPath: "report.md",
+      files: [
+        {
+          path: "report.md",
+          line: 7,
+          scrollTop: 28,
+          markdown: { view: "split" as const, scrollTop: 19 },
+        },
+        { path: "notes/next.md" },
+      ],
+    },
+  ];
+  return { session, task, tabs };
+}
+
+it("previews ownership and restores schedules paused with notification history and scoped tabs", async () => {
+  const source = expandedFixture(profile, join(scratch, "original worktree"), "Source task");
+  const targetPath = join(scratch, "target");
+  const target = expandedFixture(targetPath, join(scratch, "other worktree"), "Current task");
+  const backup = new ProfileBackup(profile);
+  await backup.export(archive, [...source.tabs, { ...target.tabs[0]! }]);
+
+  const restore = new ProfileBackup(targetPath);
+  const preview = await restore.preview(archive, target.tabs);
+  expect(preview.current).toMatchObject({ scheduledTasks: 1, notifications: 1, fileTabs: 2 });
+  expect(preview.incoming).toMatchObject({ scheduledTasks: 1, notifications: 1, fileTabs: 2 });
+  expect(preview.currentOwnership.scheduledTasks).toEqual([
+    {
+      id: target.task.id,
+      title: target.task.title,
+      workingDirectory: target.task.directory,
+      paused: false,
+    },
+  ]);
+  expect(preview.incomingOwnership).toEqual({
+    scheduledTasks: [
+      {
+        id: source.task.id,
+        title: source.task.title,
+        workingDirectory: source.task.directory,
+        paused: true,
+      },
+    ],
+    notifications: [
+      {
+        sessionId: source.session.id,
+        title: source.task.title,
+        workingDirectory: source.task.directory,
+        count: 1,
+      },
+    ],
+    fileTabs: [
+      {
+        sessionId: source.session.id,
+        title: source.session.title,
+        workingDirectory: source.task.directory,
+        count: 2,
+      },
+    ],
+  });
+  expect(readScheduledTasks(join(targetPath, SCHEDULED_TASKS_FILE))).toEqual([target.task]);
+  await restore.restore(preview.token, "en", immediateRestart);
+  expect(applyPendingBackup(targetPath)).toMatchObject({
+    status: "applied",
+    restoreId: preview.token,
+    workbench: source.tabs,
+  });
+  expect(readScheduledTasks(join(targetPath, SCHEDULED_TASKS_FILE))).toEqual([
+    { ...source.task, paused: true },
+  ]);
+  expect(readNotificationHistory(join(targetPath, NOTIFICATION_HISTORY_FILE))).toMatchObject([
+    { sessionId: source.session.id, workingDirectory: source.task.directory },
+  ]);
+  expect(new SessionStore(join(targetPath, "sessions")).getMeta(target.session.id)).toBeNull();
+});
+
+it("opens a format 1 backup and replaces expanded local data only after confirmation", async () => {
+  const current = expandedFixture(profile, join(scratch, "local folder"), "Local task");
+  put(archive, gzipSync('{"type":"pilot-backup","formatVersion":1}\nend\n'));
+  const restore = new ProfileBackup(profile);
+  const first = await restore.preview(archive, current.tabs);
+  expect(first.incoming).toMatchObject({ scheduledTasks: 0, notifications: 0, fileTabs: 0 });
+  restore.cancel(first.token);
+  expect(applyPendingBackup(profile)).toBeUndefined();
+  expect(readScheduledTasks(join(profile, SCHEDULED_TASKS_FILE))).toEqual([current.task]);
+  expect(readNotificationHistory(join(profile, NOTIFICATION_HISTORY_FILE))).toHaveLength(1);
+  const next = await restore.preview(archive, current.tabs);
+  await restore.restore(next.token, "en", immediateRestart);
+  expect(applyPendingBackup(profile)).toMatchObject({ status: "applied", workbench: [] });
+  expect(readScheduledTasks(join(profile, SCHEDULED_TASKS_FILE))).toEqual([]);
+  expect(readNotificationHistory(join(profile, NOTIFICATION_HISTORY_FILE))).toEqual([]);
+});
+
+it("rejects an archived tab scope that claims another session's directory", async () => {
+  const { tabs } = expandedFixture(profile, join(scratch, "project"), "Current task");
+  put(
+    join(profile, WORKBENCH_TABS_FILE),
+    backupWorkbenchJson([{ ...tabs[0]!, workingDirectory: join(scratch, "unrelated") }]),
+  );
+  await writeArchive(profile, collectProfileFiles(profile), archive, () => {});
+  await expect(new ProfileBackup(profile).preview(archive, tabs)).rejects.toThrow(
+    "有效的 Pilot 备份",
+  );
+  expect(existsSync(stage)).toBe(false);
+});
+
+it("rolls back a partial replacement of the expanded backup files", () => {
+  const local = expandedFixture(original, join(scratch, "local folder"), "Local task");
+  const restored = expandedFixture(profile, join(scratch, "restored folder"), "Restored task");
+  put(join(original, WORKBENCH_TABS_FILE), backupWorkbenchJson(local.tabs));
+  put(join(profile, WORKBENCH_TABS_FILE), backupWorkbenchJson(restored.tabs));
+  mkdirSync(incoming);
+  armRestore(stage, { phase: "replacing", locale: "en", credentials, restoreId: randomUUID() });
+  expect(applyPendingBackup(profile)).toEqual({ status: "rolled-back", locale: "en", credentials });
+  expect(readScheduledTasks(join(profile, SCHEDULED_TASKS_FILE))).toEqual([local.task]);
+  expect(readNotificationHistory(join(profile, NOTIFICATION_HISTORY_FILE))).toMatchObject([
+    { sessionId: local.session.id },
+  ]);
+  expect(readFileSync(join(profile, WORKBENCH_TABS_FILE), "utf8")).toBe(
+    backupWorkbenchJson(local.tabs),
+  );
+  expect(new SessionStore(join(profile, "sessions")).getMeta(local.session.id)).toBeTruthy();
 });

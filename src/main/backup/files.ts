@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { SETTINGS_FILE_NAME } from "../constants";
 import { isWithinDirectory } from "../workspace/paths";
 import {
   BACKUP_BYTES_LIMIT,
+  BACKUP_DIRECTORY_ROOTS,
   BACKUP_EXPORT_PATH,
   BACKUP_FILE_LIMIT,
   BACKUP_ROOTS,
@@ -19,11 +19,10 @@ import type { ProfileFile } from "./types";
 export function validArchivePath(path: string, directory = false): boolean {
   const parts = path.split("/");
   const root = BACKUP_ROOTS.find((name) => name === parts[0]);
+  const directoryRoot = BACKUP_DIRECTORY_ROOTS.some((name) => name === root);
   return (
     Boolean(root) &&
-    (root === SETTINGS_FILE_NAME
-      ? parts.length === 1 && !directory
-      : parts.length > 1 || directory) &&
+    (directoryRoot ? parts.length > 1 || directory : parts.length === 1 && !directory) &&
     path.length <= 2048 &&
     parts.every(
       (part) =>

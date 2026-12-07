@@ -256,6 +256,10 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.skillsImport]: ["en", sessionId],
   [IPC.skillsToggle]: [sessionId, "example-skill", true],
   [IPC.settingsGet]: [],
+  [IPC.settingsExportMigration]: [["providers", "workflow"]],
+  [IPC.settingsPreviewMigration]: [],
+  [IPC.settingsApplyMigration]: [sessionId, { providers: "merge", workflow: "skip" }],
+  [IPC.settingsCancelMigration]: [sessionId],
   [IPC.settingsSetProjectHooks]: ["E:/project", "bash", { beforeTool: "git status" }],
   [IPC.settingsUsageReport]: [],
   [IPC.settingsDesktopBackground]: [],
@@ -734,6 +738,25 @@ describe("IPC argument validation", () => {
         },
       ]),
     ).toThrow(/^Invalid IPC arguments for settings:save at 0\.providers\.0\.modelId$/);
+  });
+
+  it("accepts optional backup tabs and rejects invalid paths or selections", () => {
+    const settingsTabs = {
+      sessionId,
+      workingDirectory: "E:/project",
+      files: [{ path: "src/index.ts", line: 3 }],
+      selectedPath: "src/index.ts",
+    };
+    expect(parseIpcArgs(IPC.appExportBackup, [[settingsTabs]])).toEqual([[settingsTabs]]);
+    for (const invalid of [
+      { ...settingsTabs, files: [{ path: "../another/file.ts" }] },
+      { ...settingsTabs, workingDirectory: "relative/project" },
+      { ...settingsTabs, selectedPath: "src/missing.ts" },
+    ]) {
+      expect(() => parseIpcArgs(IPC.appPreviewBackup, [[invalid]])).toThrow(
+        "Invalid IPC arguments",
+      );
+    }
   });
 
   it("validates scoped provider edits and rejects unauthorized settings fields", () => {

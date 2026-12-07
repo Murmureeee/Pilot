@@ -11,6 +11,7 @@ import { BackupSettings } from "./BackupSettings";
 import { DiagnosticSettings } from "./DiagnosticSettings";
 import { SessionImportSettings } from "./SessionImportSettings";
 import { SettingsGroup } from "./SettingsGroup";
+import { SettingsMigration } from "./SettingsMigration";
 
 function StorageLocation({
   target,
@@ -77,6 +78,7 @@ export function DataSettings({ appInfo }: { appInfo: AppInfo | null }): JSX.Elem
       </SettingsGroup>
       <SessionImportSettings />
       <BackupSettings />
+      <SettingsMigration />
       <DiagnosticSettings />
     </div>
   );

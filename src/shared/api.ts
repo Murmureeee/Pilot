@@ -1,13 +1,18 @@
 // @env all
 import type { SessionGoalEvidence, SessionGoalStatus } from "./goals";
 import type {
+  SettingsMigrationCategory,
+  SettingsMigrationPolicies,
+  SettingsMigrationPreview,
+} from "./settings-migration";
+import type {
   WorkerSessionEvidence,
   WorkerSessionLink,
   WorkerSessionPreview,
   WorkerSessionRequest,
 } from "./workers";
 // 渲染层可用的 API 形状。preload 实现它，renderer 通过 window.pi 消费。
-import type { BackupPreview, BackupRestoreResult } from "./backup";
+import type { BackupPreview, BackupRestoreResult, BackupWorkbenchScope } from "./backup";
 import type {
   AfterTurnVerification,
   AgentSmokeResult,
@@ -144,8 +149,8 @@ export interface PiApi {
   openPath(target: OpenPathTarget): Promise<string>;
   diagnosticEvents(): Promise<DiagnosticEvent[]>;
   exportDiagnostics(locale: Locale): Promise<boolean>;
-  exportBackup(): Promise<boolean>;
-  previewBackup(): Promise<BackupPreview | null>;
+  exportBackup(workbench?: BackupWorkbenchScope[]): Promise<boolean>;
+  previewBackup(workbench?: BackupWorkbenchScope[]): Promise<BackupPreview | null>;
   cancelBackup(token: string): Promise<void>;
   restoreBackup(token: string): Promise<void>;
   backupResult(): Promise<BackupRestoreResult | null>;
@@ -403,6 +408,12 @@ export interface PiApi {
   sessionStopTerminal(composerId: string, id: string): Promise<void>;
   onTerminalEvent(callback: (event: TerminalEvent) => void): () => void;
   settingsGet(): Promise<PublicSettings>;
+  settingsExportMigration(
+    categories: SettingsMigrationCategory[],
+  ): Promise<{ path: string } | null>;
+  settingsPreviewMigration(): Promise<SettingsMigrationPreview | null>;
+  settingsApplyMigration(token: string, policies: SettingsMigrationPolicies): Promise<void>;
+  settingsCancelMigration(token: string): Promise<void>;
   settingsUsageReport(): Promise<UsageReport>;
   settingsDesktopBackground(): Promise<DesktopBackgroundState>;
   settingsSetDesktopBackground(
