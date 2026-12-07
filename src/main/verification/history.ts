@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import type { RunRef, VerificationResult, VerificationRun } from "@shared/contract";
 
+import { RECENT_VERIFICATION_LIMIT } from "./constants";
 import type { VerificationHistorySession } from "./types";
 
 function summary({
@@ -79,6 +80,34 @@ export class VerificationHistory {
     });
     await session.load;
     return [...session.runs.values()].sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  async recent(): Promise<VerificationRun[]> {
+    const entries = await readdir(this.directory, { withFileTypes: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return [];
+      },
+    );
+    const ids = [
+      ...new Set([
+        ...this.sessions.keys(),
+        ...entries
+          .filter((entry) => entry.isDirectory() && /^[a-f\d-]{36}$/i.test(entry.name))
+          .map((entry) => entry.name),
+      ]),
+    ];
+    const recent: VerificationRun[] = [];
+    const active: VerificationRun[] = [];
+    for (let offset = 0; offset < ids.length; offset += 8) {
+      const histories = await Promise.all(ids.slice(offset, offset + 8).map((id) => this.list(id)));
+      for (const run of histories.flat()) {
+        if (run.status === "running" || run.status === "stopping") active.push(run);
+        else recent.push(run);
+      }
+      recent.sort((a, b) => b.startedAt - a.startedAt).splice(RECENT_VERIFICATION_LIMIT);
+    }
+    return [...active, ...recent];
   }
 
   async get(ref: RunRef): Promise<VerificationResult | undefined> {

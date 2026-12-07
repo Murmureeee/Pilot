@@ -1,8 +1,8 @@
 // @env node
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const thinkingModel = "Scheduled thinking fixture";
@@ -45,6 +45,75 @@ async function chooseTaskAction(page, title, action) {
     .and(page.locator(':not([aria-disabled="true"]):not([data-disabled])'))
     .press("Enter");
   return trigger;
+}
+
+async function verifyScheduledOverview(page, model, task) {
+  const manual = task.runs.find(({ trigger }) => trigger === "manual");
+  await page.evaluate((id) => window.pi.sessionLoad(id), manual.sessionId);
+  await page.getByText("Manual scheduled chat result.", { exact: true }).waitFor();
+
+  const otherDirectory = join(dirname(task.directory), "other-schedule-project");
+  mkdirSync(otherDirectory);
+  const otherTitle = "Schedule for another project";
+  const other = await page.evaluate(async ({ directory, title }) => {
+    const start = new Date(Date.now() + 3_600_000).toISOString().slice(0, 16);
+    const tasks = await window.pi.scheduledTasksSave({
+      title,
+      directory,
+      prompt: "Summarize this other project.",
+      frequency: "once",
+      start,
+      timeZone: "UTC",
+      paused: true,
+    });
+    return tasks.find((entry) => entry.title === title).id;
+  }, { directory: otherDirectory, title: otherTitle });
+  try {
+    await page.locator("[data-task-overview-trigger]").press("Enter");
+    const overview = page.locator("[data-task-overview]");
+    await overview.waitFor();
+    await button(overview, "定时任务").press("Enter");
+    const row = overview.locator(`[data-scheduled-task="${task.id}"]`);
+    const otherRow = overview.locator(`[data-scheduled-task="${other}"]`);
+    await row.waitFor();
+    await otherRow.waitFor();
+    const scope = overview.locator("[data-task-scope]");
+    await scope.press("Enter");
+    await page.getByRole("option", { name: "当前项目", exact: true }).click();
+    await otherRow.waitFor({ state: "hidden" });
+    await row.waitFor();
+
+    await button(row, "暂停").press("Enter");
+    await row.getByText("一次性 · 已暂停", { exact: true }).waitFor();
+    await button(row, "恢复调度").and(page.locator(":enabled")).press("Enter");
+    await button(row, "暂停").and(page.locator(":enabled")).waitFor();
+
+    const run = button(row, "立即运行");
+    await run.and(page.locator(":enabled")).press("Enter");
+    const execution = await model.nextCompletion();
+    assert.equal(execution.input.model, model.visionModelId);
+    assert.equal(execution.input.reasoning_effort, "high");
+    assert.deepEqual(execution.input.tools.map(({ function: tool }) => tool.name).sort(), ["glob", "grep", "read_file"]);
+    await run.and(page.locator(":disabled")).waitFor();
+    await row.locator("span").and(row.getByText("运行中", { exact: true })).waitFor();
+    execution.write({ content: "Scheduled overview manual result." });
+    execution.finish();
+    await waitForRun(page, "manual", "success");
+
+    const scheduled = task.runs.find(({ trigger }) => trigger === "schedule");
+    await button(overview, "任务记录").press("Enter");
+    const activity = overview.locator(`[data-task-source="schedule"][data-task-run="${scheduled.id}"]`);
+    await activity.getByRole("button").press("Enter");
+    const exactRun = overview.locator(`details[open] [data-scheduled-run="${scheduled.id}"]`);
+    await exactRun.and(page.locator(":focus")).waitFor();
+    await exactRun.getByText("定时执行", { exact: false }).waitFor();
+    await button(exactRun, "打开会话").press("Enter");
+    await overview.waitFor({ state: "hidden" });
+    await page.waitForFunction(async (id) => (await window.pi.getSnapshot()).sessionId === id, scheduled.sessionId);
+    await page.getByText("On-time scheduled chat result.", { exact: true }).waitFor();
+  } finally {
+    await page.evaluate((id) => window.pi.scheduledTasksDelete(id), other);
+  }
 }
 
 export async function verifyScheduledTasks(page, app, model, directory) {
@@ -135,6 +204,7 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   const scheduledEntry = page.locator("[data-scheduled-task] ol > li").filter({ hasText: "定时执行" });
   await button(scheduledEntry, "打开会话").press("Enter");
   await page.getByText("On-time scheduled chat result.", { exact: true }).waitFor();
+  await verifyScheduledOverview(page, model, task);
 
   await openTasks(page);
   const title = "Check project on schedule";

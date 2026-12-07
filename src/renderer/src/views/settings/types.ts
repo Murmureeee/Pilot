@@ -57,3 +57,10 @@ export interface ProviderEditorState {
   draft: DraftProvider;
   makeDefault: boolean;
 }
+
+export interface ScheduledTaskControlsProps {
+  directory?: string;
+  historyRunId?: string;
+  onOpenSession(sessionId: string): void;
+  onOpenSettings(): void;
+}

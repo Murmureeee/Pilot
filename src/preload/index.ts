@@ -208,6 +208,7 @@ const api: PiApi = {
   sessionUndoFileChange: (id, changeId) =>
     ipcRenderer.invoke(IPC.sessionUndoFileChange, id, changeId),
   sessionVerification: (id) => ipcRenderer.invoke(IPC.sessionVerification, id),
+  sessionRecentVerifications: () => ipcRenderer.invoke(IPC.sessionRecentVerifications),
   sessionSetAfterTurnVerification: (id, directory, config) =>
     ipcRenderer.invoke(IPC.sessionSetAfterTurnVerification, id, directory, config),
   sessionRepairVerification: (id, runId, locale) =>

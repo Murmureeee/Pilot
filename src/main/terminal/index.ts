@@ -11,6 +11,7 @@ import type {
   TerminalRecord,
   TerminalSize,
 } from "../../shared/contract";
+import type { BackgroundCommandResult } from "../../shared/task-notifications";
 import { workspaceRoot, workspacesOverlap } from "../workspace/paths";
 import {
   TERMINAL_BACKLOG_LIMIT,
@@ -19,6 +20,7 @@ import {
   TERMINAL_JOB_READ_LIMIT,
   TERMINAL_STOP_TIMEOUT_MS,
 } from "./constants";
+import type { BackgroundCommandHistory } from "./history";
 import { launchBackgroundCommand, launchInteractiveShell } from "./process";
 import type { TerminalEntry, TerminalExit, TerminalProcess } from "./types";
 
@@ -30,6 +32,11 @@ export class TerminalManager {
   constructor(
     private readonly broadcast: (event: TerminalEvent) => void,
     private readonly onActivityChanged: () => void,
+    private readonly onBackgroundCommandFinished?: (
+      run: RunRef,
+      command: BackgroundCommandResult,
+    ) => void,
+    private readonly history?: BackgroundCommandHistory,
   ) {}
 
   get startedProcesses(): number {
@@ -93,6 +100,31 @@ export class TerminalManager {
     return { offset: entry.offset - entry.data.length, data: entry.data };
   }
 
+  revealBackground(composerId: string, command: BackgroundCommandResult): boolean {
+    if (this.removing.has(composerId)) return false;
+    const existing = this.entries.get(command.terminalId)?.record;
+    if (existing) {
+      return (
+        existing.composerId === composerId &&
+        existing.source === "agent" &&
+        existing.workingDirectory === command.workingDirectory &&
+        existing.status === command.result &&
+        existing.exitCode === command.exitCode
+      );
+    }
+    const saved = this.history?.read(composerId, command);
+    if (!saved) return false;
+    this.entries.set(saved.record.id, {
+      ...saved,
+      process: null,
+      offset: saved.data.length,
+      emitted: saved.data.length,
+    });
+    this.sendRecord(saved.record);
+    this.trimFinished();
+    return true;
+  }
+
   write(composerId: string, id: string, data: string): void {
     const entry = this.requested(composerId, id);
     if (entry.record.source !== "user") throw new Error("后台命令没有交互输入。");
@@ -124,11 +156,12 @@ export class TerminalManager {
     );
   }
 
-  async removeComposer(composerId: string): Promise<void> {
+  async removeComposer(composerId: string, removeHistory = false): Promise<void> {
     this.removing.add(composerId);
     try {
       await this.stopWhere((entry) => entry.record.composerId === composerId);
       for (const record of this.list(composerId)) this.remove(record);
+      if (removeHistory) this.history?.remove(composerId);
     } finally {
       this.removing.delete(composerId);
     }
@@ -207,6 +240,18 @@ export class TerminalManager {
     };
     this.sendRecord(entry.record);
     this.onActivityChanged();
+    const { id, composerId, source, status, workingDirectory } = entry.record;
+    if (source === "agent" && entry.runId && (status === "success" || status === "failed")) {
+      this.history?.save(entry.record, entry.data);
+      this.onBackgroundCommandFinished?.(
+        { sessionId: composerId, runId: entry.runId },
+        { terminalId: id, workingDirectory, result: status, exitCode },
+      );
+    }
+    this.trimFinished();
+  }
+
+  private trimFinished(): void {
     const finished = [...this.entries.values()].filter((candidate) => !candidate.process);
     for (const { record } of finished.slice(
       0,

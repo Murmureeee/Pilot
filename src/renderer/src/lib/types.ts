@@ -426,6 +426,7 @@ export interface ReviewStore extends ReviewTabSet {
   focusRequest: number;
   trigger: HTMLElement | null;
   verificationTarget?: { runId: string };
+  terminalTarget?: string;
   previewTarget?: { address: string };
   referenceLoad?: WorkspaceReferenceLoad;
   show(

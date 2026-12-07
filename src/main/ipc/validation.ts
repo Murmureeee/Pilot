@@ -432,6 +432,7 @@ const inputs = {
   [IPC.sessionFileDiff]: sessionChange,
   [IPC.sessionUndoFileChange]: sessionChange,
   [IPC.sessionVerification]: session,
+  [IPC.sessionRecentVerifications]: none,
   [IPC.sessionSetAfterTurnVerification]: z.tuple([
     z.uuid(),
     mentionId,

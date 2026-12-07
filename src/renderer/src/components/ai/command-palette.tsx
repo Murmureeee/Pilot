@@ -74,6 +74,7 @@ const notificationKinds: Record<NotificationHistoryEntry["kind"], string> = {
   plan: "计划确认",
   success: "任务完成",
   failed: "任务失败",
+  "background-command": "Agent 后台命令",
 };
 const notificationStatuses: Record<NotificationHistoryEntry["status"], string> = {
   pending: "待处理",
@@ -189,9 +190,17 @@ export function CommandPalette({
       const entries = (notificationHistory?.items ?? [])
         .toSorted((left, right) => right.createdAt - left.createdAt)
         .map((notification): PaletteEntry => {
-          const { kind, status, availability, id, title, createdAt } = notification;
-          const detail = [t(notificationKinds[kind], locale)];
-          if (status !== "finished" || (kind !== "success" && kind !== "failed"))
+          const { kind, status, availability, id, title, createdAt, command } = notification;
+          const label = command
+            ? command.result === "success"
+              ? "后台命令已完成"
+              : "后台命令失败"
+            : notificationKinds[kind];
+          const detail = [t(label, locale)];
+          if (command?.exitCode !== undefined)
+            detail.push(`${t("退出码", locale)} ${command.exitCode}`);
+          if (command) detail.push(command.workingDirectory);
+          if (status !== "finished" || (kind !== "success" && kind !== "failed" && !command))
             detail.push(t(notificationStatuses[status], locale));
           if (availability !== "active")
             detail.push(t(availability === "archived" ? "聊天已归档" : "聊天已删除", locale));

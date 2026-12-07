@@ -130,6 +130,7 @@ export const IPC = {
   sessionFileDiff: "session:file-diff",
   sessionUndoFileChange: "session:undo-file-change",
   sessionVerification: "session:verification",
+  sessionRecentVerifications: "session:recent-verifications",
   sessionVerificationRun: "session:verification-run",
   sessionStartVerification: "session:start-verification",
   sessionStopVerification: "session:stop-verification",
@@ -696,6 +697,7 @@ export type UiAgentEvent =
   | { type: "run_started"; run: ActiveRun }
   | { type: "next_turn_queue"; sessionId: string }
   | { type: "notification_history_changed" }
+  | { type: "terminal_reveal"; request: TerminalReveal }
   | { type: "verification_updated"; result: VerificationResult }
   | (AgentRunEvent & { run: RunRef })
   | (Extract<AgentRunEvent, { type: "file_change" }> & { sessionId: string });
@@ -1073,6 +1075,12 @@ export interface TerminalRecord {
 export interface TerminalOutput {
   offset: number;
   data: string;
+}
+
+export interface TerminalReveal {
+  composerId: string;
+  terminalId: string;
+  workingDirectory: string;
 }
 
 export type TerminalEvent =

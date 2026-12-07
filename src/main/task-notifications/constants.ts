@@ -25,17 +25,28 @@ export const APPROVAL_ACTIONS = {
 } satisfies Record<Locale, NotificationAction[]>;
 
 export const TASK_NOTICE_TITLES = {
-  zh: { approval: "等待审批", plan: "等待确认计划", success: "任务已完成", failed: "任务失败" },
+  zh: {
+    approval: "等待审批",
+    plan: "等待确认计划",
+    success: "任务已完成",
+    failed: "任务失败",
+    "background-command-success": "后台命令已完成",
+    "background-command-failed": "后台命令失败",
+  },
   "zh-TW": {
     approval: "等待核准",
     plan: "等待確認計畫",
     success: "工作已完成",
     failed: "工作失敗",
+    "background-command-success": "背景命令已完成",
+    "background-command-failed": "背景命令失敗",
   },
   en: {
     approval: "Waiting for approval",
     plan: "Plan awaiting confirmation",
     success: "Task completed",
     failed: "Task failed",
+    "background-command-success": "Background command completed",
+    "background-command-failed": "Background command failed",
   },
 } satisfies Record<Locale, Record<NoticeKind, string>>;

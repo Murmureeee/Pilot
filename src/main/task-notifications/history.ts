@@ -4,7 +4,10 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { RunRef, SessionMeta, UiAgentEvent } from "../../shared/contract";
-import type { NotificationHistoryEntry } from "../../shared/task-notifications";
+import type {
+  BackgroundCommandResult,
+  NotificationHistoryEntry,
+} from "../../shared/task-notifications";
 import {
   formatVersion,
   parseStoredJson,
@@ -14,17 +17,38 @@ import {
 import { HISTORY_FORMAT_VERSION, NOTIFICATION_TITLE_LIMIT } from "./constants";
 import type { TaskNotificationOptions } from "./types";
 
-const entrySchema = z.object({
-  id: z.string().regex(/^[a-f0-9]{64}$/),
-  sessionId: z.string().min(1),
-  runId: z.string().min(1),
-  title: z.string().max(NOTIFICATION_TITLE_LIMIT),
-  kind: z.enum(["approval", "project-trust", "question", "plan", "success", "failed"]),
-  status: z.enum(["pending", "resolved", "interrupted", "finished"]),
-  createdAt: z.number().int().nonnegative(),
-  updatedAt: z.number().int().nonnegative(),
-  availability: z.enum(["active", "archived", "deleted"]),
-}) satisfies z.ZodType<NotificationHistoryEntry>;
+const entrySchema = z
+  .object({
+    id: z.string().regex(/^[a-f0-9]{64}$/),
+    sessionId: z.string().min(1),
+    runId: z.string().min(1),
+    title: z.string().max(NOTIFICATION_TITLE_LIMIT),
+    kind: z.enum([
+      "approval",
+      "project-trust",
+      "question",
+      "plan",
+      "success",
+      "failed",
+      "background-command",
+    ]),
+    status: z.enum(["pending", "resolved", "interrupted", "finished"]),
+    createdAt: z.number().int().nonnegative(),
+    updatedAt: z.number().int().nonnegative(),
+    availability: z.enum(["active", "archived", "deleted"]),
+    workingDirectory: z.string().nullable().optional(),
+    command: z
+      .object({
+        terminalId: z.uuid(),
+        workingDirectory: z.string().min(1),
+        result: z.enum(["success", "failed"]),
+        exitCode: z.int().optional(),
+      })
+      .optional(),
+  })
+  .refine(
+    ({ kind, command }) => (kind === "background-command") === Boolean(command),
+  ) satisfies z.ZodType<NotificationHistoryEntry>;
 
 function eventId({ sessionId, runId }: RunRef, kind: string, requestId?: string): string {
   return createHash("sha256")
@@ -42,6 +66,7 @@ export function notificationTitle(session: SessionMeta): string {
 
 export class TaskNotificationHistory {
   private readonly entries = new Map<string, NotificationHistoryEntry>();
+  private readonly runDirectories = new Map<string, string | null>();
   private writable = true;
   private dirty = false;
 
@@ -102,11 +127,20 @@ export class TaskNotificationHistory {
     kind: NotificationHistoryEntry["kind"],
     status: NotificationHistoryEntry["status"],
     id: string,
-  ): void {
-    if (this.entries.has(id)) return;
+    command?: BackgroundCommandResult,
+  ): boolean {
+    if (this.entries.has(id)) return false;
     const session = this.options.getSession(run.sessionId);
-    if (!session) return;
+    if (!session) return false;
     const time = Date.now();
+    const activeDirectory = this.runDirectories.get(run.runId);
+    const workingDirectory = command
+      ? command.workingDirectory
+      : activeDirectory !== undefined
+        ? activeDirectory
+        : kind === "plan"
+          ? session.planMode?.proposal?.workingDirectory
+          : undefined;
     this.entries.set(id, {
       id,
       sessionId: run.sessionId,
@@ -117,8 +151,11 @@ export class TaskNotificationHistory {
       availability: availability(session),
       createdAt: time,
       updatedAt: time,
+      ...(workingDirectory !== undefined && { workingDirectory }),
+      ...(command && { command }),
     });
     this.dirty = true;
+    return true;
   }
 
   private resolve(id: string, interrupted: boolean): void {
@@ -168,6 +205,9 @@ export class TaskNotificationHistory {
     }
     if (!("run" in event)) return;
     switch (event.type) {
+      case "run_started":
+        this.runDirectories.set(event.run.runId, event.run.workingDirectory);
+        return;
       case "permission_request":
         this.add(event.run, "approval", "pending", eventId(event.run, "approval", event.requestId));
         break;
@@ -197,11 +237,25 @@ export class TaskNotificationHistory {
       case "status":
         if (event.status !== "idle") return;
         this.finishRun(event);
+        this.runDirectories.delete(event.run.runId);
         break;
       default:
         return;
     }
     this.flush();
+  }
+
+  recordBackgroundCommand(run: RunRef, command: BackgroundCommandResult): boolean {
+    const kind = "background-command";
+    const recorded = this.add(
+      run,
+      kind,
+      "finished",
+      eventId(run, kind, command.terminalId),
+      command,
+    );
+    this.flush();
+    return recorded;
   }
 
   private finishRun(event: Extract<UiAgentEvent, { type: "status" }>): void {
@@ -222,8 +276,8 @@ export class TaskNotificationHistory {
     return [...this.entries.values()].reverse().sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  revealableSession(id: string): string | undefined {
+  revealableEntry(id: string): NotificationHistoryEntry | undefined {
     const entry = this.entries.get(id);
-    if (entry && this.options.getSession(entry.sessionId)) return entry.sessionId;
+    if (entry && this.options.getSession(entry.sessionId)) return entry;
   }
 }

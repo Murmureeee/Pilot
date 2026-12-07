@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="task-overview-delivery"></a>
+
+- **任务总览。** 复用对话框、项目筛选、审批聚焦、验证结果、终端和定时任务行。Windows 本机八步通过，Vitest 使用两个 worker，866 项通过、3 项按环境跳过。桌面专项复验了两个实际项目的状态筛选、英文界面的键盘路径、简中定时任务的暂停与恢复、指定执行历史、通知去重，以及重启后失败验证和后台命令的原目录、退出码和输出。待处理与审查资源回归通过，临时配置和测试项目已清理。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0180-release"></a>
 
 - **Pilot v0.18.0 正式发布。** 工作台恢复 `b7b183a` 和发版准备 `f2afad9` 随 [PR #18](https://github.com/Murmureeee/Pilot/pull/18) 合入 `main`，标签指向 `dafec37`。Windows 两组桌面场景、Linux 包冒烟与发布打包验收均通过。公开复验前两次分别在关闭审查面板、窄窗 Markdown 重排检查时失败。[PR #19](https://github.com/Murmureeee/Pilot/pull/19) 修正测试交互和布局等待。改后的八步及三个桌面专项通过，Vitest 两 worker 共 857 项通过、3 项按环境跳过。从 `7f7ba45` 按 `expected_version=0.18.0` 重跑，Windows HTTPS 更新和两组桌面场景均通过。已核对公开标签、三项安装包、Windows blockmap 和两份更新清单的下载与大小，以及更新清单的 SHA-256。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.18.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47769351346) · [前两次复验](https://github.com/Murmureeee/Pilot/actions/runs/47770817091) · [最终公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47774407044)

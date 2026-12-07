@@ -189,6 +189,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionFileDiff]: [sessionId, sessionId],
   [IPC.sessionUndoFileChange]: [sessionId, sessionId],
   [IPC.sessionVerification]: [sessionId],
+  [IPC.sessionRecentVerifications]: [],
   [IPC.sessionSetAfterTurnVerification]: [
     sessionId,
     "E:/project",

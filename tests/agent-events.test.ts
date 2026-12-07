@@ -264,6 +264,16 @@ describe("agent-events adapter", () => {
     expect(applyAgentEvent(state, { type: "notification_history_changed" })).toBe(state);
   });
 
+  it("keeps a terminal reveal separate from agent run state", () => {
+    const state = initialRunUiState();
+    expect(
+      applyAgentEvent(state, {
+        type: "terminal_reveal",
+        request: { composerId: run.sessionId, workingDirectory: "E:/a", terminalId: "terminal-a" },
+      }),
+    ).toBe(state);
+  });
+
   it("keeps verification output separate from agent messages and usage", () => {
     const state = initialRunUiState();
     expect(

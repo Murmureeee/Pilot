@@ -431,6 +431,7 @@ export function registerAgentRoutes({
   });
   handle(IPC.sessionFileDiff, (_event, id, changeId) => host.getFileDiff(id, changeId));
   handle(IPC.sessionUndoFileChange, (_event, id, changeId) => host.undoFileChange(id, changeId));
+  handle(IPC.sessionRecentVerifications, () => verification.recent());
   handle(IPC.sessionVerification, async (_event, composerId) => {
     const { sessionId, workingDirectory } = host.verificationScope(composerId);
     const state = await verification.state(sessionId, workingDirectory);

@@ -257,27 +257,27 @@ export function ReviewTabContextMenu({
             {t("关闭此标签页", locale)}
           </ContextMenuItem>
           <ContextMenuItem
-            inset
             disabled={!onCloseOthers}
             data-review-tab-menu-action="close-others"
             onSelect={() => closeTabs(onCloseOthers)}
           >
+            <XIcon aria-hidden="true" />
             {t("关闭其他标签页", locale)}
           </ContextMenuItem>
           <ContextMenuItem
-            inset
             disabled={!onCloseRight}
             data-review-tab-menu-action="close-right"
             onSelect={() => closeTabs(onCloseRight)}
           >
+            <XIcon aria-hidden="true" />
             {t("关闭右侧标签页", locale)}
           </ContextMenuItem>
           <ContextMenuItem
-            inset
             disabled={!onCloseAll}
             data-review-tab-menu-action="close-all"
             onSelect={() => closeTabs(onCloseAll)}
           >
+            <XIcon aria-hidden="true" />
             {t("关闭全部标签页", locale)}
           </ContextMenuItem>
         </ContextMenuGroup>

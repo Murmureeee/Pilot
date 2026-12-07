@@ -86,6 +86,49 @@ describe("scheduled tasks", () => {
     tasks.stop();
   });
 
+  it.each(["manual", "schedule"] as const)(
+    "keeps just the %s run active when a manual request races with the due time",
+    async (firstTrigger) => {
+      const active = Promise.withResolvers<"success">();
+      const run = vi.fn<() => Promise<"success">>(() => active.promise);
+      const tasks = new ScheduledTasks({ file, run, reportError });
+      const [task] = tasks.saveTask(input);
+      tasks.start();
+      try {
+        await vi.advanceTimersByTimeAsync(59_000);
+        if (firstTrigger === "manual") tasks.runNow(task.id);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(() => tasks.runNow(task.id)).toThrow("正在运行");
+        expect(run).toHaveBeenCalledTimes(1);
+
+        tasks.saveTask({ ...input, paused: true }, task.id);
+        vi.setSystemTime(start + 86_460_000);
+        await vi.advanceTimersByTimeAsync(1_000);
+        const current = tasks.list()[0];
+        expect(current.paused).toBe(true);
+        expect(current.nextAt).toBe(start + 86_460_000);
+        expect(current.runs.filter(({ status }) => status === "running")).toEqual([
+          expect.objectContaining({ trigger: firstTrigger }),
+        ]);
+        expect(current.runs.map(({ status }) => status)).toEqual(
+          firstTrigger === "manual" ? ["missed", "running"] : ["running"],
+        );
+
+        active.resolve("success");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(run).toHaveBeenCalledTimes(1);
+        const saved = new ScheduledTasks({ file, run, reportError }).list()[0];
+        expect(saved.paused).toBe(true);
+        expect(saved.runs.filter(({ status }) => status === "success")).toEqual([
+          expect.objectContaining({ trigger: firstTrigger }),
+        ]);
+        expect(reportError).not.toHaveBeenCalled();
+      } finally {
+        tasks.stop();
+      }
+    },
+  );
+
   it("reuses the saved model and thinking level for manual, retry and timed runs after restart", async () => {
     const run = vi
       .fn<(task: ScheduledTaskInput, sessionId: string) => Promise<"success">>()

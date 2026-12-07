@@ -19,7 +19,10 @@ import { WorkspaceReferencePanel } from "@renderer/components/ai/workspace-refer
 import { useGitReview } from "@renderer/hooks/use-git-review";
 import { useStopShortcut } from "@renderer/hooks/use-stop-shortcut";
 import { useVerificationRuns } from "@renderer/hooks/use-verification-runs";
-import { useWorkbenchCommands } from "@renderer/hooks/use-workbench-commands";
+import {
+  openWorkbenchSettings,
+  useWorkbenchCommands,
+} from "@renderer/hooks/use-workbench-commands";
 import {
   REVIEW_PANEL_ID,
   REVIEW_THREE_COLUMN_WIDTH,
@@ -33,7 +36,7 @@ import {
 } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { resolveKeybinding } from "@renderer/lib/keybindings";
-import { pendingActionFocusSelector } from "@renderer/lib/palette";
+import { listPendingActions, pendingActionFocusSelector } from "@renderer/lib/palette";
 import {
   loadMarketplaceShortcut,
   loadReviewWidth,
@@ -70,12 +73,16 @@ import {
   closeReview,
   isFileReviewTab,
   openWorkspaceReference,
+  showTerminalRecord,
+  showVerificationRun,
   useReviewStore,
 } from "@renderer/stores/review";
 import { ChatView } from "@renderer/views/ChatView";
 import { SettingsView } from "@renderer/views/SettingsView";
 import { SidebarPanel } from "@renderer/views/Sidebar";
 import { AppRail } from "@renderer/views/sidebar/AppRail";
+import { TaskOverview } from "@renderer/views/tasks/TaskOverview";
+import type { TaskOverviewRow } from "@renderer/views/tasks/types";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
 
@@ -84,6 +91,7 @@ const TerminalPanel = lazy(() => import("@renderer/components/ai/terminal-panel"
 export default function App(): JSX.Element {
   const view = useAgentStore((s) => s.view);
   const revealRequest = useAgentStore((s) => s.revealRequest);
+  const terminalReveal = useAgentStore((s) => s.terminalReveal);
   const init = useAgentStore((s) => s.init);
   const sessions = useAgentStore((s) => s.sessions);
   const sessionId = useAgentStore((s) => s.sessionId);
@@ -106,6 +114,8 @@ export default function App(): JSX.Element {
   const [openSidebarScope, setOpenSidebarScope] = useState<string | null>(null);
   const [composerAction, setComposerAction] = useState<ComposerAction | null>(null);
   const [templateRequest, setTemplateRequest] = useState<PromptTemplateRequest | null>(null);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const tasksTrigger = useRef<HTMLButtonElement>(null);
   const composerShortcuts = useRef<ComposerShortcuts>(null);
   const canEdit = useAgentStore((state) =>
     Boolean(
@@ -221,6 +231,41 @@ export default function App(): JSX.Element {
       .show(agent.composerId, target, trigger instanceof HTMLElement ? trigger : undefined);
   };
 
+  const openTaskSession = async (id: string): Promise<void> => {
+    const store = useAgentStore.getState();
+    store.setView("chat");
+    await store.loadSession(id, true, true);
+  };
+
+  const openTaskRow = async ({ sessionId: id, target }: TaskOverviewRow): Promise<void> => {
+    if (target.kind === "notification") {
+      await window.pi.revealTaskNotification(target.id);
+      return;
+    }
+    if (!id || target.kind === "schedule") return;
+    const store = useAgentStore.getState();
+    const pending = target.kind === "agent" ? target.pending : undefined;
+    if (
+      pending &&
+      !listPendingActions(store.sessions, store.activeRuns).some(
+        ({ target: current }) =>
+          current.sessionId === id && current.kind === pending.kind && current.id === pending.id,
+      )
+    ) {
+      showFeedbackError("无法打开待处理请求。", "该请求已结束。请重新打开「待处理」。");
+      return;
+    }
+    store.setView("chat");
+    const focusComposer = target.kind === "agent" && !pending;
+    if (!(await store.loadSession(id, true, focusComposer))) return;
+    if (useAgentStore.getState().sessionId !== id) return;
+    if (pending) editComposer({ pending });
+    if (target.kind === "verification" && tasksTrigger.current) {
+      setOpenSidebarScope(null);
+      showVerificationRun(id, target.runId, tasksTrigger.current);
+    }
+  };
+
   const runComposerShortcut = useCallback(
     (shortcut: ComposerShortcut): void => {
       if (!enabledComposerShortcuts[shortcut]) return;
@@ -287,9 +332,11 @@ export default function App(): JSX.Element {
   useEffect(() => {
     if (!revealRequest) return;
     useReviewStore.getState().close();
+    const openedTerminal = terminalReveal && showTerminalRecord(terminalReveal);
     let focusFrame = 0;
     const revealFrame = requestAnimationFrame(() => {
       setOpenSidebarScope(null);
+      if (openedTerminal) return;
       focusFrame = requestAnimationFrame(() => {
         const main = document.querySelector("main");
         const target =
@@ -304,7 +351,7 @@ export default function App(): JSX.Element {
       cancelAnimationFrame(revealFrame);
       cancelAnimationFrame(focusFrame);
     };
-  }, [revealRequest]);
+  }, [revealRequest, terminalReveal]);
   const git = useGitReview(canReview ? composerId : null, workingDirectory);
   const commands = useWorkbenchCommands({
     canEdit,
@@ -550,6 +597,8 @@ export default function App(): JSX.Element {
           onExpand={expandSidebar}
           marketplaceShortcut={marketplaceShortcut}
           onMarketplaceShortcutChange={changeMarketplaceShortcut}
+          tasksTrigger={tasksTrigger}
+          onOpenTasks={() => setTasksOpen(true)}
         />
         <ProjectDropTarget>
           {compactSidebar && (
@@ -724,6 +773,15 @@ export default function App(): JSX.Element {
       </div>
 
       <BackupRestoreResult />
+      <TaskOverview
+        open={tasksOpen}
+        onOpenChange={setTasksOpen}
+        opener={tasksTrigger}
+        project={projectDirectory}
+        onSelect={openTaskRow}
+        onOpenSession={openTaskSession}
+        onOpenSettings={() => openWorkbenchSettings("scheduledTasks")}
+      />
       <CommandPalette
         commands={commands}
         onOpenChatFind={openChatFind}
