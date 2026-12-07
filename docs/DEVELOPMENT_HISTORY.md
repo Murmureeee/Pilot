@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0190-release"></a>
+
+- **Pilot v0.19.0 正式发布。** 功能提交 `57248d8` 和发版提交 `f4c3b2e` 随 [PR #20](https://github.com/Murmureeee/Pilot/pull/20) 合入 `main`，标签指向 `cc44bc2`。Windows 构建及两组桌面场景、Linux 包冒烟均通过。发布准备首轮在项目重定位场景关闭审查面板时超时，本机复跑通过，同提交重跑失败任务后发布准备通过。已核对公开标签、三项安装包、Windows blockmap 和两份更新清单，清单的版本、大小和 SHA-256 均一致。Windows 公开 HTTPS 更新及两组桌面场景通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.19.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47789781987) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47793066880)
+
 <a name="task-overview-delivery"></a>
 
 - **任务总览。** 复用对话框、项目筛选、审批聚焦、验证结果、终端和定时任务行。Windows 本机八步通过，Vitest 使用两个 worker，866 项通过、3 项按环境跳过。桌面专项复验了两个实际项目的状态筛选、英文界面的键盘路径、简中定时任务的暂停与恢复、指定执行历史、通知去重，以及重启后失败验证和后台命令的原目录、退出码和输出。待处理与审查资源回归通过，临时配置和测试项目已清理。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面场景](../scripts/verify-windows-ui.mjs)

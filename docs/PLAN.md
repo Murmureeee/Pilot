@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.18.0`。v0.15.0 至 v0.18.0 均已发布并通过公开更新复验。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.18.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0180-release)
+最近一次公开发行是 `v0.19.0`，已通过公开更新复验。下一版是 v0.20.0「目标与验收」。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.19.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0190-release)
 
 [后续版本](#后续版本) · [最近发布](#最近发布) · [待开发](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
@@ -13,6 +13,8 @@
 每个小版本围绕一个用户能完成的流程，通常包含两到三个相关模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
 ### 0.19.0 任务总览
+
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#task-overview-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0190-release)
 
 - **统一任务视图。** 用会话、运行和实际工作目录把待处理请求、运行中的回合、中断及近期结果放进同一入口。支持全部项目和当前项目，以及按状态筛选。从条目跳回原会话、审批卡、验证结果或定时运行历史。[后台任务规格](./spec/background-tasks.md#任务总览) · [任务总览](../src/renderer/src/views/tasks/TaskOverview.tsx)
 - **定时任务入口。** 从项目范围查看启停、下次运行、最近结果。沿现有设置执行暂停、启用、立即运行或从历史重跑，共用原有模型、思考档位和只读策略。对同一任务显示正在运行的实例。[现有定时任务界面](../src/renderer/src/views/settings/ScheduledTaskSettings.tsx) · [PI Desktop 定时任务指南](https://docs.aiuo.net/guide/automations)
