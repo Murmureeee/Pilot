@@ -154,91 +154,96 @@ describe("skills.sh discovery", () => {
     );
   });
 
-  it("installs and updates only the selected skill with its resources", async () => {
-    await withFixtureRepository(
-      { "SKILL.md": "root-skill", "skills/other/SKILL.md": "other" },
-      async (repository, commit) => {
-        const source = await resolveSkillMarketplaceSource(
-          "example/skills",
-          "example/skills/root-skill",
-        );
-        await gitSource.withPluginTemporaryDirectory(async (directory) => {
-          const locations = resolveImportLocations(
-            directory,
-            directory,
-            join(directory, "skills"),
-            null,
+  // Each preview and install opens a fresh Git checkout.
+  it(
+    "installs and updates only the selected skill with its resources",
+    { timeout: 15_000 },
+    async () => {
+      await withFixtureRepository(
+        { "SKILL.md": "root-skill", "skills/other/SKILL.md": "other" },
+        async (repository, commit) => {
+          const source = await resolveSkillMarketplaceSource(
+            "example/skills",
+            "example/skills/root-skill",
           );
-          let settings: Settings = { providers: [], activeProviderId: "" };
-          const preview = await previewPluginPackage(source, settings, locations);
-          expect(preview).toMatchObject({
-            format: "skill",
-            name: "root-skill",
-            skills: ["root-skill"],
-            templates: [],
-            servers: [],
-            scripts: ["scripts/resource.js"],
+          await gitSource.withPluginTemporaryDirectory(async (directory) => {
+            const locations = resolveImportLocations(
+              directory,
+              directory,
+              join(directory, "skills"),
+              null,
+            );
+            let settings: Settings = { providers: [], activeProviderId: "" };
+            const preview = await previewPluginPackage(source, settings, locations);
+            expect(preview).toMatchObject({
+              format: "skill",
+              name: "root-skill",
+              skills: ["root-skill"],
+              templates: [],
+              servers: [],
+              scripts: ["scripts/resource.js"],
+            });
+            await installPluginPackage(
+              preview.source,
+              preview.token,
+              locations,
+              () => settings,
+              (next) => {
+                settings = next;
+              },
+              async (_ids, change) => change(),
+            );
+            const plugin = settings.importedPlugins?.[0];
+            expect(plugin?.skillIds).toHaveLength(1);
+            expect(settings.mcpServers).toEqual([]);
+            const installed = join(locations.skillsDir, plugin!.skillIds[0]);
+            expect(existsSync(join(installed, "scripts/resource.js"))).toBe(true);
+            expect(existsSync(join(installed, "skills/other/SKILL.md"))).toBe(false);
+            expect(existsSync(join(installed, ".mcp.json"))).toBe(false);
+            expect(importedPlugins(settings, locations.skillsDir)[0]?.standaloneSkillId).toBe(
+              plugin!.skillIds[0],
+            );
+            rmSync(installed, { recursive: true });
+            plugin!.skillIds = [];
+            expect(
+              importedPlugins(settings, locations.skillsDir)[0]?.standaloneSkillId,
+            ).toBeUndefined();
+            const repair = await previewPluginPackage(preview.source, settings, locations);
+            expect(repair).toMatchObject({ current: false, revision: preview.revision });
+            await installPluginPackage(
+              repair.source,
+              repair.token,
+              locations,
+              () => settings,
+              (next) => {
+                settings = next;
+              },
+              async (_ids, change) => change(),
+            );
+            expect(existsSync(join(installed, "SKILL.md"))).toBe(true);
+            writeFileSync(join(repository, "SKILL.md"), "---\nname: root-skill\n---\nUpdated\n");
+            commit();
+            const update = await previewPluginPackage(plugin!.id, settings, locations);
+            expect(update.revision).not.toEqual(preview.revision);
+            expect(update).toMatchObject({ current: false, skills: ["root-skill"] });
+            writeFileSync(
+              join(repository, "SKILL.md"),
+              "---\nname: replacement\n---\nDifferent skill\n",
+            );
+            commit();
+            await expect(previewPluginPackage(plugin!.id, settings, locations)).rejects.toThrow(
+              "插件内容或安装状态已变化",
+            );
           });
-          await installPluginPackage(
-            preview.source,
-            preview.token,
-            locations,
-            () => settings,
-            (next) => {
-              settings = next;
-            },
-            async (_ids, change) => change(),
-          );
-          const plugin = settings.importedPlugins?.[0];
-          expect(plugin?.skillIds).toHaveLength(1);
-          expect(settings.mcpServers).toEqual([]);
-          const installed = join(locations.skillsDir, plugin!.skillIds[0]);
-          expect(existsSync(join(installed, "scripts/resource.js"))).toBe(true);
-          expect(existsSync(join(installed, "skills/other/SKILL.md"))).toBe(false);
-          expect(existsSync(join(installed, ".mcp.json"))).toBe(false);
-          expect(importedPlugins(settings, locations.skillsDir)[0]?.standaloneSkillId).toBe(
-            plugin!.skillIds[0],
-          );
-          rmSync(installed, { recursive: true });
-          plugin!.skillIds = [];
-          expect(
-            importedPlugins(settings, locations.skillsDir)[0]?.standaloneSkillId,
-          ).toBeUndefined();
-          const repair = await previewPluginPackage(preview.source, settings, locations);
-          expect(repair).toMatchObject({ current: false, revision: preview.revision });
-          await installPluginPackage(
-            repair.source,
-            repair.token,
-            locations,
-            () => settings,
-            (next) => {
-              settings = next;
-            },
-            async (_ids, change) => change(),
-          );
-          expect(existsSync(join(installed, "SKILL.md"))).toBe(true);
-          writeFileSync(join(repository, "SKILL.md"), "---\nname: root-skill\n---\nUpdated\n");
-          commit();
-          const update = await previewPluginPackage(plugin!.id, settings, locations);
-          expect(update.revision).not.toEqual(preview.revision);
-          expect(update).toMatchObject({ current: false, skills: ["root-skill"] });
-          writeFileSync(
-            join(repository, "SKILL.md"),
-            "---\nname: replacement\n---\nDifferent skill\n",
-          );
-          commit();
-          await expect(previewPluginPackage(plugin!.id, settings, locations)).rejects.toThrow(
-            "插件内容或安装状态已变化",
-          );
-        });
-      },
-      {
-        "commands/ignored.md": "An unrelated plugin prompt.",
-        ".mcp.json": JSON.stringify({
-          mcpServers: { ignored: { url: "https://example.test/mcp" } },
-        }),
-        "scripts/resource.js": "export const resource = 1;\n",
-      },
-    );
-  });
+        },
+        {
+          "commands/ignored.md": "An unrelated plugin prompt.",
+          ".mcp.json": JSON.stringify({
+            mcpServers: { ignored: { url: "https://example.test/mcp" } },
+          }),
+          "scripts/resource.js": "export const resource = 1;\n",
+        },
+      );
+    },
+  );
 });
