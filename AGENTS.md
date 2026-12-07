@@ -37,11 +37,15 @@ Electron 二进制下载只走 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/el
 
 在 Windows 上，一次脚本调用依次执行第 7–8 步。脚本在独立配置中执行与 `pnpm exec electron . --smoke` 相同的冒烟检查，随后后台启动 dev 验证挂载与单实例恢复，结束时清理测试进程和配置。启动前停止旧 dev 实例。排查渲染层报错时查看主进程带 `[renderer]` 前缀的日志。[Windows 验证脚本](./scripts/verify-windows.mjs)
 
+本机可用 `pnpm verify:quick` 执行格式检查、类型检查、lint、测试和未用代码检查，用 `pnpm verify:windows` 串行执行上述八步。`pnpm ci` 是 pnpm 的干净安装命令，历史项目脚本可显式运行 `pnpm run ci`。
+
 ### Windows 桌面场景
 
 构建后，`pnpm verify:windows:ui` 运行完整桌面场景。需要复现或复核特定场景时，向 `node scripts/verify-windows-ui.mjs` 传入下表的一个参数。桌面场景串行运行，脚本使用独立临时配置并在退出时清理。代码改动仍需完整执行第 1–8 步。[场景入口](./scripts/verify-windows-ui.mjs)
 
 PR 和 `main` 的自动检查在两台 Windows runner 上并行运行 `pnpm verify:windows:ui --shard core` 和 `pnpm verify:windows:ui --shard integrations`。两组覆盖完整场景，涉及重启和恢复的步骤在同一组执行。日志分别记录各场景和 Electron 启停耗时。[CI 配置](./.github/workflows/windows.yml)
+
+Actions Summary 列出每组最慢的十个场景。失败时查看 `Pilot-desktop-failure-*` 附件中的错误日志和可用的窗口截图，再按失败日志里的命令重跑。本机可用 `PILOT_DESKTOP_FAILURE_DIR` 指定专项的失败证据目录，验收后清理。[桌面场景](./scripts/verify-windows-ui.mjs)
 
 | 范围 | 参数 |
 | --- | --- |

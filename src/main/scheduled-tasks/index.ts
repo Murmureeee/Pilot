@@ -26,7 +26,7 @@ export class ScheduledTasks {
   private readonly now: () => number;
 
   constructor(private readonly deps: ScheduledTasksDependencies) {
-    this.now = deps.now ?? Date.now;
+    this.now = deps.now ?? (() => Date.now());
   }
 
   list(): ScheduledTask[] {

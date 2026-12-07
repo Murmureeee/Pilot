@@ -93,7 +93,11 @@ async function verifyDevelopmentStartup(profile) {
   const dev = spawn(
     process.execPath,
     [electronVite, "dev", "--", `--user-data-dir=${profile}`, "--inspect=0"],
-    { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+    {
+      env: { ...process.env, PILOT_VERIFY_DEV: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    },
   );
   let stdout = "";
   let stderr = "";

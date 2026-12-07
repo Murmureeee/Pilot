@@ -82,7 +82,7 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   await page.getByRole("option", { name: /^Scheduled thinking fixture/ }).click();
   await dialog.getByRole("combobox", { name: "思考强度", exact: true }).press("Enter");
   await page.getByRole("option", { name: "高", exact: true }).click();
-  const at = (Math.floor(Date.now() / 60_000) + (Date.now() % 60_000 > 50_000 ? 2 : 1)) * 60_000;
+  const at = (Math.floor(Date.now() / 60_000) + 5) * 60_000;
   await dialog.getByLabel("开始时间").fill(new Date(at).toISOString().slice(0, 16));
   await dialog.getByLabel("时区").fill("UTC");
   await dialog.getByText(/^下次执行 /).waitFor();
@@ -111,15 +111,25 @@ export async function verifyScheduledTasks(page, app, model, directory) {
   assert.equal(snapshotAfter.sessionId, snapshotBefore.sessionId);
   assert.equal(snapshotAfter.composerId, snapshotBefore.composerId);
 
-  await waitForRun(page, "schedule", "running", 80_000);
-  const scheduled = await model.nextCompletion();
-  assert.equal(scheduled.input.model, manual.input.model);
-  assert.equal(scheduled.input.reasoning_effort, manual.input.reasoning_effort);
-  scheduled.write({ content: "On-time scheduled chat result." });
-  scheduled.finish();
-  await waitForRun(page, "schedule", "success");
+  assert.deepEqual((await tasks())[0].runs.map(({ trigger }) => trigger), ["manual"]);
+  // Keep the real scheduler interval running and move only the test app's wall clock.
+  await app.evaluate((_, due) => {
+    process.getBuiltinModule("node:test").mock.timers.enable({ apis: ["Date"], now: due });
+  }, at);
+  try {
+    await waitForRun(page, "schedule", "running");
+    const scheduled = await model.nextCompletion();
+    assert.equal(scheduled.input.model, manual.input.model);
+    assert.equal(scheduled.input.reasoning_effort, manual.input.reasoning_effort);
+    scheduled.write({ content: "On-time scheduled chat result." });
+    scheduled.finish();
+    await waitForRun(page, "schedule", "success");
+  } finally {
+    await app.evaluate(() => process.getBuiltinModule("node:test").mock.timers.reset());
+  }
   const task = (await tasks())[0];
   assert.equal(task.nextAt, null);
+  assert.equal(task.runs[0].at, at);
   assert.deepEqual(task.runs.map(({ status, trigger }) => [status, trigger]), [["success", "schedule"], ["success", "manual"]]);
   assert.notEqual(task.runs[0].sessionId, task.runs[1].sessionId);
   const scheduledEntry = page.locator("[data-scheduled-task] ol > li").filter({ hasText: "定时执行" });
