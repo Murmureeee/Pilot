@@ -636,3 +636,5 @@ export const WORKSPACE_TEXT_TOKEN =
   /`[^`\r\n]+`|"[^"\r\n]+"|“[^”\r\n]+”|[^\s()[\]{}<>"'`，。；：？！、“”,;]+/gu;
 export const COMMON_BARE_HOSTNAME =
   /^(?:[a-z0-9-]+\.)+(?:com|net|org|edu|gov|io|dev|app|test|cn|uk)$/i;
+export const CHAT_HISTORY_EAGER_ROW_LIMIT = 200;
+export const CHAT_HISTORY_INITIAL_ROWS = 60;

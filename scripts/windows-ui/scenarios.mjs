@@ -7964,7 +7964,10 @@ export async function verifyNextTurnRestart(page, model, id) {
 }
 
 const acceptanceFile = "acceptance.txt";
+const acceptanceRequest = "Propose a plan with acceptance criteria.";
 const acceptancePlan = "Update the acceptance fixture and run the requested checks.";
+const archivedPlanTurns = 130;
+const archivedPlanResponse = (turn) => `Archived plan follow-up response ${turn}.`;
 const acceptanceCriteria = [
   { title: "The fixture test passes", verification: "test" },
   { title: "The fixture type check passes", verification: "typecheck" },
@@ -8013,7 +8016,7 @@ export async function verifyPlanAcceptance(page, window, model, project) {
   await page.getByRole("option", { name: /^Plan mode/ }).waitFor();
   await page.keyboard.press("Enter");
   await page.locator("[data-plan-mode]").first().waitFor();
-  await send(page, "Propose a plan with acceptance criteria.");
+  await send(page, acceptanceRequest);
   sendTool(await model.nextCompletion(), "plan-acceptance-proposal", "propose_plan", {
     markdown: acceptancePlan,
     criteria: acceptanceCriteria,
@@ -8074,11 +8077,66 @@ export async function verifyPlanAcceptance(page, window, model, project) {
   assert.notEqual(later.task.taskId, taskId);
   await waitForAcceptanceVerification(page, sessionId, later.runId, "success");
   writeFileSync(join(project, acceptanceFile), "Unrelated later change\n");
-  await page.reload();
+  return { sessionId, taskId };
+}
+
+export function seedPlanAcceptanceHistory(profile, sessionId) {
+  const timestamp = Date.now();
+  const transcript = join(profile, "sessions", `${sessionId}.jsonl`);
+  const records = Array.from({ length: archivedPlanTurns }, (_, index) => [
+    { role: "user", content: `Archived plan follow-up request ${index + 1}.`, timestamp: timestamp + 2 * index },
+    {
+      role: "assistant",
+      content: [{ type: "text", text: archivedPlanResponse(index + 1) }],
+      timestamp: timestamp + 2 * index + 1,
+    },
+  ]).flat();
+  appendFileSync(transcript, records.map((record) => JSON.stringify(record) + "\n").join(""));
+}
+
+export async function verifyRestoredPlanAcceptance(page, window, { sessionId, taskId }) {
   await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  const source = page.locator(`[data-session-id="${sessionId}"]`);
+  await source.click();
+  const viewport = page.locator('main [data-slot="message-scroller-viewport"]');
+  const latest = archivedPlanResponse(archivedPlanTurns);
+  await viewport.getByText(latest, { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('main [data-slot="message-scroller-viewport"]');
+    return viewport && viewport.scrollTop > 0 &&
+      Math.abs(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop) <= 3;
+  });
+
+  const acceptance = page.locator("[data-plan-acceptance]");
+  await viewport.locator("#msg-s-0[data-deferred-chat-row]").waitFor({ state: "attached" });
+  assert.equal(await acceptance.count(), 0, "The distant plan content should wait for a reveal");
+
   await resize(page, window, narrow, 1.5);
   await selectAppearance(page, locales[1], locales[1], "dark");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Search" });
+  await palette.getByRole("textbox", { name: "Search" }).fill(acceptancePlan);
+  // The confirmed user message follows the proposal and its tool output in transcript order.
+  await palette.locator(`[data-session-search-hit="${sessionId}"]`)
+    .getByText(acceptancePlan, { exact: true }).last().click();
+  const find = page.locator("[data-chat-find-input]");
+  await find.waitFor();
+  assert.equal(await find.inputValue(), acceptancePlan);
+  const planRow = viewport.locator('[data-slot="message-scroller-item"]').filter({ has: acceptance });
+  await planRow.locator("[data-chat-find-current]").filter({ hasText: acceptancePlan }).waitFor();
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('main [data-slot="message-scroller-viewport"]');
+    const match = viewport?.querySelector("[data-chat-find-current]");
+    if (!match) return false;
+    const bounds = viewport.getBoundingClientRect();
+    const target = match.getBoundingClientRect();
+    return target.bottom > bounds.top && target.top < bounds.bottom;
+  });
+  await find.press("Escape");
 
+  const disclosure = button(acceptance, "Plan acceptance");
+  const condition = (index) => acceptance.locator("[data-plan-criterion]").nth(index);
   assert.equal(await acceptance.getAttribute("data-plan-acceptance"), taskId);
   await disclosure.press("Enter");
   await condition(0).getByText("Passed", { exact: true }).waitFor();
@@ -8093,6 +8151,18 @@ export async function verifyPlanAcceptance(page, window, model, project) {
   await page.keyboard.press("Escape");
   await diff.waitFor({ state: "hidden" });
   await diffAction.and(page.locator(":focus")).waitFor();
+
+  const planId = (await planRow.getAttribute("id")).slice("msg-".length);
+  await button(planRow, "Branch from here").press("Enter");
+  await page.waitForFunction(async (original) => {
+    const { sessionId } = await window.pi.getSnapshot();
+    return sessionId && sessionId !== original;
+  }, sessionId);
+  const branch = await page.evaluate(() => window.pi.getSnapshot());
+  assert.ok(branch.sessionId && branch.sessionId !== sessionId);
+  assert.equal(branch.messages.at(-1)?.id, planId);
+  assert.ok(branch.messages.at(-1)?.parts.some(({ text }) => text === acceptancePlan));
+  assert.equal(await acceptance.count(), 0, "The original task evidence belongs to its source chat");
 }
 
 const relocationReference = "relocation-reference.txt";

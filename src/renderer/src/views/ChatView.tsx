@@ -40,8 +40,10 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@renderer/components/ui/message-scroller";
+import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
 import { chatRows } from "@renderer/lib/chat-rows";
+import { CHAT_HISTORY_EAGER_ROW_LIMIT, CHAT_HISTORY_INITIAL_ROWS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   ComposerShortcuts,
@@ -146,6 +148,14 @@ export function ChatView({
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const initialDeferredCount =
+    rows.length > CHAT_HISTORY_EAGER_ROW_LIMIT ? rows.length - CHAT_HISTORY_INITIAL_ROWS : 0;
+  const { deferredCount, mounted: mountedHistory } = useDeferredChatHistory(
+    viewportRef,
+    contentRef,
+    sessionId,
+    initialDeferredCount,
+  );
   useTranscriptLocation(viewportRef, contentRef, term, match?.location);
   const composerColumn = useRef<HTMLDivElement>(null);
   const wasAwaitingApproval = useRef(false);
@@ -213,13 +223,16 @@ export function ChatView({
             <MessageScroller className="min-h-0 flex-1">
               <MessageScrollerViewport
                 ref={viewportRef}
-                className="[scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] [scrollbar-gutter:stable_both-edges] [overflow-anchor:none]"
+                className={cn(
+                  "[scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] [scrollbar-gutter:stable_both-edges]",
+                  !deferredCount && "[overflow-anchor:none]",
+                )}
               >
                 <MessageScrollerContent
                   ref={contentRef}
                   className="workspace-column gap-7 pt-7 pb-5"
                 >
-                  {rows.map((row) => {
+                  {rows.map((row, rowIndex) => {
                     if (row.role === "compaction") {
                       return (
                         <MessageScrollerItem
@@ -242,6 +255,25 @@ export function ChatView({
                       !row.messages.some((message) => message.parts.length > 0)
                     )
                       return null;
+                    const findLocation =
+                      match &&
+                      (isUser
+                        ? row.id === match.location.messageId
+                        : row.messages.some(({ id }) => id === match.location.messageId))
+                        ? match.location
+                        : undefined;
+                    const deferred = rowIndex < deferredCount && !mountedHistory.has(row.id);
+                    if (deferred && !findLocation) {
+                      return (
+                        <MessageScrollerItem
+                          key={row.id}
+                          id={"msg-" + row.id}
+                          messageId={row.id}
+                          data-deferred-chat-row={row.id}
+                          className={cn("min-h-40", isUser && "message-scroller-user-item")}
+                        />
+                      );
+                    }
                     const imageParts = isUser
                       ? row.message.parts.flatMap((part, index) =>
                           part.type === "image" ? [{ part, index }] : [],
@@ -258,6 +290,7 @@ export function ChatView({
                         key={row.id}
                         id={"msg-" + row.id}
                         messageId={row.id}
+                        data-deferred-chat-row={deferred ? row.id : undefined}
                         className={isUser ? "message-scroller-user-item" : undefined}
                       >
                         <Message align={isUser ? "end" : "start"} className="items-start">
@@ -340,12 +373,7 @@ export function ChatView({
                                 busy={busy}
                                 hasActiveRun={workspaceBusy}
                                 hasLaterMessages={row !== lastRow}
-                                findLocation={
-                                  match &&
-                                  row.messages.some(({ id }) => id === match.location.messageId)
-                                    ? match.location
-                                    : undefined
-                                }
+                                findLocation={findLocation}
                               />
                             )}
                           </MessageContent>

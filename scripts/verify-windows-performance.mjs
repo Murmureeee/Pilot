@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 
 import { repository, withDesktop } from "./windows-ui/desktop.mjs";
 import { startModelFixture } from "./windows-ui/model.mjs";
+import { measureConversations } from "./windows-ui/performance-conversations.mjs";
 
 const coldRuns = 3;
 const deltaCount = 120;
@@ -69,7 +70,11 @@ function seed(profile, model) {
       const label = "Fixture " + chat + " message " + index;
       const timestamp = index + 1;
       if (index % 2 === 0) {
-        records.push({ role: "user", content: label + " asks about the selected project.", timestamp });
+        records.push({
+          role: "user",
+          content: label + " asks about the selected project.",
+          timestamp,
+        });
         continue;
       }
       records.push({
@@ -209,7 +214,7 @@ async function openConversation(page, index) {
   await row.click();
   await row.and(page.locator('[aria-current="page"]')).waitFor();
   await page
-    .getByText("Fixture " + index + " message 0 asks about the selected project.", { exact: true })
+    .getByText("Fixture " + index + " message " + (messageCount - 2) + " asks about the selected project.", { exact: true })
     .waitFor({ state: "attached" });
 }
 
@@ -282,81 +287,91 @@ async function measureMemory(page, window, app) {
   }
 }
 
+async function measureStartupAndStreaming(scratch, executable) {
+  const cold = [];
+  let stream;
+  let longHistoryStream;
+  let settingsOpenMs;
+  let scroll;
+  let memory;
+  let appInfo;
+  const model = await startModelFixture();
+  try {
+    for (let run = 0; run < coldRuns; run++) {
+      const profile = join(scratch, "launch-" + run);
+      seed(profile, model);
+      await withDesktop(
+        profile,
+        async (page, window, app, startedAt) => {
+          cold.push((await readyAt(page)) - startedAt);
+          if (run === coldRuns - 1) {
+            appInfo = await page.evaluate(() => window.pi.getAppInfo());
+            stream = await streamLatency(page, model);
+            settingsOpenMs = await measureSettingsOpen(page);
+            scroll = await measureScroll(page);
+            memory = await measureMemory(page, window, app);
+            await openConversation(page, 1);
+            assert.equal(await page.locator(viewport).locator(message).count(), messageCount);
+            longHistoryStream = await streamLatency(page, model);
+          }
+        },
+        undefined,
+        executable,
+      );
+    }
+    console.log(
+      "PERFORMANCE_RESULT " +
+        JSON.stringify({
+          version: appInfo.version,
+          artifact: appInfo.isDev ? "electron-vite build" : "packaged Windows app",
+          platform: process.platform,
+          arch: process.arch,
+          cold: {
+            targetMs: coldLimitMs,
+            ...summarize(cold),
+            samplesMs: cold.map((ms) => Math.round(ms)),
+          },
+          firstSettingsOpenMs: Math.round(settingsOpenMs * 10) / 10,
+          textDeltas: { targetMs: deltaLimitMs, ...summarize(stream) },
+          longHistoryTextDeltas: { messages: messageCount, ...summarize(longHistoryStream) },
+          scroll: { messages: messageCount, ...summarize(scroll) },
+          memory,
+        }),
+    );
+    assert.ok(
+      cold.every((ms) => ms > 0 && ms < coldLimitMs),
+      "Cold launch exceeded 3 s",
+    );
+    assert.ok(
+      stream.every((ms) => ms < deltaLimitMs),
+      "A text delta took 100 ms or longer to render",
+    );
+  } finally {
+    await model.close();
+  }
+}
+
 if (process.platform !== "win32") throw new Error("The desktop performance check requires Windows");
-const { values } = parseArgs({ options: { executable: { type: "string" } } });
+const { values } = parseArgs({
+  options: { executable: { type: "string" }, conversations: { type: "boolean" } },
+});
 const executable = values.executable && realpathSync.native(resolve(values.executable));
 if (!executable) {
   assert.ok(existsSync(join(repository, "out", "renderer", "index.html")), "Run pnpm build first");
 }
 const temp = realpathSync.native(tmpdir());
 const scratch = realpathSync.native(mkdtempSync(join(temp, "pilot-windows-performance-")));
-const cold = [];
-let model;
-let stream;
-let longHistoryStream;
-let settingsOpenMs;
-let scroll;
-let memory;
-let appInfo;
 try {
-  model = await startModelFixture();
-  for (let run = 0; run < coldRuns; run++) {
-    const profile = join(scratch, "launch-" + run);
-    seed(profile, model);
-    await withDesktop(
-      profile,
-      async (page, window, app, startedAt) => {
-        cold.push((await readyAt(page)) - startedAt);
-        if (run === coldRuns - 1) {
-          appInfo = await page.evaluate(() => window.pi.getAppInfo());
-          stream = await streamLatency(page, model);
-          settingsOpenMs = await measureSettingsOpen(page);
-          scroll = await measureScroll(page);
-          memory = await measureMemory(page, window, app);
-          await openConversation(page, 1);
-          assert.equal(await page.locator(viewport).locator(message).count(), messageCount);
-          longHistoryStream = await streamLatency(page, model);
-        }
-      },
-      undefined,
-      executable,
-    );
+  if (values.conversations) {
+    const results = await measureConversations(scratch, executable, summarize);
+    console.log("CONVERSATION_PERFORMANCE_RESULT " + JSON.stringify(results));
+  } else {
+    await measureStartupAndStreaming(scratch, executable);
   }
-  console.log(
-    "PERFORMANCE_RESULT " +
-      JSON.stringify({
-        version: appInfo.version,
-        artifact: appInfo.isDev ? "electron-vite build" : "packaged Windows app",
-        platform: process.platform,
-        arch: process.arch,
-        cold: {
-          targetMs: coldLimitMs,
-          ...summarize(cold),
-          samplesMs: cold.map((ms) => Math.round(ms)),
-        },
-        firstSettingsOpenMs: Math.round(settingsOpenMs * 10) / 10,
-        textDeltas: { targetMs: deltaLimitMs, ...summarize(stream) },
-        longHistoryTextDeltas: { messages: messageCount, ...summarize(longHistoryStream) },
-        scroll: { messages: messageCount, ...summarize(scroll) },
-        memory,
-      }),
-  );
-  assert.ok(
-    cold.every((ms) => ms > 0 && ms < coldLimitMs),
-    "Cold launch exceeded 3 s",
-  );
-  assert.ok(
-    stream.every((ms) => ms < deltaLimitMs),
-    "A text delta took 100 ms or longer to render",
-  );
 } finally {
-  try {
-    await model?.close();
-  } finally {
-    assert.equal(dirname(scratch), temp);
-    assert.equal(realpathSync.native(scratch), scratch);
-    rmSync(scratch, { recursive: true, maxRetries: 10, retryDelay: 100 });
-    assert.ok(!existsSync(scratch));
-    console.log("Removed the Windows performance profiles");
-  }
+  assert.equal(dirname(scratch), temp);
+  assert.equal(realpathSync.native(scratch), scratch);
+  rmSync(scratch, { recursive: true, maxRetries: 10, retryDelay: 100 });
+  assert.ok(!existsSync(scratch));
+  console.log("Removed the Windows performance profiles");
 }
