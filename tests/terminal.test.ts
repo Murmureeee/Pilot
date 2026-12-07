@@ -1,11 +1,21 @@
 // @env node
+import { mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, expect, it, vi } from "vitest";
 
 import { TerminalManager } from "../src/main/terminal";
-import { TERMINAL_BACKLOG_LIMIT, TERMINAL_FLUSH_MS } from "../src/main/terminal/constants";
+import {
+  TERMINAL_BACKLOG_LIMIT,
+  TERMINAL_FLUSH_MS,
+  TERMINAL_JOB_READ_LIMIT,
+} from "../src/main/terminal/constants";
+import { BackgroundCommandHistory } from "../src/main/terminal/history";
 import { launchBackgroundCommand, launchInteractiveShell } from "../src/main/terminal/process";
 import type { TerminalExit, TerminalProcess } from "../src/main/terminal/types";
-import type { TerminalEvent } from "../src/shared/contract";
+import type { RunRef, TerminalEvent } from "../src/shared/contract";
+import type { BackgroundCommandResult } from "../src/shared/task-notifications";
 
 vi.mock("../src/main/terminal/process", () => ({
   launchInteractiveShell: vi.fn<typeof launchInteractiveShell>(),
@@ -73,9 +83,11 @@ it("retains a bounded output snapshot with non-overlapping stream offsets", asyn
 });
 
 it("limits background reads and stops to the owning run and preserves interactive shells at settlement", async () => {
+  const settled = vi.fn<(run: RunRef, command: BackgroundCommandResult) => void>();
   const manager = new TerminalManager(
     () => {},
     () => {},
+    settled,
   );
   const shell = createProcess().process;
   const command = createProcess().process;
@@ -103,9 +115,47 @@ it("limits background reads and stops to the owning run and preserves interactiv
   expect(shell.stop).not.toHaveBeenCalled();
   await manager.removeComposer(run.sessionId);
   expect(shell.stop).toHaveBeenCalledOnce();
+  expect(settled).not.toHaveBeenCalled();
   expect(manager.hasActiveProcesses()).toBe(false);
   expect(manager.list(run.sessionId)).toEqual([]);
 });
+
+it.each([
+  [0, "success"],
+  [7, "failed"],
+] as const)(
+  "reports a background command exit of %s to its original run after flushing output",
+  async (exitCode, result) => {
+    const events: TerminalEvent[] = [];
+    const settled = vi.fn<(run: RunRef, command: BackgroundCommandResult) => void>();
+    const manager = new TerminalManager(
+      (event) => events.push(event),
+      () => {},
+      settled,
+    );
+    const { process, exit } = createProcess();
+    vi.mocked(launchBackgroundCommand).mockImplementation((_shell, _cwd, _command, append) => {
+      queueMicrotask(() => append("command output"));
+      return process;
+    });
+    const { id } = await manager.startBackground(run, directory, "powershell", "command");
+    exit.resolve({ exitCode });
+    await exit.promise;
+
+    expect(events.at(-2)).toMatchObject({ type: "output", id, output: { data: "command output" } });
+    expect(events.at(-1)).toMatchObject({
+      type: "updated",
+      record: { id, status: result, exitCode },
+    });
+    expect(settled).toHaveBeenCalledExactlyOnceWith(run, {
+      terminalId: id,
+      workingDirectory: directory,
+      result,
+      exitCode,
+    });
+    expect(manager.output(run.sessionId, id).data).toBe("command output");
+  },
+);
 
 it("retains a process after a failed stop so the user can retry", async () => {
   const manager = new TerminalManager(
@@ -126,4 +176,55 @@ it("retains a process after a failed stop so the user can retry", async () => {
   });
   await manager.stop(run.sessionId, record.id);
   expect(manager.list(run.sessionId)[0]).toMatchObject({ status: "stopped", error: undefined });
+});
+
+it("restores bounded command output only for its original session and directory", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-background-command-"));
+  const sessionId = "c32c4911-d150-4bc1-89b0-169eafb90c89";
+  const otherSession = "b492b4aa-76e1-4ef3-90cd-22a31954229e";
+  const reportError = vi.fn<() => void>();
+  const history = () =>
+    new BackgroundCommandHistory(join(temp.path, "background-commands"), reportError);
+  const notified = vi.fn<(ref: RunRef, command: BackgroundCommandResult) => void>();
+  const first = new TerminalManager(
+    () => {},
+    () => {},
+    notified,
+    history(),
+  );
+  const { exit, process } = createProcess();
+  const ending = "last line\n";
+  const tail = "x".repeat(TERMINAL_JOB_READ_LIMIT - ending.length) + ending;
+  vi.mocked(launchBackgroundCommand).mockImplementation((_shell, _cwd, _command, append) => {
+    queueMicrotask(() => append("discard first line\n\x1b[32m" + tail + "\x1b[0m"));
+    return process;
+  });
+  const { id } = await first.startBackground({ ...run, sessionId }, directory, "powershell", "job");
+  exit.resolve({ exitCode: 7 });
+  await exit.promise;
+  const command = notified.mock.calls[0][1];
+  const reopened = new TerminalManager(
+    () => {},
+    () => {},
+    undefined,
+    history(),
+  );
+
+  expect(reopened.list(sessionId)).toEqual([]);
+  expect(reopened.revealBackground(otherSession, command)).toBe(false);
+  expect(reopened.revealBackground(sessionId, { ...command, workingDirectory: "E:/other" })).toBe(
+    false,
+  );
+  expect(reopened.revealBackground(sessionId, command)).toBe(true);
+  expect(reopened.list(sessionId)).toMatchObject([
+    { id, workingDirectory: directory, status: "failed", exitCode: 7 },
+  ]);
+  expect(reopened.output(sessionId, id)).toEqual({ offset: 0, data: tail });
+  expect(reopened.revealBackground(sessionId, command)).toBe(true);
+  expect(reopened.hasActiveProcesses()).toBe(false);
+  await reopened.removeComposer(sessionId);
+  expect(reopened.revealBackground(sessionId, command)).toBe(true);
+  await reopened.removeComposer(sessionId, true);
+  expect(reopened.revealBackground(sessionId, command)).toBe(false);
+  expect(reportError).not.toHaveBeenCalled();
 });

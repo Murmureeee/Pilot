@@ -66,6 +66,7 @@ export const DIAGNOSTIC_EVENTS = {
     "exit-failed",
     "window-state-save-failed",
     "scheduled-task-storage",
+    "background-command-storage",
     "sleep-blocker-start-failed",
     "sleep-blocker-stop-failed",
     "show-project-entry-error",

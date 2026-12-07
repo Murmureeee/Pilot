@@ -14,7 +14,7 @@
 
 ### 0.19.0 任务总览
 
-- **统一任务视图。** 用会话、运行和实际工作目录把待处理请求、运行中的回合、中断及近期结果放进同一入口。支持全部项目和当前项目，以及按状态筛选。从条目跳回原会话、审批卡、验证结果或定时运行历史。[后台任务规格](./spec/background-tasks.md) · [现有命令面板](../src/renderer/src/components/ai/command-palette.tsx)
+- **统一任务视图。** 用会话、运行和实际工作目录把待处理请求、运行中的回合、中断及近期结果放进同一入口。支持全部项目和当前项目，以及按状态筛选。从条目跳回原会话、审批卡、验证结果或定时运行历史。[后台任务规格](./spec/background-tasks.md#任务总览) · [任务总览](../src/renderer/src/views/tasks/TaskOverview.tsx)
 - **定时任务入口。** 从项目范围查看启停、下次运行、最近结果。沿现有设置执行暂停、启用、立即运行或从历史重跑，共用原有模型、思考档位和只读策略。对同一任务显示正在运行的实例。[现有定时任务界面](../src/renderer/src/views/settings/ScheduledTaskSettings.tsx) · [PI Desktop 定时任务指南](https://docs.aiuo.net/guide/automations)
 - **后台命令结果。** 把 Agent 后台命令的完成或失败连接回原会话和输出，保留退出码及工作目录。使用现有终端归属和通知去重。[后台命令工具](../src/main/agent-host/tools/bash.ts) · [通知历史实现](../src/main/task-notifications/history.ts)
 - **整版验收。** 同时运行两个项目的任务，其中一项等待审批、一项后台命令失败、一项定时运行。切换项目后逐条跳转并核对归属。在暂停、立即运行与到期竞争、应用重启、归档或删除后复核状态和去重。

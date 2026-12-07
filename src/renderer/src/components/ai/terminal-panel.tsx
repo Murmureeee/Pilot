@@ -25,6 +25,7 @@ import { IconButton } from "@renderer/components/ui/icon-button";
 import { DEFAULT_TERMINAL_SIZE, TERMINAL_STATUS_LABELS } from "@renderer/lib/constants";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { useReviewStore } from "@renderer/stores/review";
 import type { TerminalRecord } from "@shared/contract";
 import { wslShellLabel } from "@shared/wsl-project";
 
@@ -91,7 +92,12 @@ export default function TerminalPanel({
   const [retry, refresh] = useState(0);
   const [listError, setListError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
-  const selected = records?.find(({ id }) => id === selectedId) ?? records?.at(-1);
+  const terminalTarget = useReviewStore((state) => state.terminalTarget);
+  const selected = terminalTarget
+    ? records?.find(
+        ({ id, workingDirectory: cwd }) => id === terminalTarget && cwd === workingDirectory,
+      )
+    : (records?.find(({ id }) => id === selectedId) ?? records?.at(-1));
 
   useEffect(() => {
     let disposed = false;
@@ -139,6 +145,7 @@ export default function TerminalPanel({
           ? items
           : setRecord(items ?? [], record.id, record),
       );
+      useReviewStore.setState({ terminalTarget: undefined });
       select(record.id);
       setFocusId(record.id);
     } catch (error) {
@@ -187,13 +194,15 @@ export default function TerminalPanel({
   const chooser = t("选择终端或后台命令", locale);
   const problem = openError
     ? localizeError(openError, locale)
-    : selected?.error
-      ? localizeError(selected.error, locale)
-      : selected?.status === "failed"
-        ? selected.exitCode === undefined
-          ? t("进程意外退出。可查看下方输出。", locale)
-          : t("进程以退出码 {0} 结束。可查看下方输出。", locale, [selected.exitCode])
-        : null;
+    : terminalTarget && !selected
+      ? t("该后台命令的输出已不可用。", locale)
+      : selected?.error
+        ? localizeError(selected.error, locale)
+        : selected?.status === "failed"
+          ? selected.exitCode === undefined
+            ? t("进程意外退出。可查看下方输出。", locale)
+            : t("进程以退出码 {0} 结束。可查看下方输出。", locale, [selected.exitCode])
+          : null;
 
   return (
     <section data-terminal-panel className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -219,6 +228,7 @@ export default function TerminalPanel({
                     aria-current={record.id === selected.id ? "true" : undefined}
                     className="items-start"
                     onClick={() => {
+                      useReviewStore.setState({ terminalTarget: undefined });
                       select(record.id);
                       setFocusId(undefined);
                       setOpenError(null);

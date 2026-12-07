@@ -11,6 +11,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { TaskNotifications } from "../src/main/task-notifications";
 import type { TaskNotificationOptions } from "../src/main/task-notifications/types";
 import type { Locale, RunRef, SessionMeta, UiAgentEvent } from "../src/shared/contract";
+import type { BackgroundCommandResult } from "../src/shared/task-notifications";
 
 const native = vi.hoisted(() => ({
   supported: true,
@@ -91,7 +92,7 @@ function fixture(
     isDestroyed: (): boolean => false,
     flashFrame: vi.fn<(flag: boolean) => void>(),
   });
-  const openSession = vi.fn<(id: string) => void>();
+  const openSession = vi.fn<TaskNotificationOptions["openSession"]>();
   const respondPermission =
     vi.fn<(run: RunRef, requestId: string, decision: "once" | "deny") => void>();
   const setUnread = vi.fn<(id: string, unread: boolean) => void>((_id, unread) => {
@@ -177,6 +178,73 @@ it("records approvals and terminal outcomes once, even when desktop alerts are d
   expect(saved).not.toMatch(/private command|private parameters|preview/);
   const restarted = fixture("en", [], { historyFile: file }).controller;
   expect(restarted.history()).toEqual(controller.history());
+});
+
+it("keeps distinct background command results with their original paths across restart", () => {
+  const file = historyFile();
+  const { controller, view, openSession, session } = fixture("en", [], { historyFile: file });
+  session.workingDirectory = "E:/project/default";
+  const workingDirectory = "E:/project/worktree";
+  controller.handleEvent({
+    type: "run_started",
+    run: { ...run, status: "streaming", workingDirectory },
+  });
+  const command: BackgroundCommandResult = {
+    terminalId: "c32c4911-d150-4bc1-89b0-169eafb90c89",
+    workingDirectory,
+    result: "failed",
+    exitCode: 7,
+  };
+  const second: BackgroundCommandResult = {
+    ...command,
+    terminalId: "b492b4aa-76e1-4ef3-90cd-22a31954229e",
+    result: "success",
+    exitCode: 0,
+  };
+  view.visible = null;
+  controller.handleEvent(request("still-waiting"));
+  controller.handleBackgroundCommand(run, command);
+  controller.handleBackgroundCommand(run, command);
+  expect(native.items).toHaveLength(1);
+  expect(native.items[0].options.title).toBe("Waiting for approval");
+  expect(native.items[0].close).not.toHaveBeenCalled();
+  controller.handleEvent(respond("still-waiting"));
+  controller.handleBackgroundCommand(run, second);
+  controller.handleBackgroundCommand(run, second);
+  expect(native.items).toHaveLength(2);
+  expect(native.items[1].options.title).toBe("Background command completed");
+  native.items[1].emit("click");
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId, second);
+  controller.handleEvent(idle("success"));
+
+  const entries = controller.history();
+  const failed = entries.find((entry) => entry.command?.terminalId === command.terminalId)!;
+  expect(entries.filter(({ kind }) => kind === "background-command")).toHaveLength(2);
+  expect(failed).toMatchObject({
+    ...run,
+    kind: "background-command",
+    status: "finished",
+    workingDirectory,
+    command,
+  });
+  expect(entries.find(({ kind }) => kind === "success")?.workingDirectory).toBe(workingDirectory);
+  expect(entries.find(({ kind }) => kind === "approval")?.workingDirectory).toBe(workingDirectory);
+
+  session.workingDirectory = "E:/different-project";
+  session.archived = true;
+  const getSession = (id: string): SessionMeta | null => (id === run.sessionId ? session : null);
+  const restarted = fixture("en", [], { historyFile: file, getSession });
+  expect(restarted.controller.history().find(({ id }) => id === failed.id)).toMatchObject({
+    availability: "archived",
+    workingDirectory,
+    command,
+  });
+  restarted.controller.revealHistory(failed.id);
+  expect(restarted.openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId, command);
+  restarted.controller.handleBackgroundCommand(run, command);
+  expect(
+    restarted.controller.history().filter(({ kind }) => kind === "background-command"),
+  ).toHaveLength(2);
 });
 
 it("recovers unfinished requests, retains a saved plan through editing, and remembers handling", () => {

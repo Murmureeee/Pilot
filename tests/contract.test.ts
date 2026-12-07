@@ -122,6 +122,7 @@ describe("IPC contract", () => {
 
   it("keeps notification preferences and renderer visibility on separate invoke channels", () => {
     expect(IPC.appTaskNotificationHistory).toBe("app:task-notification-history");
+    expect(IPC.sessionRecentVerifications).toBe("session:recent-verifications");
     expect(IPC.appRevealTaskNotification).toBe("app:reveal-task-notification");
     expect(IPC.appSetConversationVisible).toBe("app:set-conversation-visible");
     expect(IPC.settingsSetNotificationsEnabled).toBe("settings:set-notifications-enabled");

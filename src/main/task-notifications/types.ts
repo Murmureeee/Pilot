@@ -2,8 +2,15 @@
 import type { BrowserWindow, Notification } from "electron";
 
 import type { Locale, PermissionDecision, RunRef, SessionMeta } from "../../shared/contract";
+import type { BackgroundCommandResult } from "../../shared/task-notifications";
 
-export type NoticeKind = "approval" | "plan" | "success" | "failed";
+export type NoticeKind =
+  | "approval"
+  | "plan"
+  | "success"
+  | "failed"
+  | "background-command-success"
+  | "background-command-failed";
 
 export type NotificationPermissionDecision = Extract<PermissionDecision, "once" | "deny">;
 
@@ -34,7 +41,7 @@ export interface TaskNotificationOptions {
   getVisibleSessionId(): string | null;
   getSession(id: string): SessionMeta | null;
   setUnread(id: string, unread: boolean): void;
-  openSession(id: string): void;
+  openSession(id: string, command?: BackgroundCommandResult): void;
   respondPermission(run: RunRef, requestId: string, decision: NotificationPermissionDecision): void;
   onHistoryChanged?(): void;
   reportError(action: "show" | "open" | "unread" | "respond" | "history"): void;

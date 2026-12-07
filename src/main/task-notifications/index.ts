@@ -1,8 +1,11 @@
 // @env node
 import { Notification, type BrowserWindow } from "electron";
 
-import type { UiAgentEvent } from "../../shared/contract";
-import type { NotificationHistoryEntry } from "../../shared/task-notifications";
+import type { RunRef, UiAgentEvent } from "../../shared/contract";
+import type {
+  BackgroundCommandResult,
+  NotificationHistoryEntry,
+} from "../../shared/task-notifications";
 import {
   APPROVAL_ACTIONS,
   APPROVAL_DECISIONS,
@@ -48,12 +51,11 @@ export class TaskNotifications {
   }
 
   revealHistory(id: string): void {
-    const session = this.taskHistory.revealableSession(id);
-    if (session) {
-      this.closeNotice(session);
-      this.stopFlash();
-      this.openSession(session);
-    }
+    const entry = this.taskHistory.revealableEntry(id);
+    if (!entry) return;
+    this.closeNotice(entry.sessionId);
+    this.stopFlash();
+    this.openSession(entry.sessionId, entry.command);
   }
 
   setEnabled(enabled: boolean): void {
@@ -139,6 +141,18 @@ export class TaskNotifications {
     }
   }
 
+  handleBackgroundCommand(run: RunRef, command: BackgroundCommandResult): void {
+    if (!this.taskHistory.recordBackgroundCommand(run, command)) return;
+    const { runId, sessionId } = run;
+    if (
+      !this.enabled ||
+      sessionId === this.options.getVisibleSessionId() ||
+      this.approvals.has(runId)
+    )
+      return;
+    this.show(sessionId, `background-command-${command.result}`, undefined, command);
+  }
+
   dispose(): void {
     this.enabled = false;
     this.approvals.clear();
@@ -161,7 +175,12 @@ export class TaskNotifications {
     }
   }
 
-  private show(id: string, kind: NoticeKind, action?: ApprovalAction): void {
+  private show(
+    id: string,
+    kind: NoticeKind,
+    action?: ApprovalAction,
+    command?: BackgroundCommandResult,
+  ): void {
     const session = this.options.getSession(id);
     if (!session) return;
     this.closeNotice(id);
@@ -223,7 +242,7 @@ export class TaskNotifications {
         if (this.notices.get(id) !== notice) return;
         this.closeNotice(id);
         this.stopFlash();
-        this.openSession(id);
+        this.openSession(id, command);
       });
       notification.show();
     } catch {
@@ -232,9 +251,10 @@ export class TaskNotifications {
     }
   }
 
-  private openSession(id: string): void {
+  private openSession(id: string, command?: BackgroundCommandResult): void {
     try {
-      this.options.openSession(id);
+      if (command) this.options.openSession(id, command);
+      else this.options.openSession(id);
     } catch {
       this.options.reportError("open");
     }

@@ -22,6 +22,7 @@ import {
 } from "@renderer/lib/workbench-preferences";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
+import type { TerminalReveal } from "@shared/contract";
 
 const initialTabs = { tab: "start", tabs: ["start"] } as const;
 const readingLines = new WeakMap<WorkspaceReferenceTab, number>();
@@ -264,6 +265,7 @@ export const useReviewStore = create<ReviewStore>((set) => ({
         workingDirectory,
         savedTabs,
         verificationTarget: verificationRunId ? { runId: verificationRunId } : undefined,
+        terminalTarget: undefined,
         previewTarget: sameScope ? state.previewTarget : undefined,
         referenceLoad,
         open: true,
@@ -507,6 +509,23 @@ export function showVerificationRun(composerId: string, runId: string, trigger: 
   const agent = useAgentStore.getState();
   if (agent.composerId === composerId && agent.view === "chat")
     useReviewStore.getState().show(composerId, "verification", trigger, runId);
+}
+
+export function showTerminalRecord({
+  composerId,
+  workingDirectory,
+  terminalId,
+}: TerminalReveal): boolean {
+  const agent = useAgentStore.getState();
+  if (
+    agent.composerId !== composerId ||
+    agent.view !== "chat" ||
+    selectWorkingDirectory(agent) !== workingDirectory
+  )
+    return false;
+  useReviewStore.getState().show(composerId, "terminal");
+  useReviewStore.setState({ terminalTarget: terminalId });
+  return true;
 }
 
 export function activateReview(tab?: ReviewTab, trigger?: HTMLElement): void {

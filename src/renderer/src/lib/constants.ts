@@ -404,6 +404,7 @@ export const DIAGNOSTIC_EVENT_LABELS: Record<DiagnosticEventName, string> = {
   "exit-failed": "应用退出失败",
   "window-state-save-failed": "窗口状态保存失败",
   "scheduled-task-storage": "定时任务存储失败",
+  "background-command-storage": "后台命令输出存储失败",
   "sleep-blocker-start-failed": "阻止休眠失败",
   "sleep-blocker-stop-failed": "恢复休眠失败",
   "show-project-entry-error": "项目打开提示失败",

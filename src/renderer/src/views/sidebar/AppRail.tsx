@@ -1,12 +1,19 @@
 // @env browser
 import {
+  ListTodoIcon,
   LayoutGridIcon,
   MessageSquareIcon,
   SearchIcon,
   SettingsIcon,
   SquarePenIcon,
 } from "lucide-react";
-import { useCallback, useRef, type JSX, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useCallback,
+  useRef,
+  type JSX,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from "react";
 
 import { UpdateRailButton } from "@renderer/components/ai/update-panel";
 import {
@@ -28,11 +35,15 @@ export function AppRail({
   onExpand,
   marketplaceShortcut,
   onMarketplaceShortcutChange,
+  tasksTrigger,
+  onOpenTasks,
 }: {
   collapsed: boolean;
   onExpand(): void;
   marketplaceShortcut: boolean;
   onMarketplaceShortcutChange(visible: boolean): void;
+  tasksTrigger: RefObject<HTMLButtonElement | null>;
+  onOpenTasks(): void;
 }): JSX.Element {
   const locale = useLocale();
   const view = useAgentStore((s) => s.view);
@@ -91,6 +102,18 @@ export function AppRail({
           shortcutAction="command-palette"
         >
           <SearchIcon strokeWidth={1.7} aria-hidden="true" />
+        </IconButton>
+
+        <IconButton
+          ref={tasksTrigger}
+          data-task-overview-trigger
+          aria-haspopup="dialog"
+          size="icon-lg"
+          className={RAIL_CONTROL}
+          onClick={onOpenTasks}
+          label={t("任务总览", locale)}
+        >
+          <ListTodoIcon strokeWidth={1.7} aria-hidden="true" />
         </IconButton>
 
         {collapsed && (

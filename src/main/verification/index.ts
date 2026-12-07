@@ -47,6 +47,10 @@ export class VerificationManager {
     return result;
   }
 
+  recent(): Promise<VerificationRun[]> {
+    return this.history.recent();
+  }
+
   start(request: VerificationRequest): VerificationResult {
     const { sessionId } = request;
     if (this.active.has(sessionId)) throw new Error("此会话已有验证命令在运行。");

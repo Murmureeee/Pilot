@@ -80,6 +80,7 @@ import type {
   UiAgentEvent,
   UpdateStatus,
   VerificationResult,
+  VerificationRun,
   VerificationState,
   WorkspaceEntry,
   WorkspaceFileOpener,
@@ -340,6 +341,7 @@ export interface PiApi {
   sessionFileDiff(id: string, changeId: string): Promise<FileDiff>;
   sessionUndoFileChange(id: string, changeId: string): Promise<void>;
   sessionVerification(composerId: string): Promise<VerificationState>;
+  sessionRecentVerifications(): Promise<VerificationRun[]>;
   sessionSetAfterTurnVerification(
     composerId: string,
     directory: string,

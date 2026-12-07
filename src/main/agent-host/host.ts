@@ -1588,7 +1588,7 @@ export class AgentHost {
     this.deletingSessions.add(id);
     try {
       await this.stopOwnedRun(id);
-      await this.deps.terminal?.removeComposer(id);
+      await this.deps.terminal?.removeComposer(id, true);
       const session = this.deps.store.getMeta(id);
       this.deps.store.remove(id);
       this.sessionRules.delete(id);

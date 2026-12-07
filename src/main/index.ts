@@ -65,6 +65,7 @@ import { TaskNotifications } from "./task-notifications";
 import { WINDOWS_TOAST_ACTIVATOR_ID } from "./task-notifications/constants";
 import { registerInstalledToastShortcut } from "./task-notifications/windows-toast";
 import { TerminalManager } from "./terminal";
+import { BackgroundCommandHistory } from "./terminal/history";
 import type { ProjectEntry } from "./types";
 import { DesktopUpdater } from "./updater";
 import { VerificationManager } from "./verification";
@@ -232,6 +233,10 @@ function startDesktop(): (entry: ProjectEntry) => void {
   const terminal = new TerminalManager(
     (event) => sendToRenderers(TERMINAL_EVENT_CHANNEL, event),
     syncSleepBlocker,
+    (run, command) => notifications.handleBackgroundCommand(run, command),
+    new BackgroundCommandHistory(join(sessionsDir, "background-commands"), () =>
+      log.write("warn", "main", "background-command-storage"),
+    ),
   );
   const verification = new VerificationManager(
     join(sessionsDir, "verification"),
@@ -341,10 +346,24 @@ function startDesktop(): (entry: ProjectEntry) => void {
         : null,
     getSession: (id) => store.getMeta(id),
     setUnread: (id, unread) => void host.unreadSession(id, unread),
-    openSession: (id) => {
+    openSession: (id, command) => {
       if (exit.isExiting() || !store.getMeta(id)) return;
       const window = getMainWindow();
       host.revealSession(id);
+      if (
+        command &&
+        host.getWorkingDirectory() === command.workingDirectory &&
+        terminal.revealBackground(id, command)
+      ) {
+        sendToRenderers(AGENT_EVENT_CHANNEL, {
+          type: "terminal_reveal",
+          request: {
+            composerId: id,
+            terminalId: command.terminalId,
+            workingDirectory: command.workingDirectory,
+          },
+        });
+      }
       revealWindow(window);
     },
     respondPermission: (run, requestId, decision) => {

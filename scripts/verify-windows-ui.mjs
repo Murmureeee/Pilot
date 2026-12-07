@@ -54,10 +54,12 @@ import {
   verifyNextTurnRestart,
   verifyNextTurnStopAndExit,
   verifyNotificationHistory,
+  verifyTaskOverview,
   verifyOperationFeedback,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
   verifyRestoredNotificationHistory,
+  verifyRestoredTaskOverview,
   verifyPlanAcceptance,
   verifyRestoredPlanAcceptance,
   verifyPlanDraft,
@@ -610,6 +612,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runNotificationHistoryScenes();
+  await runTaskOverviewScenes();
   await runSessionImportScenes();
   await runPlanAcceptanceScene();
   await withApp(profile, async (page, window, app) => {
@@ -814,6 +817,25 @@ async function runNotificationHistoryScenes() {
   });
 }
 
+async function runTaskOverviewScenes() {
+  const taskProfile = join(scratch, "task-overview-profile");
+  const approvalProject = join(scratch, "Task overview approvals");
+  const verificationProject = join(scratch, "任务验证 project");
+  mkdirSync(approvalProject);
+  mkdirSync(verificationProject);
+  let fixture;
+  await withApp(taskProfile, async (page) => {
+    await runScene("Filter tasks across projects and reveal the original approval and verification", async () => {
+      fixture = await verifyTaskOverview(page, model, approvalProject, verificationProject);
+    });
+  }, approvalProject);
+  await withApp(taskProfile, async (page) => {
+    await runScene("Restore task overview results, reveal an archive, and handle deleted sessions", () =>
+      verifyRestoredTaskOverview(page, fixture),
+    );
+  });
+}
+
 async function runOperationFeedbackScene() {
   mkdirSync(feedbackProject);
   const feedbackProfile = join(scratch, "feedback-profile");
@@ -977,6 +999,10 @@ try {
   else if (process.argv.includes("--notification-history")) {
     model = await startModelFixture();
     await runNotificationHistoryScenes();
+  }
+  else if (process.argv.includes("--task-overview")) {
+    model = await startModelFixture();
+    await runTaskOverviewScenes();
   }
   else if (process.argv.includes("--scheduled-models")) {
     model = await startModelFixture();

@@ -25,6 +25,7 @@ import type {
   SettingsInput,
   Snapshot,
   StorageUpgrade,
+  TerminalReveal,
   ThinkingLevel,
   ToolRule,
   UiAgentEvent,
@@ -83,6 +84,7 @@ interface AgentStore extends AgentUiState {
   init(): Promise<void>;
   setView(view: View): void;
   revealRequest: number;
+  terminalReveal: TerminalReveal | null;
   prompt(
     input: PromptInput,
     workingDirectory: string | null,
@@ -326,6 +328,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   paletteOpen: false,
   chatFind: null,
   revealRequest: 0,
+  terminalReveal: null,
   nav: initialNavState(),
 
   setPaletteOpen: (open) => set({ paletteOpen: open }),
@@ -382,9 +385,22 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
             nav,
             projectError: null,
             ...(navigation === "reveal"
-              ? { view: "chat", paletteOpen: false, revealRequest: state.revealRequest + 1 }
+              ? {
+                  view: "chat",
+                  paletteOpen: false,
+                  revealRequest: state.revealRequest + 1,
+                  terminalReveal: null,
+                }
               : {}),
           };
+        }
+        if (event.type === "terminal_reveal") {
+          if (
+            state.composerId !== event.request.composerId ||
+            selectWorkingDirectory(state) !== event.request.workingDirectory
+          )
+            return state;
+          return { terminalReveal: event.request, revealRequest: state.revealRequest + 1 };
         }
         const next = applyAgentEvent(state, event);
         if (
@@ -484,7 +500,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     try {
       const snapshot = await window.pi.sessionNew(target);
       if (get().composerId === snapshot.composerId)
-        set((state) => ({ revealRequest: state.revealRequest + 1 }));
+        set((state) => ({ revealRequest: state.revealRequest + 1, terminalReveal: null }));
     } catch (error) {
       set({ view: "chat", projectError: error instanceof Error ? error.message : String(error) });
     }
@@ -514,7 +530,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
         return false;
       }
       if (focus && get().sessionId === id)
-        set((state) => ({ revealRequest: state.revealRequest + 1 }));
+        set((state) => ({ revealRequest: state.revealRequest + 1, terminalReveal: null }));
       return true;
     } catch (error) {
       showFeedbackError(feedback?.title ?? "无法打开聊天。", error);
