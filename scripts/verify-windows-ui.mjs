@@ -19,6 +19,7 @@ import {
   seedProjectRelocation,
   seedStorageProfiles,
   seedSubagentHistory,
+  seedWorkbenchRestoreSessions,
   verifyAgentMemory,
   verifyAfterTurnVerification,
   verifyApprovals,
@@ -36,6 +37,8 @@ import {
   verifyEditableShortcuts,
   verifyExternalEditor,
   verifyFileTabContextMenu,
+  verifyWorkbenchRestorePreparation,
+  verifyWorkbenchRestore,
   verifyFirstRun,
   verifyGitAnnotations,
   verifyGitPublishing,
@@ -529,14 +532,21 @@ async function runFileTabContextScene() {
   git("remote", "add", "origin", "https://github.com/pilot-fixtures/file-tabs.git");
   git("worktree", "add", "-qb", "codex/file-tab-fixture", worktree);
   writeFileSync(join(project, "untracked.txt"), "Untracked fixture\n");
+  const chats = seedWorkbenchRestoreSessions(profile, project, worktree, git("rev-parse", "HEAD").toString().trim());
   await withApp(profile, async (page, window, app) => {
     await runScene("Use the file tab context menu on the selected and inactive tabs", () =>
       verifyFileTabContextMenu(page, window, app, project, copy),
+    );
+    await runScene("Record independent workbench file tabs and reading positions", () =>
+      verifyWorkbenchRestorePreparation(page, window, chats),
     );
   }, project);
   await withApp(profile, async (page, window, app) => {
     await runScene("Restore pinned files within their worktree after restart", () =>
       verifyRestoredPinnedFile(page, window, app, project, worktree),
+    );
+    await runScene("Restore workbench file tabs and handle unavailable and stale references", () =>
+      verifyWorkbenchRestore(page, chats),
     );
   }, worktree);
 }

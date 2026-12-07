@@ -215,6 +215,7 @@ export interface ToolFailure {
 
 export interface WorkspaceReferenceTab extends WorkspaceReferenceRequest, WorkspaceLink {
   sessionId: string;
+  restored?: true;
 }
 
 export type WorkspaceReferenceLoad =
@@ -384,6 +385,22 @@ export interface MarkdownFileReading {
   view: MarkdownFileView;
   scrollTop: number;
 }
+
+export interface WorkbenchFilePreference {
+  path: string;
+  line?: number;
+  scrollTop?: number;
+  markdown?: MarkdownFileReading;
+}
+
+export interface WorkbenchPreference {
+  sessionId: string;
+  workingDirectory: string;
+  selectedPath?: string;
+  files: WorkbenchFilePreference[];
+}
+
+export type WorkbenchPreferences = WorkbenchPreference[];
 
 export interface SubagentReading {
   scrollTop: number;

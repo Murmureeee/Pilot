@@ -57,6 +57,10 @@ import type {
   WorkspaceReferenceTab,
 } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
+import {
+  rejectRestoredWorkspaceReference,
+  rememberWorkspaceFileReading,
+} from "@renderer/stores/review";
 import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract";
 
 import { ResourceRow } from "./resource-row";
@@ -259,7 +263,10 @@ function WorkspaceFiles({
       fileScroll.current = viewport;
       if (!viewport) return;
       return () => {
-        if (viewport.getClientRects().length) scrollPositions.set(tabId, viewport.scrollTop);
+        if (viewport.getClientRects().length && scrollPositions.get(tabId) !== viewport.scrollTop) {
+          scrollPositions.set(tabId, viewport.scrollTop);
+          rememberWorkspaceFileReading(scrollPositions);
+        }
         fileScroll.current = null;
       };
     },
@@ -319,14 +326,23 @@ function WorkspaceFiles({
       })
       .then(
         (preview) => {
-          if (!obsolete) setLoaded({ data: { reference, preview }, count: reloadCount });
+          if (obsolete) return;
+          if (reference.restored && preview.kind !== "file") {
+            rejectRestoredWorkspaceReference(reference, "路径已变为文件夹。");
+            return;
+          }
+          setLoaded({ data: { reference, preview }, count: reloadCount });
         },
         (cause: unknown) => {
-          if (!obsolete)
-            setLoaded({
-              data: { reference, error: cause instanceof Error ? cause.message : String(cause) },
-              count: reloadCount,
-            });
+          if (obsolete) return;
+          if (reference.restored) {
+            rejectRestoredWorkspaceReference(reference, cause);
+            return;
+          }
+          setLoaded({
+            data: { reference, error: cause instanceof Error ? cause.message : String(cause) },
+            count: reloadCount,
+          });
         },
       );
     return () => {
@@ -339,11 +355,13 @@ function WorkspaceFiles({
     const viewport = fileScroll.current;
     const freshViewport = restoredFile.current !== viewport;
     const target = viewport.querySelector<HTMLElement>("[data-reference-line]");
+    if (reference.restored && scrollPositions.has(tabId)) reading.appliedLines.add(reference);
     if (target && (!reading.appliedLines.has(reference) || appliedJump.current !== jumpRequest)) {
       viewport.scrollTop +=
         target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 24;
       reading.appliedLines.add(reference);
       scrollPositions.set(tabId, viewport.scrollTop);
+      rememberWorkspaceFileReading(scrollPositions);
     } else if (freshViewport) {
       viewport.scrollTop = scrollPositions.get(tabId) ?? 0;
     }
@@ -667,8 +685,11 @@ function WorkspaceFiles({
                       aria-label={t("文件内容", locale)}
                       className="min-h-0 flex-1 overscroll-contain focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                       onScroll={(event) => {
-                        if (active && !treeOnly)
-                          scrollPositions.set(tabId, event.currentTarget.scrollTop);
+                        const scrollTop = event.currentTarget.scrollTop;
+                        if (active && !treeOnly && scrollPositions.get(tabId) !== scrollTop) {
+                          scrollPositions.set(tabId, scrollTop);
+                          rememberWorkspaceFileReading(scrollPositions);
+                        }
                       }}
                     >
                       <FileText
@@ -689,8 +710,15 @@ function WorkspaceFiles({
                     tabIndex={0}
                     className="min-h-0 min-w-0 flex-1 scrollbar-thin overflow-auto overscroll-contain bg-background px-4 py-3 outline-none group-data-markdown-split:border-t focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @[40rem]:group-data-markdown-split:border-s @[40rem]:group-data-markdown-split:border-t-0"
                     onScroll={(event) => {
-                      if (active && !treeOnly && markdownReading)
+                      if (
+                        active &&
+                        !treeOnly &&
+                        markdownReading &&
+                        markdownReading.scrollTop !== event.currentTarget.scrollTop
+                      ) {
                         markdownReading.scrollTop = event.currentTarget.scrollTop;
+                        rememberWorkspaceFileReading(scrollPositions);
+                      }
                     }}
                   >
                     <WorkspaceMarkdownPreview
@@ -789,6 +817,7 @@ function WorkspaceFiles({
               const next = Number(jumpValue);
               if (!reference || !Number.isInteger(next) || next < 1 || next > lines.length) return;
               reading.lineOverrides.set(reference, next);
+              rememberWorkspaceFileReading(scrollPositions, reference, next);
               if (markdownView === "preview") onMarkdownViewChange("source");
               jumpReturnToFile.current = true;
               setJumpRequest((value) => value + 1);
