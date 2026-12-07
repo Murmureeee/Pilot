@@ -1,5 +1,5 @@
 // @env browser
-import { EllipsisIcon } from "lucide-react";
+import { EllipsisIcon, TargetIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { InstructionSourcesDialog } from "@renderer/components/ai/instruction-sources";
@@ -166,6 +166,7 @@ export function ChatHeader({
   projectDirectory,
   reviewOpen,
   canReview,
+  onOpenGoal,
 }: {
   title: string;
   composerId: string | null;
@@ -173,10 +174,14 @@ export function ChatHeader({
   projectDirectory: string | null;
   reviewOpen: boolean;
   canReview: boolean;
+  onOpenGoal(id: string, trigger: HTMLButtonElement): void;
 }): JSX.Element {
+  const locale = useLocale();
   const session = useAgentStore(selectActiveSession) ?? null;
   const worktree = useAgentStore((state) => state.worktree);
   const head = useProjectGitHead(worktree?.removed ? null : projectDirectory);
+  const goals = session?.goals;
+  const goal = goals?.find(({ status }) => status !== "completed") ?? goals?.at(-1);
 
   return (
     <header className="@container flex h-10 shrink-0 items-center gap-2 border-b border-border/65 pr-2 pl-5">
@@ -188,6 +193,15 @@ export function ChatHeader({
       {head && <ProjectBranch head={head} />}
       {composerId && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {goal && (
+            <IconButton
+              data-goal-trigger
+              label={t("目标与验收", locale)}
+              onClick={(event) => onOpenGoal(goal.id, event.currentTarget)}
+            >
+              <TargetIcon aria-hidden="true" />
+            </IconButton>
+          )}
           {canReview && <ReviewToggle open={reviewOpen} />}
           <SessionMenu key={composerId} composerId={composerId} session={session} />
         </div>

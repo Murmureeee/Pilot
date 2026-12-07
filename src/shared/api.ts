@@ -1,4 +1,5 @@
 // @env all
+import type { SessionGoalEvidence, SessionGoalStatus } from "./goals";
 // 渲染层可用的 API 形状。preload 实现它，renderer 通过 window.pi 消费。
 import type { BackupPreview, BackupRestoreResult } from "./backup";
 import type {
@@ -206,6 +207,26 @@ export interface PiApi {
   sessionUpdateSettings(composerId: string, input: SessionSettingsInput): Promise<void>;
   sessionSetPlanMode(composerId: string, enabled: boolean): Promise<void>;
   sessionReviewPlan(composerId: string, proposalId: string, decision: PlanDecision): Promise<void>;
+  sessionSaveGoal(composerId: string, proposalId: string): Promise<void>;
+  sessionContinueGoal(composerId: string, goalId: string, instruction?: string): Promise<void>;
+  sessionSetGoalStatus(
+    composerId: string,
+    goalId: string,
+    status: SessionGoalStatus,
+  ): Promise<void>;
+  sessionReviewGoalCriterion(
+    composerId: string,
+    goalId: string,
+    criterionIndex: number,
+    note: string | null,
+  ): Promise<void>;
+  sessionGoalEvidence(composerId: string, goalId: string): Promise<SessionGoalEvidence>;
+  sessionGoalDiff(
+    composerId: string,
+    goalId: string,
+    taskId: string,
+    criterionIndex: number,
+  ): Promise<FileDiff | null>;
   getPlanAcceptance(composerId: string, taskId: string): Promise<PlanAcceptanceEvidence>;
   getPlanAcceptanceDiff(
     composerId: string,

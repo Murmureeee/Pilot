@@ -521,6 +521,7 @@ export function ChatView({
             composerId={composerId}
             proposal={planReview.proposal}
             executionMode={planReview.executionMode}
+            revisionError={planReview.revisionError}
           />
         )}
         <Activity mode={dockBlocked ? "hidden" : "visible"}>

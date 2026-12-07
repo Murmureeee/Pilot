@@ -179,6 +179,18 @@ describe("pending palette actions", () => {
     expect(pendingActionFocusSelector(state, target)).toBe("[data-plan-review]");
     expect(pendingActionFocusSelector(state, { ...target, id: "older-plan" })).toBeUndefined();
   });
+
+  it("keeps the original plan available after a revision fails", () => {
+    const session: SessionMeta = {
+      ...chat("plan", 1),
+      lastRunResult: "failed",
+      planMode: { ...planMode, revisionError: "No revision was proposed" },
+    };
+    const target = { kind: "plan", sessionId: session.id, id: "saved-plan" } as const;
+    const state = { ...initialAgentUiState(), sessionId: session.id, sessions: [session] };
+    expect(listPendingActions([session], [])).toEqual([{ session, target }]);
+    expect(pendingActionFocusSelector(state, target)).toBe("[data-plan-review]");
+  });
 });
 
 describe("relativeTime", () => {

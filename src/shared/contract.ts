@@ -10,6 +10,7 @@ import type {
   SUPPORTED_LOCALES,
   THINKING_LEVELS,
 } from "./constants";
+import type { SessionGoal } from "./goals";
 import type { ProjectTrustRequest } from "./project-config";
 import type { SessionImportOrigin } from "./session-import";
 
@@ -68,6 +69,12 @@ export const IPC = {
   sessionReviewPlan: "session:review-plan",
   sessionPlanAcceptance: "session:plan-acceptance",
   sessionPlanAcceptanceDiff: "session:plan-acceptance-diff",
+  sessionSaveGoal: "session:save-goal",
+  sessionContinueGoal: "session:continue-goal",
+  sessionSetGoalStatus: "session:set-goal-status",
+  sessionReviewGoalCriterion: "session:review-goal-criterion",
+  sessionGoalEvidence: "session:goal-evidence",
+  sessionGoalDiff: "session:goal-diff",
   sessionSelectProject: "session:select-project",
   sessionOpenDroppedProject: "session:open-dropped-project",
   sessionUseRecentProject: "session:use-recent-project",
@@ -743,6 +750,7 @@ export interface SessionSettingsInput {
 export interface PlanMode {
   executionMode: ApprovalMode;
   proposal?: PlanProposal;
+  revisionError?: string;
 }
 
 export interface PlanProposal {
@@ -750,6 +758,13 @@ export interface PlanProposal {
   markdown: string;
   workingDirectory: string | null;
   criteria?: PlanCriterion[];
+  revision?: PlanRevision;
+}
+
+export interface PlanRevision {
+  fromProposalId: string;
+  feedback: string;
+  previousCriteria?: PlanCriterion[];
 }
 
 export interface PlanCriterion {
@@ -773,6 +788,7 @@ export interface PlanAcceptanceEvidence {
 
 export type PlanDecision =
   | { type: "save"; markdown: string; criteria?: PlanCriterion[] }
+  | { type: "revise"; feedback: string }
   | { type: "execute" | "discard" };
 
 export type ProjectInstructionSource =
@@ -798,6 +814,7 @@ export type SessionRunResult = (typeof SESSION_RUN_RESULTS)[number];
 export type NewSessionTarget = { directory: string } | { standalone: true };
 
 export interface SessionMeta extends SessionSettings {
+  goals?: SessionGoal[];
   importedFrom?: SessionImportOrigin;
   relocatedFrom?: string[];
   worktree?: ManagedWorktree;
@@ -1099,6 +1116,7 @@ export type VerificationStatus =
   | "interrupted";
 
 export interface VerificationTask {
+  goalId?: string;
   taskId: string;
   agentRunId?: string;
   title?: string;

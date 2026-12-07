@@ -293,6 +293,36 @@ const inputs = {
     }),
   ]),
   [IPC.sessionSetPlanMode]: sessionFlag,
+  [IPC.sessionSaveGoal]: z.tuple([z.uuid(), z.uuid()]),
+  [IPC.sessionContinueGoal]: z.tuple([
+    z.uuid(),
+    z.uuid(),
+    z.string().trim().max(PLAN_PROPOSAL_MAX_LENGTH).optional(),
+  ]),
+  [IPC.sessionSetGoalStatus]: z.tuple([
+    z.uuid(),
+    z.uuid(),
+    z.enum(["active", "paused", "completed"]),
+  ]),
+  [IPC.sessionReviewGoalCriterion]: z.tuple([
+    z.uuid(),
+    z.uuid(),
+    z
+      .int()
+      .min(0)
+      .max(PLAN_CRITERIA_LIMIT - 1),
+    z.string().trim().max(PLAN_PROPOSAL_MAX_LENGTH).nullable(),
+  ]),
+  [IPC.sessionGoalEvidence]: z.tuple([z.uuid(), z.uuid()]),
+  [IPC.sessionGoalDiff]: z.tuple([
+    z.uuid(),
+    z.uuid(),
+    z.uuid(),
+    z
+      .int()
+      .min(0)
+      .max(PLAN_CRITERIA_LIMIT - 1),
+  ]),
   [IPC.sessionReviewPlan]: z.tuple([
     z.uuid(),
     z.uuid(),
@@ -301,6 +331,10 @@ const inputs = {
         type: z.literal("save"),
         markdown: z.string().max(PLAN_PROPOSAL_MAX_LENGTH),
         criteria: planCriteriaSchema.optional(),
+      }),
+      z.strictObject({
+        type: z.literal("revise"),
+        feedback: z.string().trim().min(1).max(PLAN_PROPOSAL_MAX_LENGTH),
       }),
       z.strictObject({ type: z.enum(["execute", "discard"]) }),
     ]),

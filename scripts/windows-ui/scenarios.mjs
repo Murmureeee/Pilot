@@ -8173,7 +8173,7 @@ async function waitForAcceptanceVerification(page, id, runId, status) {
   throw new Error("Verification did not finish: " + runId);
 }
 
-export async function verifyPlanAcceptance(page, window, model, project) {
+async function prepareAcceptanceChat(page, window, model, project) {
   await page.evaluate(async ({ baseUrl, modelId }) => {
     localStorage.setItem("pilot-locale", "en");
     await window.pi.settingsSave({
@@ -8195,7 +8195,9 @@ export async function verifyPlanAcceptance(page, window, model, project) {
       kind: "test", command: "Write-Output 'Plan test passed'", shell: "powershell",
     });
   }, project);
+}
 
+async function proposeAcceptancePlan(page, model) {
   await editor(page).fill("/plan");
   await page.getByRole("option", { name: /^Plan mode/ }).waitFor();
   await page.keyboard.press("Enter");
@@ -8210,6 +8212,12 @@ export async function verifyPlanAcceptance(page, window, model, project) {
   proposal.finish();
   const card = page.locator("[data-plan-review]");
   for (const { title } of acceptanceCriteria) await card.getByText(title, { exact: true }).waitFor();
+  return card;
+}
+
+export async function verifyPlanAcceptance(page, window, model, project) {
+  await prepareAcceptanceChat(page, window, model, project);
+  const card = await proposeAcceptancePlan(page, model);
   await button(card, "Confirm and execute").press("Enter");
   const execution = await model.nextCompletion();
   assert.match(execution.input.messages.at(-1).content, /The user approved the plan/);
@@ -8262,6 +8270,202 @@ export async function verifyPlanAcceptance(page, window, model, project) {
   await waitForAcceptanceVerification(page, sessionId, later.runId, "success");
   writeFileSync(join(project, acceptanceFile), "Unrelated later change\n");
   return { sessionId, taskId };
+}
+
+const goalRevision = "Keep the automated checks and require a review of the saved fixture diff.";
+const goalPathCriterion = "Review the saved goal fixture diff";
+const goalManualReview = "Confirmed the saved fixture diff against the goal.";
+
+function goalRound(dialog, taskId, status) {
+  return dialog.locator(`[data-goal-round="${taskId}"][data-goal-round-status="${status}"]`);
+}
+
+function goalCriterionEvidence(dialog, index, taskId) {
+  return dialog.locator(`[data-goal-criterion="${index}"] [data-goal-evidence-round="${taskId}"]`);
+}
+
+async function openGoal(page) {
+  const dialog = page.locator("[data-goal-detail]");
+  await page.locator("[data-goal-trigger]").press("Enter");
+  await dialog.waitFor();
+  return dialog;
+}
+
+async function startGoalRound(page, dialog, sessionId, project) {
+  const active = dialog.and(page.locator('[data-goal-status="active"]'));
+  await active.locator("[data-goal-continue]:enabled").click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(async ({ id, directory }) => {
+    const snapshot = await window.pi.getSnapshot();
+    return snapshot.sessionId === id && snapshot.activeRuns.some(
+      (run) => run.sessionId === id && run.workingDirectory === directory,
+    );
+  }, { id: sessionId, directory: project });
+}
+
+async function typecheckGoalRound(page, { sessionId, goalId, taskId, project }, command, status) {
+  const result = await page.evaluate(
+    ({ id, workingDirectory, command }) => window.pi.sessionStartVerification(id, {
+      workingDirectory, kind: "typecheck", command,
+    }),
+    { id: sessionId, workingDirectory: project, command },
+  );
+  assert.equal(result.task.taskId, taskId);
+  assert.equal(result.task.goalId, goalId);
+  assert.equal(result.workingDirectory, project);
+  return waitForAcceptanceVerification(page, sessionId, result.runId, status);
+}
+
+export async function verifyGoalAcceptance(page, window, app, model, project) {
+  await prepareAcceptanceChat(page, window, model, project);
+  const card = await proposeAcceptancePlan(page, model);
+  const originalId = await card.getAttribute("data-plan-proposal-id");
+  const requestRevision = button(card, "Request revision");
+  const feedback = card.locator("[data-plan-revision-feedback]");
+  await requestRevision.press("Enter");
+  await feedback.and(page.locator(":focus")).waitFor();
+  assert.ok(await card.locator("[data-plan-revision-submit]").isDisabled());
+  await feedback.press("Escape");
+  await requestRevision.and(page.locator(":focus")).waitFor();
+  await requestRevision.press("Enter");
+  await feedback.fill(goalRevision);
+  await card.locator("[data-plan-revision-submit]").press("Enter");
+  const revision = await model.nextCompletion();
+  assert.match(revision.input.messages.at(-1).content, /Keep the automated checks/);
+  assert.ok(revision.input.tools.some(({ function: tool }) => tool.name === "propose_plan"));
+  assert.ok(!revision.input.tools.some(({ function: tool }) => tool.name === "write_file"));
+  sendTool(revision, "goal-revision-proposal", "propose_plan", {
+    markdown: "Update the fixture and review its saved diff after verification.",
+    criteria: [...acceptanceCriteria.slice(0, 2), { title: goalPathCriterion, path: acceptanceFile }],
+  });
+  const replacement = await model.nextCompletion();
+  replacement.write({ content: "The replacement plan is ready for review." });
+  replacement.finish();
+  const changes = card.locator("[data-plan-revision-changes]");
+  await changes.getByText(goalPathCriterion, { exact: true }).waitFor();
+  await changes.getByText(acceptanceCriteria[2].title, { exact: true }).waitFor();
+  assert.equal(await changes.getByText("Added or changed", { exact: true }).count(), 1);
+  assert.notEqual(await card.getAttribute("data-plan-proposal-id"), originalId);
+  const { sessionId } = await page.evaluate(() => window.pi.getSnapshot());
+  await assert.rejects(page.evaluate(([id, proposalId]) =>
+    window.pi.sessionReviewPlan(id, proposalId, { type: "execute" }), [sessionId, originalId]));
+  assert.equal(readFileSync(join(project, acceptanceFile), "utf8"), "Baseline\n");
+  await card.locator("[data-plan-save-goal]").press("Enter");
+  await card.waitFor({ state: "hidden" });
+  let dialog = await openGoal(page);
+  const goalId = await dialog.getAttribute("data-goal-detail");
+  assert.equal(await dialog.getAttribute("data-goal-status"), "active");
+  assert.equal(await dialog.locator("[data-goal-round]").count(), 0);
+  await startGoalRound(page, dialog, sessionId, project);
+  const first = await model.nextCompletion();
+  assert.match(first.input.messages.at(-1).content, /User-confirmed goal/);
+  sendTool(first, "goal-first-round-file", "write_file", { path: acceptanceFile, content: "Goal evidence\n" });
+  await button(page.locator("[data-permission-card]"), "Allow once").press("Enter");
+  const firstResult = await model.nextCompletion();
+  firstResult.write({ content: "The first goal round saved the fixture." });
+  firstResult.finish();
+  await button(page, "Send").waitFor();
+  assert.equal(readFileSync(join(project, acceptanceFile), "utf8"), "Goal evidence\n");
+
+  dialog = await openGoal(page);
+  const firstRound = dialog.locator('[data-goal-round-status="success"]');
+  await firstRound.waitFor();
+  const firstTaskId = await firstRound.getAttribute("data-goal-round");
+  await goalCriterionEvidence(dialog, 0, firstTaskId).getByRole("button", { name: /Passed/ }).waitFor();
+  assert.equal(await goalCriterionEvidence(dialog, 1, firstTaskId).count(), 0);
+  const firstCheck = await typecheckGoalRound(page, { sessionId, goalId, taskId: firstTaskId, project },
+    "Write-Output 'First goal round type check failed'; exit 7", "failed");
+  assert.equal(firstCheck.exitCode, 7);
+  await goalCriterionEvidence(dialog, 1, firstTaskId).getByRole("button", { name: /Failed/ }).waitFor();
+  await button(goalCriterionEvidence(dialog, 2, firstTaskId), "View saved diff").press("Enter");
+  const diff = page.getByRole("dialog", { name: "Saved diff", exact: true });
+  await diff.locator('[data-diff-line="removed"]').getByText("Baseline", { exact: true }).waitFor();
+  await diff.locator('[data-diff-line="added"]').getByText("Goal evidence", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await diff.waitFor({ state: "hidden" });
+
+  await button(dialog, "Pause goal").and(page.locator(":enabled")).click();
+  const paused = dialog.and(page.locator('[data-goal-status="paused"]'));
+  await paused.waitFor();
+  assert.equal(await dialog.locator("[data-goal-continue]").count(), 0);
+  await button(paused, "Resume goal").and(page.locator(":enabled")).click();
+  await startGoalRound(page, dialog, sessionId, project);
+  const second = await model.nextCompletion();
+  assert.match(second.input.messages.at(-1).content, /User-confirmed goal/);
+  const { rounds } = await page.evaluate(([id, goal]) => window.pi.sessionGoalEvidence(id, goal), [sessionId, goalId]);
+  const secondTaskId = rounds.find(({ status }) => status === "running")?.task.taskId;
+  assert.ok(secondTaskId && secondTaskId !== firstTaskId);
+
+  // Accept the quit dialog so the next process must recover the active round.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async (_window, options) => {
+      if (!options.detail?.includes("A task is running.")) throw new Error("Expected active task exit confirmation");
+      return { response: 1, checkboxChecked: false };
+    };
+  });
+  return { sessionId, goalId, firstTaskId, secondTaskId };
+}
+
+export async function verifyRestoredGoalAcceptance(page, window, model, project, saved) {
+  const { sessionId, goalId, firstTaskId, secondTaskId } = saved;
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  await page.keyboard.press("Control+n");
+  const overview = await openTaskOverview(page);
+  await button(overview, "Goals").press("Enter");
+  await overview.locator(`[data-overview-goal="${goalId}"][data-goal-status="active"]`).press("Enter");
+  const dialog = page.locator(`[data-goal-detail="${goalId}"]`);
+  await dialog.waitFor();
+  assert.equal((await page.evaluate(() => window.pi.getSnapshot())).sessionId, sessionId);
+  await goalRound(dialog, firstTaskId, "success").waitFor();
+  await goalRound(dialog, secondTaskId, "interrupted").waitFor();
+  await goalCriterionEvidence(dialog, 1, firstTaskId).getByRole("button", { name: /Failed/ }).waitFor();
+  assert.equal(await goalCriterionEvidence(dialog, 1, secondTaskId).count(), 0);
+  await startGoalRound(page, dialog, sessionId, project);
+  const resumed = await model.nextCompletion();
+  resumed.write({ content: "The interrupted goal round is now complete." });
+  resumed.finish();
+  await button(page, "Send").waitFor();
+  const automaticCheck = await page.waitForFunction(async ({ sessionId, goalId, secondTaskId }) => {
+    const { rounds } = await window.pi.sessionGoalEvidence(sessionId, goalId);
+    const round = rounds.find(({ task }) => task.taskId === secondTaskId);
+    return round?.rows[0]?.verification?.runId;
+  }, saved);
+  const automaticResult = await waitForAcceptanceVerification(page, sessionId, await automaticCheck.jsonValue(), "success");
+  assert.equal(automaticResult.task.taskId, secondTaskId);
+  assert.equal(automaticResult.task.goalId, goalId);
+  assert.equal(automaticResult.workingDirectory, project);
+  const secondCheck = await typecheckGoalRound(page, { sessionId, goalId, taskId: secondTaskId, project },
+    "Write-Output 'Second goal round type check passed'", "success");
+
+  await openGoal(page);
+  await goalRound(dialog, secondTaskId, "success").waitFor();
+  assert.equal(await dialog.locator("[data-goal-round]").count(), 2);
+  const passed = goalCriterionEvidence(dialog, 1, secondTaskId).getByRole("button", { name: /Passed/ });
+  await passed.press("Enter");
+  const verification = page.locator(`[data-verification-detail="${secondCheck.runId}"]`);
+  await verification.waitFor();
+  const outputDisclosure = button(verification, "Output");
+  if (await outputDisclosure.getAttribute("aria-expanded") === "false") await outputDisclosure.press("Enter");
+  await verification.locator("[data-verification-output]").getByText(/Second goal round type check passed/).waitFor();
+  await page.locator("#review-trigger").press("Enter");
+
+  await openGoal(page);
+  const manual = dialog.locator('[data-goal-criterion="2"]');
+  await button(manual, "Manually review").press("Enter");
+  await manual.getByRole("textbox").fill(goalManualReview);
+  await button(manual, "Save").press("Enter");
+  await manual.getByText(goalManualReview, { exact: true }).waitFor();
+  await button(dialog, "End goal").press("Enter");
+  assert.equal(await dialog.getAttribute("data-goal-status"), "active");
+  await dialog.locator("[data-goal-confirm-complete]").press("Enter");
+  await page.locator(`[data-goal-detail="${goalId}"][data-goal-status="completed"]`).waitFor();
+  assert.equal(await dialog.locator("[data-goal-continue]").count(), 0);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  const completed = await openTaskOverview(page);
+  await button(completed, "Goals").press("Enter");
+  await completed.locator(`[data-overview-goal="${goalId}"][data-goal-status="completed"]`).waitFor();
 }
 
 export function seedPlanAcceptanceHistory(profile, sessionId) {

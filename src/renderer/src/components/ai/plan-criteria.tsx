@@ -2,6 +2,7 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { useRef, type JSX } from "react";
 
+import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
@@ -22,17 +23,45 @@ import {
 } from "@shared/constants";
 import { VERIFICATION_KINDS, type PlanCriterion, type VerificationKind } from "@shared/contract";
 
-export function PlanCriteria({ criteria }: { criteria: readonly PlanCriterion[] }): JSX.Element {
+export function PlanCriteria({
+  criteria,
+  previousCriteria,
+}: {
+  criteria: readonly PlanCriterion[];
+  previousCriteria?: readonly PlanCriterion[];
+}): JSX.Element {
   const locale = useLocale();
+  const remaining = [...(previousCriteria ?? [])];
+  const changed =
+    previousCriteria &&
+    criteria.map((criterion) => {
+      const match = remaining.findIndex(
+        (earlier) =>
+          earlier.title === criterion.title &&
+          earlier.path === criterion.path &&
+          earlier.verification === criterion.verification,
+      );
+      if (match < 0) return true;
+      remaining.splice(match, 1);
+      return false;
+    });
+  const hasChanges = remaining.length > 0 || changed?.some(Boolean);
 
   return (
-    <section aria-label={t("验收条件", locale)} className="grid gap-1.5 px-2">
+    <section
+      aria-label={t("验收条件", locale)}
+      className="grid gap-1.5 px-2"
+      data-plan-revision-changes={hasChanges ? "" : undefined}
+    >
       <h3 className="text-sm font-medium">{t("验收条件", locale)}</h3>
       {criteria.length ? (
         <ol role="list" className="min-w-0 divide-y rounded-md border px-2">
           {criteria.map(({ title, path, verification }, index) => (
             <li key={index} className="grid min-w-0 gap-0.5 py-1.5 text-sm wrap-anywhere">
-              <p>{title}</p>
+              <div className="flex flex-wrap items-start gap-1.5">
+                <p className="min-w-0">{title}</p>
+                {changed?.[index] && <Badge variant="secondary">{t("新增或修订", locale)}</Badge>}
+              </div>
               {(path || verification) && (
                 <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                   {verification && <span>{t(VERIFICATION_LABELS[verification], locale)}</span>}
@@ -44,6 +73,27 @@ export function PlanCriteria({ criteria }: { criteria: readonly PlanCriterion[] 
         </ol>
       ) : (
         <p className="text-xs text-muted-foreground">{t("尚无验收条件。", locale)}</p>
+      )}
+      {remaining.length > 0 && (
+        <>
+          <h4 className="text-xs font-medium">{t("原版本移除或修订的条件", locale)}</h4>
+          <ul role="list" className="min-w-0 divide-y rounded-md border px-2">
+            {remaining.map(({ title, path, verification }, index) => (
+              <li
+                key={index}
+                className="grid gap-0.5 py-1.5 text-xs wrap-anywhere text-muted-foreground"
+              >
+                <p>{title}</p>
+                {(path || verification) && (
+                  <p className="flex flex-wrap gap-x-2">
+                    {verification && <span>{t(VERIFICATION_LABELS[verification], locale)}</span>}
+                    {path && <code className="min-w-0 wrap-anywhere">{path}</code>}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
