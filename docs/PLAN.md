@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.19.0`，已通过公开更新复验。下一版是 v0.20.0「目标与验收」。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.19.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0190-release)
+最近一次公开发行是 `v0.20.0`，已通过公开更新复验。下一版是 v0.21.0「并行工作树协作」。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.20.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0200-release)
 
 [后续版本](#后续版本) · [最近发布](#最近发布) · [待开发](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
@@ -22,6 +22,8 @@
 - **整版验收。** 同时运行两个项目的任务，其中一项等待审批、一项后台命令失败、一项定时运行。切换项目后逐条跳转并核对归属。在暂停、立即运行与到期竞争、应用重启、归档或删除后复核状态和去重。
 
 ### 0.20.0 目标与验收
+
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#goal-acceptance-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0200-release)
 
 - **目标记录。** 从已有计划流程建立可跨回合继续的目标，保存用户确认的范围和验收条件。从原会话和任务总览查看进行中、暂停与已确认完成的目标。每轮继续执行由用户明确发起。[计划验收规格](./spec/plan-acceptance.md) · [PI Desktop Goal](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/README.md#goal)
 - **计划修订。** 用户可在待审阅的计划中提交修改意见，由 Agent 重新拟定。新版本展示变更过的条件并再次等待确认，执行只接受当前版本。[计划审阅设计](./DESIGN.md#28-输入坞)

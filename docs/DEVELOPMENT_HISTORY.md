@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0200-release"></a>
+
+- **Pilot v0.20.0 正式发布。** 功能 `69477d9` 和发版准备 `2559d46` 随 [PR #21](https://github.com/Murmureeee/Pilot/pull/21) 合入。首次发版准备发现目标已确认完成时关闭对话框的竞争，经 [PR #22](https://github.com/Murmureeee/Pilot/pull/22) 修复，提交 `a508a48`。两组 Windows 桌面场景与 Windows、Linux 发版验收在 `5c82bbc` 通过，版本标签指向该提交。公开的三项安装包、blockmap 和两份更新清单可下载，清单版本、大小和 SHA-256 一致。Windows 公开 HTTPS 更新及两组桌面场景通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.20.0) · [首次发版准备](https://github.com/Murmureeee/Pilot/actions/runs/47800973788) · [最终发版验收](https://github.com/Murmureeee/Pilot/actions/runs/47810650561) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47812536047)
+
 <a name="goal-acceptance-delivery"></a>
 
 - **目标与验收。** 计划修订复用原审阅卡。目标详情复用验证页签和只读差异。Windows 本机八步通过，875 项 Vitest 通过、3 项按环境跳过。英文桌面场景复验修订后拒绝旧版本、保存与暂停、两轮的部分通过和失败、重启沿用中断任务、原验证输出、人工核对及明确完成。计划验收和输入坞回归通过，计划卡复核了宽窄窗口、简中与英文、亮暗主题。真实 Git 临时仓库核对提交哈希和文件差异在重启后归属原回合。[目标规格](./spec/plan-acceptance.md#跨回合目标) · [桌面场景](../scripts/verify-windows-ui.mjs)
