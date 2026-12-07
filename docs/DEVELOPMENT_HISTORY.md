@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="project-search-delivery"></a>
+
+- **0.15.0 项目搜索。** 文件树、`@`、Glob 和 Grep 使用同一套主进程忽略规则。Windows 本机八步通过，Vitest 两 worker 共 851 项通过、3 项按环境跳过。Windows 保留默认开发端口 5173，挂载复验用临时端口 45573，通过后恢复项目配置。`--composer-suggestions` 复验根目录与嵌套规则、中文空格路径反选、空目录、键盘候选和显式打开隐藏文件。`--file-tab-context-menu` 在重启后复验关联工作树和主工作目录的同名候选隔离。两个场景均清理了本次 Electron 进程、临时配置和项目。[搜索规格](./spec/workspace-reading.md#项目发现与忽略规则) · [专项测试](../tests/project-discovery.test.ts)
+
 <a name="pilot-0140-release"></a>
 
 - **Pilot v0.14.0 正式发布。** 通知历史、定时任务的模型与思考档位、Windows 安装版原生通知修复分别由 [PR #9](https://github.com/Murmureeee/Pilot/pull/9)、[PR #10](https://github.com/Murmureeee/Pilot/pull/10) 和 [PR #11](https://github.com/Murmureeee/Pilot/pull/11) 合入 `main`。发行标签指向 `844c089`。Windows 本机八步通过，847 项 Vitest 通过、3 项按环境跳过。Windows 两组桌面场景、新装和卸载、从公开 v0.13.0 升级，以及 Linux AppImage 和 Debian 安装包的启动与升级均通过。核对公开最新版本、标签提交、六项资产和两份更新清单。Windows 公开 HTTPS 更新复验通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.14.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47677494060) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47678868945)

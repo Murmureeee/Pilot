@@ -62,6 +62,7 @@ import {
   verifyProjectExtensions,
   verifyProjectInstructions,
   verifyProjectRelocation,
+  verifyProjectSearchIgnores,
   verifyProjectEntry,
   verifyProjectHooks,
   verifySessionImport,
@@ -248,6 +249,9 @@ async function runComposerSuggestionScene() {
   await withApp(suggestionProfile, async (page, window) => {
     await runScene("Align composer suggestions and select commands and files", () =>
       verifyComposerSuggestions(page, window, suggestionProject),
+    );
+    await runScene("Apply project ignore rules to file discovery and open an explicit reference", () =>
+      verifyProjectSearchIgnores(page, window, suggestionProject),
     );
   }, suggestionProject);
 }

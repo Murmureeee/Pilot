@@ -14,8 +14,8 @@
 
 ### 0.15.0 项目搜索
 
-- 文件树和 `@` 已共用基础过滤，Glob 和 Grep 各自遍历。首批在主进程实现统一的项目发现规则和测试夹具，随后接通四个入口。沿用 Pilot 规格的默认排除和项目内 `.gitignore` 语义。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [文件候选搜索](../src/main/workspace/search.ts) · [Agent 搜索工具](../src/main/agent-host/tools/search-tools.ts) · [PI Desktop 忽略规则](https://docs.aiuo.net/spec/03-runtime/15-workspace-ignore-rules)
-- 用同一个目录夹具核对四处的忽略判定。覆盖根规则、嵌套规则、顺序和反选、中文及空格路径、普通目录和工作树切换。核对原有结果上限，以及显式读取或打开已知路径时的权限和工作区边界。[工作区测试](../tests/workspace.test.ts) · [工具测试](../tests/tools.test.ts)
+- 文件树、`@`、Glob 和 Grep 已接入主进程的项目忽略规则。共用夹具覆盖根规则、嵌套规则、顺序和反选、中文与空格路径、普通目录、工作树切换、结果上限及显式读取边界。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [项目搜索测试](../tests/project-discovery.test.ts) · [本机验收](./DEVELOPMENT_HISTORY.md#project-search-delivery)
+- 待完成 GitHub 检查、正式发布及公开更新复验。[分支与发版](./FEATURE_WORKFLOW.md#分支与发版)
 
 ### 0.16.0 MCP 安装表单
 
@@ -51,7 +51,7 @@
 
 - [x] **0.10.0 主目标 · 标签页工作台。** Windows 用同一项目的两个工作树复验跨页引用、草稿、批注与提交的归属。Debian 12 x64 在 Xvfb 和 Openbox 下复验亮暗主题、宽窄布局、键盘交互和子智能体历史。[布局与验收](./spec/workbench-tabs.md) · [版本验收记录](./DEVELOPMENT_HISTORY.md#workbench-tabs-acceptance)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
-- [ ] **项目搜索忽略规则。** 从主进程统一项目发现规则和共用夹具开始。[0.15.0 排期](#0150-项目搜索) · [工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
+- [x] **项目搜索忽略规则。** 文件树、`@`、Glob 和 Grep 统一应用工作目录的 `.gitignore`。Windows 已复验嵌套反选、显式打开和工作树隔离。[0.15.0 排期](#0150-项目搜索) · [本机验收](./DEVELOPMENT_HISTORY.md#project-search-delivery)
 - [x] **下一轮发送。** 输入坞支持安排、查看、撤回和继续发送待发消息。Windows 桌面已复验回合与工作树归属、草稿和图片、停止与重启。[下一轮消息队列规格](./spec/next-turn-queue.md) · [桌面验收](./DEVELOPMENT_HISTORY.md#next-turn-queue-delivery)
 - [x] **设置项定位。** 设置侧栏和命令面板可滚动并聚焦命中的控件，支持折叠区展开与分区页头回退。[设置设计](./DESIGN.md#212-设置视图) · [交付记录](./DEVELOPMENT_HISTORY.md#settings-location-delivery)
 - [x] **计划验收。** 保留用户确认的目标、边界和验收条件。从执行任务的原消息查看条件及对应验证和历史差异，已复验部分通过、失败、中断和重载。[计划验收规格](./spec/plan-acceptance.md) · [实际验收](./DEVELOPMENT_HISTORY.md#plan-acceptance-delivery)

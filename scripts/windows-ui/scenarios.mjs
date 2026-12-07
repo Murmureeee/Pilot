@@ -3477,6 +3477,23 @@ export async function verifyFileTabContextMenu(page, window, app, project, copy)
 export async function verifyRestoredPinnedFile(page, window, app, project, worktree) {
   await waitForProjectDraft(page, worktree);
   await resize(page, window, wide);
+  const discoveryFile = "worktree-discovery.txt";
+  for (const directory of [project, worktree]) {
+    writeFileSync(join(directory, discoveryFile), "Workspace discovery fixture.\n");
+  }
+  writeFileSync(join(worktree, ".gitignore"), `/${discoveryFile}\n`);
+  const field = editor(page);
+  const mentions = page.getByRole("listbox", { name: "Mention a resource", exact: true });
+  const findDiscoveryFile = async () => {
+    await field.fill(`@${discoveryFile}`);
+    await field.press("End");
+  };
+  await findDiscoveryFile();
+  const emptySuggestions = page.getByRole("status").getByText("No matching results", { exact: true });
+  await emptySuggestions.waitFor();
+  await field.clear();
+  await emptySuggestions.waitFor({ state: "hidden" });
+
   const sidebar = page.locator("#sidebar-toggle");
   if ((await sidebar.getAttribute("aria-expanded")) === "false") await sidebar.press("Enter");
   await sidebar.and(page.locator('[aria-expanded="true"]')).waitFor();
@@ -3492,6 +3509,10 @@ export async function verifyRestoredPinnedFile(page, window, app, project, workt
   }, project);
   await page.evaluate(() => window.pi.sessionSelectProject("en"));
   await waitForProjectDraft(page, project);
+  await findDiscoveryFile();
+  await mentions.getByText(discoveryFile, { exact: true }).waitFor();
+  await field.clear();
+  await mentions.waitFor({ state: "hidden" });
   await pinned.waitFor();
   await pinned.press("Enter");
   const preview = page.locator("[data-workspace-reference-panel]:visible");
@@ -7016,6 +7037,81 @@ export async function verifyComposerSuggestions(page, window, project) {
     assert.equal(await page.locator("[data-session-id]").count(), 0);
     console.log("Checked composer suggestions", size.width, size.height, zoom, theme);
   }
+}
+
+export async function verifyProjectSearchIgnores(page, window, project) {
+  const visible = "discovery-root.txt";
+  const retained = "中文 discovery-keep.txt";
+  const ignored = "discovery-private.txt";
+  const nestedIgnored = "discovery-generated.txt";
+  const explicitText = "Opened by an explicit workspace reference.";
+  const manifest = "discovery-links.md";
+  for (const folder of ["notes", "discovery-cache", "node_modules", "empty-folder"]) {
+    mkdirSync(join(project, folder));
+  }
+  writeFileSync(join(project, ".gitignore"), `/${ignored}\n/discovery-cache/\n`);
+  writeFileSync(join(project, "notes", ".gitignore"), `*.txt\n!${retained}\n`);
+  writeFileSync(join(project, "notes", retained), "Visible by negation.\n");
+  writeFileSync(join(project, "notes", nestedIgnored), "Generated file.\n");
+  writeFileSync(join(project, "discovery-cache", "discovery-artifact.txt"), "Cache entry.\n");
+  writeFileSync(join(project, "node_modules", "discovery-dependency.txt"), "Dependency.\n");
+  writeFileSync(join(project, visible), "Visible at the root.\n");
+  writeFileSync(join(project, ignored), explicitText + "\n");
+  writeFileSync(join(project, manifest), `[Open the known file](./${ignored})\n`);
+
+  await resize(page, window, wide);
+  const field = editor(page);
+  const mentions = page.getByRole("listbox", { name: "Mention a resource", exact: true });
+  const hiddenNames = [ignored, nestedIgnored, "discovery-cache", "discovery-artifact.txt", "discovery-dependency.txt"];
+  await field.fill("@discovery-");
+  await field.press("End");
+  for (const name of [visible, retained, manifest]) {
+    await mentions.getByText(name, { exact: true }).waitFor();
+  }
+  for (const name of hiddenNames) {
+    assert.equal(await mentions.getByText(name, { exact: true }).count(), 0, name);
+  }
+  await field.clear();
+  await mentions.waitFor({ state: "hidden" });
+
+  const review = page.locator('[data-review-layout][data-open="true"]');
+  await page.locator("#review-trigger").press("Enter");
+  await waitForReviewTransition(review);
+  await review.locator('[data-review-open="files"]').press("Enter");
+  const panel = review.getByRole("tabpanel");
+  const tree = panel.locator("[data-workspace-file-tree]");
+  const row = (path) => tree.locator(`[data-reference-entry="${path}"]:visible`);
+  const folder = (path) => tree.locator(`[data-reference-directory="${path}"]:visible`);
+  await row(visible).waitFor();
+  await folder("notes").press("Enter");
+  await row(`notes/${retained}`).waitFor();
+  assert.equal(await row(`notes/${nestedIgnored}`).count(), 0);
+  assert.equal(await row(ignored).count(), 0);
+  assert.equal(await folder("discovery-cache").count(), 0);
+  assert.equal(await folder("node_modules").count(), 0);
+  await folder("empty-folder").press("Enter");
+  await tree.getByText("Empty folder", { exact: true }).waitFor();
+
+  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  await filter.fill("discovery-");
+  await row(visible).waitFor();
+  await row(`notes/${retained}`).waitFor();
+  assert.deepEqual(await tree.locator("[data-reference-entry]:visible").evaluateAll((entries) =>
+    entries.map((entry) => entry.dataset.referenceEntry).sort()),
+    [manifest, visible, `notes/${retained}`].sort());
+  await filter.fill(ignored);
+  await tree.getByText("No matching files. Try a different search.", { exact: true }).waitFor();
+  await filter.clear();
+  await row(manifest).press("Enter");
+
+  const mode = button(panel, "Markdown view");
+  await mode.press("Enter");
+  await page.getByRole("menuitemradio", { name: "Preview", exact: true }).press("Enter");
+  const linkName = "Open the known file";
+  await panel.getByRole("button", { name: linkName, exact: true })
+    .or(panel.getByRole("link", { name: linkName, exact: true })).press("Enter");
+  await review.locator(`[data-review-file="${ignored}"][aria-selected="true"]`).waitFor();
+  await panel.locator("[data-workspace-file-scroll]").getByText(explicitText, { exact: true }).waitFor();
 }
 
 export async function verifyCommandsAndTemplates(page, app, model, originalProject, project) {

@@ -5,10 +5,6 @@ import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } fr
 
 import { wslProjectPath } from "../../shared/wsl-project";
 
-export function skipWorkspaceDiscoveryEntry(name: string, directory: boolean): boolean {
-  return name === ".git" || (directory && name === "node_modules");
-}
-
 export function normalizeWorkingDirectory(directory: string): string {
   if (isAbsolute(directory)) {
     try {

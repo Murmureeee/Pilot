@@ -14,11 +14,12 @@ import type {
 } from "@shared/contract";
 
 import { EDITOR_FILE_UNAVAILABLE, GIT_OBJECT_ID, MAX_DIRECTORY_PREVIEW_ENTRIES } from "./constants";
+import { createWorkspaceDiscovery } from "./discovery";
 import { readFileSnapshotResult } from "./file-changes";
 import { readGit, readOptionalGit } from "./git";
 import { readGitBranchState } from "./git-branch-actions";
 import { githubRepository } from "./git-pull-request";
-import { createToolPathResolver, isWithinDirectory, skipWorkspaceDiscoveryEntry } from "./paths";
+import { createToolPathResolver, isWithinDirectory } from "./paths";
 
 const lineNumber = z.number().int().positive();
 const lineSpan = z
@@ -155,6 +156,8 @@ export function previewWorkspaceReference(
     if (!file.isDirectory()) throw new Error("Unsupported workspace entry");
 
     const entries: WorkspaceEntry[] = [];
+    const includes = createWorkspaceDiscovery(root)(target);
+    if (!includes) return { kind: "directory", path, entries, truncated: false };
     const directory = opendirSync(target);
     let truncated = false;
     try {
@@ -166,7 +169,7 @@ export function previewWorkspaceReference(
           break;
         }
         const kind = entry.isDirectory() ? "directory" : entry.isFile() ? "file" : undefined;
-        if (!kind || skipWorkspaceDiscoveryEntry(entry.name, kind === "directory")) continue;
+        if (!kind || !includes(entry)) continue;
         entries.push({ path: path === "." ? entry.name : path + "/" + entry.name, kind });
       }
     } finally {
