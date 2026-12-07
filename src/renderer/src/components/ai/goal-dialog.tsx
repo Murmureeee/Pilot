@@ -121,7 +121,7 @@ export function GoalDialog({
     <Dialog
       open={open}
       onOpenChange={(value) => {
-        if (!pending) setOpen(value);
+        if (!pending || completed) setOpen(value);
       }}
       onOpenChangeComplete={(value) => {
         if (value) return;
