@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0180-release"></a>
+
+- **Pilot v0.18.0 正式发布。** 工作台恢复 `b7b183a` 和发版准备 `f2afad9` 随 [PR #18](https://github.com/Murmureeee/Pilot/pull/18) 合入 `main`，标签指向 `dafec37`。Windows 两组桌面场景、Linux 包冒烟与发布打包验收均通过。公开复验前两次分别在关闭审查面板、窄窗 Markdown 重排检查时失败。[PR #19](https://github.com/Murmureeee/Pilot/pull/19) 修正测试交互和布局等待。改后的八步及三个桌面专项通过，Vitest 两 worker 共 857 项通过、3 项按环境跳过。从 `7f7ba45` 按 `expected_version=0.18.0` 重跑，Windows HTTPS 更新和两组桌面场景均通过。已核对公开标签、三项安装包、Windows blockmap 和两份更新清单的下载与大小，以及更新清单的 SHA-256。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.18.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47769351346) · [前两次复验](https://github.com/Murmureeee/Pilot/actions/runs/47770817091) · [最终公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47774407044)
+
 <a name="workbench-restore-delivery"></a>
 
 - **0.18.0 工作台重启恢复。** 复用文件标签、只读预览和 Sonner。Windows 本机八步通过，Vitest 857 项通过、3 项按环境跳过。`--file-tab-context-menu` 在重启后复核主目录和关联工作树的标签顺序、选中项、行号、滚动位置、无效记录、归档和永久删除。关闭缺失文件时验证相邻标签及启动页的键盘焦点。`--project-relocation` 复核路径重定位清理，`--review-resources` 复核文件标签、关联工作树、终端、预览和旧子任务证据。专项均清理了临时配置、项目和 Electron 进程。[工作台规格](./spec/workbench-tabs.md#工作台重启恢复) · [桌面场景](../scripts/verify-windows-ui.mjs)

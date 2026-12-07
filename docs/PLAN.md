@@ -10,7 +10,7 @@
 
 ## 后续版本
 
-按以下顺序安排四个小版本。先统一项目搜索，再完善 MCP 安装，然后改善长会话打开和切换的体验，最后恢复重启前的文件工作台。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [参考项目 PI Desktop v0.24.0](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
+本轮四个小版本已按顺序公开发布并通过更新复验。当前公开版本为 `v0.18.0`。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [参考项目 PI Desktop v0.24.0](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
 ### 0.15.0 项目搜索
 
@@ -30,7 +30,7 @@
 ### 0.18.0 工作台重启恢复
 
 - 文件标签顺序、选中项、行号和阅读位置已按会话与实际工作目录保存。Windows 完成主目录和关联工作树独立恢复、无效标签提示及键盘焦点回退验收。[工作台恢复规格](./spec/workbench-tabs.md#工作台重启恢复) · [本机验收](./DEVELOPMENT_HISTORY.md#workbench-restore-delivery)
-- 已复验归档、永久删除、项目重定位和无效恢复数据。待正式发布及公开更新复验。[Windows 审查桌面场景](../scripts/verify-windows-ui.mjs)
+- 已复验归档、永久删除、项目重定位和无效恢复数据。已公开发布并通过更新复验。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0180-release)
 
 生产签名和平台复验按各自的凭据、设备和环境推进。已公开版本的问题复现后按影响安排补丁。[发行待办](#发行待办) · [平台待验](#平台待验)
 
