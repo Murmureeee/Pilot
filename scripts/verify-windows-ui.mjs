@@ -15,6 +15,7 @@ import {
   prepareTerminalExit,
   seedBackupProfile,
   seedDiagnosticProfile,
+  seedPlanAcceptanceHistory,
   seedProjectRelocation,
   seedStorageProfiles,
   seedSubagentHistory,
@@ -55,6 +56,7 @@ import {
   verifyRestoredMcpOAuth,
   verifyRestoredNotificationHistory,
   verifyPlanAcceptance,
+  verifyRestoredPlanAcceptance,
   verifyPlanDraft,
   verifyPlanExecution,
   verifyPluginPackages,
@@ -315,9 +317,16 @@ async function runPlanAcceptanceScene() {
     "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
     "-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline",
   ], gitOptions);
+  let acceptance;
   await withApp(acceptanceProfile, async (page, window) => {
-    await runScene("Review success, failure, and saved Git evidence from the original plan after reloading", () =>
-      verifyPlanAcceptance(page, window, model, acceptanceProject),
+    await runScene("Verify the original plan and record a later task", async () => {
+      acceptance = await verifyPlanAcceptance(page, window, model, acceptanceProject);
+    });
+  }, acceptanceProject);
+  seedPlanAcceptanceHistory(acceptanceProfile, acceptance.sessionId);
+  await withApp(acceptanceProfile, async (page, window) => {
+    await runScene("Reveal an old plan in a long chat, review its evidence, and branch from it", () =>
+      verifyRestoredPlanAcceptance(page, window, acceptance),
     );
   }, acceptanceProject);
 }

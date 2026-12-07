@@ -24,8 +24,8 @@
 
 ### 0.17.0 长会话性能
 
-- 打开或切换长会话会读取并解析转录，用量刷新会遍历保存的转录。首批在现有 Windows 脚本补齐首次打开、会话切换、历史附件和用量刷新的基线，记录夹具大小、耗时、内存和主进程阻塞。按基线确定首要瓶颈和改善目标，再评估最新消息先显示、按需加载更早消息及延迟加载旧附件。[会话存储](../src/main/agent-host/session-store.ts) · [用量统计](../src/main/agent-host/usage-report.ts) · [性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 历史分页设计](https://docs.aiuo.net/adr/0120-bounded-session-history-windows)
-- 用同一夹具对比改动前后的中位与第 95 百分位耗时，验收首要指标的改善及短会话的表现。复验旧转录、旧消息搜索定位、向前加载时的滚动锚点、分叉与回退，以及原任务的验证证据。[计划验收规格](./spec/plan-acceptance.md) · [PI Desktop 会话内容搜索](https://docs.aiuo.net/adr/session-content-search)
+- 已完成长短会话基线和对照，首要开销在长会话历史渲染。打开后优先呈现最近消息，早期内容随滚动和搜索呈现。长会话首次打开和切入的中位耗时分别下降约 78% 和 83%。[实测与规格](./spec/session-performance.md) · [性能脚本](../scripts/verify-windows-performance.mjs)
+- Windows 本机已复验旧搜索命中、图片、分叉和原任务证据，待正式发布及公开更新复验。[本机验收](./DEVELOPMENT_HISTORY.md#long-session-performance-delivery)
 
 ### 0.18.0 工作台重启恢复
 
@@ -55,7 +55,7 @@
 - [x] **下一轮发送。** 输入坞支持安排、查看、撤回和继续发送待发消息。Windows 桌面已复验回合与工作树归属、草稿和图片、停止与重启。[下一轮消息队列规格](./spec/next-turn-queue.md) · [桌面验收](./DEVELOPMENT_HISTORY.md#next-turn-queue-delivery)
 - [x] **设置项定位。** 设置侧栏和命令面板可滚动并聚焦命中的控件，支持折叠区展开与分区页头回退。[设置设计](./DESIGN.md#212-设置视图) · [交付记录](./DEVELOPMENT_HISTORY.md#settings-location-delivery)
 - [x] **计划验收。** 保留用户确认的目标、边界和验收条件。从执行任务的原消息查看条件及对应验证和历史差异，已复验部分通过、失败、中断和重载。[计划验收规格](./spec/plan-acceptance.md) · [实际验收](./DEVELOPMENT_HISTORY.md#plan-acceptance-delivery)
-- [ ] **长会话性能。** 从打开、切换、历史附件和用量刷新基线开始。[0.17.0 排期](#0170-长会话性能) · [已交付的流式渲染优化](./DEVELOPMENT_HISTORY.md#optimization-delivery)
+- [x] **长会话性能。** 最近消息优先呈现，实测长会话打开和切换达到优化目标。[0.17.0 排期](#0170-长会话性能) · [实测与规格](./spec/session-performance.md)
 - [ ] **标签页工作台重启恢复。** 从文件标签状态的本机存储和归属校验开始。[0.18.0 排期](#0180-工作台重启恢复) · [工作台规格](./spec/workbench-tabs.md#可行性与工程范围)
 
 ### 12. 任务反馈与集成体验
