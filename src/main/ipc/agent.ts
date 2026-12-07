@@ -108,7 +108,7 @@ export function registerAgentRoutes({
     host.setPlanMode(composerId, enabled),
   );
   handle(IPC.sessionReviewPlan, (_event, composerId, proposalId, decision) => {
-    if (decision.type === "execute") exit.checkWorkAllowed();
+    if (decision.type === "execute" || decision.type === "revise") exit.checkWorkAllowed();
     void host.reviewPlan(composerId, proposalId, decision);
   });
   handle(IPC.sessionPlanAcceptance, (_event, id, taskId) =>
@@ -116,6 +116,23 @@ export function registerAgentRoutes({
   );
   handle(IPC.sessionPlanAcceptanceDiff, (_event, id, taskId, index) =>
     host.getPlanAcceptanceDiff(id, taskId, index),
+  );
+  handle(IPC.sessionSaveGoal, (_event, id, proposalId) => host.saveGoal(id, proposalId));
+  handle(IPC.sessionContinueGoal, (_event, id, goalId, instruction) => {
+    exit.checkWorkAllowed();
+    void host.continueGoal(id, goalId, instruction);
+  });
+  handle(IPC.sessionSetGoalStatus, (_event, id, goalId, status) =>
+    host.setGoalStatus(id, goalId, status),
+  );
+  handle(IPC.sessionReviewGoalCriterion, (_event, id, goalId, index, note) =>
+    host.reviewGoalCriterion(id, goalId, index, note),
+  );
+  handle(IPC.sessionGoalEvidence, (_event, id, goalId) =>
+    host.getGoalEvidence(id, goalId, verification),
+  );
+  handle(IPC.sessionGoalDiff, (_event, id, goalId, taskId, index) =>
+    host.getGoalDiff(id, goalId, taskId, index),
   );
   handle(IPC.sessionSelectProject, async (event, locale, sessionId, target) => {
     const distribution = target === "wsl" ? await firstWslDistribution() : undefined;

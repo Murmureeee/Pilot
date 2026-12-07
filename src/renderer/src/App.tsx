@@ -7,6 +7,7 @@ import { ChatHeader } from "@renderer/components/ai/chat-header";
 import { CommandPalette } from "@renderer/components/ai/command-palette";
 import { FeedbackBar } from "@renderer/components/ai/feedback-bar";
 import { WorktreeArchiveDialog } from "@renderer/components/ai/git-worktree-dialog";
+import { GoalDialog } from "@renderer/components/ai/goal-dialog";
 import { PagePreviewPanel } from "@renderer/components/ai/page-preview-panel";
 import { ProjectDropTarget } from "@renderer/components/ai/project-drop-target";
 import { PromptTemplateDialog } from "@renderer/components/ai/prompt-template-dialog";
@@ -116,6 +117,18 @@ export default function App(): JSX.Element {
   const [templateRequest, setTemplateRequest] = useState<PromptTemplateRequest | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   const tasksTrigger = useRef<HTMLButtonElement>(null);
+  const [goalTarget, setGoalTarget] = useState<{
+    sessionId: string;
+    id: string;
+    opener: HTMLElement | null;
+  }>();
+  const goal =
+    goalTarget?.sessionId === sessionId
+      ? sessions.find(({ id }) => id === sessionId)?.goals?.find(({ id }) => id === goalTarget?.id)
+      : undefined;
+  const goalBusy = useAgentStore((state) =>
+    state.activeRuns.some((run) => run.sessionId === state.sessionId),
+  );
   const composerShortcuts = useRef<ComposerShortcuts>(null);
   const canEdit = useAgentStore((state) =>
     Boolean(
@@ -654,6 +667,9 @@ export default function App(): JSX.Element {
                     projectDirectory={projectDirectory}
                     reviewOpen={reviewOpen}
                     canReview={canReview}
+                    onOpenGoal={(id, opener) => {
+                      if (sessionId) setGoalTarget({ sessionId, id, opener });
+                    }}
                   />
                   {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
                   <ChatView
@@ -773,6 +789,15 @@ export default function App(): JSX.Element {
       </div>
 
       <BackupRestoreResult />
+      {goal && goalTarget && (
+        <GoalDialog
+          key={goal.id}
+          goal={goal}
+          busy={goalBusy}
+          opener={goalTarget.opener}
+          onClose={() => setGoalTarget(undefined)}
+        />
+      )}
       <TaskOverview
         open={tasksOpen}
         onOpenChange={setTasksOpen}
@@ -780,6 +805,18 @@ export default function App(): JSX.Element {
         project={projectDirectory}
         onSelect={openTaskRow}
         onOpenSession={openTaskSession}
+        onOpenGoal={async (goalSessionId, id) => {
+          const store = useAgentStore.getState();
+          store.setView("chat");
+          if (
+            !(await store.loadSession(goalSessionId)) ||
+            useAgentStore.getState().sessionId !== goalSessionId
+          )
+            return;
+          setOpenSidebarScope(null);
+          useReviewStore.getState().close();
+          setGoalTarget({ sessionId: goalSessionId, id, opener: tasksTrigger.current });
+        }}
         onOpenSettings={() => openWorkbenchSettings("scheduledTasks")}
       />
       <CommandPalette

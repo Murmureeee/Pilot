@@ -67,7 +67,11 @@ function pendingActionForSession(
       id: run.runId,
     };
   }
-  if (run || session.lastRunResult === "failed" || session.lastRunResult === "interrupted")
+  if (
+    run ||
+    session.lastRunResult === "interrupted" ||
+    (session.lastRunResult === "failed" && !session.planMode?.revisionError)
+  )
     return undefined;
   const proposal = session.planMode?.proposal;
   if (proposal) return { kind: "plan", sessionId: session.id, id: proposal.id };

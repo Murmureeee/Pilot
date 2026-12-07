@@ -1043,6 +1043,11 @@ export class SessionStore {
     });
   }
 
+  updateGoals(id: string, goals: NonNullable<SessionMeta["goals"]>, clearPlan = false): void {
+    if (!this.updateMeta(id, { goals, ...(clearPlan && { planMode: undefined }) }))
+      throw new Error("找不到该会话。");
+  }
+
   bindProject(id: string, workingDirectory: string): void {
     const meta = this.getMeta(id);
     if (!meta) throw new Error("找不到该会话。");

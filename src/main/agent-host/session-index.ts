@@ -13,6 +13,7 @@ import {
   type SessionMeta,
   type SessionSettings,
 } from "../../shared/contract";
+import type { SessionGoal } from "../../shared/goals";
 import type { SessionImportOrigin } from "../../shared/session-import";
 import { SESSION_FILE_ID, SESSION_FORMAT_VERSION } from "../constants";
 import { formatVersion, parseStoredJson } from "../storage-format";
@@ -28,6 +29,30 @@ export const sessionImportOriginSchema = z.object({
   workingDirectory: optionalText,
 }) satisfies z.ZodType<SessionImportOrigin>;
 const executionMode = z.enum(EXECUTION_APPROVAL_MODES);
+const goalSchema = z.object({
+  id: z.uuid(),
+  sessionId: z.string().regex(SESSION_FILE_ID),
+  proposalId: z.uuid(),
+  workingDirectory: z.string().nullable(),
+  markdown: z.string().trim().min(1).max(PLAN_PROPOSAL_MAX_LENGTH),
+  criteria: planCriteriaSchema,
+  status: z.enum(["active", "paused", "completed"]),
+  executionMode,
+  createdAt: z.int().nonnegative(),
+  updatedAt: z.int().nonnegative(),
+  completedAt: z.int().nonnegative().optional(),
+  commits: z
+    .array(z.object({ taskId: z.uuid(), hash: z.string().regex(GIT_OBJECT_ID) }))
+    .optional()
+    .catch(undefined),
+  reviews: z.array(
+    z.object({
+      criterionIndex: z.int().nonnegative(),
+      note: z.string().max(PLAN_PROPOSAL_MAX_LENGTH).optional(),
+      reviewedAt: z.int().nonnegative(),
+    }),
+  ),
+}) satisfies z.ZodType<SessionGoal>;
 const sessionSettings = z.object({
   approvalMode: executionMode.optional(),
   planMode: z
@@ -39,8 +64,17 @@ const sessionSettings = z.object({
           markdown: z.string().trim().min(1).max(PLAN_PROPOSAL_MAX_LENGTH),
           workingDirectory: z.string().nullable(),
           criteria: planCriteriaSchema.optional().catch(undefined),
+          revision: z
+            .object({
+              fromProposalId: z.uuid(),
+              feedback: z.string().trim().min(1).max(PLAN_PROPOSAL_MAX_LENGTH),
+              previousCriteria: planCriteriaSchema.optional().catch(undefined),
+            })
+            .optional()
+            .catch(undefined),
         })
         .optional(),
+      revisionError: z.string().optional().catch(undefined),
     })
     .optional(),
   model: z.object({ providerId: z.string(), modelId: z.string() }).optional(),
@@ -55,8 +89,23 @@ const sessionMeta = z.looseObject({
   updatedAt: z.number(),
   workingDirectory: optionalText,
   lastTask: z
-    .object({ taskId: z.string(), agentRunId: optionalText, title: optionalText })
+    .object({
+      taskId: z.string(),
+      agentRunId: optionalText,
+      title: optionalText,
+      goalId: z.uuid().optional().catch(undefined),
+    })
     .optional(),
+  goals: z
+    .array(z.unknown())
+    .transform((entries) =>
+      entries.flatMap((entry) => {
+        const goal = goalSchema.safeParse(entry);
+        return goal.success ? [goal.data] : [];
+      }),
+    )
+    .optional()
+    .catch(undefined),
   lastRunResult: z.enum(SESSION_RUN_RESULTS).optional().catch(undefined),
   scheduled: z.literal(true).optional().catch(undefined),
   standalone: z.literal(true).optional().catch(undefined),
@@ -129,7 +178,19 @@ export function parseSessionIndex(
       damaged = true;
       continue;
     }
-    valid.set(entry.data.id, entry.data);
+    const { id, goals } = entry.data;
+    if (goals) {
+      const seen = new Set<string>();
+      let ongoing = false;
+      entry.data.goals = goals.filter((goal) => {
+        if (goal.sessionId !== id || seen.has(goal.id) || (ongoing && goal.status !== "completed"))
+          return false;
+        seen.add(goal.id);
+        ongoing ||= goal.status !== "completed";
+        return true;
+      });
+    }
+    valid.set(id, entry.data);
   }
 
   const projects = Array.isArray(recentProjects)

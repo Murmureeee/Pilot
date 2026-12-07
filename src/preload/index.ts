@@ -26,6 +26,11 @@ import {
   UPDATE_STATUS_CHANNEL,
 } from "@shared/contract";
 
+const agentSubscribers = new Set<(event: UiAgentEvent) => void>();
+ipcRenderer.on(AGENT_EVENT_CHANNEL, (_event, event: UiAgentEvent) => {
+  for (const subscriber of agentSubscribers) subscriber(event);
+});
+
 const api: PiApi = {
   ping: (request: PingRequest) => ipcRenderer.invoke(IPC.ping, request),
   runAgentSmoke: () => ipcRenderer.invoke(IPC.runAgentSmoke),
@@ -104,6 +109,18 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionSetPlanMode, composerId, enabled),
   sessionReviewPlan: (composerId, proposalId, decision) =>
     ipcRenderer.invoke(IPC.sessionReviewPlan, composerId, proposalId, decision),
+  sessionSaveGoal: (composerId, proposalId) =>
+    ipcRenderer.invoke(IPC.sessionSaveGoal, composerId, proposalId),
+  sessionContinueGoal: (composerId, goalId, instruction) =>
+    ipcRenderer.invoke(IPC.sessionContinueGoal, composerId, goalId, instruction),
+  sessionSetGoalStatus: (composerId, goalId, status) =>
+    ipcRenderer.invoke(IPC.sessionSetGoalStatus, composerId, goalId, status),
+  sessionReviewGoalCriterion: (composerId, goalId, criterionIndex, note) =>
+    ipcRenderer.invoke(IPC.sessionReviewGoalCriterion, composerId, goalId, criterionIndex, note),
+  sessionGoalEvidence: (composerId, goalId) =>
+    ipcRenderer.invoke(IPC.sessionGoalEvidence, composerId, goalId),
+  sessionGoalDiff: (composerId, goalId, taskId, criterionIndex) =>
+    ipcRenderer.invoke(IPC.sessionGoalDiff, composerId, goalId, taskId, criterionIndex),
   getPlanAcceptance: (composerId, taskId) =>
     ipcRenderer.invoke(IPC.sessionPlanAcceptance, composerId, taskId),
   getPlanAcceptanceDiff: (composerId, taskId, criterionIndex) =>
@@ -320,9 +337,11 @@ const api: PiApi = {
   projectTrustRespond: (run, requestId, decision) =>
     ipcRenderer.invoke(IPC.toolProjectTrustRespond, run, requestId, decision),
   onAgentEvent: (callback: (event: UiAgentEvent) => void) => {
-    const listener = (_event: unknown, event: UiAgentEvent): void => callback(event);
-    ipcRenderer.on(AGENT_EVENT_CHANNEL, listener);
-    return () => ipcRenderer.removeListener(AGENT_EVENT_CHANNEL, listener);
+    const subscriber = (event: UiAgentEvent): void => callback(event);
+    agentSubscribers.add(subscriber);
+    return (): void => {
+      agentSubscribers.delete(subscriber);
+    };
   },
 };
 

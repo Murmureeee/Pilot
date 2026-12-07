@@ -16,10 +16,12 @@ import {
 } from "@renderer/components/ui/select";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { sidebarProjectDirectory } from "@renderer/lib/sidebar";
 import { useAgentStore } from "@renderer/stores/agent";
 import { ScheduledTaskControls } from "@renderer/views/settings/ScheduledTaskSettings";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { VerificationRun } from "@shared/contract";
+import type { SessionGoalStatus } from "@shared/goals";
 import type { ScheduledTask } from "@shared/scheduled-tasks";
 import type { NotificationHistoryEntry } from "@shared/task-notifications";
 
@@ -36,6 +38,58 @@ const states = {
   stopped: "已停止",
 } satisfies Record<TaskState | "all", string>;
 const RESULT_LIMIT = 60;
+
+const goalLabels: Record<SessionGoalStatus, string> = {
+  active: "进行中",
+  paused: "已暂停",
+  completed: "已确认完成",
+};
+
+function OverviewGoals({
+  directory,
+  onOpen,
+}: {
+  directory?: string;
+  onOpen(sessionId: string, id: string): void;
+}): JSX.Element {
+  const locale = useLocale();
+  const sessions = useAgentStore((state) => state.sessions);
+  const goals = sessions
+    .filter((session) => directory === undefined || sidebarProjectDirectory(session) === directory)
+    .flatMap((session) => (session.goals ?? []).map((goal) => ({ session, goal })))
+    .sort(
+      (a, b) =>
+        Number(a.goal.status === "completed") - Number(b.goal.status === "completed") ||
+        b.goal.updatedAt - a.goal.updatedAt,
+    );
+  return goals.length ? (
+    <ul className="divide-y divide-border">
+      {goals.map(({ goal, session }) => (
+        <li key={goal.id}>
+          <Button
+            variant="ghost"
+            data-overview-goal={goal.id}
+            data-goal-status={goal.status}
+            className="h-auto min-h-11 w-full justify-between px-2 py-2 text-left whitespace-normal"
+            onClick={() => onOpen(session.id, goal.id)}
+          >
+            <span className="grid min-w-0 gap-1">
+              <span className="truncate">{session.title}</span>
+              <span className="text-xs wrap-anywhere text-muted-foreground">
+                {goal.workingDirectory ?? t("未关联项目", locale)}
+              </span>
+            </span>
+            <Badge variant="outline">{t(goalLabels[goal.status], locale)}</Badge>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <output className="block py-6 text-center text-muted-foreground">
+      {t("没有匹配的目标", locale)}
+    </output>
+  );
+}
 
 function TaskActivity({
   directory,
@@ -234,6 +288,7 @@ export function TaskOverview({
   project,
   onSelect,
   onOpenSession,
+  onOpenGoal,
   onOpenSettings,
 }: {
   open: boolean;
@@ -242,11 +297,12 @@ export function TaskOverview({
   project: string | null;
   onSelect(row: TaskOverviewRow): Promise<void>;
   onOpenSession(sessionId: string): Promise<void>;
+  onOpenGoal(sessionId: string, id: string): Promise<void>;
   onOpenSettings(): void;
 }): JSX.Element {
   const locale = useLocale();
   const [scope, setScope] = useState("all");
-  const [tab, setTab] = useState<"activity" | "schedule">("activity");
+  const [tab, setTab] = useState<"activity" | "schedule" | "goals">("activity");
   const [historyRunId, setHistoryRunId] = useState<string>();
   const closeAction = useRef<() => void | Promise<void>>(undefined);
   const select = (row: TaskOverviewRow): void => {
@@ -326,10 +382,26 @@ export function TaskOverview({
             >
               {t("定时任务", locale)}
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={tab === "goals"}
+              onClick={() => setTab("goals")}
+            >
+              {t("目标", locale)}
+            </Button>
           </div>
           {open &&
             (tab === "activity" ? (
               <TaskActivity directory={directory} onSelect={select} />
+            ) : tab === "goals" ? (
+              <OverviewGoals
+                directory={directory}
+                onOpen={(sessionId, id) => {
+                  closeAction.current = () => onOpenGoal(sessionId, id);
+                  onOpenChange(false);
+                }}
+              />
             ) : (
               <ScheduledTaskControls
                 directory={directory}

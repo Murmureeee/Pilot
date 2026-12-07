@@ -32,6 +32,15 @@ describe("IPC contract", () => {
     expect(IPC.sessionReviewPlan).toBe("session:review-plan");
   });
 
+  it("uses separate routes for goal confirmation, continuation, and evidence", () => {
+    expect(IPC.sessionSaveGoal).toBe("session:save-goal");
+    expect(IPC.sessionContinueGoal).toBe("session:continue-goal");
+    expect(IPC.sessionSetGoalStatus).toBe("session:set-goal-status");
+    expect(IPC.sessionReviewGoalCriterion).toBe("session:review-goal-criterion");
+    expect(IPC.sessionGoalEvidence).toBe("session:goal-evidence");
+    expect(IPC.sessionGoalDiff).toBe("session:goal-diff");
+  });
+
   it("separates previewing local session files from importing them", () => {
     expect(IPC.sessionImportPreview).toBe("session:import-preview");
     expect(IPC.sessionImportApply).toBe("session:import-apply");

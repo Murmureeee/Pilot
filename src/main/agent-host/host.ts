@@ -64,6 +64,7 @@ import type {
   ToolRule,
   VerificationTask,
 } from "@shared/contract";
+import type { SessionGoal, SessionGoalEvidence, SessionGoalStatus } from "@shared/goals";
 import type { ProjectTrustDecision } from "@shared/project-config";
 import type { ProjectRelocationPreview, ProjectRelocationResult } from "@shared/project-relocation";
 import type { UsageReport } from "@shared/usage";
@@ -152,11 +153,13 @@ import type {
 import {
   QUESTION_EXPIRED,
   APPROVED_PLAN_INSTRUCTIONS,
+  PLAN_REVISION_INSTRUCTIONS,
   PROJECT_INSTRUCTION_PRIORITY,
   SKILL_CATALOG_INSTRUCTIONS,
   SUBTASK_MODEL_UNAVAILABLE,
 } from "./constants";
 import { compactedContext, contextSize, transcriptUsage } from "./context-compaction";
+import { goalDiff, goalEvidence, recordGoalCommit } from "./goals";
 import { droppedWorkspaceReferences, prepareMentionPrompt } from "./mentions";
 import { messageIndex } from "./message-operations";
 import {
@@ -763,6 +766,179 @@ export class AgentHost {
     return planAcceptanceDiff(this.deps.store, id, taskId, index);
   }
 
+  private sessionGoal(id: string, goalId: string): SessionGoal {
+    this.checkComposerId(id);
+    const goal = this.deps.store.getMeta(id)?.goals?.find((record) => record.id === goalId);
+    if (!goal || goal.sessionId !== id) throw new Error("目标已更新，请重新打开会话。");
+    return goal;
+  }
+
+  saveGoal(id: string, proposalId: string): void {
+    this.checkComposerId(id);
+    const { store } = this.deps;
+    const session = store.getMeta(id);
+    const plan = session?.planMode;
+    const proposal = plan?.proposal;
+    if (
+      !session ||
+      session.archived ||
+      !plan ||
+      proposal?.id !== proposalId ||
+      this.runs.has(id) ||
+      store.checkpoint(id)
+    )
+      throw new Error("计划已更新，请重新打开会话。");
+    if (session.goals?.some(({ status }) => status !== "completed"))
+      throw new Error("此会话已有进行中或暂停的目标。");
+    if ((this.getWorkingDirectory() ?? null) !== proposal.workingDirectory)
+      throw new Error("计划的工作目录已更改。请放弃此计划并重新规划。");
+    const now = Date.now();
+    store.updateGoals(
+      id,
+      [
+        ...(session.goals ?? []),
+        {
+          id: randomUUID(),
+          sessionId: id,
+          proposalId,
+          workingDirectory: proposal.workingDirectory,
+          markdown: proposal.markdown,
+          criteria: proposal.criteria ?? [],
+          status: "active",
+          executionMode: plan.executionMode,
+          createdAt: now,
+          updatedAt: now,
+          reviews: [],
+        },
+      ],
+      true,
+    );
+    this.sendSessions();
+  }
+
+  continueGoal(id: string, goalId: string, instruction?: string): Promise<void> {
+    const goal = this.sessionGoal(id, goalId);
+    const session = this.deps.store.getMeta(id);
+    if (session?.archived || goal.status !== "active") throw new Error("请先恢复目标再继续执行。");
+    const directory = goal.workingDirectory ?? undefined;
+    if ((this.getWorkingDirectory() ?? null) !== goal.workingDirectory)
+      throw new Error("目标属于原工作目录，请切回原工作目录。");
+    if (this.applyingGitRollback || this.applyingGitSelection)
+      throw new Error("请等待当前操作结束后再继续目标。");
+    if (directory) this.checkWorkspaceAvailable(directory);
+    const checkpoint = this.deps.store.checkpoint(id);
+    const text = instruction?.trim();
+    if (checkpoint) {
+      if (checkpoint.task?.goalId !== goalId) throw new Error("请先处理尚未完成的任务。");
+      if (text) throw new Error("请先继续中断的目标回合，再补充执行说明。");
+      return this.resume({ sessionId: id, runId: checkpoint.runId });
+    }
+    if (session?.planMode?.proposal) throw new Error("请先确认或放弃此计划。");
+    this.requireRunSlot(directory);
+    const taskId = randomUUID();
+    const criteria = goal.criteria.map(
+      ({ title, verification, path }) =>
+        `- ${title}${verification ? ` (${verification})` : ""}${path ? ` (${path})` : ""}`,
+    );
+    const content = text || goal.markdown;
+    return this.beginRun(this.ensureAgent(directory), {
+      goalId,
+      planning: false,
+      approvedPlanMode: this.executionMode(session ?? undefined),
+      initialMessage: {
+        role: "user",
+        content,
+        timestamp: Date.now(),
+        ...(criteria.length && {
+          pilotConfirmedPlan: {
+            proposalId: goal.proposalId,
+            sessionId: id,
+            taskId,
+            workingDirectory: goal.workingDirectory,
+            criteria: goal.criteria,
+          },
+        }),
+        pilotReference: {
+          context: [
+            APPROVED_PLAN_INSTRUCTIONS,
+            "User-confirmed goal:\n" + goal.markdown,
+            ...(criteria.length
+              ? ["User-confirmed acceptance criteria:\n" + criteria.join("\n")]
+              : []),
+          ].join("\n\n"),
+          parts: [{ type: "text", text: content }],
+        },
+      },
+    });
+  }
+
+  setGoalStatus(id: string, goalId: string, status: SessionGoalStatus): void {
+    const goal = this.sessionGoal(id, goalId);
+    if (goal.status === status) return;
+    if (goal.status === "completed" || this.deps.store.getMeta(id)?.archived)
+      throw new Error("此目标当前无法更改状态。");
+    if (status === "completed" && this.runs.has(id))
+      throw new Error("请等待当前回合结束后再确认目标完成。");
+    if (status === "completed" && this.deps.store.checkpoint(id)?.task?.goalId === goalId)
+      throw new Error("请先处理尚未完成的目标回合。");
+    const now = Date.now();
+    this.replaceGoal({
+      ...goal,
+      status,
+      updatedAt: now,
+      ...(status === "completed" && { completedAt: now }),
+    });
+  }
+
+  reviewGoalCriterion(
+    id: string,
+    goalId: string,
+    criterionIndex: number,
+    note: string | null,
+  ): void {
+    const goal = this.sessionGoal(id, goalId);
+    if (
+      !goal.criteria[criterionIndex] ||
+      goal.status === "completed" ||
+      this.deps.store.getMeta(id)?.archived
+    )
+      throw new Error("这项验收条件当前无法更改。");
+    const reviews = goal.reviews.filter((entry) => entry.criterionIndex !== criterionIndex);
+    const now = Date.now();
+    if (note !== null)
+      reviews.push({ criterionIndex, note: note.trim() || undefined, reviewedAt: now });
+    this.replaceGoal({ ...goal, reviews, updatedAt: now });
+  }
+
+  private replaceGoal(goal: SessionGoal): void {
+    const { store } = this.deps;
+    const goals = store.getMeta(goal.sessionId)?.goals ?? [];
+    store.updateGoals(
+      goal.sessionId,
+      goals.map((entry) => (entry.id === goal.id ? goal : entry)),
+    );
+    this.sendSessions();
+  }
+
+  async getGoalEvidence(
+    id: string,
+    goalId: string,
+    verification: Pick<VerificationManager, "state">,
+  ): Promise<SessionGoalEvidence> {
+    const evidence = await goalEvidence(
+      this.deps.store,
+      verification,
+      this.sessionGoal(id, goalId),
+      this.runs.has(id),
+    );
+    this.checkComposerId(id);
+    return evidence;
+  }
+
+  getGoalDiff(id: string, goalId: string, taskId: string, index: number): FileDiff | null {
+    return goalDiff(this.deps.store, this.sessionGoal(id, goalId), taskId, index);
+  }
+
   saveSessionDraft(id: string, draft: ComposerDraft): void {
     this.checkComposerId(id);
     if (this.sessionId) this.deps.store.saveDraft(this.sessionId, draft);
@@ -845,7 +1021,7 @@ export class AgentHost {
     const { store } = this.deps;
     const planMode = this.currentSettings.planMode;
     const proposal = planMode?.proposal;
-    if (!planMode || proposal?.id !== proposalId || store.checkpoint(id))
+    if (!planMode || proposal?.id !== proposalId || this.runs.has(id) || store.checkpoint(id))
       throw new Error("计划已更新，请重新打开会话。");
     if (decision.type === "save") {
       const markdown = decision.markdown.trim();
@@ -856,7 +1032,11 @@ export class AgentHost {
           ? proposal.criteria
           : planCriteriaSchema.parse(decision.criteria);
       store.updateSettings(id, {
-        planMode: { ...planMode, proposal: { ...proposal, id: randomUUID(), markdown, criteria } },
+        planMode: {
+          ...planMode,
+          revisionError: undefined,
+          proposal: { ...proposal, id: randomUUID(), markdown, criteria },
+        },
       });
       this.sendSessions();
       return;
@@ -873,6 +1053,28 @@ export class AgentHost {
       throw new Error("计划的工作目录已更改。请放弃此计划并重新规划。");
     this.requireRunSlot(directory);
     const agent = this.ensureAgent(directory);
+    if (decision.type === "revise") {
+      const feedback = decision.feedback.trim();
+      if (!feedback || feedback.length > PLAN_PROPOSAL_MAX_LENGTH)
+        throw new Error("请输入有效的计划修改意见。");
+      return this.beginRun(agent, {
+        initialMessage: {
+          role: "user",
+          content: feedback,
+          timestamp: Date.now(),
+          pilotPlanning: true,
+          pilotReference: {
+            context:
+              PLAN_REVISION_INSTRUCTIONS +
+              "\n\nCurrent proposal:\n" +
+              JSON.stringify({ markdown: proposal.markdown, criteria: proposal.criteria }),
+            parts: [{ type: "text", text: feedback }],
+          },
+        },
+        planning: true,
+        planRevision: { fromProposalId: proposalId, feedback, previousCriteria: proposal.criteria },
+      });
+    }
     const criteria = proposal.criteria ?? [];
     const context = criteria.length
       ? APPROVED_PLAN_INSTRUCTIONS +
@@ -1233,6 +1435,13 @@ export class AgentHost {
     if (checkpoint?.runId !== ref.runId) {
       throw new Error("该任务已更新，请重新打开会话。");
     }
+    if (checkpoint.task?.goalId) {
+      const goal = this.sessionGoal(ref.sessionId, checkpoint.task.goalId);
+      if (goal.status !== "active" || this.deps.store.getMeta(ref.sessionId)?.archived)
+        throw new Error("请先恢复目标再继续执行。");
+      if (goal.workingDirectory !== checkpoint.workingDirectory)
+        throw new Error("目标属于原工作目录，请切回原工作目录。");
+    }
     this.checkRelocatedHistory(ref.sessionId, checkpoint.workingDirectory);
     if (compact && checkpoint.failure?.kind !== "context-limit")
       throw new Error("该任务没有上下文超限错误。");
@@ -1258,6 +1467,7 @@ export class AgentHost {
       compaction: compact ? { mode: "retry" } : undefined,
       planning,
       approvedPlanMode,
+      goalId: checkpoint.task?.goalId,
       settingsOnStart: approvedPlanMode && planMode?.proposal ? { planMode: undefined } : undefined,
     });
   }
@@ -1354,13 +1564,17 @@ export class AgentHost {
         | "clearDraftFor"
         | "compaction"
         | "planning"
+        | "planRevision"
         | "approvedPlanMode"
+        | "goalId"
         | "settingsOnStart"
       >
     > = {},
   ): Promise<void> {
     const { sessionId, agent, provider, environment, tools, instructions, view } = sessionAgent;
     const checkpoint = this.deps.store.checkpoint(sessionId);
+    if (checkpoint?.task?.goalId && checkpoint.task.goalId !== options.goalId)
+      throw new Error("请先从原目标继续尚未完成的目标回合。");
     if (checkpoint) this.checkRelocatedHistory(sessionId, checkpoint.workingDirectory);
     if (this.deps.store.messageHistory(sessionId).rollback)
       throw new Error("此聊天有未完成的撤销。请重新打开「回到此处」。");
@@ -2267,7 +2481,10 @@ export class AgentHost {
       if (this.gitActionDirectory(composerId) !== directory)
         throw new Error("Git 变更已更新，请重新查看差异。");
       const token = randomUUID();
-      this.gitCommit = { composerId, directory, token, plan };
+      const task = this.deps.store.getMeta(composerId)?.lastTask;
+      const goalTaskId =
+        task?.goalId && !this.deps.store.checkpoint(composerId) ? task.taskId : undefined;
+      this.gitCommit = { composerId, directory, token, plan, goalTaskId };
       return { token, branch, patch };
     } catch (error) {
       throw gitActionError(error);
@@ -2290,9 +2507,27 @@ export class AgentHost {
       const snapshot = await this.gitActionSnapshot(directory);
       if (snapshot.root !== operation.plan.root)
         throw new Error("Git 分支或暂存区已变更，请重新预览提交。");
-      return await applyGitCommit(operation.plan, message, () =>
+      const result = await applyGitCommit(operation.plan, message, () =>
         this.checkGitActionSession(composerId, directory),
       );
+      if (operation.goalTaskId) {
+        try {
+          if (
+            await recordGoalCommit(
+              this.deps.store,
+              composerId,
+              operation.goalTaskId,
+              directory,
+              snapshot.root,
+              result.commit,
+            )
+          )
+            this.sendSessions();
+        } catch {
+          console.warn("[goal] 无法保留提交证据。");
+        }
+      }
+      return result;
     } catch (error) {
       throw gitActionError(error);
     } finally {

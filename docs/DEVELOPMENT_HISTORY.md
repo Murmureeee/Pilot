@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="goal-acceptance-delivery"></a>
+
+- **目标与验收。** 计划修订复用原审阅卡。目标详情复用验证页签和只读差异。Windows 本机八步通过，875 项 Vitest 通过、3 项按环境跳过。英文桌面场景复验修订后拒绝旧版本、保存与暂停、两轮的部分通过和失败、重启沿用中断任务、原验证输出、人工核对及明确完成。计划验收和输入坞回归通过，计划卡复核了宽窄窗口、简中与英文、亮暗主题。真实 Git 临时仓库核对提交哈希和文件差异在重启后归属原回合。[目标规格](./spec/plan-acceptance.md#跨回合目标) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0190-release"></a>
 
 - **Pilot v0.19.0 正式发布。** 功能提交 `57248d8` 和发版提交 `f4c3b2e` 随 [PR #20](https://github.com/Murmureeee/Pilot/pull/20) 合入 `main`，标签指向 `cc44bc2`。Windows 构建及两组桌面场景、Linux 包冒烟均通过。发布准备首轮在项目重定位场景关闭审查面板时超时，本机复跑通过，同提交重跑失败任务后发布准备通过。已核对公开标签、三项安装包、Windows blockmap 和两份更新清单，清单的版本、大小和 SHA-256 均一致。Windows 公开 HTTPS 更新及两组桌面场景通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.19.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47789781987) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47793066880)

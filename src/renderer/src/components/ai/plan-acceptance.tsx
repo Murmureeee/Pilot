@@ -51,14 +51,18 @@ function criterionStatus(
   return "待验证";
 }
 
-function PlanAcceptanceDiff({
-  plan,
+export function PlanAcceptanceDiff({
+  sessionId,
+  taskId,
+  goalId,
   index,
   path,
   onClose,
   trigger,
 }: {
-  plan: ConfirmedPlan;
+  sessionId: string;
+  taskId: string;
+  goalId?: string;
   index: number;
   path: string;
   onClose(): void;
@@ -73,7 +77,10 @@ function PlanAcceptanceDiff({
 
   useEffect(() => {
     let active = true;
-    void window.pi.getPlanAcceptanceDiff(plan.sessionId, plan.taskId, index).then(
+    const request = goalId
+      ? window.pi.sessionGoalDiff(sessionId, goalId, taskId, index)
+      : window.pi.getPlanAcceptanceDiff(sessionId, taskId, index);
+    void request.then(
       (result) => {
         if (active) setDiff(result);
       },
@@ -84,7 +91,7 @@ function PlanAcceptanceDiff({
     return () => {
       active = false;
     };
-  }, [plan.sessionId, plan.taskId, index, retry]);
+  }, [sessionId, taskId, goalId, index, retry]);
 
   return (
     <Dialog
@@ -289,7 +296,8 @@ export function PlanAcceptance({ plan }: { plan: ConfirmedPlan }): JSX.Element {
       </TraceCollapsible>
       {selectedDiff && (
         <PlanAcceptanceDiff
-          plan={plan}
+          sessionId={plan.sessionId}
+          taskId={plan.taskId}
           {...selectedDiff}
           onClose={() => setSelectedDiff(undefined)}
         />

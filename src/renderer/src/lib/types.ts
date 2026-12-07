@@ -72,6 +72,10 @@ export interface PlanCriterionDraft extends PlanCriterion {
   id: string;
 }
 
+export type PlanReviewEditor =
+  | { type: "edit"; proposalId: string; markdown: string; criteria: PlanCriterionDraft[] }
+  | { type: "revise"; proposalId: string; feedback: string };
+
 export interface UpdateStore {
   status: UpdateStatus | null;
   actionFailed: boolean;

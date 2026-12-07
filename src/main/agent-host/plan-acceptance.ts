@@ -70,7 +70,7 @@ function evidenceScope(
   return { plan, taskStatus, files };
 }
 
-function fileEvidence(
+export function fileEvidence(
   files: readonly GitCheckpointFile[],
   path: string | undefined,
 ): GitCheckpointFile | undefined {

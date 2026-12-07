@@ -76,6 +76,7 @@ import {
   HOOK_TIMEOUT_SEC,
   MEMORY_TOOL_INSTRUCTIONS,
   PLAN_MODE_INSTRUCTIONS,
+  PLAN_REVISION_MISSING,
   PROJECT_INSTRUCTIONS_RETRY,
   QUESTION_EXPIRED,
   QUESTION_INTERRUPTED,
@@ -192,6 +193,7 @@ export class AgentRun {
     this.ownsCheckpoint = deps.compaction === undefined;
     const { workingDirectory } = environment;
     const runId = randomUUID();
+    const goalId = previous?.task?.goalId ?? deps.goalId;
     const task: VerificationTask = {
       taskId:
         previous?.task?.taskId ??
@@ -199,6 +201,7 @@ export class AgentRun {
         initialMessage?.pilotConfirmedPlan?.taskId ??
         runId,
       agentRunId: runId,
+      ...(goalId && { goalId }),
       title:
         previous?.task?.title ??
         (initialMessage
@@ -224,6 +227,7 @@ export class AgentRun {
       gitBaseline: previous?.gitBaseline,
       task,
       planApprovalMode: this.planning ? "plan" : deps.approvedPlanMode,
+      planRevision: deps.planRevision ?? previous?.planRevision,
     };
     if (this.ownsCheckpoint)
       store.startCheckpoint(sessionId, agent.state.messages, this.checkpoint, deps.settingsOnStart);
@@ -910,12 +914,13 @@ export class AgentRun {
           !this.persistError
         ) {
           try {
-            this.saveCheckpoint({
-              ...this.checkpoint,
-              failure: { kind: "other", detail: message },
-            });
-            this.result = "failed";
-            store.setRunResult(sessionId, "failed");
+            const failure = { kind: "other" as const, detail: message };
+            if (this.checkpoint.planRevision) await this.settle(agent.state.messages, failure);
+            else {
+              this.saveCheckpoint({ ...this.checkpoint, failure });
+              this.result = "failed";
+              store.setRunResult(sessionId, "failed");
+            }
           } catch {
             this.send({ type: "error", message });
           }
@@ -1520,8 +1525,21 @@ export class AgentRun {
     );
     const changes = await reviewed;
     if (this.interruptedForExit) return;
-    const checkpoint = failure ? { ...this.checkpoint, failure } : undefined;
-    const result = failure ? "failed" : this.preparation.signal.aborted ? "stopped" : "success";
+    const stoppedByUser = this.preparation.signal.aborted;
+    const { planRevision } = this.checkpoint;
+    const proposal =
+      this.planning && !failure && !stoppedByUser ? this.proposedPlan(messages) : undefined;
+    const revisionError =
+      planRevision && !stoppedByUser && !proposal
+        ? (failure?.detail ?? PLAN_REVISION_MISSING)
+        : undefined;
+    const planMode = revisionError ? this.deps.store.getMeta(sessionId)?.planMode : undefined;
+    const settings =
+      planMode?.proposal?.id === planRevision?.fromProposalId && planMode
+        ? { planMode: { ...planMode, revisionError } }
+        : proposal;
+    const checkpoint = failure && !planRevision ? { ...this.checkpoint, failure } : undefined;
+    const result = failure || revisionError ? "failed" : stoppedByUser ? "stopped" : "success";
     const baseline = this.checkpoint.gitBaseline;
     const git = changes?.checkpoint;
     const workspace =
@@ -1542,7 +1560,7 @@ export class AgentRun {
       task: this.checkpoint.task,
       result,
       messageRange: { startIndex: this.checkpoint.startIndex, workingDirectory, workspace },
-      settings: this.planning && result === "success" ? this.proposedPlan(messages) : undefined,
+      settings,
     });
     this.result = result;
     this.deps.view.messages = toUiMessages(
@@ -1565,6 +1583,8 @@ export class AgentRun {
     const { runId, sessionId, workingDirectory } = this.state;
     const planMode = this.deps.store.getMeta(sessionId)?.planMode;
     if (!planMode) return undefined;
+    const revision = this.checkpoint.planRevision;
+    if (revision && planMode.proposal?.id !== revision.fromProposalId) return undefined;
     const lastUser = messages.findLastIndex(({ role }) => role === "user");
     const turn = messages.slice(Math.max(this.checkpoint.startIndex, lastUser + 1));
     const proposal = turn.findLast(
@@ -1575,7 +1595,13 @@ export class AgentRun {
     );
     const content = proposal?.role === "toolResult" && readPlanProposal(proposal.details);
     if (!content) return undefined;
-    return { planMode: { ...planMode, proposal: { id: runId, ...content, workingDirectory } } };
+    return {
+      planMode: {
+        ...planMode,
+        revisionError: undefined,
+        proposal: { id: runId, ...content, workingDirectory, revision },
+      },
+    };
   }
 
   private toolLabel(name: string): string {

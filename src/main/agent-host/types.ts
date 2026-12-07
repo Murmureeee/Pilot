@@ -30,6 +30,7 @@ import type {
   PermissionDecision,
   PermissionFilePreview,
   PermissionRequest,
+  PlanRevision,
   QuestionRequest,
   ProjectInstructionSource,
   SessionInstructionSources,
@@ -161,7 +162,9 @@ export interface AgentRunOptions extends Pick<
   clearDraftFor?: string;
   compaction?: CompactionRequest;
   planning: boolean;
+  planRevision?: PlanRevision;
   approvedPlanMode?: ApprovalMode;
+  goalId?: string;
   settingsOnStart?: SessionSettings;
   onStarted: () => void;
   onSessionUpdated: () => void;
@@ -255,6 +258,7 @@ export interface RunCheckpoint {
   task?: VerificationTask;
   failure?: ModelFailure;
   planApprovalMode?: "plan" | ApprovalMode;
+  planRevision?: PlanRevision;
 }
 
 export interface NextTurnQueue extends NextTurnQueueState {
@@ -329,6 +333,7 @@ export interface SavedGitChanges {
 }
 
 export interface GitCommitOperation {
+  goalTaskId?: string;
   composerId: string;
   directory: string;
   token: string;

@@ -60,6 +60,8 @@ import {
   verifyRestoredMcpOAuth,
   verifyRestoredNotificationHistory,
   verifyRestoredTaskOverview,
+  verifyGoalAcceptance,
+  verifyRestoredGoalAcceptance,
   verifyPlanAcceptance,
   verifyRestoredPlanAcceptance,
   verifyPlanDraft,
@@ -309,19 +311,24 @@ async function runNextTurnQueueScenes() {
   });
 }
 
-async function runPlanAcceptanceScene() {
-  const acceptanceProfile = join(scratch, "plan-acceptance-profile");
-  const acceptanceProject = join(scratch, "plan-acceptance-project");
-  mkdirSync(acceptanceProfile);
-  mkdirSync(acceptanceProject);
-  const gitOptions = { cwd: acceptanceProject };
+function acceptanceWorkspace(name) {
+  const profile = join(scratch, name + "-profile");
+  const project = join(scratch, name + "-project");
+  mkdirSync(profile);
+  mkdirSync(project);
+  const gitOptions = { cwd: project };
   execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], gitOptions);
-  writeFileSync(join(acceptanceProject, "acceptance.txt"), "Baseline\n");
+  writeFileSync(join(project, "acceptance.txt"), "Baseline\n");
   execFileSync("git", ["-c", "core.autocrlf=false", "add", "acceptance.txt"], gitOptions);
   execFileSync("git", [
     "-c", "user.name=Pilot Desktop Test", "-c", "user.email=pilot@example.invalid",
     "-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline",
   ], gitOptions);
+  return { profile, project };
+}
+
+async function runPlanAcceptanceScene() {
+  const { profile: acceptanceProfile, project: acceptanceProject } = acceptanceWorkspace("plan-acceptance");
   let acceptance;
   await withApp(acceptanceProfile, async (page, window) => {
     await runScene("Verify the original plan and record a later task", async () => {
@@ -334,6 +341,21 @@ async function runPlanAcceptanceScene() {
       verifyRestoredPlanAcceptance(page, window, acceptance),
     );
   }, acceptanceProject);
+}
+
+async function runGoalAcceptanceScene() {
+  const { profile, project } = acceptanceWorkspace("goal-acceptance");
+  let goal;
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Revise a proposal, save its goal, and verify the first execution round", async () => {
+      goal = await verifyGoalAcceptance(page, window, app, model, project);
+    });
+  }, project);
+  await withApp(profile, async (page, window) => {
+    await runScene("Resume the original goal round and confirm completion after reviewing its evidence", () =>
+      verifyRestoredGoalAcceptance(page, window, model, project, goal),
+    );
+  }, project);
 }
 
 async function runSubtaskControlScene() {
@@ -615,6 +637,7 @@ async function runCoreDesktopScenes() {
   await runTaskOverviewScenes();
   await runSessionImportScenes();
   await runPlanAcceptanceScene();
+  await runGoalAcceptanceScene();
   await withApp(profile, async (page, window, app) => {
     await runScene("First-run model configuration", () =>
       verifyFirstRun(page, window, app, model, project),
@@ -1022,6 +1045,10 @@ try {
   else if (process.argv.includes("--plan-acceptance")) {
     model = await startModelFixture();
     await runPlanAcceptanceScene();
+  }
+  else if (process.argv.includes("--goal-acceptance")) {
+    model = await startModelFixture();
+    await runGoalAcceptanceScene();
   }
   else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();

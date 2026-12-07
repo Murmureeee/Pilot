@@ -55,6 +55,9 @@ export const CONVERSATION_INDEX_CACHE_SIZE = 48;
 export const NEXT_TURN_QUEUE_DAMAGED = "下一轮待发记录已损坏。请还原文件后重试。";
 export const APPROVED_PLAN_INSTRUCTIONS =
   "The user approved the plan in this message. Execute this version of the plan under the current approval mode.";
+export const PLAN_REVISION_INSTRUCTIONS =
+  "Revise the current plan using the user's feedback in this message. Remain in read-only planning mode. Submit the complete replacement plan and its acceptance criteria with propose_plan. The replacement still needs the user's confirmation.";
+export const PLAN_REVISION_MISSING = "未提交修订后的计划。请重试或继续审阅原计划。";
 export const PLAN_ACCEPTANCE_UNAVAILABLE = "找不到此任务的计划验收记录。";
 export const HOOK_TIMEOUT_SEC = 30;
 

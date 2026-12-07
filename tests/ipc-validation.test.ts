@@ -111,6 +111,12 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionReviewPlan]: [sessionId, run.runId, { type: "save", markdown: "1. Inspect a file." }],
   [IPC.sessionPlanAcceptance]: [sessionId, run.runId],
   [IPC.sessionPlanAcceptanceDiff]: [sessionId, run.runId, 0],
+  [IPC.sessionSaveGoal]: [sessionId, run.runId],
+  [IPC.sessionContinueGoal]: [sessionId, run.runId],
+  [IPC.sessionSetGoalStatus]: [sessionId, run.runId, "paused"],
+  [IPC.sessionReviewGoalCriterion]: [sessionId, run.runId, 0, "Checked manually"],
+  [IPC.sessionGoalEvidence]: [sessionId, run.runId],
+  [IPC.sessionGoalDiff]: [sessionId, run.runId, run.runId, 0],
   [IPC.sessionSelectProject]: ["zh"],
   [IPC.sessionOpenDroppedProject]: ["E:/projects/space folder"],
   [IPC.sessionUseRecentProject]: ["E:/projects/Pilot"],
@@ -457,6 +463,20 @@ describe("IPC argument validation", () => {
     ).toThrow(/Invalid IPC arguments/);
     const decision = [sessionId, run.runId, { type: "execute" }];
     expect(parseIpcArgs(IPC.sessionReviewPlan, decision)).toEqual(decision);
+    expect(
+      parseIpcArgs(IPC.sessionReviewPlan, [
+        sessionId,
+        run.runId,
+        { type: "revise", feedback: " Refine the plan. " },
+      ]),
+    ).toEqual([sessionId, run.runId, { type: "revise", feedback: "Refine the plan." }]);
+    expect(() =>
+      parseIpcArgs(IPC.sessionReviewPlan, [
+        sessionId,
+        run.runId,
+        { type: "revise", feedback: " " },
+      ]),
+    ).toThrow(/Invalid IPC arguments/);
     expect(() => parseIpcArgs(IPC.settingsSave, [{ ...settings, approvalMode: "plan" }])).toThrow(
       /Invalid IPC arguments/,
     );
