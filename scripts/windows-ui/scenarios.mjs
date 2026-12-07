@@ -8869,9 +8869,11 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   await openGoal(page);
   const manual = dialog.locator('[data-goal-criterion="2"]');
   await button(manual, "Manually review").press("Enter");
-  await manual.getByRole("textbox").fill(goalManualReview);
+  const note = manual.getByRole("textbox", { name: "Manual review note", exact: true });
+  await note.fill(goalManualReview);
   await button(manual, "Save").press("Enter");
-  await manual.getByText(goalManualReview, { exact: true }).waitFor();
+  await note.waitFor({ state: "hidden" });
+  await manual.getByRole("paragraph").and(manual.getByText(goalManualReview, { exact: true })).waitFor();
   await button(dialog, "End goal").press("Enter");
   assert.equal(await dialog.getAttribute("data-goal-status"), "active");
   await dialog.locator("[data-goal-confirm-complete]").press("Enter");
