@@ -1,7 +1,10 @@
 // @env browser
+import type { BackupRestoreResult } from "@shared/backup";
+
 import type { MarkdownFileReading, WorkbenchFilePreference, WorkbenchPreferences } from "./types";
 
 const STORAGE_KEY = "pilot-workbench-preferences";
+const RESTORE_KEY = "pilot-workbench-restore";
 const VERSION = 1;
 
 function record(value: unknown): Record<string, unknown> {
@@ -103,5 +106,19 @@ export function saveWorkbenchPreferences(value: WorkbenchPreferences): void {
     );
   } catch {
     // The current workbench remains usable when the profile cannot save preferences.
+  }
+}
+
+export function consumeWorkbenchRestore(result: BackupRestoreResult | null): void {
+  if (result?.status !== "applied" || !result.restoreId || !result.workbench) return;
+  try {
+    if (localStorage.getItem(RESTORE_KEY) === result.restoreId) return;
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: VERSION, entries: normalizePreferences(result.workbench) }),
+    );
+    localStorage.setItem(RESTORE_KEY, result.restoreId);
+  } catch {
+    // Normal workbench access is still available if the browser storage is inaccessible.
   }
 }

@@ -20,10 +20,15 @@ import {
 import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
+import {
+  SETTINGS_MIGRATION_CATEGORIES,
+  SETTINGS_MIGRATION_POLICIES,
+} from "../../shared/settings-migration";
 import { WORKER_ASSIGNMENT_LIMIT, WORKER_HANDOFF_LIMIT } from "../../shared/workers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
 import { planCriteriaSchema } from "../agent-host/plan-criteria";
 import { composerDraftSchema, promptInputSchema } from "../agent-host/prompt-input";
+import { backupWorkbenchScopes } from "../backup/workbench";
 import { scheduledTaskInput } from "../scheduled-tasks/schema";
 import {
   afterTurnVerificationSchema,
@@ -201,8 +206,8 @@ const inputs = {
   [IPC.appOpenPath]: z.tuple([z.enum(["settings", "sessions", "skills", "logs"])]),
   [IPC.appDiagnosticEvents]: none,
   [IPC.appExportDiagnostics]: locale,
-  [IPC.appExportBackup]: none,
-  [IPC.appPreviewBackup]: none,
+  [IPC.appExportBackup]: z.tuple([backupWorkbenchScopes.optional()]),
+  [IPC.appPreviewBackup]: z.tuple([backupWorkbenchScopes.optional()]),
   [IPC.appCancelBackup]: z.tuple([z.uuid()]),
   [IPC.appRestoreBackup]: z.tuple([z.uuid()]),
   [IPC.appBackupResult]: none,
@@ -566,6 +571,15 @@ const inputs = {
   [IPC.skillsImport]: z.tuple([z.enum(SUPPORTED_LOCALES), z.uuid()]),
   [IPC.skillsToggle]: z.tuple([z.uuid(), mentionId, z.boolean()]),
   [IPC.settingsGet]: none,
+  [IPC.settingsExportMigration]: z.tuple([
+    z.array(z.enum(SETTINGS_MIGRATION_CATEGORIES)).min(1).max(SETTINGS_MIGRATION_CATEGORIES.length),
+  ]),
+  [IPC.settingsPreviewMigration]: none,
+  [IPC.settingsApplyMigration]: z.tuple([
+    z.uuid(),
+    z.partialRecord(z.enum(SETTINGS_MIGRATION_CATEGORIES), z.enum(SETTINGS_MIGRATION_POLICIES)),
+  ]),
+  [IPC.settingsCancelMigration]: session,
   [IPC.settingsUsageReport]: none,
   [IPC.settingsDesktopBackground]: none,
   [IPC.settingsSetDesktopBackground]: z.tuple([

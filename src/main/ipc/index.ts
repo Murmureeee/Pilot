@@ -6,6 +6,7 @@ import { registerIntegrationRoutes } from "./integrations";
 import { registerScheduledTaskRoutes } from "./scheduled-tasks";
 import { registerSessionImportRoutes } from "./session-import";
 import { registerSettingsRoutes } from "./settings";
+import { registerSettingsMigrationRoutes } from "./settings-migration";
 import { registerTerminalRoutes } from "./terminal";
 import type { IpcContext } from "./types";
 
@@ -14,6 +15,7 @@ export function registerIpc(ctx: IpcContext): void {
   registerBackupRoutes(ctx);
   registerAgentRoutes(ctx);
   registerSettingsRoutes(ctx);
+  registerSettingsMigrationRoutes(ctx);
   registerScheduledTaskRoutes(ctx.scheduledTasks);
   registerSessionImportRoutes(ctx);
   registerIntegrationRoutes(ctx);

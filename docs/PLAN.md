@@ -40,7 +40,7 @@
 
 ### 0.22.0 备份与换机迁移
 
-- **补齐本机备份。** 纳入定时任务、通知历史与可按会话校验的文件标签描述，恢复预览显示每类数据的数量及归属。兼容旧版本备份。恢复的定时任务暂停，确认项目路径与模型后再启用。[现有备份范围](../src/main/backup/constants.ts) · [文件标签保存格式](../src/renderer/src/lib/workbench-preferences.ts)
+- **补齐本机备份。** 纳入定时任务、通知历史与可按会话校验的文件标签描述，恢复预览显示每类数据的数量及归属。兼容旧版本备份。恢复的定时任务暂停，确认项目路径与模型后再启用。[备份规格](./spec/backup-migration.md#本机数据备份) · [文件标签保存格式](../src/renderer/src/lib/workbench-preferences.ts)
 - **按类别迁移设置。** 可选供应商与模型配置、独立技能、MCP 定义及工作流设置，导入前预览新增、同名冲突和需要重新配置的项目。凭据由目标设备重新配置，项目路径和信任在目标设备核对，新导入的 MCP 及定时任务从停用状态开始。[备份设置](../src/renderer/src/views/settings/BackupSettings.tsx) · [PI Desktop 配置同步边界](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/03-runtime/22-config-sync.md)
 - **整版验收。** 在两个隔离配置中恢复旧备份、迁移选中类别并处理冲突。复验包损坏、取消和写入失败回滚，核对原有聊天、失效工作树及任务启停状态。
 

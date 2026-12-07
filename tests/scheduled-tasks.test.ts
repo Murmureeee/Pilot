@@ -86,6 +86,23 @@ describe("scheduled tasks", () => {
     tasks.stop();
   });
 
+  it("keeps a schedule paused when its configuration cannot be validated on resume", () => {
+    const validateResume = vi.fn<(task: ScheduledTaskInput) => void>();
+    const run = vi.fn<() => Promise<"success">>();
+    const tasks = new ScheduledTasks({ file, run, reportError, validateResume });
+    const [paused] = tasks.saveTask({ ...input, paused: true });
+    const resumed = { ...input, model: { providerId: "local", modelId: "selected" } };
+    validateResume.mockImplementationOnce(() => {
+      throw new Error("The stored model is unavailable");
+    });
+    expect(() => tasks.saveTask(resumed, paused.id)).toThrow("The stored model is unavailable");
+    expect(new ScheduledTasks({ file, run, reportError }).list()).toEqual([paused]);
+    expect(validateResume).toHaveBeenCalledWith(
+      expect.objectContaining({ model: resumed.model, paused: false }),
+    );
+    expect(tasks.saveTask(resumed, paused.id)[0]).toMatchObject({ paused: false });
+  });
+
   it.each(["manual", "schedule"] as const)(
     "keeps just the %s run active when a manual request races with the due time",
     async (firstTrigger) => {

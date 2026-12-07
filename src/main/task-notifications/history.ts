@@ -50,6 +50,25 @@ const entrySchema = z
     ({ kind, command }) => (kind === "background-command") === Boolean(command),
   ) satisfies z.ZodType<NotificationHistoryEntry>;
 
+export function readNotificationHistory(path: string, strict = false): NotificationHistoryEntry[] {
+  const text = readStoredText(path);
+  if (text === undefined) return [];
+  const raw = parseStoredJson(text);
+  const header = z.object({
+    formatVersion: z.literal(HISTORY_FORMAT_VERSION),
+    entries: z.array(z.unknown()),
+  });
+  formatVersion(raw, HISTORY_FORMAT_VERSION, path);
+  const data = header.parse(raw);
+  const entries = new Map<string, NotificationHistoryEntry>();
+  for (const value of data.entries) {
+    const parsed = entrySchema.safeParse(value);
+    if (parsed.success && !entries.has(parsed.data.id)) entries.set(parsed.data.id, parsed.data);
+    else if (strict) throw new Error("Invalid task notification history");
+  }
+  return [...entries.values()];
+}
+
 function eventId({ sessionId, runId }: RunRef, kind: string, requestId?: string): string {
   return createHash("sha256")
     .update(JSON.stringify([sessionId, runId, kind, requestId]))
@@ -79,22 +98,7 @@ export class TaskNotificationHistory {
     const path = this.options.historyFile;
     if (!path) return;
     try {
-      const text = readStoredText(path);
-      if (text === undefined) return;
-      const raw = parseStoredJson(text);
-      if (
-        formatVersion(raw, HISTORY_FORMAT_VERSION, path) !== HISTORY_FORMAT_VERSION ||
-        !raw ||
-        typeof raw !== "object" ||
-        !("entries" in raw) ||
-        !Array.isArray(raw.entries)
-      )
-        throw new Error("Invalid task notification history");
-      for (const value of raw.entries) {
-        const parsed = entrySchema.safeParse(value);
-        if (parsed.success && !this.entries.has(parsed.data.id))
-          this.entries.set(parsed.data.id, parsed.data);
-      }
+      for (const entry of readNotificationHistory(path)) this.entries.set(entry.id, entry);
     } catch {
       this.writable = false;
       this.options.reportError("history");

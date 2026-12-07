@@ -1,5 +1,5 @@
 // @env node
-import type { BackupCredentials, BackupPreview } from "../../shared/backup";
+import type { BackupCredentials, BackupPreview, BackupWorkbenchScope } from "../../shared/backup";
 import type { Locale } from "../../shared/contract";
 
 export interface ArchiveEntry {
@@ -37,10 +37,13 @@ export interface RestoreState {
   phase: RestorePhase;
   locale: Locale;
   credentials: BackupCredentials;
+  restoreId?: string;
 }
 
 export interface RestoreResult {
   status: "applied" | "rolled-back" | "blocked";
   locale: Locale;
   credentials: BackupCredentials;
+  restoreId?: string;
+  workbench?: BackupWorkbenchScope[];
 }

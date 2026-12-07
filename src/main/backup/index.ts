@@ -5,13 +5,14 @@ import { basename, join } from "node:path";
 
 import { safeStorage } from "electron";
 
-import type { BackupPreview } from "../../shared/backup";
+import type { BackupPreview, BackupWorkbenchScope } from "../../shared/backup";
 import type { Locale } from "../../shared/contract";
 import { SETTINGS_FILE_NAME, STORAGE_UPGRADE_REQUIRED } from "../constants";
 import type { DesktopExit } from "../desktop-exit";
 import { SECRET_READ_UNAVAILABLE } from "../settings/constants";
 import { parseSettings } from "../settings/schema";
 import { decryptProviderKey, decryptSecret } from "../settings/secrets";
+import { writeStorageAtomic } from "../storage-format";
 import { unpackArchive, writeArchive } from "./archive";
 import {
   BACKUP_CHANGED,
@@ -26,16 +27,19 @@ import {
   BACKUP_TOO_LARGE,
   BACKUP_UNSUPPORTED_PATH,
   RESTORE_DIRECTORY,
+  WORKBENCH_TABS_FILE,
 } from "./constants";
 import { checkExportDestination, collectProfileFiles, profileSignature } from "./files";
 import {
   inspectProfile,
+  pauseRestoredTasks,
   prepareRestoredCredentials,
   restoredSettingsJson,
   writeRestoredSettings,
 } from "./profile";
 import { armRestore, clearRestore } from "./restore";
 import type { BackupExportSettings, StagedBackup } from "./types";
+import { backupWorkbenchJson } from "./workbench";
 
 function backupError(error: unknown, fallback: string): Error {
   if (
@@ -74,12 +78,13 @@ export class ProfileBackup {
     this.busy = true;
   }
 
-  async export(destination: string): Promise<void> {
+  async export(destination: string, tabs?: BackupWorkbenchScope[]): Promise<void> {
     this.begin();
     try {
       const target = checkExportDestination(this.profile, destination);
       const files = collectProfileFiles(this.profile);
       const signature = profileSignature(files);
+      const { workbench } = inspectProfile(this.profile, files, false, tabs);
       let settings: BackupExportSettings | undefined;
       if (
         process.platform === "linux" &&
@@ -101,6 +106,7 @@ export class ProfileBackup {
             throw new Error(BACKUP_EXPORT_CHANGED);
         },
         settings,
+        Buffer.from(backupWorkbenchJson(workbench)),
       );
     } catch (error) {
       throw backupError(error, BACKUP_EXPORT_FAILED);
@@ -109,7 +115,7 @@ export class ProfileBackup {
     }
   }
 
-  async preview(path: string): Promise<BackupPreview> {
+  async preview(path: string, tabs?: BackupWorkbenchScope[]): Promise<BackupPreview> {
     this.begin();
     try {
       this.staged = undefined;
@@ -120,14 +126,23 @@ export class ProfileBackup {
       const omitted = await unpackArchive(path, incoming);
       const backup = inspectProfile(incoming, collectProfileFiles(incoming), true);
       const current = collectProfileFiles(this.profile);
+      const local = inspectProfile(this.profile, current, false, tabs);
       const lost =
         backup.settings && (await prepareRestoredCredentials(backup.settings, canReadCredential));
       if (backup.settings) writeRestoredSettings(incoming, backup.settings);
+      pauseRestoredTasks(incoming, backup.schedules);
+      writeStorageAtomic(
+        join(incoming, WORKBENCH_TABS_FILE),
+        backupWorkbenchJson(backup.workbench),
+        0o600,
+      );
       const preview: BackupPreview = {
         name: basename(path),
         token: randomUUID(),
-        current: inspectProfile(this.profile, current, false).contents,
+        current: local.contents,
         incoming: backup.contents,
+        currentOwnership: local.ownership,
+        incomingOwnership: backup.ownership,
         credentials: {
           providers: omitted.providers + (lost?.providers ?? 0),
           services: omitted.services + (lost?.services ?? 0),
@@ -177,6 +192,7 @@ export class ProfileBackup {
             phase: "pending",
             locale,
             credentials: staged.preview.credentials,
+            restoreId: token,
           });
         } catch (error) {
           throw backupError(error, BACKUP_RESTART_FAILED);

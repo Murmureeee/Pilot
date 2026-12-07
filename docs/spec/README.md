@@ -14,6 +14,7 @@
 | 外部对话导入、预览与去重 | [导入旧会话](./session-migration.md#导入旧会话) |
 | 项目路径修复、工作树和信任 | [项目重定位](./session-migration.md#项目重定位) |
 | 父会话、工作树会话和交接 | [并行工作树协作](./worker-worktrees.md) |
+| 本机数据恢复和选择性设置迁移 | [备份与换机迁移](./backup-migration.md) |
 | 大文件分段读取、行号引用、取消与权限 | [大文件分段读取](./workspace-reading.md#大文件分段读取) |
 | 文件树、`@` 候选、Glob 和 Grep 的扫描范围 | [项目发现与忽略规则](./workspace-reading.md#项目发现与忽略规则) |
 | 长会话打开、切换、附件与用量测量 | [长会话性能](./session-performance.md) |

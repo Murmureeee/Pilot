@@ -173,6 +173,58 @@ export const EN_MESSAGES: Record<string, string> = {
   新聊天: "New chat",
   新会话: "New chat",
   搜索: "Search",
+  设置迁移: "Settings migration",
+  供应商与模型: "Providers and models",
+  独立技能: "Standalone skills",
+  "MCP 定义": "MCP definitions",
+  工作流设置: "Workflow settings",
+  保留本机冲突项: "Keep local conflicts",
+  替换本机冲突项: "Replace local conflicts",
+  跳过此类别: "Skip this category",
+  导出可迁移设置: "Export portable settings",
+  导入可迁移设置: "Import portable settings",
+  "选择要迁移的类别。凭据和项目信任在目标设备重新配置。":
+    "Choose the categories to migrate. Configure credentials and project trust on the destination device.",
+  导出迁移包: "Export migration file",
+  "预览新增、同名冲突和需要重新配置的条目。":
+    "Preview additions, name conflicts and items that need configuration.",
+  选择迁移包: "Choose migration file",
+  "无法打开迁移包。": "Could not open the migration file.",
+  导出所选设置: "Export selected settings",
+  预览设置迁移: "Preview settings migration",
+  "导入的 MCP 服务、技能与定时任务将停用。":
+    "Imported MCP services, skills and scheduled tasks will be disabled.",
+  新增: "Added",
+  同名冲突: "Name conflicts",
+  需重新配置: "Needs configuration",
+  应用所选设置: "Apply selected settings",
+  "已导出迁移包。": "Migration file exported.",
+  "已应用迁移设置。": "Migration settings applied.",
+  "无法确定要替换的同名设置。请选择保留本机冲突项。":
+    "Could not determine which setting to replace. Keep local conflicts.",
+  "合并后的提示词模板超出数量限制。请选择跳过工作流设置。":
+    "The merged prompt templates exceed the limit. Skip workflow settings.",
+  "无法读取此设置迁移包。请选择有效的 Pilot 设置迁移包。":
+    "Could not read the settings migration file. Choose a valid Pilot settings migration file.",
+  "设置迁移包超过 24 MiB 或 5000 个技能文件。":
+    "The settings migration file exceeds 24 MiB or 5,000 skill files.",
+  "设置迁移预览已失效。请重新选择迁移包。":
+    "The settings migration preview expired. Choose the migration file again.",
+  "本机设置已变化。请重新预览后再导入。":
+    "Local settings changed. Preview the migration again before importing.",
+  "无法导入设置。已撤回本次改动。": "Could not import settings. The changes were rolled back.",
+  "无法完整撤回设置迁移。请检查本机数据目录。":
+    "Could not finish rolling back settings migration. Check the local data folder.",
+  "无法导出设置迁移包。请检查文件权限和目标位置。":
+    "Could not export the settings migration file. Check file permissions and the destination.",
+  "同名技能由插件管理或目录不可用。请选择保留本机冲突项。":
+    "A skill with the same name is managed by a plugin or its directory is unavailable. Keep local conflicts.",
+  文件标签: "File tabs",
+  备份包归属: "Backup data ownership",
+  本机数据归属: "Local data ownership",
+  恢复后暂停: "Paused after restore",
+  "将聊天、设置、任务、通知和文件标签等本机数据保存到一个备份包。":
+    "Save chats, settings, tasks, notifications and file tabs in one backup.",
   父任务: "Parent task",
   打开父任务: "Open parent task",
   待开始: "Ready to start",

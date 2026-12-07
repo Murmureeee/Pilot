@@ -5,8 +5,15 @@ import { join } from "node:path";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "../../shared/constants";
 import { parseStoredJson, readStoredText, writeStorageAtomic } from "../storage-format";
 import { validCredentialCounts } from "./archive";
-import { BACKUP_INVALID, BACKUP_ROOTS, RESTORE_DIRECTORY, RESTORE_STATE } from "./constants";
+import {
+  BACKUP_INVALID,
+  BACKUP_ROOTS,
+  RESTORE_DIRECTORY,
+  RESTORE_STATE,
+  WORKBENCH_TABS_FILE,
+} from "./constants";
 import type { RestorePhase, RestoreResult, RestoreState } from "./types";
+import { readBackupWorkbench } from "./workbench";
 
 function readState(path: string): RestoreState | undefined {
   const text = readStoredText(path);
@@ -30,7 +37,13 @@ function readState(path: string): RestoreState | undefined {
     "credentials" in state &&
     validCredentialCounts(state.credentials)
   )
-    return { phase: state.phase, locale, credentials: state.credentials };
+    return {
+      phase: state.phase,
+      locale,
+      credentials: state.credentials,
+      ...("restoreId" in state &&
+        typeof state.restoreId === "string" && { restoreId: state.restoreId }),
+    };
   throw new Error(BACKUP_INVALID);
 }
 
@@ -100,6 +113,11 @@ export function applyPendingBackup(profile: string): RestoreResult | undefined {
       status: state.phase === "applied" ? "applied" : "rolled-back",
       locale: state.locale,
       credentials: state.credentials,
+      ...(state.phase === "applied" &&
+        state.restoreId && {
+          restoreId: state.restoreId,
+          workbench: readBackupWorkbench(join(profile, WORKBENCH_TABS_FILE)),
+        }),
     };
     // The data already belongs to the live profile. Retry any failed cleanup at the next launch.
     try {

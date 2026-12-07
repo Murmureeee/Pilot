@@ -1,16 +1,25 @@
 // @env node
 import type { Locale } from "../../shared/contract";
 import { SETTINGS_FILE_NAME } from "../constants";
+import { SCHEDULED_TASKS_FILE } from "../scheduled-tasks/constants";
+import { NOTIFICATION_HISTORY_FILE } from "../task-notifications/constants";
 
 export const BACKUP_EXTENSION = "pilot-backup";
-export const BACKUP_VERSION = 1;
-export const BACKUP_ROOTS = [
-  SETTINGS_FILE_NAME,
+export const BACKUP_VERSION = 2;
+export const WORKBENCH_TABS_FILE = "workbench-tabs.json";
+export const WORKBENCH_TABS_VERSION = 1;
+export const BACKUP_DIRECTORY_ROOTS = [
   "sessions",
   "skills",
   "imported-plugins",
   "imported-plugin-data",
 ] as const;
+export const BACKUP_EXTRA_FILES = [
+  SCHEDULED_TASKS_FILE,
+  NOTIFICATION_HISTORY_FILE,
+  WORKBENCH_TABS_FILE,
+] as const;
+export const BACKUP_ROOTS = [SETTINGS_FILE_NAME, ...BACKUP_DIRECTORY_ROOTS, ...BACKUP_EXTRA_FILES];
 export const RESTORE_DIRECTORY = ".pilot-restore";
 export const RESTORE_STATE = "state.json";
 export const BACKUP_CHUNK_BYTES = 48 * 1024;

@@ -1,5 +1,6 @@
 // @env node
 import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
 
 import {
   nextScheduledTime,
@@ -7,15 +8,10 @@ import {
   type ScheduledTaskInput,
   type ScheduledTaskRun,
 } from "../../shared/scheduled-tasks";
-import {
-  formatVersion,
-  parseStoredJson,
-  readStoredText,
-  writeStorageAtomic,
-} from "../storage-format";
+import { readStoredText, writeStorageAtomic } from "../storage-format";
 import { normalizeWorkingDirectory } from "../workspace/paths";
 import { SCHEDULE_GRACE_MS, SCHEDULE_HISTORY_LIMIT, SCHEDULE_INTERVAL_MS } from "./constants";
-import { scheduledTaskStore } from "./schema";
+import { readScheduledTasks } from "./schema";
 import type { ScheduledTasksDependencies } from "./types";
 
 export class ScheduledTasks {
@@ -30,20 +26,27 @@ export class ScheduledTasks {
   }
 
   list(): ScheduledTask[] {
-    if (this.tasks) return this.tasks;
-    const contents = readStoredText(this.deps.file);
-    if (contents === undefined) return (this.tasks = []);
-    const data = parseStoredJson(contents);
-    formatVersion(data, 1, this.deps.file);
-    const parsed = scheduledTaskStore.safeParse(data);
-    if (!parsed.success) throw new Error("无法读取定时任务。请检查本地任务数据。");
-    return (this.tasks = parsed.data.tasks);
+    return (this.tasks ??= readScheduledTasks(this.deps.file));
   }
 
   private save(tasks: ScheduledTask[]): ScheduledTask[] {
     writeStorageAtomic(this.deps.file, JSON.stringify({ formatVersion: 1, tasks }), 0o600);
     this.tasks = tasks;
     return tasks;
+  }
+
+  applyMigration(tasks: ScheduledTask[]): () => void {
+    const previous = this.list();
+    for (const task of previous) {
+      if (!tasks.includes(task)) this.requireIdle(task);
+    }
+    const contents = readStoredText(this.deps.file);
+    this.save(tasks);
+    return () => {
+      if (contents === undefined) rmSync(this.deps.file, { force: true });
+      else writeStorageAtomic(this.deps.file, contents, 0o600);
+      this.tasks = previous;
+    };
   }
 
   private task(id: string): ScheduledTask {
@@ -59,15 +62,15 @@ export class ScheduledTasks {
   saveTask(input: ScheduledTaskInput, id?: string): ScheduledTask[] {
     const previous = id === undefined ? undefined : this.task(id);
     const directory = normalizeWorkingDirectory(input.directory);
+    const resuming = previous?.paused === true && !input.paused;
+    if (resuming) this.deps.validateResume?.({ ...input, directory });
     const scheduleChanged =
       !previous ||
       input.start !== previous.start ||
       input.timeZone !== previous.timeZone ||
       input.frequency !== previous.frequency;
     const nextAt =
-      scheduleChanged || (previous.paused && !input.paused)
-        ? nextScheduledTime(input, this.now())
-        : previous.nextAt;
+      scheduleChanged || resuming ? nextScheduledTime(input, this.now()) : previous.nextAt;
     if (scheduleChanged && nextAt === null) throw new Error("请选择将来的执行时间。");
     const task = {
       ...input,

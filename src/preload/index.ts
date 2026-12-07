@@ -44,8 +44,8 @@ const api: PiApi = {
   openPath: (target: OpenPathTarget) => ipcRenderer.invoke(IPC.appOpenPath, target),
   diagnosticEvents: () => ipcRenderer.invoke(IPC.appDiagnosticEvents),
   exportDiagnostics: (locale: Locale) => ipcRenderer.invoke(IPC.appExportDiagnostics, locale),
-  exportBackup: () => ipcRenderer.invoke(IPC.appExportBackup),
-  previewBackup: () => ipcRenderer.invoke(IPC.appPreviewBackup),
+  exportBackup: (workbench) => ipcRenderer.invoke(IPC.appExportBackup, workbench),
+  previewBackup: (workbench) => ipcRenderer.invoke(IPC.appPreviewBackup, workbench),
   cancelBackup: (token) => ipcRenderer.invoke(IPC.appCancelBackup, token),
   restoreBackup: (token) => ipcRenderer.invoke(IPC.appRestoreBackup, token),
   backupResult: () => ipcRenderer.invoke(IPC.appBackupResult),
@@ -264,6 +264,12 @@ const api: PiApi = {
     return () => ipcRenderer.removeListener(TERMINAL_EVENT_CHANNEL, listener);
   },
   settingsGet: () => ipcRenderer.invoke(IPC.settingsGet),
+  settingsExportMigration: (categories) =>
+    ipcRenderer.invoke(IPC.settingsExportMigration, categories),
+  settingsPreviewMigration: () => ipcRenderer.invoke(IPC.settingsPreviewMigration),
+  settingsApplyMigration: (token, policies) =>
+    ipcRenderer.invoke(IPC.settingsApplyMigration, token, policies),
+  settingsCancelMigration: (token) => ipcRenderer.invoke(IPC.settingsCancelMigration, token),
   settingsUsageReport: () => ipcRenderer.invoke(IPC.settingsUsageReport),
   settingsDesktopBackground: () => ipcRenderer.invoke(IPC.settingsDesktopBackground),
   settingsSetDesktopBackground: (setting, enabled) =>

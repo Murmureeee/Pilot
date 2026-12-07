@@ -19,6 +19,7 @@ import {
   TERMINAL_EVENT_CHANNEL,
   UPDATE_STATUS_CHANNEL,
 } from "../shared/contract";
+import { hasSavedModel, resolveSessionModel } from "../shared/providers";
 import { AgentHost } from "./agent-host/host";
 import { McpManager } from "./agent-host/mcp";
 import { McpOAuth } from "./agent-host/mcp/oauth";
@@ -57,12 +58,16 @@ import {
   projectEntryFromInstance,
 } from "./project-entry";
 import { ScheduledTasks } from "./scheduled-tasks";
+import { SCHEDULED_MODEL_UNAVAILABLE, SCHEDULED_TASKS_FILE } from "./scheduled-tasks/constants";
 import { SessionImportManager } from "./session-import";
 import { getLogLevel, loadSettings, saveSettings } from "./settings";
 import type { Settings } from "./settings/types";
 import { createSleepBlocker } from "./sleep-blocker";
 import { TaskNotifications } from "./task-notifications";
-import { WINDOWS_TOAST_ACTIVATOR_ID } from "./task-notifications/constants";
+import {
+  NOTIFICATION_HISTORY_FILE,
+  WINDOWS_TOAST_ACTIVATOR_ID,
+} from "./task-notifications/constants";
 import { registerInstalledToastShortcut } from "./task-notifications/windows-toast";
 import { TerminalManager } from "./terminal";
 import { BackgroundCommandHistory } from "./terminal/history";
@@ -328,7 +333,7 @@ function startDesktop(): (entry: ProjectEntry) => void {
   });
   const notifications = new TaskNotifications({
     enabled: initialSettings.notificationsEnabled !== false,
-    historyFile: join(userData, "task-notifications.json"),
+    historyFile: join(userData, NOTIFICATION_HISTORY_FILE),
     onHistoryChanged: () =>
       sendToRenderers(AGENT_EVENT_CHANNEL, { type: "notification_history_changed" }),
     getWindow: () => mainWindow,
@@ -373,7 +378,14 @@ function startDesktop(): (entry: ProjectEntry) => void {
   });
   app.once("will-quit", () => notifications.dispose());
   const scheduledTasks = new ScheduledTasks({
-    file: join(userData, "scheduled-tasks.json"),
+    file: join(userData, SCHEDULED_TASKS_FILE),
+    validateResume: ({ directory, model }) => {
+      host.checkWorkspaceAvailable(directory);
+      const settings = getSettings();
+      const selection = model ?? resolveSessionModel(settings);
+      if (!selection || !hasSavedModel(settings.providers, selection))
+        throw new Error(SCHEDULED_MODEL_UNAVAILABLE);
+    },
     run: (task, id) => {
       exit.checkWorkAllowed();
       return host.runScheduledTask(id, task);
@@ -434,7 +446,14 @@ function startDesktop(): (entry: ProjectEntry) => void {
     exit,
     background,
     backup: new ProfileBackup(userData),
-    backupResult: restored ? { status: restored.status, credentials: restored.credentials } : null,
+    backupResult: restored
+      ? {
+          status: restored.status,
+          credentials: restored.credentials,
+          restoreId: restored.restoreId,
+          workbench: restored.workbench,
+        }
+      : null,
     isDev,
   });
   const getMainWindow = (): BrowserWindow => {
