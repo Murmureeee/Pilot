@@ -3576,7 +3576,7 @@ function restoredWorkbench(page) {
     async close() {
       if (await review.isVisible()) {
         await waitForReviewTransition(review);
-        await button(review, "Hide tabs").press("Enter");
+        await review.locator('[data-review-tab][aria-selected="true"]').press("Escape");
       }
       await review.waitFor({ state: "hidden" });
     },
