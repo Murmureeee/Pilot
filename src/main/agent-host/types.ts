@@ -50,6 +50,7 @@ import type {
   VerificationTask,
 } from "@shared/contract";
 
+import type { WorkerSessionLink, WorkerSessionPreview } from "../../shared/workers";
 import type { ProviderConfig, Settings } from "../settings/types";
 import type { TerminalManager } from "../terminal";
 import type { WebRequests } from "../web/types";
@@ -401,8 +402,17 @@ export interface ShellPipeline {
   output?: ShellPipeline;
 }
 
+export type WorkerSessionRecord = Omit<WorkerSessionLink, "worktreeState">;
+
+export interface WorkerPreviewState {
+  parentSessionId: string;
+  parentDirectory: string;
+  preview: WorkerSessionPreview;
+}
+
 export interface SessionIndex {
   worktrees?: ManagedWorktree[];
+  workerLinks?: WorkerSessionRecord[];
   sessions: SessionMeta[];
   recentProjects?: string[];
   lastProjectRelocation?: string;

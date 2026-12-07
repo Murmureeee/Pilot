@@ -26,19 +26,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
-import { Input } from "@renderer/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@renderer/components/ui/select";
 import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
-import { GIT_BRANCH_NAME_LIMIT } from "@shared/constants";
 import type {
   GitWorktreeAction,
   GitWorktreeOptions,
@@ -46,6 +36,7 @@ import type {
   GitWorktreeReview,
 } from "@shared/contract";
 
+import { GitWorktreeFields } from "./git-worktree-fields";
 import { ResourceRow } from "./resource-row";
 
 function WorktreeRemainder({
@@ -110,11 +101,13 @@ export function GitWorktreeDialog({
   onChanged,
   menuActivation,
   returnFocus,
+  initialWorktreeId,
 }: {
   composerId: string;
   onChanged(): void;
   menuActivation?: number;
   returnFocus?: RefObject<HTMLButtonElement | null>;
+  initialWorktreeId?: string;
 }): JSX.Element {
   const locale = useLocale();
   const labelId = useId();
@@ -150,7 +143,7 @@ export function GitWorktreeDialog({
     try {
       await action();
     } catch (reason) {
-      setError(String(reason));
+      setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setPending(false);
     }
@@ -206,7 +199,7 @@ export function GitWorktreeDialog({
     setOpen(next);
     if (next) {
       setOptions(undefined);
-      setSelected(undefined);
+      setSelected(initialWorktreeId);
       setReview(undefined);
       setCreating(false);
       setConfirmation(undefined);
@@ -216,7 +209,11 @@ export function GitWorktreeDialog({
       restoreDetail.current = undefined;
       setBase(null);
       setBranch("");
-      void perform(load);
+      void perform(async () => {
+        await load();
+        if (initialWorktreeId)
+          setReview(await window.pi.sessionPreviewGitWorktree(composerId, initialWorktreeId));
+      });
     }
   };
 
@@ -482,38 +479,15 @@ export function GitWorktreeDialog({
                     if (!pending && branch.trim()) create();
                   }}
                 >
-                  <div className="grid min-w-0 content-start gap-1">
-                    <label id={labelId}>{t("基准分支", locale)}</label>
-                    <Select value={base} onValueChange={setBase} disabled={pending}>
-                      <SelectTrigger aria-labelledby={labelId} className="w-full min-w-0">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {options.branches.map(({ name }) => (
-                            <SelectItem key={name} value={name}>
-                              {name}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    {baseCommit && (
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {baseCommit.slice(0, 12)}
-                      </span>
-                    )}
-                  </div>
-                  <label className="grid min-w-0 content-start gap-1">
-                    {t("任务分支名称", locale)}
-                    <Input
-                      ref={branchField}
-                      value={branch}
-                      maxLength={GIT_BRANCH_NAME_LIMIT}
-                      disabled={pending}
-                      onChange={(event) => setBranch(event.target.value)}
-                    />
-                  </label>
+                  <GitWorktreeFields
+                    options={options}
+                    base={base}
+                    branch={branch}
+                    onBaseChange={setBase}
+                    onBranchChange={setBranch}
+                    disabled={pending}
+                    branchField={branchField}
+                  />
                 </form>
               ) : (
                 <p>{t("请先在原项目创建一次提交。", locale)}</p>

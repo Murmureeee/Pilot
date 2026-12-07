@@ -78,6 +78,12 @@ describe("IPC contract", () => {
 
   it("separates worktree discovery, creation, review, and confirmation", () => {
     expect(IPC.sessionGitWorktrees).toBe("session:git-worktrees");
+    expect(IPC.sessionWorkerLinks).toBe("session:worker-links");
+    expect(IPC.sessionWorkerCandidates).toBe("session:worker-candidates");
+    expect(IPC.sessionPreviewWorker).toBe("session:preview-worker");
+    expect(IPC.sessionConfirmWorker).toBe("session:confirm-worker");
+    expect(IPC.sessionSaveWorkerHandoff).toBe("session:save-worker-handoff");
+    expect(IPC.sessionWorkerEvidence).toBe("session:worker-evidence");
     expect(IPC.sessionCreateGitWorktree).toBe("session:create-git-worktree");
     expect(IPC.sessionPreviewGitWorktree).toBe("session:preview-git-worktree");
     expect(IPC.sessionApplyGitWorktree).toBe("session:apply-git-worktree");

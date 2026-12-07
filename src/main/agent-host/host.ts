@@ -82,6 +82,14 @@ import { applyMessageEvent } from "../../shared/message-events";
 import { effectiveModelCapabilities } from "../../shared/model-capabilities";
 import { hasSavedModel, resolveSessionModel, selectedCatalogModel } from "../../shared/providers";
 import { effectiveModelThinkingLevels } from "../../shared/thinking";
+import {
+  WORKER_ASSIGNMENT_LIMIT,
+  WORKER_HANDOFF_LIMIT,
+  type WorkerSessionEvidence,
+  type WorkerSessionLink,
+  type WorkerSessionPreview,
+  type WorkerSessionRequest,
+} from "../../shared/workers";
 import { loadProjectConfig, projectTrustState } from "../project-config";
 import { ProjectRelocation } from "../project-relocation";
 import {
@@ -96,7 +104,7 @@ import { NewerFormatError } from "../storage-format";
 import type { VerificationManager } from "../verification";
 import { EDITOR_LINE_UNAVAILABLE, WORKTREE_UNAVAILABLE } from "../workspace/constants";
 import { readFileChange, restoreFileChange } from "../workspace/file-changes";
-import { relativeGitPath } from "../workspace/git";
+import { readGit, relativeGitPath } from "../workspace/git";
 import {
   previewGitPush,
   pushGitBranch,
@@ -153,6 +161,7 @@ import type {
 import {
   QUESTION_EXPIRED,
   APPROVED_PLAN_INSTRUCTIONS,
+  MAX_CONCURRENT_WORKTREE_PROBES,
   PLAN_REVISION_INSTRUCTIONS,
   PROJECT_INSTRUCTION_PRIORITY,
   SKILL_CATALOG_INSTRUCTIONS,
@@ -198,8 +207,16 @@ import type {
   SubtaskModelResolution,
   TextModelRequest,
   WorktreeOperationPreview,
+  WorkerPreviewState,
 } from "./types";
 import { readUsageReport } from "./usage-report";
+import {
+  checkWorkerWorktree,
+  rollBackWorkerWorktree,
+  workerLink,
+  workerWorktreeState,
+  workerWouldCycle,
+} from "./worker-links";
 
 const BASE_SYSTEM_PROMPT = `You are a helpful assistant running inside ${APP_NAME}.`;
 
@@ -243,6 +260,7 @@ export class AgentHost {
   private gitBranchPreviewRequest = 0;
   private applyingGitSelection = false;
   private worktreePreview?: WorktreeOperationPreview;
+  private workerPreview?: WorkerPreviewState;
   private worktreeMutation: string[] = [];
   private readonly sessionRules = new Map<string, ToolRule[]>();
   private readonly deletingSessions = new Set<string>();
@@ -1908,6 +1926,7 @@ export class AgentHost {
     this.gitBranchPreviewRequest++;
     this.messageRollback = undefined;
     this.worktreePreview = undefined;
+    this.workerPreview = undefined;
     this.sessionId = id;
     if (!id) this.newChatDraft = draft ?? this.emptyDraft();
   }
@@ -2247,6 +2266,273 @@ export class AgentHost {
     } catch (error) {
       throw gitActionError(error);
     }
+  }
+
+  private workerParent(id: string): SessionMeta & { workingDirectory: string } {
+    this.checkComposerId(id);
+    const parent = this.deps.store.getMeta(id);
+    if (
+      !parent?.workingDirectory ||
+      parent.archived ||
+      parent.standalone ||
+      this.deletingSessions.has(id)
+    )
+      throw new Error("请从有工作目录的已保存会话管理工作会话。");
+    this.checkWorkingDirectory(parent.workingDirectory);
+    return { ...parent, workingDirectory: parent.workingDirectory };
+  }
+
+  private validateWorkerAttachment(
+    parent: SessionMeta,
+    worker: SessionMeta,
+    tree: ManagedWorktree,
+  ): void {
+    const links = this.deps.store.workerLinks();
+    const parents = new Map(links.map((link) => [link.workerSessionId, link.parentSessionId]));
+    if (parents.has(worker.id) || workerWouldCycle(parents, parent.id, worker.id))
+      throw new Error("此会话已有父会话或会形成循环关联。");
+    if (
+      worker.archived ||
+      worker.standalone ||
+      this.deletingSessions.has(worker.id) ||
+      !worker.workingDirectory ||
+      worker.workingDirectory !== tree.directory ||
+      tree.directory === parent.workingDirectory
+    )
+      throw new Error("请选择同一项目下位于其他工作树的会话。");
+  }
+
+  private workerConflicts(tree: ManagedWorktree, exclude?: string): SessionMeta[] {
+    return this.deps.store
+      .list()
+      .filter(
+        (meta) =>
+          meta.id !== exclude &&
+          !meta.archived &&
+          (meta.workingDirectory === tree.directory ||
+            (meta.worktree?.projectDirectory === tree.projectDirectory &&
+              meta.worktree.branch === tree.branch)),
+      );
+  }
+
+  async workerCandidates(id: string): Promise<SessionMeta[]> {
+    const parent = this.workerParent(id);
+    const root = await this.worktreeProject(id);
+    const candidates = this.deps.store.list().filter((worker) => {
+      const tree = worker.worktree;
+      if (!tree || tree.removed || tree.projectDirectory !== root) return false;
+      try {
+        this.validateWorkerAttachment(parent, worker, tree);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    this.workerParent(id);
+    return candidates;
+  }
+
+  async previewWorker(id: string, input: WorkerSessionRequest): Promise<WorkerSessionPreview> {
+    const parent = this.workerParent(id);
+    const assignment = input.assignment.trim();
+    if (!assignment || assignment.length > WORKER_ASSIGNMENT_LIMIT)
+      throw new Error("请输入有效的工作分工。");
+    const request = { ...input, assignment };
+    const { store, worktreesDir } = this.deps;
+    const root = await this.worktreeProject(id);
+    let tree: ManagedWorktree;
+    let conflictingSessions: SessionMeta[];
+    let blocked: WorkerSessionPreview["blocked"];
+    if (request.kind === "create") {
+      if (!worktreesDir) throw new Error(WORKTREE_UNAVAILABLE);
+      tree = await planNewWorktree(root, worktreesDir, request.worktree);
+      const options = await readWorktreeOptions(root, store.projectWorktrees(root));
+      conflictingSessions = this.workerConflicts(tree);
+      if (options.branches.some(({ name }) => name === tree.branch)) blocked = "branch-exists";
+      else if (conflictingSessions.length) blocked = "worktree-conflict";
+    } else {
+      const worker = store.getMeta(request.workerSessionId);
+      const found = store.worktreeAt(worker?.workingDirectory);
+      if (!worker || !found || found.projectDirectory !== root)
+        throw new Error("请选择同一项目下位于其他工作树的会话。");
+      tree = await this.managedWorktree(id, found.id);
+      this.validateWorkerAttachment(parent, worker, tree);
+      await checkWorkerWorktree(tree);
+      conflictingSessions = this.workerConflicts(tree, worker.id);
+      if (
+        store
+          .workerLinks()
+          .some((link) => link.worktreeId === tree.id && store.getMeta(link.workerSessionId))
+      )
+        blocked = "worktree-conflict";
+    }
+    this.workerParent(id);
+    this.checkWorkingDirectory(parent.workingDirectory);
+    const preview = { token: randomUUID(), request, worktree: tree, conflictingSessions, blocked };
+    this.workerPreview = { parentSessionId: id, parentDirectory: parent.workingDirectory, preview };
+    return preview;
+  }
+
+  async confirmWorker(id: string, token: string): Promise<WorkerSessionLink> {
+    const parent = this.workerParent(id);
+    const state = this.workerPreview;
+    const stale = "工作会话预览已失效，请重新预览。";
+    if (
+      state?.parentSessionId !== id ||
+      state.parentDirectory !== parent.workingDirectory ||
+      state.preview.token !== token ||
+      state.preview.blocked
+    )
+      throw new Error(stale);
+    if (this.applyingGitSelection || this.applyingGitRollback)
+      throw new Error("正在更新 Git，请稍后重试。");
+    this.workerPreview = undefined;
+    this.applyingGitSelection = true;
+    const { store } = this.deps;
+    const { worktree: tree, request } = state.preview;
+    try {
+      if ((await this.worktreeProject(id)) !== tree.projectDirectory) throw new Error(stale);
+      if (request.kind === "attach") {
+        const current = await this.managedWorktree(id, tree.id);
+        if (!isDeepStrictEqual(current, tree)) throw new Error(stale);
+        await checkWorkerWorktree(tree);
+        this.workerParent(id);
+        const worker = store.getMeta(request.workerSessionId);
+        if (!worker) throw new Error(stale);
+        this.validateWorkerAttachment(parent, worker, tree);
+        const link = workerLink(parent, worker, tree, request.assignment);
+        store.associateWorker(link);
+        this.sendSessions();
+        return { ...link, worktreeState: "available" };
+      }
+
+      const options = await readWorktreeOptions(
+        tree.projectDirectory,
+        store.projectWorktrees(tree.projectDirectory),
+      );
+      if (
+        options.branches.some(({ name }) => name === tree.branch) ||
+        this.workerConflicts(tree).length
+      )
+        throw new Error(stale);
+      this.workerParent(id);
+      store.saveWorktree(tree);
+      let created = false;
+      let link;
+      try {
+        await createGitWorktree(tree);
+        created = true;
+        await checkWorkerWorktree(tree);
+        this.workerParent(id);
+        this.checkWorkingDirectory(parent.workingDirectory);
+        const now = Date.now();
+        const worker = {
+          id: randomUUID(),
+          title: "新会话",
+          workingDirectory: tree.directory,
+          createdAt: now,
+          updatedAt: now,
+        };
+        link = workerLink(parent, worker, tree, request.assignment);
+        store.associateWorker(link, worker);
+      } catch (error) {
+        if ((!created && !existsSync(tree.directory)) || (await rollBackWorkerWorktree(tree)))
+          store.forgetWorktree(tree.id);
+        throw error;
+      }
+      this.sendSessions();
+      return { ...link, worktreeState: "available" };
+    } catch (error) {
+      throw gitActionError(error);
+    } finally {
+      this.applyingGitSelection = false;
+      this.scheduleNextTurns();
+    }
+  }
+
+  async workerLinks(): Promise<WorkerSessionLink[]> {
+    const { store } = this.deps;
+    const states = new Map<string, Promise<WorkerSessionLink["worktreeState"]>>();
+    const links = store.workerLinks();
+    const results: WorkerSessionLink[] = [];
+    for (let start = 0; start < links.length; start += MAX_CONCURRENT_WORKTREE_PROBES) {
+      const batch = links.slice(start, start + MAX_CONCURRENT_WORKTREE_PROBES);
+      results.push(
+        ...(await Promise.all(
+          batch.map(async (link) => {
+            const worktreeState = states.get(link.worktreeId) ?? workerWorktreeState(store, link);
+            states.set(link.worktreeId, worktreeState);
+            return {
+              ...link,
+              parentTitle: store.getMeta(link.parentSessionId)?.title ?? link.parentTitle,
+              workerTitle: store.getMeta(link.workerSessionId)?.title ?? link.workerTitle,
+              worktreeState: await worktreeState,
+            };
+          }),
+        )),
+      );
+    }
+    return results;
+  }
+
+  saveWorkerHandoff(id: string, note: string): void {
+    this.checkComposerId(id);
+    const text = note.trim();
+    if (text.length > WORKER_HANDOFF_LIMIT) throw new Error("交接说明过长，请缩短后重试。");
+    this.deps.store.saveWorkerHandoff(id, text);
+    this.sendSessions();
+  }
+
+  async workerEvidence(
+    id: string,
+    linkId: string,
+    verification: Pick<VerificationManager, "state">,
+  ): Promise<WorkerSessionEvidence> {
+    const { store } = this.deps;
+    const link = store
+      .workerLinks()
+      .find(
+        (entry) =>
+          entry.id === linkId && (entry.parentSessionId === id || entry.workerSessionId === id),
+      );
+    if (!link) throw new Error("找不到该工作会话关联。");
+    const worker = store.getMeta(link.workerSessionId);
+    if (!worker) return { files: [] };
+    const saved = store
+      .messageHistory(worker.id)
+      .tasks.findLast((task) => task.workingDirectory === link.workingDirectory);
+    const files =
+      saved?.workspace.kind === "git" &&
+      sameProjectPath(saved.workspace.snapshot.root, link.workingDirectory)
+        ? saved.workspace.files.flatMap(({ path, before, after }) =>
+            before !== undefined && after !== undefined && !sameGitFile(before, after)
+              ? [{ path }]
+              : [],
+          )
+        : [];
+    const { runs } = await verification.state(worker.id, null);
+    const summary = runs.find(
+      (run) => run.sessionId === worker.id && run.workingDirectory === link.workingDirectory,
+    );
+    let hash = worker.goals
+      ?.flatMap(({ commits }) => commits ?? [])
+      .findLast(({ taskId }) => taskId === saved?.task.taskId)?.hash;
+    if (!hash && (await workerWorktreeState(store, link)) === "available") {
+      hash = await readGit(link.workingDirectory, [
+        "rev-list",
+        "-1",
+        `${link.baseCommit}..refs/heads/${link.branch}`,
+      ]).then(
+        (value) => value.trim() || undefined,
+        () => undefined,
+      );
+    }
+    return {
+      files,
+      verification: summary,
+      lastRunResult: worker.lastRunResult,
+      ...(hash && { commit: { hash } }),
+    };
   }
 
   async createWorktree(composerId: string, request: GitWorktreeCreate): Promise<Snapshot> {

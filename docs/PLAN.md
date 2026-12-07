@@ -32,7 +32,7 @@
 
 ### 0.21.0 并行工作树协作
 
-- **关联工作会话。** 从父任务创建或关联独立工作会话，记录分工和实际工作树。创建前展示基准分支、目录和已有会话冲突。每个会话有自己的转录、权限和停止入口。[Pilot 工作树设计](./DESIGN.md#工作树) · [PI Desktop Worker Sessions](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/README.md#when-one-agent-is-not-enough)
+- **关联工作会话。** 从父任务创建或关联独立工作会话，记录分工和实际工作树。创建前展示基准分支、目录和已有会话冲突。每个会话有自己的转录、权限和停止入口。[并行工作树协作规格](./spec/worker-worktrees.md) · [PI Desktop Worker Sessions](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/README.md#when-one-agent-is-not-enough)
 - **进度与结果交接。** 在父任务和任务总览查看工作会话的状态，从结果打开原工作树的文件证据、验证结果与提交。复用现有差异和合并预览，由用户选择要合并的工作树。[工作树实现](../src/main/workspace/git-worktrees.ts) · [上游会话关联决策](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/adr/plugin-registered-worker-hierarchy.md)
 - **整版验收。** 用同一项目的两个工作树处理独立改动，验证审批、日志和证据互不串线。中途单独停止一个会话，重启后继续查看结果。核对工作树已移除、分支变化、脏目录和合并冲突的提示与回退。
 

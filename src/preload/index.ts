@@ -148,6 +148,16 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionCommitGit, composerId, token, message),
   sessionGitBranches: (composerId) => ipcRenderer.invoke(IPC.sessionGitBranches, composerId),
   sessionGitWorktrees: (composerId) => ipcRenderer.invoke(IPC.sessionGitWorktrees, composerId),
+  sessionWorkerLinks: () => ipcRenderer.invoke(IPC.sessionWorkerLinks),
+  sessionWorkerCandidates: (parentId) => ipcRenderer.invoke(IPC.sessionWorkerCandidates, parentId),
+  sessionPreviewWorker: (parentId, request) =>
+    ipcRenderer.invoke(IPC.sessionPreviewWorker, parentId, request),
+  sessionConfirmWorker: (parentId, token) =>
+    ipcRenderer.invoke(IPC.sessionConfirmWorker, parentId, token),
+  sessionSaveWorkerHandoff: (workerId, note) =>
+    ipcRenderer.invoke(IPC.sessionSaveWorkerHandoff, workerId, note),
+  sessionWorkerEvidence: (participantId, linkId) =>
+    ipcRenderer.invoke(IPC.sessionWorkerEvidence, participantId, linkId),
   sessionCreateGitWorktree: (composerId, request) =>
     ipcRenderer.invoke(IPC.sessionCreateGitWorktree, composerId, request),
   sessionOpenGitWorktree: (composerId, id) =>

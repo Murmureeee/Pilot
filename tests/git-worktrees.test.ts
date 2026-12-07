@@ -196,3 +196,118 @@ it("warns before archiving and removes only the reviewed managed checkout while 
     sessions: [{ archived: true }],
   });
 }, 20_000);
+
+it("creates a work session only after confirmation and restores its independent assignment draft", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-worker-create-"));
+  const { project, host, store, reopen } = fixture(temp.path);
+  const { composerId: parentId } = host.openProject(project);
+  store.create(project, parentId);
+  host.loadSession(parentId);
+  const baseCommit = git(project, "rev-parse", "HEAD");
+  const branch = "codex/worker";
+  const preview = await host.previewWorker(parentId, {
+    kind: "create",
+    assignment: "  Update the tracked file.  ",
+    worktree: { branch, baseBranch: "main", baseCommit },
+  });
+  expect(existsSync(preview.worktree.directory)).toBe(false);
+  expect(git(project, "branch", "--list", branch)).toBe("");
+  expect(store.workerLinks()).toEqual([]);
+
+  const link = await host.confirmWorker(parentId, preview.token);
+  await expect(host.confirmWorker(parentId, preview.token)).rejects.toThrow("预览已失效");
+  expect(link).toMatchObject({
+    parentSessionId: parentId,
+    assignment: "Update the tracked file.",
+    worktreeState: "available",
+  });
+  expect(link.workingDirectory).toBe(preview.worktree.directory);
+  expect(git(link.workingDirectory, "branch", "--show-current")).toBe(branch);
+  expect(host.getSnapshot().sessionId).toBe(parentId);
+  const restarted = reopen().host;
+  expect(await restarted.workerLinks()).toEqual([link]);
+  expect(restarted.loadSession(link.workerSessionId)).toMatchObject({
+    composerDraft: [link.assignment],
+    sessionId: link.workerSessionId,
+    worktree: preview.worktree,
+  });
+  restarted.saveWorkerHandoff(link.workerSessionId, "  Checked the tracked file.  ");
+  expect(await reopen().host.workerLinks()).toEqual([
+    expect.objectContaining({
+      handoff: expect.objectContaining({ note: "Checked the tracked file." }),
+    }),
+  ]);
+  restarted.saveWorkerHandoff(link.workerSessionId, " ");
+  expect((await reopen().host.workerLinks())[0]?.handoff).toBeUndefined();
+}, 20_000);
+
+it("prevents multiple parents and cycles for existing work sessions and projects worktree availability", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-worker-attach-"));
+  const { project, host, store, create, reopen } = fixture(temp.path);
+  const first = await create("codex/one");
+  const second = await create("codex/two");
+  const firstTree = first.worktree!;
+  const secondTree = second.worktree!;
+  store.create(firstTree.directory, first.composerId);
+  store.create(secondTree.directory, second.composerId);
+  const other = store.create(secondTree.directory);
+  host.loadSession(first.composerId);
+  expect((await host.workerCandidates(first.composerId)).map(({ id }) => id)).toEqual(
+    expect.arrayContaining([second.composerId, other.id]),
+  );
+  const attach = (workerSessionId: string) => ({
+    kind: "attach" as const,
+    assignment: "Check independently.",
+    workerSessionId,
+  });
+  const preview = await host.previewWorker(first.composerId, attach(second.composerId));
+  expect(preview.conflictingSessions.map(({ id }) => id)).toEqual([other.id]);
+  const link = await host.confirmWorker(first.composerId, preview.token);
+  expect(host.getSnapshot().sessionId).toBe(first.composerId);
+  expect((await host.previewWorker(first.composerId, attach(other.id))).blocked).toBe(
+    "worktree-conflict",
+  );
+  const parent = store.create(project);
+  host.loadSession(parent.id);
+  await expect(host.previewWorker(parent.id, attach(second.composerId))).rejects.toThrow(
+    "已有父会话",
+  );
+  host.loadSession(second.composerId);
+  await expect(host.previewWorker(second.composerId, attach(first.composerId))).rejects.toThrow(
+    "循环关联",
+  );
+
+  git(secondTree.directory, "switch", "--detach", "HEAD");
+  expect(await host.workerLinks()).toEqual([{ ...link, worktreeState: "unavailable" }]);
+  git(secondTree.directory, "switch", secondTree.branch);
+  expect(await host.workerLinks()).toEqual([link]);
+  host.loadSession(parent.id);
+  const removal = await host.previewWorktree(parent.id, secondTree.id);
+  await host.applyGitWorktree(parent.id, removal.token, "remove");
+  expect(await reopen().host.workerLinks()).toEqual([{ ...link, worktreeState: "removed" }]);
+}, 20_000);
+
+it("rolls back a clean new worktree if saving the work session fails", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-worker-save-failure-"));
+  const { project, host, store, reopen } = fixture(temp.path);
+  const parent = store.create(project);
+  host.loadSession(parent.id);
+  const branch = "codex/save-failure";
+  const preview = await host.previewWorker(parent.id, {
+    kind: "create",
+    assignment: "Check the worktree.",
+    worktree: { branch, baseBranch: "main", baseCommit: git(project, "rev-parse", "HEAD") },
+  });
+  const associate = vi.spyOn(store, "associateWorker").mockImplementationOnce(() => {
+    throw new Error("Fixture write failed");
+  });
+  await expect(host.confirmWorker(parent.id, preview.token)).rejects.toThrow(
+    "Fixture write failed",
+  );
+  expect(associate).toHaveBeenCalledOnce();
+  expect(existsSync(preview.worktree.directory)).toBe(false);
+  expect(git(project, "branch", "--list", branch)).toBe("");
+  expect(reopen().store.projectWorktrees(project)).toEqual([]);
+  expect(await host.workerLinks()).toEqual([]);
+  expect(host.getSnapshot().sessionId).toBe(parent.id);
+}, 20_000);

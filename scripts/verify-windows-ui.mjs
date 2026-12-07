@@ -43,6 +43,8 @@ import {
   verifyGitAnnotations,
   verifyGitPublishing,
   verifyGitWorktrees,
+  verifyWorkerWorktrees,
+  verifyRestoredWorkerWorktrees,
   verifyImageConversation,
   verifyImageDraft,
   verifyInstructionSourceLayouts,
@@ -460,21 +462,43 @@ async function runProjectExtensionScene() {
   }, extensionProject);
 }
 
+function seedWorktreeRepository(directory) {
+  mkdirSync(directory);
+  const options = { cwd: directory };
+  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], options);
+  execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], options);
+  execFileSync("git", ["config", "user.email", "pilot@example.invalid"], options);
+  execFileSync("git", ["config", "commit.gpgSign", "false"], options);
+  execFileSync("git", ["config", "core.autocrlf", "false"], options);
+  writeFileSync(join(directory, "initial.txt"), "Baseline\n");
+  execFileSync("git", ["add", "initial.txt"], options);
+  execFileSync("git", ["commit", "-qm", "Fixture baseline"], options);
+}
+
 async function runGitWorktreeScene() {
-  mkdirSync(worktreeProject);
-  execFileSync("git", ["init", "-q", "--template=", "--initial-branch=main"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "user.name", "Pilot Desktop Test"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "user.email", "pilot@example.invalid"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "commit.gpgSign", "false"], { cwd: worktreeProject });
-  execFileSync("git", ["config", "core.autocrlf", "false"], { cwd: worktreeProject });
-  writeFileSync(join(worktreeProject, "initial.txt"), "Baseline\n");
-  execFileSync("git", ["add", "initial.txt"], { cwd: worktreeProject });
-  execFileSync("git", ["-c", "commit.gpgSign=false", "commit", "-qm", "Fixture baseline"], { cwd: worktreeProject });
+  seedWorktreeRepository(worktreeProject);
   await withApp(worktreeProfile, async (page, window) => {
     await runScene("Review evidence, annotate and commit in one worktree, then merge and discard in isolation", () =>
       verifyGitWorktrees(page, window, model, worktreeProject),
     );
   }, worktreeProject);
+}
+
+async function runWorkerWorktreeScenes() {
+  const workerProfile = join(scratch, "worker-worktrees-profile");
+  const workerProject = join(scratch, "Worker worktrees project");
+  seedWorktreeRepository(workerProject);
+  let workers;
+  await withApp(workerProfile, async (page, window) => {
+    await runScene("Link two worktrees to one task and isolate their work and approvals", async () => {
+      workers = await verifyWorkerWorktrees(page, window, model, workerProject);
+    });
+  }, workerProject);
+  await withApp(workerProfile, async (page, window) => {
+    await runScene("Restore worker links and inspect their evidence and merge blockers", () =>
+      verifyRestoredWorkerWorktrees(page, window, workerProject, workers),
+    );
+  }, workerProject);
 }
 
 async function runReviewWorkbenchScenes() {
@@ -630,6 +654,7 @@ async function runInitialIntegrationScenes() {
   await runFileTabContextScene();
   await runGitWorktreeScene();
   await runParallelSessionScene();
+  await runWorkerWorktreeScenes();
 }
 
 async function runCoreDesktopScenes() {
@@ -1074,6 +1099,9 @@ try {
   } else if (process.argv.includes("--worktrees")) {
     model = await startModelFixture();
     await runGitWorktreeScene();
+  } else if (process.argv.includes("--worker-worktrees")) {
+    model = await startModelFixture();
+    await runWorkerWorktreeScenes();
   }
   else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
   else if (process.argv.includes("--subtasks")) {

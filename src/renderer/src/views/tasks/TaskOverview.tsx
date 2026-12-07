@@ -2,6 +2,7 @@
 import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type JSX, type RefObject } from "react";
 
+import { workerState } from "@renderer/components/ai/worker-sessions-dialog";
 import { Alert, AlertDescription } from "@renderer/components/ui/alert";
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
@@ -14,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@renderer/components/ui/select";
+import { useWorkerLinks } from "@renderer/hooks/use-worker-links";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { sidebarProjectDirectory } from "@renderer/lib/sidebar";
@@ -38,6 +40,71 @@ const states = {
   stopped: "已停止",
 } satisfies Record<TaskState | "all", string>;
 const RESULT_LIMIT = 60;
+
+function OverviewWorkers({
+  directory,
+  onOpen,
+}: {
+  directory?: string;
+  onOpen(sessionId: string): void;
+}): JSX.Element {
+  const locale = useLocale();
+  const { links, error, refresh } = useWorkerLinks(true);
+  const sessions = useAgentStore((state) => state.sessions);
+  const active = useAgentStore((state) => state.activeRuns);
+  const visible = links.filter(
+    (link) => directory === undefined || link.projectDirectory === directory,
+  );
+  return (
+    <>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {localizeError(error, locale)}
+            <Button size="xs" variant="outline" onClick={refresh}>
+              {t("重试", locale)}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {!visible.length && !error && (
+        <output className="block py-6 text-center text-muted-foreground">
+          {t("没有关联的工作会话", locale)}
+        </output>
+      )}
+      <ul className="divide-y divide-border">
+        {visible.map((link) => {
+          const worker = sessions.find(({ id }) => id === link.workerSessionId);
+          const parent = sessions.find(({ id }) => id === link.parentSessionId);
+          const status = active.find(({ sessionId }) => sessionId === link.workerSessionId)?.status;
+          return (
+            <li key={link.id}>
+              <Button
+                variant="ghost"
+                className="h-auto min-h-11 w-full justify-between px-2 py-2 text-left whitespace-normal"
+                data-overview-worker={link.workerSessionId}
+                disabled={!parent && !worker}
+                onClick={() => onOpen(parent?.id ?? link.workerSessionId)}
+              >
+                <span className="grid min-w-0 gap-1">
+                  <span className="truncate">
+                    {link.workerTitle} · {link.parentTitle}
+                  </span>
+                  <span className="text-xs wrap-anywhere text-muted-foreground">
+                    {link.workingDirectory}
+                  </span>
+                </span>
+                <Badge variant="outline" className="max-w-40">
+                  {t(workerState(link, worker, status), locale)}
+                </Badge>
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
 
 const goalLabels: Record<SessionGoalStatus, string> = {
   active: "进行中",
@@ -289,6 +356,7 @@ export function TaskOverview({
   onSelect,
   onOpenSession,
   onOpenGoal,
+  onOpenWorkers,
   onOpenSettings,
 }: {
   open: boolean;
@@ -298,11 +366,12 @@ export function TaskOverview({
   onSelect(row: TaskOverviewRow): Promise<void>;
   onOpenSession(sessionId: string): Promise<void>;
   onOpenGoal(sessionId: string, id: string): Promise<void>;
+  onOpenWorkers(sessionId: string): Promise<void>;
   onOpenSettings(): void;
 }): JSX.Element {
   const locale = useLocale();
   const [scope, setScope] = useState("all");
-  const [tab, setTab] = useState<"activity" | "schedule" | "goals">("activity");
+  const [tab, setTab] = useState<"activity" | "schedule" | "goals" | "workers">("activity");
   const [historyRunId, setHistoryRunId] = useState<string>();
   const closeAction = useRef<() => void | Promise<void>>(undefined);
   const select = (row: TaskOverviewRow): void => {
@@ -390,6 +459,14 @@ export function TaskOverview({
             >
               {t("目标", locale)}
             </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={tab === "workers"}
+              onClick={() => setTab("workers")}
+            >
+              {t("工作会话", locale)}
+            </Button>
           </div>
           {open &&
             (tab === "activity" ? (
@@ -399,6 +476,14 @@ export function TaskOverview({
                 directory={directory}
                 onOpen={(sessionId, id) => {
                   closeAction.current = () => onOpenGoal(sessionId, id);
+                  onOpenChange(false);
+                }}
+              />
+            ) : tab === "workers" ? (
+              <OverviewWorkers
+                directory={directory}
+                onOpen={(id) => {
+                  closeAction.current = () => onOpenWorkers(id);
                   onOpenChange(false);
                 }}
               />

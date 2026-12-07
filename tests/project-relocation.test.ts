@@ -10,6 +10,7 @@ import { expect, it, vi } from "vitest";
 import { AgentHost } from "../src/main/agent-host/host";
 import { McpManager } from "../src/main/agent-host/mcp";
 import { SessionStore } from "../src/main/agent-host/session-store";
+import { workerLink, workerWorktreeState } from "../src/main/agent-host/worker-links";
 import { ProjectRelocation } from "../src/main/project-relocation";
 import type { Settings } from "../src/main/settings/types";
 import type { ManagedWorktree } from "../src/shared/contract";
@@ -66,6 +67,10 @@ it("relocates a renamed project, retains unresolved worktrees, and remembers the
   const chat = store.create(source);
   const worktreeChat = store.create(linked.directory);
   const missingChat = store.create(missing.directory);
+  const linkedWorker = workerLink(chat, worktreeChat, linked, "Check the linked checkout.");
+  const missingWorker = workerLink(chat, missingChat, missing, "Check the missing checkout.");
+  store.associateWorker(linkedWorker);
+  store.associateWorker(missingWorker);
   const draftId = randomUUID();
   store.saveNewChatDraft({
     id: draftId,
@@ -100,6 +105,10 @@ it("relocates a renamed project, retains unresolved worktrees, and remembers the
   expect(reopened.worktreeAt(directory)?.projectDirectory).toBe(destination);
   expect(reopened.getMeta(missingChat.id)?.workingDirectory).toBe(missing.directory);
   expect(reopened.worktreeAt(missing.directory)?.projectDirectory).toBe(source);
+  const workerLinks = reopened.workerLinks();
+  expect(workerLinks).toEqual([{ ...linkedWorker, projectDirectory: destination }, missingWorker]);
+  await expect(workerWorktreeState(reopened, workerLinks[0]!)).resolves.toBe("available");
+  await expect(workerWorktreeState(reopened, workerLinks[1]!)).resolves.toBe("unavailable");
   expect(reopened.hasProject(source)).toBe(true);
   await expect(planner.confirm(preview.id)).rejects.toThrow("请重新预览");
 });

@@ -1,5 +1,11 @@
 // @env all
 import type { SessionGoalEvidence, SessionGoalStatus } from "./goals";
+import type {
+  WorkerSessionEvidence,
+  WorkerSessionLink,
+  WorkerSessionPreview,
+  WorkerSessionRequest,
+} from "./workers";
 // 渲染层可用的 API 形状。preload 实现它，renderer 通过 window.pi 消费。
 import type { BackupPreview, BackupRestoreResult } from "./backup";
 import type {
@@ -253,6 +259,15 @@ export interface PiApi {
   sessionCommitGit(composerId: string, token: string, message: string): Promise<GitCommitResult>;
   sessionGitBranches(composerId: string): Promise<GitBranchOptions>;
   sessionGitWorktrees(composerId: string): Promise<GitWorktreeOptions>;
+  sessionWorkerLinks(): Promise<WorkerSessionLink[]>;
+  sessionWorkerCandidates(parentId: string): Promise<SessionMeta[]>;
+  sessionPreviewWorker(
+    parentId: string,
+    request: WorkerSessionRequest,
+  ): Promise<WorkerSessionPreview>;
+  sessionConfirmWorker(parentId: string, token: string): Promise<WorkerSessionLink>;
+  sessionSaveWorkerHandoff(workerId: string, note: string): Promise<void>;
+  sessionWorkerEvidence(parentOrWorkerId: string, linkId: string): Promise<WorkerSessionEvidence>;
   sessionCreateGitWorktree(composerId: string, request: GitWorktreeCreate): Promise<Snapshot>;
   sessionOpenGitWorktree(composerId: string, id: string): Promise<Snapshot>;
   sessionPreviewGitWorktree(composerId: string, id: string): Promise<GitWorktreeReview>;
