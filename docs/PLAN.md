@@ -10,9 +10,29 @@
 
 ## 后续版本
 
-下一版尚未排期。每个小版本围绕一个用户可以独立验收的目标，开工前细化到可交付的批次。已发布版本的缺陷可以按影响单独安排补丁版。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版)
+按以下顺序安排四个小版本。先统一项目搜索，再完善 MCP 安装，然后改善长会话打开和切换的体验，最后恢复重启前的文件工作台。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [参考项目 PI Desktop v0.24.0](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
-项目搜索忽略规则和 MCP 安装表单可按各自规格或待办独立排期。长会话先测可复现基线，再决定优化内容和版本。发行与平台验收按各自的证书、设备和测试条件推进。[项目搜索](./spec/workspace-reading.md#项目发现与忽略规则) · [性能待办](#11-会话与工作台改进) · [集成待办](#12-任务反馈与集成体验) · [发行待办](#发行待办) · [平台待验](#平台待验)
+### 0.15.0 项目搜索
+
+- 文件树和 `@` 已共用基础过滤，Glob 和 Grep 各自遍历。首批在主进程实现统一的项目发现规则和测试夹具，随后接通四个入口。沿用 Pilot 规格的默认排除和项目内 `.gitignore` 语义。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [文件候选搜索](../src/main/workspace/search.ts) · [Agent 搜索工具](../src/main/agent-host/tools/search-tools.ts) · [PI Desktop 忽略规则](https://docs.aiuo.net/spec/03-runtime/15-workspace-ignore-rules)
+- 用同一个目录夹具核对四处的忽略判定。覆盖根规则、嵌套规则、顺序和反选、中文及空格路径、普通目录和工作树切换。核对原有结果上限，以及显式读取或打开已知路径时的权限和工作区边界。[工作区测试](../tests/workspace.test.ts) · [工具测试](../tests/tools.test.ts)
+
+### 0.16.0 MCP 安装表单
+
+- 市场预览已能选择连接并以停用状态保存。首批补齐 Registry 字段契约，保留说明、默认值、必填与敏感标记，以及声明提供的格式和选项。再为本地命令和远程 HTTP 提供安装表单，复用现有高级编辑和主进程加密保存。[Registry 实现](../src/main/discovery/registry.ts) · [扩展管理设计](./DESIGN.md#2122-扩展发现预览和本机管理) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
+- 用本地命令的环境变量和远程 HTTP 的请求头验收默认值、必填校验、切换连接、取消、失败重试、高级 JSON 往返及停用保存。核对敏感值遮掩、加密和诊断脱敏。首批规格须明确 URL 与命令参数里敏感字段的支持边界，现有加密路径覆盖环境变量与请求头。[MCP 配置存储](../src/main/settings/mcp.ts) · [市场桌面场景](../scripts/verify-windows-ui.mjs) · [独立 Skill 与 MCP 决策](./adr/0001-independent-skills-and-mcp.md)
+
+### 0.17.0 长会话性能
+
+- 打开或切换长会话会读取并解析转录，用量刷新会遍历保存的转录。首批在现有 Windows 脚本补齐首次打开、会话切换、历史附件和用量刷新的基线，记录夹具大小、耗时、内存和主进程阻塞。按基线确定首要瓶颈和改善目标，再评估最新消息先显示、按需加载更早消息及延迟加载旧附件。[会话存储](../src/main/agent-host/session-store.ts) · [用量统计](../src/main/agent-host/usage-report.ts) · [性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 历史分页设计](https://docs.aiuo.net/adr/0120-bounded-session-history-windows)
+- 用同一夹具对比改动前后的中位与第 95 百分位耗时，验收首要指标的改善及短会话的表现。复验旧转录、旧消息搜索定位、向前加载时的滚动锚点、分叉与回退，以及原任务的验证证据。[计划验收规格](./spec/plan-acceptance.md) · [PI Desktop 会话内容搜索](https://docs.aiuo.net/adr/session-content-search)
+
+### 0.18.0 工作台重启恢复
+
+- 文件标签与阅读位置现按会话和实际工作目录保存在运行时。首批定义本机保存的文件引用、标签顺序、选中项和阅读位置。重新打开原会话时校验会话、实际工作目录和目标，沿现有流程加载选中文件。[工作台状态](../src/renderer/src/stores/review.ts) · [工作台规格](./spec/workbench-tabs.md#可行性与工程范围)
+- 用同一项目的两个工作树复验正常重启、标签顺序、文件行号和工作目录归属。覆盖归档或删除会话、项目重定位、文件移动或删除、无效恢复数据。遇到失效项时提示原因，键盘焦点落在可用的相邻标签或面板入口。[Windows 审查桌面场景](../scripts/verify-windows-ui.mjs)
+
+生产签名和平台复验按各自的凭据、设备和环境推进。已公开版本的问题复现后按影响安排补丁。[发行待办](#发行待办) · [平台待验](#平台待验)
 
 ## 开发顺序
 
@@ -31,18 +51,19 @@
 
 - [x] **0.10.0 主目标 · 标签页工作台。** Windows 用同一项目的两个工作树复验跨页引用、草稿、批注与提交的归属。Debian 12 x64 在 Xvfb 和 Openbox 下复验亮暗主题、宽窄布局、键盘交互和子智能体历史。[布局与验收](./spec/workbench-tabs.md) · [版本验收记录](./DEVELOPMENT_HISTORY.md#workbench-tabs-acceptance)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
-- [ ] **项目搜索忽略规则。** 文件树、`@` 候选、Glob 和 Grep 对同一项目得出一致的忽略结果。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
+- [ ] **项目搜索忽略规则。** 从主进程统一项目发现规则和共用夹具开始。[0.15.0 排期](#0150-项目搜索) · [工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则)
 - [x] **下一轮发送。** 输入坞支持安排、查看、撤回和继续发送待发消息。Windows 桌面已复验回合与工作树归属、草稿和图片、停止与重启。[下一轮消息队列规格](./spec/next-turn-queue.md) · [桌面验收](./DEVELOPMENT_HISTORY.md#next-turn-queue-delivery)
 - [x] **设置项定位。** 设置侧栏和命令面板可滚动并聚焦命中的控件，支持折叠区展开与分区页头回退。[设置设计](./DESIGN.md#212-设置视图) · [交付记录](./DEVELOPMENT_HISTORY.md#settings-location-delivery)
 - [x] **计划验收。** 保留用户确认的目标、边界和验收条件。从执行任务的原消息查看条件及对应验证和历史差异，已复验部分通过、失败、中断和重载。[计划验收规格](./spec/plan-acceptance.md) · [实际验收](./DEVELOPMENT_HISTORY.md#plan-acceptance-delivery)
-- [ ] **长会话性能。** 补齐打开长会话、加载附件、切换会话耗时和刷新用量统计的可复现基线。根据结果试验最新消息优先、按页读取历史或推迟加载附件。改动后复核搜索定位、分叉、回退和旧转录读取。[已交付的流式渲染优化](./DEVELOPMENT_HISTORY.md#optimization-delivery) · [现有 Windows 性能脚本](../scripts/verify-windows-performance.mjs) · [PI Desktop 存储规格](https://docs.aiuo.net/spec/03-runtime/04-data-storage)
+- [ ] **长会话性能。** 从打开、切换、历史附件和用量刷新基线开始。[0.17.0 排期](#0170-长会话性能) · [已交付的流式渲染优化](./DEVELOPMENT_HISTORY.md#optimization-delivery)
+- [ ] **标签页工作台重启恢复。** 从文件标签状态的本机存储和归属校验开始。[0.18.0 排期](#0180-工作台重启恢复) · [工作台规格](./spec/workbench-tabs.md#可行性与工程范围)
 
 ### 12. 任务反馈与集成体验
 
 **P1，待开发。**
 
 - [x] **Pilot 短时操作反馈。** 聊天、审查、设置和扩展入口共用 Sonner 顶部悬浮提示。按主列、覆盖式面板和对话框定位，提示出现时内容位置保持稳定。Windows 专项验收覆盖提示位置、单条反馈、错误原因和取消导出。[操作反馈规格](./spec/operation-feedback.md) · [设计规范](./DESIGN.md#57-短时操作反馈)
-- [ ] **MCP 安装表单。** 用户可按 Registry 的连接声明查看字段说明和默认值，填写并校验安装参数。验收切换连接方式、必填缺失、敏感值遮掩与诊断脱敏、取消及失败重试，复核高级 JSON 编辑和加密保存。[MCP 设置实现](../src/renderer/src/components/ai/mcp-settings.tsx) · [PI Desktop MCP 安装](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
+- [ ] **MCP 安装表单。** 从保留 Registry 连接参数的字段声明开始。[0.16.0 排期](#0160-mcp-安装表单) · [MCP 设置实现](../src/renderer/src/components/ai/mcp-settings.tsx)
 - [x] **任务通知历史。** 从「待处理」旁回看通知并打开原会话。已复验去重、处理状态、重启、会话归档和删除。[通知历史规格](./spec/background-tasks.md#通知历史) · [实际验收](./DEVELOPMENT_HISTORY.md#notification-history-delivery)
 - [x] **定时任务的模型与思考强度。** 手动运行、按时触发和重跑共用已保存配置。已复验旧任务默认值、模型失效、重启与只读执行。[后台任务规格](./spec/background-tasks.md#定时任务的模型与思考档位) · [实际验收](./DEVELOPMENT_HISTORY.md#scheduled-model-delivery)
 
@@ -71,8 +92,6 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 - [ ] **Windows 原生通知后的正常退出。** 在普通 Windows 安装版或无 Playwright 调试连接的隔离环境复验，处理审批后从应用菜单退出。安装版专项中的正常退出曾超时。[安装版专项验收](./DEVELOPMENT_HISTORY.md#windows-native-notification-delivery)
 
 ## 待评估方向
-
-- **标签页工作台重启恢复。** 0.10.0 的标签和阅读状态在应用本次运行期间保留。后续单独评估跨重启恢复，复验原会话、实际工作目录和文件仍可用，以及路径失效时的回退。[工作台规格](./spec/workbench-tabs.md#可行性与工程范围)
 
 退出应用后的系统调度、SSH 和容器项目、日语和韩语以及检索增强生成仍待明确范围和可验收结果。
 
