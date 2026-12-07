@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0150-release"></a>
+
+- **Pilot v0.15.0 正式发布。** 项目搜索 `2465ce3` 与发行准备 `f127366` 随 [PR #12](https://github.com/Murmureeee/Pilot/pull/12) 合入 `main`，标签指向 `f931943`。PR 最终提交通过 Windows 八步、两组桌面场景和 Linux 安装包冒烟。发布准备通过 Windows 安装、更新及卸载，以及 Linux AppImage 和 Debian 安装包启动与升级。公开复验通过 Windows HTTPS 更新与两组桌面场景，并核对公开最新版本、标签、三项安装包、Windows blockmap 和两份更新清单的下载与大小。更新清单的 SHA-256 与发布资产记录一致。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.15.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47739270330) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47740449560)
+
 <a name="project-search-delivery"></a>
 
 - **0.15.0 项目搜索。** 文件树、`@`、Glob 和 Grep 使用同一套主进程忽略规则。Windows 本机八步通过，Vitest 两 worker 共 851 项通过、3 项按环境跳过。Windows 保留默认开发端口 5173，挂载复验用临时端口 45573，通过后恢复项目配置。`--composer-suggestions` 复验根目录与嵌套规则、中文空格路径反选、空目录、键盘候选和显式打开隐藏文件。`--file-tab-context-menu` 在重启后复验关联工作树和主工作目录的同名候选隔离。两个场景均清理了本次 Electron 进程、临时配置和项目。[搜索规格](./spec/workspace-reading.md#项目发现与忽略规则) · [专项测试](../tests/project-discovery.test.ts)

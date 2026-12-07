@@ -15,7 +15,7 @@
 ### 0.15.0 项目搜索
 
 - 文件树、`@`、Glob 和 Grep 已接入主进程的项目忽略规则。共用夹具覆盖根规则、嵌套规则、顺序和反选、中文与空格路径、普通目录、工作树切换、结果上限及显式读取边界。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [项目搜索测试](../tests/project-discovery.test.ts) · [本机验收](./DEVELOPMENT_HISTORY.md#project-search-delivery)
-- 待完成 GitHub 检查、正式发布及公开更新复验。[分支与发版](./FEATURE_WORKFLOW.md#分支与发版)
+- 已公开发布。Windows 公开 HTTPS 更新复验通过，已核对安装包和更新清单。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.15.0) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0150-release)
 
 ### 0.16.0 MCP 安装表单
 
