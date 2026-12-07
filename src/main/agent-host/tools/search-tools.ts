@@ -8,6 +8,8 @@ import { int, obj, opt, str } from "@earendil-works/pi-schema";
 
 import type { SubtaskEvidence } from "@shared/contract";
 
+import { createWorkspaceDiscovery } from "../../workspace/discovery";
+import type { WorkspaceDiscovery } from "../../workspace/types";
 import { MAX_SUBTASK_EVIDENCE } from "../constants";
 import { TOOL_LABELS } from "./constants";
 import { looksBinary, truncate } from "./output";
@@ -42,14 +44,20 @@ const TEXT_EXTS = new Set([
   ".sh",
 ]);
 
-function walk(root: string, skipLinks: boolean, out: string[] = []): string[] {
+function walk(
+  root: string,
+  discovery: WorkspaceDiscovery,
+  skipLinks: boolean,
+  out: string[] = [],
+): string[] {
+  const includes = discovery(root);
+  if (!includes) return out;
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (out.length > 5_000) return out;
-    if (skipLinks && entry.isSymbolicLink()) continue;
+    if ((skipLinks && entry.isSymbolicLink()) || !includes(entry)) continue;
     const full = join(root, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name === "node_modules" || entry.name === ".git") continue;
-      walk(full, skipLinks, out);
+      walk(full, discovery, skipLinks, out);
     } else {
       out.push(full);
     }
@@ -69,10 +77,11 @@ export function createGlobTool(
   return {
     name: "glob",
     label: TOOL_LABELS.glob,
-    description: "按文件名通配符递归查找文件（跳过 node_modules/.git）。",
+    description: "按文件名通配符递归查找文件，遵循项目忽略规则。",
     parameters: globParams,
     execute: async (_id, params): Promise<AgentToolResult> => {
       const root = resolvePath(params.path ?? ".");
+      const discovery = createWorkspaceDiscovery(scoped ? resolvePath(".") : root);
       const regex = new RegExp(
         `^${params.pattern
           .replace(/[.+^${}()|[\]\\]/g, "\\$&")
@@ -80,7 +89,7 @@ export function createGlobTool(
           .replace(/\?/g, ".")}$`,
         "i",
       );
-      const hits = walk(root, scoped)
+      const hits = walk(root, discovery, scoped)
         .filter((f) => regex.test(f.split(/[\\/]/).pop() ?? ""))
         .slice(0, 200)
         .map((f) => relative(root, f));
@@ -106,13 +115,15 @@ export function createGrepTool(
   return {
     name: "grep",
     label: TOOL_LABELS.grep,
-    description: "在目录内的文本文件中按正则逐行搜索，返回 file:line: 内容 形式的结果。",
+    description: "按正则逐行搜索文本，返回 file:line: 内容。扫描目录时遵循项目忽略规则。",
     parameters: grepParams,
     execute: async (_id, params): Promise<AgentToolResult> => {
       const root = resolvePath(params.path ?? ".");
       const max = params.maxResults ?? 50;
       const regex = new RegExp(params.pattern, "i");
-      const files = statSync(root).isFile() ? [root] : walk(root, scoped);
+      const files = statSync(root).isFile()
+        ? [root]
+        : walk(root, createWorkspaceDiscovery(scoped ? resolvePath(".") : root), scoped);
       const results: string[] = [];
       const ranges: SubtaskEvidence[] = [];
       let resultLength = 0;

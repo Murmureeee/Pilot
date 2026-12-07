@@ -1,4 +1,6 @@
 // @env node
+import type { Dirent } from "node:fs";
+
 import type {
   FileChangeSummary,
   FileDiff,
@@ -7,6 +9,8 @@ import type {
   GitWorktreeRemainder,
   WorkspaceFilePreviewUnavailable,
 } from "@shared/contract";
+
+export type WorkspaceDiscovery = (directory: string) => ((entry: Dirent) => boolean) | undefined;
 
 export interface WslLaunch {
   executable: string;
