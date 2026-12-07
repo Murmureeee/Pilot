@@ -25,7 +25,7 @@
 ### 0.17.0 长会话性能
 
 - 已完成长短会话基线和对照，首要开销在长会话历史渲染。打开后优先呈现最近消息，早期内容随滚动和搜索呈现。长会话首次打开和切入的中位耗时分别下降约 78% 和 83%。[实测与规格](./spec/session-performance.md) · [性能脚本](../scripts/verify-windows-performance.mjs)
-- Windows 本机已复验旧搜索命中、图片、分叉和原任务证据，待正式发布及公开更新复验。[本机验收](./DEVELOPMENT_HISTORY.md#long-session-performance-delivery)
+- Windows 已复验旧搜索命中、图片、分叉和原任务证据，公开发布与更新复验通过。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0170-release)
 
 ### 0.18.0 工作台重启恢复
 

@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0170-release"></a>
+
+- **Pilot v0.17.0 正式发布。** 历史渲染优化 `d9a9ef7` 和发版准备 `adc6cf6` 随 [PR #17](https://github.com/Murmureeee/Pilot/pull/17) 合入 `main`，标签指向 `97fe2e3`。Windows 构建、两组桌面场景及 Linux 安装包检查通过。公开更新按 `expected_version=0.17.0` 复验通过。已核对公开标签、三项安装包、Windows blockmap 及两份更新清单的大小和摘要。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.17.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47763365614) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47765087014)
+
 <a name="long-session-performance-delivery"></a>
 
 - **0.17.0 长会话性能。** 复用 MessageScroller 和回合导航，早期行靠近视口或命中查找时按需呈现。Windows x64 在同一份 1,200 条消息夹具中首次打开中位数由 1,205.3 降到 264.1 毫秒，切入由 1,180.1 降到 197.5 毫秒，旧图片打开和解码由 1,137.1 降到 270.4 毫秒。短会话首次打开为 121.4 与 122.2 毫秒。Windows 本机八步通过，Vitest 853 项通过、3 项按环境跳过。计划验收专项在重启后从长会话定位旧消息，复核原任务证据、键盘焦点和分叉边界。导航专项覆盖中英文、亮暗、宽窄布局。基准与场景均已清理测试配置和项目。[实测与规格](./spec/session-performance.md) · [桌面入口](../scripts/verify-windows-ui.mjs)
