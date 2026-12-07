@@ -15,11 +15,13 @@ import {
 } from "../../shared/contract";
 import type { SessionGoal } from "../../shared/goals";
 import type { SessionImportOrigin } from "../../shared/session-import";
+import { WORKER_ASSIGNMENT_LIMIT, WORKER_HANDOFF_LIMIT } from "../../shared/workers";
 import { SESSION_FILE_ID, SESSION_FORMAT_VERSION } from "../constants";
 import { formatVersion, parseStoredJson } from "../storage-format";
 import { GIT_OBJECT_ID } from "../workspace/constants";
 import { planCriteriaSchema } from "./plan-criteria";
-import type { NewChatDraft, SessionIndex } from "./types";
+import type { NewChatDraft, SessionIndex, WorkerSessionRecord } from "./types";
+import { workerWouldCycle } from "./worker-links";
 
 const optionalText = z.string().optional();
 export const sessionImportOriginSchema = z.object({
@@ -140,6 +142,7 @@ const indexFields = z.looseObject({
   sessions: z.unknown().optional(),
   recentProjects: z.unknown().optional(),
   worktrees: z.unknown().optional(),
+  workerLinks: z.unknown().optional(),
   lastProjectRelocation: z.uuid().optional().catch(undefined),
 });
 
@@ -152,6 +155,30 @@ const worktreeRecord = z.object({
   baseCommit: z.string().regex(GIT_OBJECT_ID),
   removed: z.literal(true).optional(),
 }) satisfies z.ZodType<ManagedWorktree>;
+
+const workerRecord = z.object({
+  id: z.uuid(),
+  parentSessionId: z.uuid(),
+  workerSessionId: z.uuid(),
+  parentTitle: z.string(),
+  workerTitle: z.string(),
+  projectDirectory: z.string().min(1),
+  workingDirectory: z.string().min(1),
+  worktreeId: z.uuid(),
+  branch: z.string().min(1),
+  baseBranch: z.string().min(1),
+  baseCommit: z.string().regex(GIT_OBJECT_ID),
+  assignment: z.string().trim().min(1).max(WORKER_ASSIGNMENT_LIMIT),
+  createdAt: z.int().nonnegative(),
+  updatedAt: z.int().nonnegative(),
+  handoff: z
+    .object({
+      note: z.string().trim().min(1).max(WORKER_HANDOFF_LIMIT),
+      updatedAt: z.int().nonnegative(),
+    })
+    .optional()
+    .catch(undefined),
+}) satisfies z.ZodType<WorkerSessionRecord>;
 
 export function parseSessionIndex(
   text: string,
@@ -168,6 +195,7 @@ export function parseSessionIndex(
     sessions,
     recentProjects,
     worktrees,
+    workerLinks,
     ...otherFields
   } = result.data;
   let damaged = !Array.isArray(sessions);
@@ -208,12 +236,36 @@ export function parseSessionIndex(
       else records.set(parsed.data.id, parsed.data);
     }
   }
+  const links = new Map<string, WorkerSessionRecord>();
+  const parents = new Map<string, string>();
+  if (workerLinks !== undefined) {
+    damaged ||= !Array.isArray(workerLinks);
+    for (const item of Array.isArray(workerLinks) ? workerLinks : []) {
+      const parsed = workerRecord.safeParse(item);
+      if (!parsed.success) {
+        damaged = true;
+        continue;
+      }
+      const link = parsed.data;
+      if (
+        links.has(link.id) ||
+        parents.has(link.workerSessionId) ||
+        workerWouldCycle(parents, link.parentSessionId, link.workerSessionId)
+      ) {
+        damaged = true;
+        continue;
+      }
+      links.set(link.id, link);
+      parents.set(link.workerSessionId, link.parentSessionId);
+    }
+  }
   return {
     index: {
       ...otherFields,
       sessions: [...valid.values()],
       recentProjects: projects,
       ...(worktrees !== undefined && { worktrees: [...records.values()] }),
+      ...(workerLinks !== undefined && { workerLinks: [...links.values()] }),
     },
     damaged,
   };

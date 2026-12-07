@@ -10,6 +10,11 @@
 
 ### 2026-12-07
 
+<a name="worker-worktrees-delivery"></a>
+
+- **并行工作树协作。** 复用工作树分支控件、验证页签、文件预览与合并预览。Windows 本机八步通过，878 项 Vitest 通过、3 项按环境跳过。英文桌面场景复验创建和关联、两个同时待审批会话的独立停止、重启后的备注与证据、合并冲突及移除状态。旧工作树、项目重定位和任务总览专项通过。重定位专项等待审查面板过渡结束后用键盘关闭，避免点击落在过渡期间。[工作会话规格](./spec/worker-worktrees.md) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
+
 <a name="pilot-0200-release"></a>
 
 - **Pilot v0.20.0 正式发布。** 功能 `69477d9` 和发版准备 `2559d46` 随 [PR #21](https://github.com/Murmureeee/Pilot/pull/21) 合入。首次发版准备发现目标已确认完成时关闭对话框的竞争，经 [PR #22](https://github.com/Murmureeee/Pilot/pull/22) 修复，提交 `a508a48`。两组 Windows 桌面场景与 Windows、Linux 发版验收在 `5c82bbc` 通过，版本标签指向该提交。公开的三项安装包、blockmap 和两份更新清单可下载，清单版本、大小和 SHA-256 一致。Windows 公开 HTTPS 更新及两组桌面场景通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.20.0) · [首次发版准备](https://github.com/Murmureeee/Pilot/actions/runs/47800973788) · [最终发版验收](https://github.com/Murmureeee/Pilot/actions/runs/47810650561) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47812536047)

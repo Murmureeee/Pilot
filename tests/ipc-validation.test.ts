@@ -130,6 +130,15 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionCommitGit]: [sessionId, sessionId, "feat: review changes\n\nDetails"],
   [IPC.sessionGitBranches]: [sessionId],
   [IPC.sessionGitWorktrees]: [sessionId],
+  [IPC.sessionWorkerLinks]: [],
+  [IPC.sessionWorkerCandidates]: [sessionId],
+  [IPC.sessionPreviewWorker]: [
+    sessionId,
+    { kind: "attach", assignment: "Review docs", workerSessionId: sessionId },
+  ],
+  [IPC.sessionConfirmWorker]: [sessionId, run.runId],
+  [IPC.sessionSaveWorkerHandoff]: [sessionId, "Finished review"],
+  [IPC.sessionWorkerEvidence]: [sessionId, run.runId],
   [IPC.sessionCreateGitWorktree]: [
     sessionId,
     { branch: "codex/task", baseBranch: "main", baseCommit: "a".repeat(40) },

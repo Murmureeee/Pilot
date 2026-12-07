@@ -1,5 +1,5 @@
 // @env browser
-import { EllipsisIcon, TargetIcon } from "lucide-react";
+import { EllipsisIcon, GitForkIcon, TargetIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { InstructionSourcesDialog } from "@renderer/components/ai/instruction-sources";
@@ -167,6 +167,7 @@ export function ChatHeader({
   reviewOpen,
   canReview,
   onOpenGoal,
+  onOpenWorkers,
 }: {
   title: string;
   composerId: string | null;
@@ -175,6 +176,7 @@ export function ChatHeader({
   reviewOpen: boolean;
   canReview: boolean;
   onOpenGoal(id: string, trigger: HTMLButtonElement): void;
+  onOpenWorkers(trigger: HTMLButtonElement): void;
 }): JSX.Element {
   const locale = useLocale();
   const session = useAgentStore(selectActiveSession) ?? null;
@@ -193,6 +195,15 @@ export function ChatHeader({
       {head && <ProjectBranch head={head} />}
       {composerId && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {session && projectDirectory && (
+            <IconButton
+              data-worker-trigger
+              label={t("工作会话", locale)}
+              onClick={(event) => onOpenWorkers(event.currentTarget)}
+            >
+              <GitForkIcon aria-hidden="true" />
+            </IconButton>
+          )}
           {goal && (
             <IconButton
               data-goal-trigger

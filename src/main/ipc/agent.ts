@@ -233,6 +233,21 @@ export function registerAgentRoutes({
   );
   handle(IPC.sessionGitBranches, (_event, composerId) => host.gitBranches(composerId));
   handle(IPC.sessionGitWorktrees, (_event, composerId) => host.gitWorktrees(composerId));
+  handle(IPC.sessionWorkerLinks, () => host.workerLinks());
+  handle(IPC.sessionWorkerCandidates, (_event, parentId) => host.workerCandidates(parentId));
+  handle(IPC.sessionPreviewWorker, (_event, parentId, request) =>
+    host.previewWorker(parentId, request),
+  );
+  handle(IPC.sessionConfirmWorker, (_event, parentId, token) => {
+    exit.checkWorkAllowed();
+    return host.confirmWorker(parentId, token);
+  });
+  handle(IPC.sessionSaveWorkerHandoff, (_event, workerId, note) =>
+    host.saveWorkerHandoff(workerId, note),
+  );
+  handle(IPC.sessionWorkerEvidence, (_event, participantId, linkId) =>
+    host.workerEvidence(participantId, linkId, verification),
+  );
   handle(IPC.sessionCreateGitWorktree, (_event, composerId, request) => {
     exit.checkWorkAllowed();
     return host.createWorktree(composerId, request);

@@ -20,6 +20,7 @@ import {
 import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
+import { WORKER_ASSIGNMENT_LIMIT, WORKER_HANDOFF_LIMIT } from "../../shared/workers";
 import { imageAttachmentsSchema } from "../agent-host/image-attachments";
 import { planCriteriaSchema } from "../agent-host/plan-criteria";
 import { composerDraftSchema, promptInputSchema } from "../agent-host/prompt-input";
@@ -366,6 +367,30 @@ const inputs = {
   ]),
   [IPC.sessionGitBranches]: session,
   [IPC.sessionGitWorktrees]: session,
+  [IPC.sessionWorkerLinks]: none,
+  [IPC.sessionWorkerCandidates]: session,
+  [IPC.sessionPreviewWorker]: z.tuple([
+    z.uuid(),
+    z.discriminatedUnion("kind", [
+      z.strictObject({
+        kind: z.literal("create"),
+        assignment: z.string().trim().min(1).max(WORKER_ASSIGNMENT_LIMIT),
+        worktree: z.strictObject({
+          branch: gitBranchName,
+          baseBranch: gitBranchName,
+          baseCommit: z.string().regex(GIT_OBJECT_ID),
+        }),
+      }),
+      z.strictObject({
+        kind: z.literal("attach"),
+        assignment: z.string().trim().min(1).max(WORKER_ASSIGNMENT_LIMIT),
+        workerSessionId: z.uuid(),
+      }),
+    ]),
+  ]),
+  [IPC.sessionConfirmWorker]: sessionChange,
+  [IPC.sessionSaveWorkerHandoff]: z.tuple([z.uuid(), z.string().trim().max(WORKER_HANDOFF_LIMIT)]),
+  [IPC.sessionWorkerEvidence]: sessionChange,
   [IPC.sessionCreateGitWorktree]: z.tuple([
     z.uuid(),
     z.strictObject({

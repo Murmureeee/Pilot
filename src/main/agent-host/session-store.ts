@@ -107,7 +107,9 @@ import type {
   SessionRunSettlement,
   TimedAssistantMessage,
   TranscriptWriteState,
+  WorkerSessionRecord,
 } from "./types";
+import { workerWouldCycle } from "./worker-links";
 
 export function messageText(message: AgentMessage): string {
   const content = (message as { content?: unknown }).content;
@@ -791,6 +793,11 @@ export class SessionStore {
       worktrees: this.index.worktrees?.map((worktree) =>
         verified.has(worktree.id) ? { ...worktree, projectDirectory: destination } : worktree,
       ),
+      workerLinks: this.index.workerLinks?.map((link) =>
+        verified.has(link.worktreeId) && sameProjectPath(link.projectDirectory, source)
+          ? { ...link, projectDirectory: destination }
+          : link,
+      ),
       recentProjects: [...new Set(recentProjects)],
       lastProjectRelocation: journal.id,
     };
@@ -928,6 +935,58 @@ export class SessionStore {
     this.writeIndex({
       ...this.index,
       worktrees: this.index.worktrees?.filter((record) => record.id !== id),
+    });
+  }
+
+  workerLinks(): readonly WorkerSessionRecord[] {
+    return this.index.workerLinks ?? [];
+  }
+
+  associateWorker(link: WorkerSessionRecord, newWorker?: SessionMeta): void {
+    const { parentSessionId, workerSessionId } = link;
+    const parent = this.getMeta(parentSessionId);
+    const worker = newWorker ?? this.getMeta(workerSessionId);
+    if (!parent || !worker || parent.archived || worker.archived || worker.id !== workerSessionId)
+      throw new Error("工作会话已变更。请重新预览。");
+    const links = this.workerLinks();
+    const parents = new Map(links.map((entry) => [entry.workerSessionId, entry.parentSessionId]));
+    if (parents.has(workerSessionId) || workerWouldCycle(parents, parentSessionId, workerSessionId))
+      throw new Error("此会话已有父会话或会形成循环关联。");
+    if (
+      links.some(
+        (entry) => entry.worktreeId === link.worktreeId && this.getMeta(entry.workerSessionId),
+      )
+    )
+      throw new Error("此工作树已被其他会话占用。请选择其他工作会话。");
+    if (newWorker) this.saveDraft(workerSessionId, [link.assignment]);
+    try {
+      this.writeIndex({
+        ...this.index,
+        sessions: newWorker ? [...this.index.sessions, newWorker] : this.index.sessions,
+        workerLinks: [...links, link],
+      });
+    } catch (error) {
+      if (newWorker) this.clearDraft(workerSessionId);
+      throw error;
+    }
+  }
+
+  saveWorkerHandoff(workerSessionId: string, text: string): void {
+    const record = this.workerLinks().find((link) => link.workerSessionId === workerSessionId);
+    const worker = this.getMeta(workerSessionId);
+    if (!record || !worker || worker.archived) throw new Error("工作会话已变更。请重新打开会话。");
+    const updatedAt = Date.now();
+    this.writeIndex({
+      ...this.index,
+      workerLinks: this.workerLinks().map((link) =>
+        link.id === record.id
+          ? {
+              ...link,
+              updatedAt,
+              handoff: text ? { note: text, updatedAt } : undefined,
+            }
+          : link,
+      ),
     });
   }
 

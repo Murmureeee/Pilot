@@ -6,7 +6,10 @@ import { BackupRestoreResult } from "@renderer/components/ai/backup-restore-resu
 import { ChatHeader } from "@renderer/components/ai/chat-header";
 import { CommandPalette } from "@renderer/components/ai/command-palette";
 import { FeedbackBar } from "@renderer/components/ai/feedback-bar";
-import { WorktreeArchiveDialog } from "@renderer/components/ai/git-worktree-dialog";
+import {
+  GitWorktreeDialog,
+  WorktreeArchiveDialog,
+} from "@renderer/components/ai/git-worktree-dialog";
 import { GoalDialog } from "@renderer/components/ai/goal-dialog";
 import { PagePreviewPanel } from "@renderer/components/ai/page-preview-panel";
 import { ProjectDropTarget } from "@renderer/components/ai/project-drop-target";
@@ -16,6 +19,11 @@ import { ReviewPanel } from "@renderer/components/ai/review-panel";
 import { SubagentsPanel } from "@renderer/components/ai/subagents-panel";
 import { TopBar } from "@renderer/components/ai/top-bar";
 import { VerificationPanel } from "@renderer/components/ai/verification-panel";
+import {
+  WorkerSessionsDialog,
+  type WorkerDestination,
+} from "@renderer/components/ai/worker-sessions-dialog";
+import { WorkerWorktreeDialog } from "@renderer/components/ai/worker-worktree-dialog";
 import { WorkspaceReferencePanel } from "@renderer/components/ai/workspace-reference-panel";
 import { useGitReview } from "@renderer/hooks/use-git-review";
 import { useStopShortcut } from "@renderer/hooks/use-stop-shortcut";
@@ -86,6 +94,7 @@ import { TaskOverview } from "@renderer/views/tasks/TaskOverview";
 import type { TaskOverviewRow } from "@renderer/views/tasks/types";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
+import type { WorkerSessionLink } from "@shared/workers";
 
 const TerminalPanel = lazy(() => import("@renderer/components/ai/terminal-panel"));
 
@@ -117,6 +126,14 @@ export default function App(): JSX.Element {
   const [templateRequest, setTemplateRequest] = useState<PromptTemplateRequest | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   const tasksTrigger = useRef<HTMLButtonElement>(null);
+  const workerOpener = useRef<HTMLButtonElement>(null);
+  const [workerContext, setWorkerContext] = useState<string>();
+  const [workerCreate, setWorkerCreate] = useState<string>();
+  const [workerPreview, setWorkerPreview] = useState<{
+    owner: string;
+    worktree: string;
+    activation: number;
+  }>();
   const [goalTarget, setGoalTarget] = useState<{
     sessionId: string;
     id: string;
@@ -248,6 +265,39 @@ export default function App(): JSX.Element {
     const store = useAgentStore.getState();
     store.setView("chat");
     await store.loadSession(id, true, true);
+  };
+
+  const loadWorkerContext = async (id: string): Promise<boolean> => {
+    const store = useAgentStore.getState();
+    store.setView("chat");
+    if (!(await store.loadSession(id)) || useAgentStore.getState().sessionId !== id) return false;
+    setOpenSidebarScope(null);
+    useReviewStore.getState().close();
+    return true;
+  };
+
+  const navigateWorker = async (
+    link: WorkerSessionLink,
+    destination: WorkerDestination,
+  ): Promise<void> => {
+    const id = destination.type === "merge" ? link.parentSessionId : link.workerSessionId;
+    if (!(await loadWorkerContext(id))) return;
+    const opener = workerOpener.current;
+    if (destination.type === "merge") {
+      setWorkerPreview((previous) => ({
+        owner: id,
+        worktree: link.worktreeId,
+        activation: (previous?.activation ?? 0) + 1,
+      }));
+    } else if (destination.type === "verification" && opener) {
+      showVerificationRun(id, destination.runId, opener);
+    } else if (destination.type === "file") {
+      await openWorkspaceReference(
+        { kind: "file", path: destination.path },
+        link.workingDirectory,
+        opener ?? undefined,
+      );
+    }
   };
 
   const openTaskRow = async ({ sessionId: id, target }: TaskOverviewRow): Promise<void> => {
@@ -670,6 +720,11 @@ export default function App(): JSX.Element {
                     onOpenGoal={(id, opener) => {
                       if (sessionId) setGoalTarget({ sessionId, id, opener });
                     }}
+                    onOpenWorkers={(opener) => {
+                      if (!sessionId) return;
+                      workerOpener.current = opener;
+                      setWorkerContext(sessionId);
+                    }}
                   />
                   {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
                   <ChatView
@@ -789,6 +844,51 @@ export default function App(): JSX.Element {
       </div>
 
       <BackupRestoreResult />
+      {workerContext && workerContext === sessionId && (
+        <WorkerSessionsDialog
+          key={workerContext}
+          contextSessionId={workerContext}
+          opener={() => workerOpener.current}
+          onClose={() => setWorkerContext(undefined)}
+          onAdd={() => setWorkerCreate(workerContext)}
+          onOpenParent={(id) => {
+            void loadWorkerContext(id).then((loaded) => {
+              if (loaded) setWorkerContext(id);
+            });
+          }}
+          onNavigate={(link, destination) =>
+            void navigateWorker(link, destination).catch((cause: unknown) =>
+              showFeedbackError("无法打开工作会话。", cause),
+            )
+          }
+        />
+      )}
+      {workerCreate && workerCreate === sessionId && (
+        <WorkerWorktreeDialog
+          parentSessionId={workerCreate}
+          open
+          onOpenChange={(next) => {
+            if (!next) {
+              setWorkerCreate(undefined);
+              setWorkerContext(workerCreate);
+            }
+          }}
+          onChanged={() => {
+            setWorkerCreate(undefined);
+            setWorkerContext(workerCreate);
+          }}
+          returnFocus={() => workerOpener.current}
+        />
+      )}
+      {workerPreview && workerPreview.owner === sessionId && (
+        <GitWorktreeDialog
+          composerId={workerPreview.owner}
+          onChanged={git.refresh}
+          menuActivation={workerPreview.activation}
+          initialWorktreeId={workerPreview.worktree}
+          returnFocus={workerOpener}
+        />
+      )}
       {goal && goalTarget && (
         <GoalDialog
           key={goal.id}
@@ -805,6 +905,11 @@ export default function App(): JSX.Element {
         project={projectDirectory}
         onSelect={openTaskRow}
         onOpenSession={openTaskSession}
+        onOpenWorkers={async (id) => {
+          if (!(await loadWorkerContext(id))) return;
+          workerOpener.current = tasksTrigger.current;
+          setWorkerContext(id);
+        }}
         onOpenGoal={async (goalSessionId, id) => {
           const store = useAgentStore.getState();
           store.setView("chat");
