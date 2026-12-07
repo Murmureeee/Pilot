@@ -3526,6 +3526,7 @@ export async function verifyRestoredPinnedFile(page, window, app, project, workt
   await tab.press("Shift+F10");
   const menu = page.locator("[data-review-tab-context-menu]:visible");
   await menu.locator('[data-review-tab-menu-action="pin"]').press("Enter");
+  await menu.waitFor({ state: "hidden" });
   await pinned.waitFor({ state: "hidden" });
 }
 
@@ -3574,11 +3575,16 @@ function restoredWorkbench(page) {
     tab: (path) => review.locator(`[data-review-file="${path}"]`),
     preview: review.getByRole("tabpanel").locator("[data-workspace-file-scroll]"),
     async close() {
-      if (await review.isVisible()) {
-        await waitForReviewTransition(review);
-        await review.locator('[data-review-tab][aria-selected="true"]').press("Escape");
+      if (await review.count()) {
+        // A stationary pointer can open the context popover as the split pane changes width.
+        await page.mouse.move(1, 1);
+        await page.locator('[data-context-usage][aria-expanded="true"]').waitFor({ state: "hidden" });
+        const ready = review.and(page.locator(':not([aria-hidden="true"], [aria-hidden="true"] *, [inert], [inert] *)'));
+        await ready.waitFor();
+        await waitForReviewTransition(ready);
+        await button(ready, "Hide tabs").click();
       }
-      await review.waitFor({ state: "hidden" });
+      await review.waitFor({ state: "detached" });
     },
     async open(chat) {
       await page.evaluate((id) => window.pi.sessionLoad(id), chat.id);
