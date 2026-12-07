@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0220-release"></a>
+
+- **Pilot v0.22.0 正式发布。** 功能 `372a8a1` 和发版准备 `275d4d7` 随 [PR #24](https://github.com/Murmureeee/Pilot/pull/24) 合入，标签指向 `b5b6cc3`。Windows 两组桌面场景、Windows 和 Linux 打包验收通过。三项安装包、blockmap 和两份更新清单的公开地址与大小均已核对，清单版本和 SHA-256 一致。公开 HTTPS 升级首轮通过，集成场景首轮有一条工作树验证在重启后显示为中断且缺少输出。同提交重跑后两组桌面场景均通过，写盘异常待独立复现。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.22.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/47842047261) · [首次失败附件](https://github.com/Murmureeee/Pilot/actions/runs/47844954118/artifacts/16071622035) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47844954118)
+
 <a name="backup-migration-delivery"></a>
 
 - **备份与换机迁移。** 沿用存储设置、原生文件选择和恢复预览对话框。Windows 本机八步通过，890 项 Vitest 通过、3 项按环境跳过。两个隔离配置复验格式 1 备份、任务暂停、通知归属、失效工作树、文件标签和取消恢复。按类别迁移复验冲突的保留、替换与跳过、凭据排除、损坏包和原聊天保留。单元与集成测试覆盖分阶段写入失败后的回滚。操作反馈、定时任务模型和文件标签专项通过。[备份与迁移规格](./spec/backup-migration.md) · [桌面场景](../scripts/verify-windows-ui.mjs)

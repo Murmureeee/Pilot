@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.21.0`，已通过公开更新复验。下一版是 v0.22.0「备份与换机迁移」。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.21.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0210-release)
+最近一次公开发行是 `v0.22.0`，已通过公开更新复验。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.22.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
 [后续版本](#后续版本) · [最近发布](#最近发布) · [待开发](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
@@ -39,6 +39,8 @@
 - **整版验收。** 用同一项目的两个工作树处理独立改动，验证审批、日志和证据互不串线。中途单独停止一个会话，重启后继续查看结果。核对工作树已移除、分支变化、脏目录和合并冲突的提示与回退。
 
 ### 0.22.0 备份与换机迁移
+
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#backup-migration-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
 - **补齐本机备份。** 纳入定时任务、通知历史与可按会话校验的文件标签描述，恢复预览显示每类数据的数量及归属。兼容旧版本备份。恢复的定时任务暂停，确认项目路径与模型后再启用。[备份规格](./spec/backup-migration.md#本机数据备份) · [文件标签保存格式](../src/renderer/src/lib/workbench-preferences.ts)
 - **按类别迁移设置。** 可选供应商与模型配置、独立技能、MCP 定义及工作流设置，导入前预览新增、同名冲突和需要重新配置的项目。凭据由目标设备重新配置，项目路径和信任在目标设备核对，新导入的 MCP 及定时任务从停用状态开始。[备份设置](../src/renderer/src/views/settings/BackupSettings.tsx) · [PI Desktop 配置同步边界](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/03-runtime/22-config-sync.md)
@@ -112,6 +114,8 @@
 Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac 上运行 `pnpm package:mac`。测试包验收失败时可先停用工作流的 `macos` 任务，继续发行 Windows 和 Linux。[打包入口](../scripts/package-mac.mjs) · [验收脚本](../scripts/verify-macos-package.mjs)
 
 ## 平台待验
+
+- [ ] **Windows 验证输出持久化。** v0.22.0 首次公开复验中，一条工作树验证曾在重启后显示为中断且缺少输出。同提交重跑通过，待复现并取得验证结果写盘时的错误。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
 ### 9. 定时任务与生态扩展
 
