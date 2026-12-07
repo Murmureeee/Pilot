@@ -3574,7 +3574,7 @@ function restoredWorkbench(page) {
     tab: (path) => review.locator(`[data-review-file="${path}"]`),
     preview: review.getByRole("tabpanel").locator("[data-workspace-file-scroll]"),
     async close() {
-      if (await review.isVisible()) await trigger.press("Enter");
+      if (await review.isVisible()) await button(review, "Hide tabs").click();
       await review.waitFor({ state: "hidden" });
     },
     async open(chat) {
@@ -3787,9 +3787,13 @@ async function verifyMarkdownFileViews(page, window, project, reveal) {
 
   await resize(page, window, narrow, 1.5);
   await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
-  const [narrowSource, narrowPreview] = await layout();
-  assert.ok(narrowSource.y + narrowSource.height <= narrowPreview.y + 1 &&
-    Math.abs(narrowSource.x - narrowPreview.x) <= 1, "Narrow Markdown should stack source above preview");
+  await page.waitForFunction(() => {
+    const split = document.querySelector('[data-review-layout="overlay"][data-open="true"] [data-markdown-split]');
+    const source = split?.querySelector("[data-workspace-file-scroll]")?.getBoundingClientRect();
+    const preview = split?.querySelector("[data-workspace-markdown-preview]")?.getBoundingClientRect();
+    return source && preview && source.height > 0 && preview.height > 0 &&
+      source.bottom <= preview.top + 1 && Math.abs(source.left - preview.left) <= 1;
+  });
   await assertFits(mode);
   await choose("Preview");
   await button(panel, "More actions").press("Enter");
