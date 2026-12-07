@@ -262,7 +262,7 @@ export function MessageJump({
         ref={trackRef}
         data-slot="turn-ruler"
         aria-label={t("会话轮次", locale)}
-        className="pointer-events-auto relative max-h-[min(60%,24rem)] shrink-0 [scrollbar-width:none] overflow-x-hidden overflow-y-auto overscroll-contain"
+        className="pointer-events-auto relative max-h-[min(60%,24rem)] shrink-0 scrollbar-none overflow-x-hidden overflow-y-auto overscroll-contain"
         style={{ width: railWidth }}
         onScroll={measurePreview}
       >
@@ -348,7 +348,7 @@ export function MessageJump({
               )}
             </div>
             {selectedTurn.answer && (
-              <p className="mt-0.5 line-clamp-3 text-xs leading-[1.125rem] text-pretty wrap-anywhere text-muted-foreground">
+              <p className="mt-0.5 line-clamp-3 text-xs leading-4.5 text-pretty wrap-anywhere text-muted-foreground">
                 {selectedTurn.answer}
               </p>
             )}

@@ -336,7 +336,7 @@ export function PluginPackageDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <div data-plugin-review className="min-h-0 min-w-0 [scrollbar-width:thin] overflow-y-auto">
+        <div data-plugin-review className="min-h-0 min-w-0 scrollbar-thin overflow-y-auto">
           {!suppliedSource && !preview && (
             <div className="grid gap-3">
               <form

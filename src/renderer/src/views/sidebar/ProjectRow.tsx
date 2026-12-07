@@ -279,7 +279,7 @@ export function ProjectRow({
             className={cn(
               SIDEBAR_ROW_CLASS,
               current && "bg-sidebar-accent",
-              "data-[sidebar-dragging]:opacity-50",
+              "data-sidebar-dragging:opacity-50",
               SIDEBAR_DROP_INDICATOR_CLASS,
             )}
           >
@@ -302,7 +302,7 @@ export function ProjectRow({
               />
               <span className="truncate">{name}</span>
               {parent && (
-                <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground">
+                <span className="min-w-0 shrink-2 truncate text-xs text-muted-foreground">
                   {parent}
                 </span>
               )}
