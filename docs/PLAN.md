@@ -19,7 +19,7 @@
 
 ### 0.16.0 MCP 安装表单
 
-- 市场预览已为本地命令和远程 HTTP 提供逐字段表单，保留说明、公开默认值、必填与敏感标记、支持的格式和选项。高级 JSON 和主进程加密保存已通过本机验收，待正式发布及公开更新复验。[安装规格](./spec/mcp-install-form.md) · [本机验收](./DEVELOPMENT_HISTORY.md#mcp-install-form-delivery) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
+- 市场预览已为本地命令和远程 HTTP 提供逐字段表单，保留说明、公开默认值、必填与敏感标记、支持的格式和选项。已公开发布并通过更新复验。[安装规格](./spec/mcp-install-form.md) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0160-release) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
 - 用本地命令的环境变量和远程 HTTP 的请求头验收默认值、必填校验、切换连接、取消、失败重试、高级 JSON 往返及停用保存。敏感值通过环境变量与请求头加密保存，声明在 URL 或命令参数中使用敏感值的连接显示不可安装的原因。[安装规格](./spec/mcp-install-form.md) · [市场桌面场景](../scripts/verify-windows-ui.mjs) · [独立 Skill 与 MCP 决策](./adr/0001-independent-skills-and-mcp.md)
 
 ### 0.17.0 长会话性能
