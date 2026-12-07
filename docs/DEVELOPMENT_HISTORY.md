@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="mcp-install-form-delivery"></a>
+
+- **0.16.0 MCP 市场安装表单。** 复用 Dialog、Input、Select、Textarea 和 Button。Windows 本机八步通过，Vitest 853 项通过、3 项按环境跳过。市场专项覆盖键盘焦点、字段默认值与校验、连接切换、取消、JSON 往返、加密失败后的重试、默认停用和诊断脱敏。应用重启后核对请求头与环境变量的加密配置，以及已安装列表的凭据脱敏。市场布局检查覆盖简中和英文、亮暗主题、1100 × 750、720 × 480 和 150% 缩放。两个桌面场景均已清理测试进程和配置。[安装规格](./spec/mcp-install-form.md) · [市场场景](../scripts/windows-ui/scenarios.mjs)
+
 - **技能市场 Git 集成测试。** `main` 的 Windows CI 跑到技能安装、修复和更新的多次本地 Git 检出时达到 Vitest 默认的 5 秒上限。该用例单独使用 15 秒超时。本机八步通过，技能市场专项 5 项通过。[失败记录](https://github.com/Murmureeee/Pilot/actions/runs/47748085918/job/146394393025) · [集成用例](../tests/skills-marketplace.test.ts)
 
 - **桌面测试与 CI 优化。** 定时任务场景推进隔离实例的时钟，继续用真实调度器和本地模型夹具验证到点执行。本机同一场景从 59.3 秒缩短到 5.2 秒，重启恢复场景也已通过。根据场景耗时重新分配操作反馈、项目迁移和下一轮队列，原有断言随场景保留。Windows 八步通过，851 项 Vitest 通过、3 项按环境跳过。另用故意失败的隔离窗口核对错误日志和截图，用旧版本清单验证 `expected_version` 在下载安装包前拦截误验。开发挂载验证由系统分配本地端口，复验通过。[工程验证](../AGENTS.md#验证流水线代码改动后按序全绿缺一不可才能宣布完成) · [桌面工作流](../.github/workflows/windows.yml)

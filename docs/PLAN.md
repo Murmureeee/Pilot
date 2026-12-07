@@ -19,8 +19,8 @@
 
 ### 0.16.0 MCP 安装表单
 
-- 市场预览已能选择连接并以停用状态保存。首批补齐 Registry 字段契约，保留说明、默认值、必填与敏感标记，以及声明提供的格式和选项。再为本地命令和远程 HTTP 提供安装表单，复用现有高级编辑和主进程加密保存。[Registry 实现](../src/main/discovery/registry.ts) · [扩展管理设计](./DESIGN.md#2122-扩展发现预览和本机管理) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
-- 用本地命令的环境变量和远程 HTTP 的请求头验收默认值、必填校验、切换连接、取消、失败重试、高级 JSON 往返及停用保存。核对敏感值遮掩、加密和诊断脱敏。首批规格须明确 URL 与命令参数里敏感字段的支持边界，现有加密路径覆盖环境变量与请求头。[MCP 配置存储](../src/main/settings/mcp.ts) · [市场桌面场景](../scripts/verify-windows-ui.mjs) · [独立 Skill 与 MCP 决策](./adr/0001-independent-skills-and-mcp.md)
+- 市场预览已为本地命令和远程 HTTP 提供逐字段表单，保留说明、公开默认值、必填与敏感标记、支持的格式和选项。高级 JSON 和主进程加密保存已通过本机验收，待正式发布及公开更新复验。[安装规格](./spec/mcp-install-form.md) · [本机验收](./DEVELOPMENT_HISTORY.md#mcp-install-form-delivery) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
+- 用本地命令的环境变量和远程 HTTP 的请求头验收默认值、必填校验、切换连接、取消、失败重试、高级 JSON 往返及停用保存。敏感值通过环境变量与请求头加密保存，声明在 URL 或命令参数中使用敏感值的连接显示不可安装的原因。[安装规格](./spec/mcp-install-form.md) · [市场桌面场景](../scripts/verify-windows-ui.mjs) · [独立 Skill 与 MCP 决策](./adr/0001-independent-skills-and-mcp.md)
 
 ### 0.17.0 长会话性能
 
@@ -63,7 +63,7 @@
 **P1，待开发。**
 
 - [x] **Pilot 短时操作反馈。** 聊天、审查、设置和扩展入口共用 Sonner 顶部悬浮提示。按主列、覆盖式面板和对话框定位，提示出现时内容位置保持稳定。Windows 专项验收覆盖提示位置、单条反馈、错误原因和取消导出。[操作反馈规格](./spec/operation-feedback.md) · [设计规范](./DESIGN.md#57-短时操作反馈)
-- [ ] **MCP 安装表单。** 从保留 Registry 连接参数的字段声明开始。[0.16.0 排期](#0160-mcp-安装表单) · [MCP 设置实现](../src/renderer/src/components/ai/mcp-settings.tsx)
+- [x] **MCP 安装表单。** 市场预览已接入逐字段表单、JSON 编辑和加密保存，完成本机验收。[0.16.0 排期](#0160-mcp-安装表单) · [实际验收](./DEVELOPMENT_HISTORY.md#mcp-install-form-delivery)
 - [x] **任务通知历史。** 从「待处理」旁回看通知并打开原会话。已复验去重、处理状态、重启、会话归档和删除。[通知历史规格](./spec/background-tasks.md#通知历史) · [实际验收](./DEVELOPMENT_HISTORY.md#notification-history-delivery)
 - [x] **定时任务的模型与思考强度。** 手动运行、按时触发和重跑共用已保存配置。已复验旧任务默认值、模型失效、重启与只读执行。[后台任务规格](./spec/background-tasks.md#定时任务的模型与思考档位) · [实际验收](./DEVELOPMENT_HISTORY.md#scheduled-model-delivery)
 

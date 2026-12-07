@@ -360,7 +360,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 - 两类结果共用卡片，顶部显示类型、名称和来源，正文显示目录提供的摘要或安装次数，底部显示状态和主要动作。未安装条目提供「预览安装…」，已匹配条目提供「管理」。同一 MCP 条目的多个连接方式在预览中选择，各自显示本机配置状态。完整说明、版本和连接方式在预览中按类别呈现。管理入口按 Git 来源和范围或 MCP 连接来源找到本机条目，并把焦点移到对应设置行。市场安装的技能在技能分区管理。[市场卡片](../src/renderer/src/views/settings/MarketplaceCard.tsx)
 - 技能从 skills.sh 按名称搜索，可查看来源和安装次数。MCP 可浏览或分页搜索内置官方 MCP Registry 和其他兼容 Registry。Registry 来源通过目录查询后保存。[技能市场](../src/renderer/src/views/settings/SkillsMarketplace.tsx) · [MCP Registry](../src/renderer/src/views/settings/McpRegistryDiscovery.tsx)
 - 选择结果后先预览，再确认安装或保存。预览显示对象和来源，也根据类型显示版本、安装范围、连接方式及安装影响。涉及启动命令、连接权限或数据移除时，相关影响在确认前可见。文件、配置和差异按类别展示。正文可以滚动，底栏保留取消和确认。取消回到触发入口，确认后更新原行与本机清单。
-- 技能预览包含来源、`SKILL.md` 和随附文件。确认时重新读取来源，内容或安装版本变化后要求重新预览。MCP 配置从所选连接方式带入 HTTP 地址或本地命令、参数和必填字段，核对后保存。[技能预览](../src/renderer/src/components/ai/plugin-package-dialog.tsx) · [MCP 配置](../src/renderer/src/components/ai/mcp-settings.tsx)
+- 技能预览包含来源、`SKILL.md` 和随附文件。确认时重新读取来源，内容或安装版本变化后要求重新预览。MCP 安装表单从所选连接带入地址或启动参数，在对应控件旁显示要求和错误。可选值用下拉列表，敏感字段用遮掩输入。高级 JSON 折叠在表单下方，展开后编辑公开字段并可应用或取消。保存时聚焦首个无效字段，返回连接列表时聚焦原连接。[技能预览](../src/renderer/src/components/ai/plugin-package-dialog.tsx) · [MCP 表单规格](./spec/mcp-install-form.md)
 - 技能和 MCP 服务的导入入口位于各自分区的已安装列表上方。可按类别从 Codex 或 Claude Code 导入。完成后就近显示结果并刷新列表。所选目录缺少 `SKILL.md` 等失败情况应说明原因并提供重新选择入口。
 - 技能与 MCP 的已安装条目使用紧凑列表。名称、说明和来源信息上下排列，启停或查看入口与「更多」菜单位于行尾，窄窗时向下一行换行。来源显示在条目内，列表按当前分区平铺。项目声明的 MCP 在已安装服务下方显示，便于区分当前项目与本机范围。
 - 本机服务行显示名称、连接类型、状态和启停开关。登录等待处理动作就地显示。连接参数从「更多」进入编辑，已连接工具按需展开。[MCP 设置](../src/renderer/src/components/ai/mcp-settings.tsx)

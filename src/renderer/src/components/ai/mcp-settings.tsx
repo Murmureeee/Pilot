@@ -53,6 +53,7 @@ import type { McpServerInfo, McpServerInput, McpTransportConfig } from "@shared/
 
 import { isMcpOAuthCallbackUrl } from "../../../../shared/mcp";
 import { McpOAuthControl } from "./mcp-oauth-control";
+import { McpRegistryFields } from "./mcp-registry-fields";
 import { ProjectConfigSettingsSection } from "./project-config-details";
 
 type McpDraft = McpServerInput & { transport: McpTransportConfig; imported: boolean };
@@ -63,6 +64,7 @@ type RegistryDraft = {
 };
 
 const unresolvedRegistryField = /\{[-\w.]+\}/;
+const unsupportedRegistrySecret = "此连接在 URL 或命令参数中使用敏感值。";
 
 function asInput({ id, name, enabled, policy }: McpServerInfo): McpServerInput {
   return { id, name, enabled, policy };
@@ -112,10 +114,14 @@ export function McpSettings({
   const [error, setError] = useState<string | null>(null);
   const [remove, setRemove] = useState<McpServerInfo | null>(null);
   const [registry, setRegistry] = useState<RegistryDraft>();
+  const [registryValues, setRegistryValues] = useState<ReadonlyMap<string, string>>(new Map());
+  const [registryIssues, setRegistryIssues] = useState<ReadonlyMap<string, string>>(new Map());
+  const [registryJson, setRegistryJson] = useState<string | null>(null);
   const registryTrigger = useRef<HTMLButtonElement>(null);
   const registryChoice = useRef<HTMLButtonElement>(null);
   const lastRegistryChoice = useRef<string>(undefined);
   const nameField = useRef<HTMLInputElement>(null);
+  const registryForm = useRef<HTMLDivElement>(null);
   const managementRow = useRef<HTMLLIElement>(null);
   const hasFocusRow = servers.some((server) => server.id === focusId);
 
@@ -211,13 +217,16 @@ export function McpSettings({
     connection: McpRegistryConnection,
     source: McpRegistrySource,
   ): void => {
-    const { transport, values } = connection;
-    const defaults = values.length ? JSON.stringify(Object.fromEntries(values), null, 2) : "";
+    if (connection.unavailableReason) return;
+    const { transport } = connection;
     setError(null);
     setRegistry({ entry, source, connection });
+    setRegistryValues(new Map(connection.values));
+    setRegistryIssues(new Map());
+    setRegistryJson(null);
     setArgs(transport.type === "stdio" ? transport.args.join("\n") : "");
-    setEnv(transport.type === "stdio" ? defaults : "");
-    setHeaders(transport.type === "http" ? defaults : "");
+    setEnv("");
+    setHeaders("");
     setDraft({
       id: crypto.randomUUID(),
       name: entry.name,
@@ -238,21 +247,90 @@ export function McpSettings({
     lastRegistryChoice.current = undefined;
     setError(null);
     const [connection] = entry.connections;
-    if (connection && entry.connections.length === 1)
+    if (connection && !connection.unavailableReason && entry.connections.length === 1)
       useRegistryConnection(entry, connection, source);
     else setRegistry({ entry, source });
   };
 
   useEffect(() => {
     if (registry?.connection) nameField.current?.focus();
-    else if (registry) registryChoice.current?.focus();
+    else if (registry) (registryChoice.current ?? registryForm.current)?.focus();
   }, [registry]);
+
+  const resetRegistryFields = (): void => {
+    setRegistryValues(new Map());
+    setRegistryIssues(new Map());
+    setRegistryJson(null);
+  };
 
   const closeDraft = (): void => {
     setDraft(null);
     setRegistry(undefined);
     setError(null);
     setEnv("");
+    setHeaders("");
+    resetRegistryFields();
+  };
+
+  const registryConnection = registry?.connection;
+
+  const registryJsonValues = (connection: McpRegistryConnection): ReadonlyMap<string, string> => {
+    if (registryJson === null) return registryValues;
+    const http = connection.transport.type === "http";
+    const key = (name: string): string => (http ? name.toLowerCase() : name);
+    const declared = new Map(connection.fields.map((field) => [key(field.name), field]));
+    const next = new Map<string, string>();
+    const seen = new Set<string>();
+    const entries = readStringPairs(
+      registryJson,
+      http ? "请求头须为字符串值的 JSON 对象。" : "环境变量须为字符串值的 JSON 对象。",
+    );
+    for (const [name, value] of entries ?? []) {
+      const normalized = key(name);
+      const field = declared.get(normalized);
+      if (field?.secret) throw new Error("敏感字段请在上方表单填写。");
+      if (seen.has(normalized)) throw new Error("JSON 中包含重复字段。");
+      seen.add(normalized);
+      next.set(field?.name ?? name, value);
+    }
+    for (const field of connection.fields) {
+      if (field.secret) next.set(field.name, registryValues.get(field.name) ?? "");
+    }
+    return next;
+  };
+
+  const saveRegistryFields = (connection: McpRegistryConnection): [string, string][] | null => {
+    const values = registryJsonValues(connection);
+    const issues = new Map<string, string>();
+    const http = connection.transport.type === "http";
+    for (const field of connection.fields) {
+      const value = values.get(field.name) ?? "";
+      let issue: string | undefined;
+      if (!value.trim() && field.required) issue = "此字段为必填项。";
+      else if (value !== "") {
+        if ((http && /[\r\n]/.test(value)) || value.includes("\0")) issue = "字段值包含无效字符。";
+        else if (field.choices?.length && !field.choices.includes(value))
+          issue = "请选择声明的选项。";
+        else if (
+          (field.format === "number" && (!value.trim() || !Number.isFinite(Number(value)))) ||
+          (field.format === "boolean" && value !== "true" && value !== "false")
+        )
+          issue = "字段值不符合声明的格式。";
+        else if (!field.secret && unresolvedRegistryField.test(value))
+          issue = "请先替换连接配置中的占位符。";
+      }
+      if (issue) issues.set(field.name, t(issue, locale));
+    }
+    setRegistryValues(values);
+    setRegistryIssues(issues);
+    setRegistryJson(null);
+    if (issues.size) {
+      requestAnimationFrame(() => {
+        registryForm.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return null;
+    }
+    return [...values].filter(([, value]) => value !== "");
   };
 
   const save = (): void => {
@@ -267,13 +345,15 @@ export function McpSettings({
               args: args.split(/\r?\n/).filter(Boolean),
             }
           : { ...draft.transport, url: draft.transport.url.trim() };
+      const registryPairs = registryConnection ? saveRegistryFields(registryConnection) : undefined;
+      if (registryPairs === null) return servers;
       const variables =
         transport.type === "stdio"
-          ? readStringPairs(env, "环境变量须为字符串值的 JSON 对象。")
+          ? (registryPairs ?? readStringPairs(env, "环境变量须为字符串值的 JSON 对象。"))
           : undefined;
       const requestHeaders =
         transport.type === "http"
-          ? readStringPairs(headers, "请求头须为字符串值的 JSON 对象。")
+          ? (registryPairs ?? readStringPairs(headers, "请求头须为字符串值的 JSON 对象。"))
           : undefined;
       const oauthClient = input.oauthClient;
       const clientId = oauthClient?.clientId.trim();
@@ -285,20 +365,10 @@ export function McpSettings({
         throw new Error(
           t("OAuth 回调地址须使用本机 HTTP 地址，例如 http://127.0.0.1:8080/callback。", locale),
         );
-      const catalogValues = variables ?? requestHeaders ?? [];
-      if (registry?.connection) {
-        const missing = registry.connection.required.filter(
-          (key) => !catalogValues.some(([name, value]) => name === key && value.trim()),
-        );
-        if (missing.length)
-          throw new Error(t("请填写必填字段 {0}。", locale, [missing.join(", ")]));
+      if (registryConnection) {
         const address =
           transport.type === "http" ? [transport.url] : [transport.command, ...transport.args];
-        if (
-          [...address, ...catalogValues.map(([, value]) => value)].some((value) =>
-            unresolvedRegistryField.test(value),
-          )
-        )
+        if (address.some((value) => unresolvedRegistryField.test(value)))
           throw new Error(t("请先替换连接配置中的占位符。", locale));
       }
       const saved = await window.pi.mcpSave({
@@ -307,8 +377,8 @@ export function McpSettings({
           imported && !(transport.type === "stdio" ? transport.command : transport.url)
             ? undefined
             : transport,
-        env: registry ? variables?.filter(([, value]) => value !== "") : variables,
-        headers: registry ? requestHeaders?.filter(([, value]) => value !== "") : requestHeaders,
+        env: variables,
+        headers: requestHeaders,
         oauthClient:
           transport.type === "http" && clientId
             ? {
@@ -321,14 +391,61 @@ export function McpSettings({
       if (registry) {
         setMarketplaceServers(saved);
       }
-      setDraft(null);
-      setRegistry(undefined);
-      setEnv("");
-      setHeaders("");
+      closeDraft();
       showFeedback(registry ? "已保存 MCP 配置。可返回服务列表启用。" : "已保存");
       return saved;
     });
   };
+
+  const registryFields = registryConnection && (
+    <McpRegistryFields
+      fields={registryConnection.fields}
+      values={registryValues}
+      issues={registryIssues}
+      locale={locale}
+      http={registryConnection.transport.type === "http"}
+      disabled={busy}
+      json={registryJson}
+      onChange={(name, value) => {
+        setRegistryValues((current) => new Map(current).set(name, value));
+        setRegistryIssues((current) => {
+          if (!current.has(name)) return current;
+          const next = new Map(current);
+          next.delete(name);
+          return next;
+        });
+        setError(null);
+      }}
+      onOpenJson={() => {
+        const secretNames = new Set(
+          registryConnection.fields.filter((field) => field.secret).map((field) => field.name),
+        );
+        const publicValues = [...registryValues].filter(([name]) => !secretNames.has(name));
+        setRegistryJson(JSON.stringify(Object.fromEntries(publicValues), null, 2));
+        setError(null);
+      }}
+      onEditJson={(value) => {
+        setRegistryJson(value);
+        setError(null);
+      }}
+      onApplyJson={() => {
+        try {
+          setRegistryValues(registryJsonValues(registryConnection));
+          setRegistryJson(null);
+          setRegistryIssues(new Map());
+          setError(null);
+          return true;
+        } catch (cause) {
+          setError(errorText(cause));
+          return false;
+        }
+      }}
+      onCancelJson={() => {
+        setRegistryJson(null);
+        setError(null);
+      }}
+    />
+  );
 
   const valid =
     draft &&
@@ -531,7 +648,11 @@ export function McpSettings({
           showCloseButton={false}
           layout="scrollable"
           className="sm:max-w-lg"
-          initialFocus={registry && !draft ? registryChoice : nameField}
+          initialFocus={() =>
+            registry && !draft
+              ? (registryChoice.current ?? registryForm.current)
+              : nameField.current
+          }
           finalFocus={registryTrigger.current ? () => registryTrigger.current : undefined}
         >
           <DialogHeader>
@@ -549,7 +670,11 @@ export function McpSettings({
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid min-h-0 min-w-0 content-start gap-4 overflow-y-auto overscroll-contain p-0.5">
+          <div
+            ref={registryForm}
+            tabIndex={-1}
+            className="grid min-h-0 min-w-0 content-start gap-4 overflow-y-auto overscroll-contain p-0.5"
+          >
             {registry && (
               <div className="grid min-w-0 gap-1">
                 <p className="text-sm font-medium wrap-anywhere">{registry.entry.name}</p>
@@ -568,20 +693,19 @@ export function McpSettings({
                     {registry.entry.repository}
                   </p>
                 )}
-                {registry.connection?.required.length ? (
-                  <p className="text-xs wrap-anywhere text-muted-foreground">
-                    {t("请填写必填字段 {0}。", locale, [registry.connection.required.join(", ")])}
-                  </p>
-                ) : null}
               </div>
             )}
             {registry && !draft && (
               <ul className="settings-list" aria-label={t("选择连接方式", locale)}>
                 {registry.entry.connections.map((connection) => {
-                  const server = installedMarketplaceMcp(marketplaceServers, connection);
+                  const blocked = Boolean(connection.unavailableReason);
+                  const server = blocked
+                    ? undefined
+                    : installedMarketplaceMcp(marketplaceServers, connection);
                   const { transport } = connection;
                   const focusedKey =
-                    lastRegistryChoice.current ?? registry.entry.connections[0]?.key;
+                    lastRegistryChoice.current ??
+                    registry.entry.connections.find((item) => !item.unavailableReason)?.key;
                   const launch =
                     transport.type === "http"
                       ? transport.url
@@ -594,13 +718,16 @@ export function McpSettings({
                       key={connection.key}
                       data-mcp-registry-connection={connection.key}
                       name={transport.type === "http" ? "Streamable HTTP" : "stdio"}
-                      description={<code>{launch}</code>}
+                      description={
+                        blocked ? t(unsupportedRegistrySecret, locale) : <code>{launch}</code>
+                      }
                       status={server && t(server.enabled ? "已启用" : "已停用", locale)}
                       actions={
                         <Button
                           ref={connection.key === focusedKey ? registryChoice : undefined}
                           size="sm"
                           variant="outline"
+                          disabled={blocked}
                           onClick={() => {
                             if (server && onManage) onManage(server.id);
                             else {
@@ -678,17 +805,19 @@ export function McpSettings({
                         onChange={(event) => setArgs(event.target.value)}
                       />
                     </label>
-                    <label className="grid gap-1 text-xs">
-                      {t("环境变量（JSON）", locale)}
-                      <Textarea
-                        value={env}
-                        rows={2}
-                        onChange={(event) => setEnv(event.target.value)}
-                      />
-                      <span className="text-muted-foreground">
-                        {t("保留同一命令的变量可留空，输入 {} 可清空。", locale)}
-                      </span>
-                    </label>
+                    {registryFields ?? (
+                      <label className="grid gap-1 text-xs">
+                        {t("环境变量（JSON）", locale)}
+                        <Textarea
+                          value={env}
+                          rows={2}
+                          onChange={(event) => setEnv(event.target.value)}
+                        />
+                        <span className="text-muted-foreground">
+                          {t("保留同一命令的变量可留空，输入 {} 可清空。", locale)}
+                        </span>
+                      </label>
+                    )}
                   </>
                 ) : (
                   <>
@@ -704,17 +833,19 @@ export function McpSettings({
                         }
                       />
                     </label>
-                    <label className="grid gap-1 text-xs">
-                      {t("请求头（JSON）", locale)}
-                      <Textarea
-                        value={headers}
-                        rows={2}
-                        onChange={(event) => setHeaders(event.target.value)}
-                      />
-                      <span className="text-muted-foreground">
-                        {t("留空保留同一连接的请求头，输入 {} 可清空。", locale)}
-                      </span>
-                    </label>
+                    {registryFields ?? (
+                      <label className="grid gap-1 text-xs">
+                        {t("请求头（JSON）", locale)}
+                        <Textarea
+                          value={headers}
+                          rows={2}
+                          onChange={(event) => setHeaders(event.target.value)}
+                        />
+                        <span className="text-muted-foreground">
+                          {t("留空保留同一连接的请求头，输入 {} 可清空。", locale)}
+                        </span>
+                      </label>
+                    )}
                     <details className="text-xs">
                       <summary className="cursor-pointer">
                         {t("OAuth 客户端（可选）", locale)}
@@ -807,6 +938,7 @@ export function McpSettings({
                 onClick={() => {
                   setError(null);
                   setDraft(null);
+                  resetRegistryFields();
                   setRegistry({ entry: registry.entry, source: registry.source });
                 }}
               >

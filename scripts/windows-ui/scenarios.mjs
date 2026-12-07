@@ -6537,6 +6537,9 @@ function discoveryLabels(locale) {
 }
 
 const customRegistry = "https://registry.marketplace.example.test/v0.1/servers";
+const discoveryHeaderSecret = "Bearer pilot-marketplace-header-fixture";
+const discoveryEnvSecret = "pilot-marketplace-env-fixture";
+const discoveryRegistrySecret = "pilot-private-registry-default";
 const standaloneSkill = "fixture-standalone";
 
 function writeDiscoveryMarket(root) {
@@ -6554,7 +6557,7 @@ function writeDiscoveryMarket(root) {
 }
 
 async function mockDiscoverySources(app, root) {
-  await app.evaluate(({ session }, { remote, customRegistry, standaloneSkill }) => {
+  await app.evaluate(({ session }, { remote, customRegistry, standaloneSkill, discoveryRegistrySecret }) => {
     const gitConfigIndex = Number(process.env.GIT_CONFIG_COUNT ?? "0");
     process.env["GIT_CONFIG_KEY_" + gitConfigIndex] = "url." + remote + ".insteadOf";
     process.env["GIT_CONFIG_VALUE_" + gitConfigIndex] = "https://github.com/Fixture/skills.git";
@@ -6601,19 +6604,35 @@ async function mockDiscoverySources(app, root) {
           { server: { name: "io.github.Fixture/http", title: "HTTP discovery fixture", description: "Fixture for review", version: "1.2.3",
             repository: { url: "https://github.com/Fixture/discovery" },
             remotes: [{ type: "streamable-http", url: "https://{tenant}.discovery.example.test/mcp",
-              headers: [{ name: "Authorization", isRequired: true }] }] } },
+              headers: [
+                { name: "Authorization", description: "Access key for the fixture server.", isSecret: true,
+                  isRequired: true, default: discoveryRegistrySecret },
+                { name: "X-Fixture-Mode", description: "Fixture request mode.", default: "demo" },
+              ] }] } },
           { server: { name: "io.github.Fixture/stdio", title: "Stdio discovery fixture", version: "2.0.0",
             packages: [{ registryType: "npm", identifier: "@fixture/discovery", version: "2.0.0",
-              transport: { type: "stdio" }, environmentVariables: [{ name: "FIXTURE_MODE", default: "demo" }] }] } },
+              transport: { type: "stdio" }, environmentVariables: [
+                { name: "FIXTURE_MODE", description: "Fixture process mode.", default: "demo", choices: ["demo", "analysis"] },
+                { name: "FIXTURE_RETRIES", format: "number", default: "2" },
+                { name: "FIXTURE_TOKEN", description: "Access key for the fixture process.", isSecret: true, isRequired: true },
+              ] }] } },
           { server: { name: "io.github.Fixture/multiple", title: "Multiple connections fixture", version: "3.0.0",
-            remotes: [{ type: "streamable-http", url: "https://multiple.discovery.example.test/mcp" }],
-            packages: [{ registryType: "npm", identifier: "@fixture/discovery-alternate", version: "3.0.0",
-              transport: { type: "stdio" } }] } },
+            remotes: [
+              { type: "streamable-http", url: "https://multiple.discovery.example.test/mcp",
+                headers: [{ name: "X-Switch-Token", isSecret: true, isRequired: true }] },
+              { type: "streamable-http", url: "https://private.discovery.example.test/mcp?token={token}",
+                variables: { token: { isSecret: true, default: discoveryRegistrySecret } } },
+            ],
+            packages: [
+              { registryType: "npm", identifier: "@fixture/discovery-alternate", version: "3.0.0", transport: { type: "stdio" } },
+              { registryType: "npm", identifier: "@fixture/discovery-unsafe", version: "3.0.0", transport: { type: "stdio" },
+                packageArguments: [{ type: "named", name: "--token", isSecret: true, isRequired: true, default: discoveryRegistrySecret }] },
+            ] } },
         ],
         metadata: { nextCursor: "next:1" },
       });
     };
-  }, { remote: pathToFileURL(root).href, customRegistry, standaloneSkill });
+  }, { remote: pathToFileURL(root).href, customRegistry, standaloneSkill, discoveryRegistrySecret });
 }
 
 async function selectMarketplaceTab(page, name) {
@@ -6769,14 +6788,28 @@ export async function verifyDiscovery(page, window, app, root) {
   await button(multiple, "Preview install…").press("Enter");
   const connections = edit.locator("[data-mcp-registry-connection]");
   await connections.first().waitFor();
-  assert.equal(await connections.count(), 2);
+  assert.equal(await connections.count(), 4);
+  const unavailable = connections.filter({ hasText: "This connection uses a secret in its URL or command arguments." });
+  assert.equal(await unavailable.count(), 2);
+  for (const connection of await unavailable.all()) {
+    assert.ok(await button(connection, "Use configuration").isDisabled());
+  }
+  assert.ok(!(await edit.innerText()).includes(discoveryRegistrySecret));
   const multipleHttp = connections.filter({ hasText: "https://multiple.discovery.example.test/mcp" });
   const multipleStdio = connections.filter({ hasText: "@fixture/discovery-alternate@3.0.0" });
   await multipleHttp.getByText("Streamable HTTP", { exact: true }).waitFor();
+  await button(multipleHttp, "Use configuration").press("Enter");
+  const switchToken = edit.getByLabel(/^X-Switch-Token\s*\*?$/);
+  await switchToken.fill(discoveryHeaderSecret);
+  await button(edit, "Back to connections").press("Enter");
   await button(multipleStdio, "Use configuration").press("Enter");
   assert.equal(await edit.getByRole("textbox", { name: "Command", exact: true }).inputValue(), "npx");
   assert.equal(await edit.getByRole("textbox", { name: "Arguments (one per line)" }).inputValue(),
     "--yes\n@fixture/discovery-alternate@3.0.0");
+  await switchToken.waitFor({ state: "hidden" });
+  await button(edit, "Back to connections").press("Enter");
+  await button(multipleHttp, "Use configuration").press("Enter");
+  assert.equal(await switchToken.inputValue(), "");
   assert.deepEqual(await page.evaluate(() => window.pi.mcpList()), []);
   await page.keyboard.press("Escape");
   await edit.waitFor({ state: "hidden" });
@@ -6786,14 +6819,62 @@ export async function verifyDiscovery(page, window, app, root) {
   await edit.getByText("Version 1.2.3", { exact: true }).waitFor();
   await edit.getByText("https://github.com/Fixture/discovery", { exact: true }).waitFor();
   const endpoint = edit.getByRole("textbox", { name: "URL", exact: true });
+  const authorization = edit.getByLabel(/^Authorization\s*\*?$/);
+  const requestMode = edit.getByRole("textbox", { name: "X-Fixture-Mode", exact: true });
+  const save = button(edit, "Save").and(page.locator(":enabled"));
+  const advanced = edit.locator("summary").filter({ hasText: /^Advanced configuration$/ });
+  const headers = edit.getByRole("textbox", { name: "Request headers (JSON)" });
   assert.equal(await endpoint.inputValue(), "https://{tenant}.discovery.example.test/mcp");
-  await button(edit, "Save").press("Enter");
-  await edit.getByRole("alert").filter({ hasText: /required fields Authorization/ }).waitFor();
-  await edit.getByRole("textbox", { name: "Request headers (JSON)" }).fill('{"Authorization":"Bearer fixture-token"}');
-  await button(edit, "Save").press("Enter");
+  assert.equal(await authorization.getAttribute("type"), "password");
+  assert.equal(await authorization.inputValue(), "");
+  assert.equal(await requestMode.inputValue(), "demo");
+  await edit.getByText("Access key for the fixture server.", { exact: true }).waitFor();
+  await edit.getByText("Fixture request mode.", { exact: true }).waitFor();
+  await save.press("Enter");
+  await edit.getByRole("alert").getByText("This field is required.", { exact: true }).waitFor();
+  await authorization.and(page.locator(":focus")).waitFor();
+  assert.equal(await authorization.getAttribute("aria-invalid"), "true");
+  assert.match(await authorization.evaluate((field) =>
+    field.getAttribute("aria-describedby").split(/\s+/).map((id) => document.getElementById(id)?.textContent).join(" "),
+  ), /This field is required\./);
+  await authorization.fill(discoveryHeaderSecret);
+  await save.press("Enter");
   await edit.getByRole("alert").filter({ hasText: /Replace the placeholders/ }).waitFor();
   await endpoint.fill("https://team.discovery.example.test/mcp");
-  await button(edit, "Save").press("Enter");
+  await headers.waitFor({ state: "hidden" });
+  await advanced.press("Enter");
+  assert.deepEqual(JSON.parse(await headers.inputValue()), { "X-Fixture-Mode": "demo" });
+  await headers.fill("{");
+  await button(edit, "Apply JSON").press("Enter");
+  await edit.getByRole("alert").filter({ hasText: /JSON/i }).waitFor();
+  await button(edit, "Cancel JSON edits").press("Enter");
+  assert.equal(await requestMode.inputValue(), "demo");
+  if (!(await headers.isVisible())) await advanced.press("Enter");
+  assert.deepEqual(JSON.parse(await headers.inputValue()), { "X-Fixture-Mode": "demo" });
+  await headers.fill(JSON.stringify({ authorization: "invalid-fixture-override" }));
+  await button(edit, "Apply JSON").press("Enter");
+  await edit.getByRole("alert").getByText("Enter sensitive values in the fields above.", { exact: true }).waitFor();
+  assert.equal(await authorization.inputValue(), discoveryHeaderSecret);
+  await headers.fill(JSON.stringify({ "X-Fixture-Mode": "advanced", "X-Fixture-Extra": "retained" }));
+  await button(edit, "Apply JSON").press("Enter");
+  assert.equal(await requestMode.inputValue(), "advanced");
+  await requestMode.fill("updated");
+  if (!(await headers.isVisible())) await advanced.press("Enter");
+  assert.deepEqual(JSON.parse(await headers.inputValue()), { "X-Fixture-Mode": "updated", "X-Fixture-Extra": "retained" });
+  assert.equal(await authorization.inputValue(), discoveryHeaderSecret);
+  await app.evaluate(({ safeStorage }) => {
+    const encrypt = safeStorage.encryptStringAsync;
+    safeStorage.encryptStringAsync = async () => {
+      safeStorage.encryptStringAsync = encrypt;
+      throw new Error("Fixture key service failure");
+    };
+  });
+  await save.press("Enter");
+  await edit.getByRole("alert").filter({ hasText: /System key storage is unavailable/ }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pi.mcpList()), []);
+  assert.equal(await authorization.inputValue(), discoveryHeaderSecret);
+  assert.equal(await requestMode.inputValue(), "updated");
+  await save.press("Enter");
   await edit.waitFor({ state: "hidden" });
   await expectFeedback(page, "MCP configuration saved. Enable it from the server list.");
   await http.getByText("Off", { exact: true }).waitFor();
@@ -6809,13 +6890,35 @@ export async function verifyDiscovery(page, window, app, root) {
   const stdio = registry.locator('[data-registry-entry="io.github.Fixture/stdio"]');
   await button(stdio, "Preview install…").press("Enter");
   assert.equal(await edit.getByRole("textbox", { name: "Command", exact: true }).inputValue(), "npx");
-  assert.equal(await edit.getByRole("textbox", { name: "Arguments (one per line)" }).inputValue(), "--yes\n@fixture/discovery@2.0.0");
+  const args = edit.getByRole("textbox", { name: "Arguments (one per line)" });
+  assert.equal(await args.inputValue(), "--yes\n@fixture/discovery@2.0.0");
+  const processMode = edit.getByRole("combobox", { name: "FIXTURE_MODE", exact: true });
+  const processRetries = edit.getByRole("textbox", { name: "FIXTURE_RETRIES", exact: true });
+  const processToken = edit.getByLabel(/^FIXTURE_TOKEN\s*\*?$/);
+  await edit.getByText("Fixture process mode.", { exact: true }).waitFor();
+  await processMode.getByText("demo", { exact: true }).waitFor();
+  assert.equal(await processRetries.inputValue(), "2");
+  assert.equal(await processToken.getAttribute("type"), "password");
+  await processToken.fill(discoveryEnvSecret);
   assert.equal(await page.evaluate(async () => (await window.pi.mcpList()).length), 1);
   await page.keyboard.press("Escape");
   await edit.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(async () => (await window.pi.mcpList()).length), 1);
   await button(stdio, "Preview install…").and(page.locator(":focus:enabled")).press("Enter");
-  await button(edit, "Save").press("Enter");
+  assert.equal(await processToken.inputValue(), "");
+  await args.fill("--yes\n@fixture/discovery@2.0.0\n--fixture");
+  await processToken.fill(discoveryEnvSecret);
+  await processMode.press("Enter");
+  await page.getByRole("option", { name: "analysis", exact: true }).click();
+  await processMode.getByText("analysis", { exact: true }).waitFor();
+  await processRetries.fill("not-a-number");
+  await save.press("Enter");
+  await processRetries.and(page.locator('[aria-invalid="true"]:focus')).waitFor();
+  await processRetries.fill("3");
+  await advanced.press("Enter");
+  const environment = edit.getByRole("textbox", { name: "Environment variables (JSON)" });
+  assert.deepEqual(JSON.parse(await environment.inputValue()), { FIXTURE_MODE: "analysis", FIXTURE_RETRIES: "3" });
+  await save.press("Enter");
   await edit.waitFor({ state: "hidden" });
   await button(stdio, "Manage").and(page.locator(":focus")).waitFor();
   const manageRegistrySources = button(registry, "Manage sources…");
@@ -6846,6 +6949,22 @@ export async function verifyDiscovery(page, window, app, root) {
   assert.deepEqual(receipts.connections, []);
   assert.deepEqual(receipts.skills, [standaloneSkill]);
 
+  const { settingsDir } = await page.evaluate(() => window.pi.getAppInfo());
+  const report = join(settingsDir, "marketplace-diagnostics.json");
+  await app.evaluate(({ dialog }, filePath) => {
+    const original = dialog.showSaveDialog;
+    dialog.showSaveDialog = async () => {
+      dialog.showSaveDialog = original;
+      return { canceled: false, filePath };
+    };
+  }, report);
+  assert.equal(await page.evaluate(() => window.pi.exportDiagnostics("en")), true);
+  const diagnostics = readFileSync(report, "utf8");
+  assert.equal(JSON.parse(diagnostics).runtime.platform, process.platform);
+  for (const secret of [discoveryHeaderSecret, discoveryEnvSecret, discoveryRegistrySecret]) {
+    assert.ok(!diagnostics.includes(secret), "The diagnostic export must omit credential values");
+  }
+
   await openSettings(page, en, "Skills");
   await page.getByRole("switch", { name: standaloneSkill, checked: true }).waitFor();
   const shortcut = page.locator("[data-marketplace-shortcut]");
@@ -6867,8 +6986,28 @@ export async function verifyRestoredDiscovery(page, app, root) {
     { name: "HTTP discovery fixture", status: "disabled", policy: "confirm",
       transport: { type: "http", url: "https://team.discovery.example.test/mcp" } },
     { name: "Stdio discovery fixture", status: "disabled", policy: "confirm",
-      transport: { type: "stdio", command: "npx", args: ["--yes", "@fixture/discovery@2.0.0"] } },
+      transport: { type: "stdio", command: "npx", args: ["--yes", "@fixture/discovery@2.0.0", "--fixture"] } },
   ]);
+  const { settingsDir } = await page.evaluate(() => window.pi.getAppInfo());
+  const settings = readFileSync(join(settingsDir, "settings.json"), "utf8");
+  const marketplaceServers = await page.evaluate(() => window.pi.marketplaceMcpServers());
+  for (const secret of [discoveryHeaderSecret, discoveryEnvSecret, discoveryRegistrySecret]) {
+    assert.ok(!settings.includes(secret), "Settings must omit plaintext credentials");
+    assert.ok(!JSON.stringify([servers, marketplaceServers]).includes(secret), "Renderer IPC must omit saved credentials");
+  }
+  const saved = JSON.parse(settings).mcpServers;
+  const headers = saved.find(({ name }) => name === "HTTP discovery fixture")?.encryptedHeaders;
+  const environment = saved.find(({ name }) => name === "Stdio discovery fixture")?.encryptedEnv;
+  assert.ok(headers && environment, "Both credential maps must be encrypted at rest");
+  const [headerValues, envValues] = await app.evaluate(({ safeStorage }, encrypted) =>
+    Promise.all(encrypted.map(async (value) => {
+      const { result } = await safeStorage.decryptStringAsync(Buffer.from(value, "base64"));
+      return Object.fromEntries(JSON.parse(result));
+    })), [headers, environment]);
+  assert.deepEqual(headerValues, {
+    Authorization: discoveryHeaderSecret, "X-Fixture-Mode": "updated", "X-Fixture-Extra": "retained",
+  });
+  assert.deepEqual(envValues, { FIXTURE_MODE: "analysis", FIXTURE_RETRIES: "3", FIXTURE_TOKEN: discoveryEnvSecret });
   const shortcut = page.locator("[data-marketplace-shortcut]");
   assert.equal(await shortcut.count(), 0);
   await openSettings(page, en, "Extensions Marketplace");
