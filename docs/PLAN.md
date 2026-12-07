@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.20.0`，已通过公开更新复验。下一版是 v0.21.0「并行工作树协作」。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.20.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0200-release)
+最近一次公开发行是 `v0.21.0`，已通过公开更新复验。下一版是 v0.22.0「备份与换机迁移」。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.21.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0210-release)
 
 [后续版本](#后续版本) · [最近发布](#最近发布) · [待开发](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
@@ -31,6 +31,8 @@
 - **整版验收。** 用两个回合处理同一目标。先要求修订并复验旧计划失效，再制造部分通过、失败和中断。重启后继续原目标，逐条核对证据属于正确的回合与工作树，完成状态由用户确认。
 
 ### 0.21.0 并行工作树协作
+
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#worker-worktrees-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0210-release)
 
 - **关联工作会话。** 从父任务创建或关联独立工作会话，记录分工和实际工作树。创建前展示基准分支、目录和已有会话冲突。每个会话有自己的转录、权限和停止入口。[并行工作树协作规格](./spec/worker-worktrees.md) · [PI Desktop Worker Sessions](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/README.md#when-one-agent-is-not-enough)
 - **进度与结果交接。** 在父任务和任务总览查看工作会话的状态，从结果打开原工作树的文件证据、验证结果与提交。复用现有差异和合并预览，由用户选择要合并的工作树。[工作树实现](../src/main/workspace/git-worktrees.ts) · [上游会话关联决策](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/adr/plugin-registered-worker-hierarchy.md)

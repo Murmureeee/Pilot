@@ -10,6 +10,10 @@
 
 ### 2026-12-07
 
+<a name="pilot-0210-release"></a>
+
+- **Pilot v0.21.0 正式发布。** 功能 `a2166ca`、发版准备 `d11bf92` 和桌面场景调整随 [PR #23](https://github.com/Murmureeee/Pilot/pull/23) 合入，最终检查提交为 `80f0320`，标签指向 `cd70e4c`。修复了人工核对备注的选择器竞争和恢复审查面板的焦点等待。Windows 两组桌面场景、Windows 与 Linux 打包验收通过。已核对三项公开安装包、blockmap、两份更新清单的下载与大小，以及清单版本和 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.21.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47829000830) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47831607086)
+
 <a name="worker-worktrees-delivery"></a>
 
 - **并行工作树协作。** 复用工作树分支控件、验证页签、文件预览与合并预览。Windows 本机八步通过，878 项 Vitest 通过、3 项按环境跳过。英文桌面场景复验创建和关联、两个同时待审批会话的独立停止、重启后的备注与证据、合并冲突及移除状态。旧工作树、项目重定位和任务总览专项通过。重定位专项等待审查面板过渡结束后用键盘关闭，避免点击落在过渡期间。[工作会话规格](./spec/worker-worktrees.md) · [桌面场景](../scripts/verify-windows-ui.mjs)
