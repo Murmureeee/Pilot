@@ -5,7 +5,7 @@
   <p>Work with an agent in your project folder, review code changes, run checks, and resume saved conversations.</p>
   <p>
     <a href="https://github.com/Murmureeee/Pilot/releases/latest"><img src="https://img.shields.io/github/v/release/Murmureeee/Pilot?label=Release&amp;color=047857" alt="Latest stable release"></a>
-    <a href="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml"><img src="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml/badge.svg?branch=main" alt="Desktop CI status"></a>
+    <a href="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml"><img src="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml/badge.svg?branch=main" alt="Pilot · Desktop CI & Release status"></a>
     <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT license"></a>
   </p>
   <p><a href="#download">Download</a> · <a href="#quick-start">Quick start</a> · <a href="../CHANGELOG.md">Changelog (Chinese)</a> · <a href="../README.md">简体中文</a></p>

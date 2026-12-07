@@ -5,7 +5,7 @@
   <p>在项目目录中与 Agent 协作，审查代码改动，运行验证，并从保存的会话继续工作。</p>
   <p>
     <a href="https://github.com/Murmureeee/Pilot/releases/latest"><img src="https://img.shields.io/github/v/release/Murmureeee/Pilot?label=Release&amp;color=047857" alt="最新正式版"></a>
-    <a href="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml"><img src="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml/badge.svg?branch=main" alt="Desktop CI 状态"></a>
+    <a href="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml"><img src="https://github.com/Murmureeee/Pilot/actions/workflows/windows.yml/badge.svg?branch=main" alt="Pilot · Desktop CI & Release 状态"></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b" alt="MIT 许可证"></a>
   </p>
   <p><a href="#下载安装">下载安装</a> · <a href="#快速开始">快速开始</a> · <a href="./docs/guide/README.md">中文手册</a> · <a href="./CHANGELOG.md">更新记录</a> · <a href="./docs/README.en.md">English</a></p>

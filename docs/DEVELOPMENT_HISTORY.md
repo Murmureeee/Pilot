@@ -10,6 +10,8 @@
 
 ### 2026-12-07
 
+- **GitHub Actions 命名。** 工作流显示名采用「Pilot · 用途」，任务显示名采用「平台 · 检查内容」。同步中英文徽章和发布文档。核对了 GitHub main 分支规则，并解析新旧 YAML，确认工作流触发条件、作业 ID、执行步骤和发布参数一致。[桌面与发布](../.github/workflows/windows.yml) · [Linux 包冒烟](../.github/workflows/linux-smoke.yml)
+
 <a name="pilot-0150-release"></a>
 
 - **Pilot v0.15.0 正式发布。** 项目搜索 `2465ce3` 与发行准备 `f127366` 随 [PR #12](https://github.com/Murmureeee/Pilot/pull/12) 合入 `main`，标签指向 `f931943`。PR 最终提交通过 Windows 八步、两组桌面场景和 Linux 安装包冒烟。发布准备通过 Windows 安装、更新及卸载，以及 Linux AppImage 和 Debian 安装包启动与升级。公开复验通过 Windows HTTPS 更新与两组桌面场景，并核对公开最新版本、标签、三项安装包、Windows blockmap 和两份更新清单的下载与大小。更新清单的 SHA-256 与发布资产记录一致。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.15.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/47739270330) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/47740449560)
