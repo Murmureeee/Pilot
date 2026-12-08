@@ -1,6 +1,7 @@
 // @env node
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -9784,6 +9785,108 @@ async function chooseTaskOverviewFilter(page, overview, selector, name) {
 function taskOverviewRow(overview, sessionId, runId, state) {
   return overview.locator('[data-task-row][data-task-session="' + sessionId +
     '"][data-task-run="' + runId + '"][data-task-state="' + state + '"]');
+}
+
+export function seedVerificationRecovery(profile, project, worktreeDirectories) {
+  const git = (...args) => execFileSync("git", args, {
+    cwd: project, windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+  const baseCommit = git("rev-parse", "HEAD");
+  const sessionDirectory = join(profile, "sessions");
+  const startedAt = Date.now() - 5_000;
+  const worktrees = worktreeDirectories.map((directory, index) => {
+    const branch = `codex/verification-recovery-${index}`;
+    git("worktree", "add", "-qb", branch, directory, baseCommit);
+    return { id: randomUUID(), directory, branch, projectDirectory: project, baseBranch: "main", baseCommit };
+  });
+  const sessions = worktrees.map(({ directory }, index) => ({
+    id: randomUUID(),
+    title: `Review verification in worktree ${index + 1}`,
+    titleCustom: true,
+    workingDirectory: directory,
+    createdAt: startedAt,
+    updatedAt: startedAt,
+  }));
+  mkdirSync(sessionDirectory, { recursive: true });
+  writeFileSync(join(sessionDirectory, "index.json"), JSON.stringify({
+    formatVersion: 1, sessions, recentProjects: [project], worktrees,
+  }));
+  return sessions.map((session, index) => {
+    const { id: sessionId, workingDirectory, title } = session;
+    const directory = join(sessionDirectory, "verification", sessionId);
+    mkdirSync(directory, { recursive: true });
+    const transcript = [
+      { type: "pilot_transcript", formatVersion: 1 },
+      { role: "user", content: title, timestamp: startedAt },
+    ];
+    writeFileSync(join(sessionDirectory, sessionId + ".jsonl"),
+      transcript.map((row) => JSON.stringify(row)).join("\n") + "\n");
+    const runId = randomUUID();
+    const primary = join(directory, runId + ".json");
+    const marker = `Saved output from worktree ${index + 1}`;
+    const initial = {
+      sessionId, runId, kind: "test", workingDirectory, command: "node --version",
+      shell: process.platform === "win32" ? "powershell" : "bash",
+      task: { taskId: runId, title }, startedAt, status: "running", output: "",
+      durationMs: 0, exitCode: null, revision: 0,
+    };
+    const saved = { ...initial, output: workingDirectory + "\n" + marker + "\n", durationMs: 115, revision: 1 };
+    if (index === 1) {
+      writeFileSync(primary, JSON.stringify(saved));
+      return { primary, saved, marker };
+    }
+    // An atomic replacement failure leaves the initial primary and the completed temporary record.
+    const completed = { ...saved, status: "success", exitCode: 0 };
+    writeFileSync(primary, JSON.stringify(initial));
+    writeFileSync(primary + ".tmp", JSON.stringify(completed));
+    return { primary, saved: completed, marker };
+  });
+}
+
+export async function verifyVerificationRecovery(page, window, [completed, interrupted]) {
+  await page.evaluate(() => {
+    localStorage.setItem("pilot-locale", "en");
+    localStorage.setItem("pilot-theme", "light");
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  const openVerification = async ({ saved, marker }, state) => {
+    const overview = await openTaskOverview(page);
+    const row = taskOverviewRow(overview, saved.sessionId, saved.runId, state);
+    await row.waitFor();
+    assert.equal(await row.count(), 1);
+    await row.getByRole("button").press("Enter");
+    await overview.waitFor({ state: "hidden" });
+    const detail = page.locator(`[data-verification-detail="${saved.runId}"]`);
+    await detail.locator(`[data-verification-status="${state}"]`).waitFor();
+    assert.equal(await detail.locator("[data-verification-cwd]").innerText(), saved.workingDirectory);
+    assert.equal(await detail.locator("[data-verification-exit-code]").innerText(), String(saved.exitCode ?? "—"));
+    assert.equal((await page.evaluate(() => window.pi.getSnapshot())).sessionId, saved.sessionId);
+    const disclosure = button(detail, "Output");
+    if (await disclosure.getAttribute("aria-expanded") === "false") await disclosure.press("Enter");
+    const output = detail.locator("[data-verification-output]");
+    await output.getByText(marker, { exact: false }).waitFor();
+    return { detail, output, disclosure };
+  };
+  const recovered = await openVerification(completed, "success");
+  await recovered.detail.locator('[data-verification-output-issue="save-failed"]').waitFor();
+  assert.ok(!(await recovered.output.innerText()).includes(interrupted.marker));
+  const partial = await openVerification(interrupted, "interrupted");
+  await partial.detail.locator("[data-verification-interrupted]").waitFor();
+  assert.ok(!(await partial.output.innerText()).includes(completed.marker));
+
+  writeFileSync(completed.primary, "{\n");
+  const unreadable = await openVerification(completed, "success");
+  const readIssue = unreadable.detail.locator('[data-verification-output-issue="read-failed"]');
+  await readIssue.filter({ hasText: "INVALID_RECORD" }).waitFor();
+  writeFileSync(completed.primary, JSON.stringify(completed.saved));
+  await button(unreadable.detail, "Retry reading verification output").press("Enter");
+  await readIssue.waitFor({ state: "hidden" });
+  await unreadable.disclosure.and(page.locator(":focus")).waitFor();
+  if (await unreadable.disclosure.getAttribute("aria-expanded") === "false")
+    await unreadable.disclosure.press("Enter");
+  await unreadable.output.getByText(completed.marker, { exact: false }).waitFor();
 }
 
 async function waitForTaskOverviewData(read, description) {

@@ -1,6 +1,13 @@
 // @env node
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempDisposableSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempDisposableSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -389,4 +396,113 @@ it("keeps verification summaries separate from saved logs across a restart", asy
   restarted.remember(unsaved);
   expect(await restarted.get(newer)).toEqual(unsaved);
   expect((await restarted.list(sessionId))[0]).not.toHaveProperty("output");
+});
+
+it.each(["rename", "write"] as const)(
+  "recovers a finished run and output after a controlled %s failure",
+  async (failure) => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-verification-save-"));
+    const project = realpathSync(fixture.path);
+    const directory = join(project, "verification");
+    writeFileSync(
+      join(project, "check.cjs"),
+      [
+        "const { existsSync } = require('node:fs');",
+        "const timer = setInterval(() => {",
+        "  if (!existsSync('continue')) return;",
+        "  clearInterval(timer);",
+        "  console.log('recoverable output');",
+        "  process.exitCode = 7;",
+        "}, 20);",
+      ].join("\n"),
+    );
+    const manager = new VerificationManager(directory, () => {});
+    const started = manager.start({
+      sessionId: randomUUID(),
+      shell: getCommandShell(),
+      workingDirectory: project,
+      command: "node check.cjs",
+      kind: "test",
+    });
+    const record = join(directory, started.sessionId, started.runId + ".json");
+    const obstruction = failure === "rename" ? record : record + ".tmp";
+    if (failure === "rename") renameSync(record, record + ".initial");
+    mkdirSync(obstruction);
+    try {
+      writeFileSync(join(project, "continue"), "");
+      await vi.waitFor(async () => {
+        expect(await manager.result(started)).toMatchObject({
+          sessionId: started.sessionId,
+          runId: started.runId,
+          status: "failed",
+          exitCode: 7,
+          output: "recoverable output\n",
+          saveError: "无法保存此验证结果。",
+        });
+      });
+    } finally {
+      rmdirSync(obstruction);
+      if (failure === "rename") renameSync(record + ".initial", record);
+      await manager.stopAll();
+    }
+
+    const reopened = new VerificationManager(directory, () => {});
+    const summary = (await reopened.state(started.sessionId, project)).runs;
+    expect(summary).toHaveLength(1);
+    expect(summary[0]).toMatchObject({
+      runId: started.runId,
+      status: "failed",
+      outputIssue: "save-failed",
+    });
+    expect(await reopened.result(started)).toMatchObject({
+      sessionId: started.sessionId,
+      runId: started.runId,
+      workingDirectory: project,
+      status: "failed",
+      exitCode: 7,
+      outputIssue: "save-failed",
+      output: "recoverable output\n",
+    });
+  },
+);
+
+it("distinguishes a damaged primary record from a missing verification and keeps readable output", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-verification-read-"));
+  const project = realpathSync(fixture.path);
+  const history = new VerificationHistory(project);
+  const sessionId = randomUUID();
+  const run: VerificationResult = {
+    sessionId,
+    runId: randomUUID(),
+    task: { taskId: randomUUID() },
+    workingDirectory: project,
+    kind: "test",
+    shell: getCommandShell(),
+    command: "node --version",
+    status: "success",
+    startedAt: 1,
+    durationMs: 3,
+    exitCode: 0,
+    output: "readable output",
+    revision: 2,
+  };
+  history.save(run);
+  const primary = join(project, sessionId, run.runId + ".json");
+  writeFileSync(primary + ".tmp", JSON.stringify(run));
+  writeFileSync(primary, "{invalid JSON");
+  const reopened = new VerificationManager(project, () => {});
+  expect((await reopened.state(sessionId, project)).runs).toMatchObject([
+    { runId: run.runId, status: "success", outputIssue: "read-failed" },
+  ]);
+  expect(await reopened.result(run)).toMatchObject({
+    output: run.output,
+    outputIssue: "read-failed",
+  });
+  writeFileSync(primary + ".tmp", JSON.stringify({ ...run, runId: randomUUID() }));
+  await expect(new VerificationManager(project, () => {}).result(run)).rejects.toThrow(
+    "无法读取此验证结果。",
+  );
+  await expect(reopened.result({ sessionId, runId: randomUUID() })).rejects.toThrow(
+    "找不到这次验证。",
+  );
 });

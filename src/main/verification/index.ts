@@ -13,8 +13,12 @@ import type {
 import { workspaceRoot, workspacesOverlap } from "../workspace/paths";
 import { stopProcessTree } from "../workspace/process";
 import { launchVerification, verificationCommands } from "./commands";
-import { VERIFICATION_OUTPUT_LIMIT, VERIFICATION_UPDATE_INTERVAL_MS } from "./constants";
-import { VerificationHistory } from "./history";
+import {
+  VERIFICATION_OUTPUT_LIMIT,
+  VERIFICATION_SAVE_ERROR,
+  VERIFICATION_UPDATE_INTERVAL_MS,
+} from "./constants";
+import { VerificationHistory, verificationIoCode } from "./history";
 import type { ActiveVerification, VerificationRequest } from "./types";
 
 export class VerificationManager {
@@ -91,6 +95,11 @@ export class VerificationManager {
         output: output.slice(-VERIFICATION_OUTPUT_LIMIT),
         truncated: output.length > VERIFICATION_OUTPUT_LIMIT ? true : entry.result.truncated,
       };
+      // A restart can occur before the first periodic output save.
+      if (entry.result.revision === 0) {
+        this.flush(entry);
+        return;
+      }
       entry.update ??= setTimeout(() => {
         entry.update = undefined;
         this.flush(entry);
@@ -158,11 +167,15 @@ export class VerificationManager {
       output: stripVTControlCharacters(result.output),
       revision: result.revision + 1,
       saveError: undefined,
+      outputIssue: undefined,
+      outputIssueCode: undefined,
     };
     try {
       this.history.save(saved);
-    } catch {
-      saved.saveError = "无法保存此验证结果。";
+    } catch (error) {
+      saved.saveError = VERIFICATION_SAVE_ERROR;
+      saved.outputIssue = "save-failed";
+      saved.outputIssueCode = verificationIoCode(error);
       this.history.remember(saved);
     }
     this.broadcast(saved);

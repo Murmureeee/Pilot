@@ -15,6 +15,11 @@ export interface VerificationHistorySession {
   load?: Promise<void>;
 }
 
+export interface VerificationHistoryRead {
+  result?: VerificationResult;
+  errorCode?: string;
+}
+
 export interface VerificationRequest extends StartVerification {
   sessionId: string;
   shell: CommandShell;
