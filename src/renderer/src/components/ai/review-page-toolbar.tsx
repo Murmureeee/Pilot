@@ -22,9 +22,9 @@ export function ReviewPageToolbar({
     <ReviewObjectHeader
       data-review-page-toolbar
       {...props}
-      className="@container gap-1.5 px-2 py-1.5"
+      className="@container gap-1.5 px-2 py-2"
     >
-      <div className="flex min-w-0 flex-wrap items-start gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <div
           data-review-page-context
           className={cn(
@@ -37,7 +37,7 @@ export function ReviewPageToolbar({
         {actions && (
           <div
             data-review-page-actions
-            className="ms-auto flex max-w-2/3 min-w-0 flex-wrap items-center justify-end gap-1 @max-md:max-w-[calc(100%-2.125rem)]"
+            className="ms-auto flex max-w-2/3 min-w-0 flex-wrap items-center justify-end gap-0.5 rounded-full border border-border/65 bg-background px-0.5 @max-md:max-w-[calc(100%-2.125rem)]"
           >
             {actions}
           </div>
@@ -62,7 +62,10 @@ export function ReviewFileTreeToggle({
       side="bottom"
       align="end"
       variant={expanded ? "secondary" : "outline"}
-      className="shrink-0 rounded-full"
+      className={cn(
+        "shrink-0 rounded-full",
+        expanded && "bg-brand/10 text-brand hover:bg-brand/15",
+      )}
     >
       <Icon aria-hidden="true" />
     </IconButton>

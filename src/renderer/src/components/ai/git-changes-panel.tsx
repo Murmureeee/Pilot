@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
 
-import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
 import { DropdownMenuItem } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
@@ -45,14 +44,16 @@ import type {
 } from "@shared/contract";
 
 import { ChangesScopeSelect, gitChangeRanges } from "./changes-scope-select";
+import { DiffStats } from "./diff-stats";
 import { GitAnnotationEditor, GitAnnotationQueue } from "./git-annotations";
 import { GitBranchActions } from "./git-branch-actions";
 import { GitChangesTree } from "./git-changes-tree";
 import { GitCommitDialog } from "./git-commit-dialog";
 import { GitCheckpointFilePreview, GitDiffPreview } from "./git-diff-preview";
-import { GitPullRequestChecksPanel } from "./git-pull-request-checks";
+import { GitPullRequestChecksButton } from "./git-pull-request-checks";
 import { ResourceRow } from "./resource-row";
 import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 interface DiffSummary {
   added: number;
@@ -79,7 +80,7 @@ function readRange(key: string): RangeReading {
       treeOpen: false,
       filter: "",
       scrollTop: 0,
-      treeWidth: 218,
+      treeWidth: 248,
     }
   );
 }
@@ -136,79 +137,68 @@ function GitChangeRow({
 }): JSX.Element {
   const locale = useLocale();
   const name = referenceName(change.path);
+  const prefix = change.path.slice(0, change.path.length - name.length);
+  const statusId = useId();
+  const status = [
+    t(change.resolved ? "任务期间移出清单" : GIT_CHANGE_KIND_LABELS[change.kind], locale),
+    t(change.taskReverted ? "任务改动已撤销" : GIT_CHANGE_ORIGIN_LABELS[change.origin], locale),
+    change.previousPath ? t("原路径 {0}", locale, [change.previousPath]) : null,
+  ].filter(Boolean);
   const selectable = live && change.area === "staged" && change.kind !== "conflicted";
   return (
-    <ResourceRow
+    <li
       data-git-file={change.path}
       data-git-origin={change.origin}
       data-git-key={gitFileKey(change)}
-      className="px-3 py-2"
-      name={
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          title={change.path}
-          data-git-diff-toggle
-          className="flex min-h-7 max-w-full items-center gap-1.5 rounded-md px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronRightIcon
-            aria-hidden="true"
-            className={expanded ? "size-4 shrink-0 rotate-90" : "size-4 shrink-0"}
-          />
-          <span dir="auto" className="truncate font-mono">
-            {name}
-          </span>
-        </button>
-      }
-      description={
-        (name !== change.path || change.previousPath) && (
-          <>
-            {name !== change.path && (
-              <div dir="auto" className="truncate font-mono" title={change.path}>
-                {change.path}
-              </div>
-            )}
-            {change.previousPath && (
-              <div dir="auto" className="truncate" title={change.previousPath}>
-                {t("原路径 {0}", locale, [change.previousPath])}
-              </div>
-            )}
-          </>
-        )
-      }
-      status={
-        <div className="flex flex-wrap items-center justify-end gap-2 text-muted-foreground">
-          <span>
-            {t(change.resolved ? "任务期间移出清单" : GIT_CHANGE_KIND_LABELS[change.kind], locale)}
-          </span>
-          {summary && <DiffNumbers summary={summary} />}
-          <Badge variant={change.origin === "mixed" ? "outline" : "secondary"}>
-            {t(
-              change.taskReverted ? "任务改动已撤销" : GIT_CHANGE_ORIGIN_LABELS[change.origin],
-              locale,
-            )}
-          </Badge>
-          {selectable && (
-            <input
-              ref={(control) => {
-                if (control) control.indeterminate = Boolean(selection?.hunks);
-              }}
-              type="checkbox"
-              data-git-select-file
-              className="size-4 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={t("将 {0} 纳入提交", locale, [change.path])}
-              title={t("提交整个文件", locale)}
-              checked={Boolean(selection && !selection.hunks)}
-              disabled={blocked && !selecting}
-              aria-disabled={selecting || undefined}
-              aria-busy={selecting || undefined}
-              onChange={(event) => onSelectFile(event.currentTarget.checked)}
-            />
-          )}
-        </div>
-      }
+      className="min-w-0 border-b border-border/65"
     >
+      <div className="flex min-h-9 min-w-0 items-center gap-2 px-2.5">
+        <span id={statusId} className="sr-only">
+          {status.join(" · ")}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded}
+          aria-label={change.path}
+          aria-describedby={statusId}
+          onClick={onToggle}
+          title={[change.path, ...status].join("\n")}
+          data-git-diff-toggle
+          className="min-w-0 flex-1 justify-start gap-2 px-1 text-start text-xs font-normal"
+        >
+          <WorkspaceEntryIcon path={change.path} />
+          <span className="flex min-w-0 items-baseline">
+            {prefix && (
+              <span dir="rtl" className="min-w-0 shrink-4 truncate text-muted-foreground">
+                <bdi dir="ltr">{prefix}</bdi>
+              </span>
+            )}
+            <span dir="auto" className="min-w-0 truncate">
+              {name}
+            </span>
+          </span>
+        </Button>
+        {summary && <DiffStats stats={summary} />}
+        {selectable && (
+          <input
+            ref={(control) => {
+              if (control) control.indeterminate = Boolean(selection?.hunks);
+            }}
+            type="checkbox"
+            data-git-select-file
+            className="size-3.5 shrink-0 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t("将 {0} 纳入提交", locale, [change.path])}
+            title={t("提交整个文件", locale)}
+            checked={Boolean(selection && !selection.hunks)}
+            disabled={blocked && !selecting}
+            aria-disabled={selecting || undefined}
+            aria-busy={selecting || undefined}
+            onChange={(event) => onSelectFile(event.currentTarget.checked)}
+          />
+        )}
+      </div>
       {expanded && (
         <GitDiffPreview
           key={revision}
@@ -224,7 +214,7 @@ function GitChangeRow({
           refreshToken={refreshToken}
         />
       )}
-    </ResourceRow>
+    </li>
   );
 }
 
@@ -478,12 +468,124 @@ export function GitChangesPanel({
   const numberOfFiles =
     checkpoint?.files.length ??
     new Set(groupedChanges.flatMap(({ files }) => files.map(({ path }) => path))).size;
+  const groupsWithFiles = groupedChanges.filter(({ files }) => files.length > 0);
+  const firstChange = groupsWithFiles[0]?.files[0];
+  const selectedKey = reading.selectedKey ?? (firstChange && gitFileKey(firstChange));
+  const stats = checkpoint
+    ? checkpoint.files.map(({ path }) => checkpointSummaries[checkpointKey(path)])
+    : groupsWithFiles.flatMap(({ files }) =>
+        files.map((change) => change.stats ?? summaries?.[gitFileKey(change)]),
+      );
+  const totals =
+    stats.length && stats.every((entry) => entry !== undefined)
+      ? stats.reduce(
+          (sum, entry) => ({
+            added: sum.added + entry.added,
+            removed: sum.removed + entry.removed,
+          }),
+          { added: 0, removed: 0 },
+        )
+      : undefined;
   return (
     <div ref={panel} data-git-changes className="@container flex min-h-0 flex-1 flex-col">
       <ReviewPageToolbar
         data-git-changes-toolbar
         context={
           <>
+            <div
+              data-git-changes-context
+              className="flex max-w-full min-w-0 items-center rounded-full border border-border/65 bg-background ps-1"
+            >
+              {live && branch && (
+                <bdi title={branch} className="min-w-0 truncate ps-2 pe-1.5 text-xs">
+                  {branch}
+                </bdi>
+              )}
+              <ChangesScopeSelect
+                grouped
+                value={range}
+                options={rangeOptions}
+                onChange={changeRange}
+              />
+              {totals ? (
+                <span data-git-range-stats className="shrink-0 pe-2">
+                  <DiffStats stats={totals} />
+                </span>
+              ) : (
+                hasFiles && (
+                  <span className="shrink-0 pe-2 text-xs text-muted-foreground">
+                    {t("变更了 {0} 个文件", locale, [numberOfFiles])}
+                  </span>
+                )
+              )}
+            </div>
+            {!live && phase && (
+              <p className="text-xs text-muted-foreground">
+                {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
+              </p>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {active && live && workingDirectory && (
+              <GitPullRequestChecksButton
+                key={JSON.stringify([composerId, workingDirectory])}
+                composerId={composerId}
+                requestKey={JSON.stringify([branch, pullRequestRevision])}
+              />
+            )}
+            {!live && (
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <Button
+                  data-git-range-return
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => {
+                    changeRange("live");
+                    requestAnimationFrame(() =>
+                      panel.current?.querySelector<HTMLElement>("[data-changes-scope]")?.focus(),
+                    );
+                  }}
+                >
+                  <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
+                  {t("返回实时变更", locale)}
+                </Button>
+              </div>
+            )}
+            {workingDirectory && (
+              <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
+            )}
+            <IconButton
+              label={t("搜索", locale)}
+              data-git-changes-search
+              className="rounded-full"
+              aria-expanded={showSearch}
+              onClick={() => {
+                setSearchOpen(!showSearch);
+                if (showSearch && !reading.treeOpen) updateReading({ filter: "" });
+                if (!showSearch) requestAnimationFrame(() => searchInput.current?.focus());
+              }}
+            >
+              <SearchIcon aria-hidden="true" />
+            </IconButton>
+            <IconButton label={t("刷新", locale)} className="rounded-full" onClick={refresh}>
+              <RotateCwIcon aria-hidden="true" />
+            </IconButton>
+            {live && changes && (
+              <GitCommitDialog
+                composerId={composerId}
+                selections={selected}
+                disabled={busy || staging || Boolean(selectingPath)}
+                onRefresh={refreshSelection}
+                onApplied={(result) => {
+                  setCommit(result);
+                  setStageError("");
+                  refreshSelection();
+                }}
+              />
+            )}
             {live && (
               <GitBranchActions
                 key={composerId + ":" + workingDirectory}
@@ -523,78 +625,6 @@ export function GitChangesPanel({
                   }
                   setStageError("");
                   setCommit(undefined);
-                  refreshSelection();
-                }}
-              />
-            )}
-            <ChangesScopeSelect value={range} options={rangeOptions} onChange={changeRange} />
-            {phase && (
-              <p className="text-xs text-muted-foreground">
-                {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
-              </p>
-            )}
-            {hasFiles && (
-              <span className="text-xs text-muted-foreground">
-                {t("变更了 {0} 个文件", locale, [numberOfFiles])}
-              </span>
-            )}
-          </>
-        }
-        actions={
-          <>
-            {!live && (
-              <div className="flex min-w-0 flex-wrap items-center gap-1">
-                <Button
-                  data-git-range-return
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    changeRange("live");
-                    requestAnimationFrame(() =>
-                      panel.current?.querySelector<HTMLElement>("[data-changes-scope]")?.focus(),
-                    );
-                  }}
-                >
-                  <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-                  {t("返回实时变更", locale)}
-                </Button>
-              </div>
-            )}
-            {workingDirectory && (
-              <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
-            )}
-            <IconButton
-              label={t("搜索", locale)}
-              data-git-changes-search
-              className="rounded-full"
-              variant="outline"
-              aria-expanded={showSearch}
-              onClick={() => {
-                setSearchOpen(!showSearch);
-                if (showSearch && !reading.treeOpen) updateReading({ filter: "" });
-                if (!showSearch) requestAnimationFrame(() => searchInput.current?.focus());
-              }}
-            >
-              <SearchIcon aria-hidden="true" />
-            </IconButton>
-            <IconButton
-              label={t("刷新", locale)}
-              variant="outline"
-              className="rounded-full"
-              onClick={refresh}
-            >
-              <RotateCwIcon aria-hidden="true" />
-            </IconButton>
-            {live && changes && (
-              <GitCommitDialog
-                composerId={composerId}
-                selections={selected}
-                disabled={busy || staging || Boolean(selectingPath)}
-                onRefresh={refreshSelection}
-                onApplied={(result) => {
-                  setCommit(result);
-                  setStageError("");
                   refreshSelection();
                 }}
               />
@@ -685,12 +715,6 @@ export function GitChangesPanel({
                 {t("部分文件已从当前变更范围移除。", locale)}
               </p>
             )}
-            {active && live && workingDirectory && (
-              <GitPullRequestChecksPanel
-                key={JSON.stringify([composerId, workingDirectory, branch, pullRequestRevision])}
-                composerId={composerId}
-              />
-            )}
             {checkpoint && filteredHasFiles ? (
               <ul aria-label={t("任务检查点", locale)} data-git-checkpoint>
                 {matchingCheckpoint?.map((file) => {
@@ -775,7 +799,11 @@ export function GitChangesPanel({
                   <section key={area} data-git-area={area} aria-labelledby={`git-area-${area}`}>
                     <h3
                       id={`git-area-${area}`}
-                      className="border-b border-border/65 bg-muted/45 px-3 py-1.5 text-xs font-medium"
+                      className={
+                        groupsWithFiles.length > 1
+                          ? "border-b border-border/65 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                          : "sr-only"
+                      }
                     >
                       {t(GIT_CHANGE_AREA_LABELS[area], locale)}
                     </h3>
@@ -804,7 +832,7 @@ export function GitChangesPanel({
                             onStage={(selection) => void stage(selection)}
                             workingDirectory={workingDirectory}
                             onAnnotate={setAnnotation}
-                            summary={summaries?.[key]}
+                            summary={change.stats ?? summaries?.[key]}
                             onSummary={(summary) =>
                               setFileSummaries((current) => ({
                                 rangeKey,
@@ -871,8 +899,8 @@ export function GitChangesPanel({
               }}
             />
           )}
-          <div className="shrink-0 border-b border-border/65 p-2">
-            <InputGroup>
+          <div className="shrink-0 px-2 pt-2 pb-1">
+            <InputGroup className="h-7 rounded-full bg-background dark:bg-transparent">
               <InputGroupAddon>
                 <SearchIcon aria-hidden="true" />
               </InputGroupAddon>
@@ -886,7 +914,7 @@ export function GitChangesPanel({
               />
             </InputGroup>
           </div>
-          <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-2">
+          <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain px-1 pb-1">
             {checkpoint ? (
               <GitChangesTree
                 files={(matchingCheckpoint ?? []).map(({ path }) => ({
@@ -908,18 +936,21 @@ export function GitChangesPanel({
                   files.length > 0 && (
                     <div key={area}>
                       <h3 className="px-1.5 py-1 text-xs font-medium text-muted-foreground">
-                        {t(GIT_CHANGE_AREA_LABELS[area], locale)}
+                        {t(
+                          groupsWithFiles.length > 1
+                            ? GIT_CHANGE_AREA_LABELS[area]
+                            : "已更改的文件",
+                          locale,
+                        )}
                       </h3>
                       <GitChangesTree
                         files={files.map((file) => ({
                           path: file.path,
-                          summary: summaries?.[gitFileKey(file)],
+                          summary: file.stats ?? summaries?.[gitFileKey(file)],
                         }))}
                         area={area}
                         filter={filter}
-                        selectedPath={
-                          files.find((file) => gitFileKey(file) === reading.selectedKey)?.path
-                        }
+                        selectedPath={files.find((file) => gitFileKey(file) === selectedKey)?.path}
                         onActivate={(path) => navigateToFile(gitFileKey({ path, area }))}
                       />
                     </div>

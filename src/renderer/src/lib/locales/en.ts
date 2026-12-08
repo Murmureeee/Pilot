@@ -11,6 +11,8 @@ export const EN_MESSAGES: Record<string, string> = {
   分支操作: "Branch actions",
   返回实时变更: "Back to live changes",
   实时变更: "Live changes",
+  未提交: "Uncommitted",
+  已更改的文件: "Changed files",
   变更范围: "Change scope",
   本轮变更: "Turn changes",
   "将 {0} 纳入提交": "Include {0} in commit",

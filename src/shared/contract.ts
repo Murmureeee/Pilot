@@ -966,6 +966,7 @@ export interface GitChange {
   area: "staged" | "unstaged" | "untracked";
   kind: "added" | "modified" | "deleted" | "renamed" | "conflicted";
   origin: "existing" | "task" | "mixed";
+  stats?: { added: number; removed: number };
   resolved?: true;
   taskReverted?: true;
 }

@@ -5314,7 +5314,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await checkpoint.waitFor({ state: "hidden" });
   await reviewPanel.locator('[data-git-file="result.txt"]').waitFor();
   await button(reviewPanel, "Back to live changes").press("Enter");
-  await reviewPanel.locator("[data-changes-scope]").getByText("Live changes", { exact: true }).waitFor();
+  await reviewPanel.locator("[data-changes-scope]").getByText("Uncommitted", { exact: true }).waitFor();
   await currentTab.press("Escape");
   await reviewPanel.waitFor({ state: "hidden" });
   const resultTab = currentTab.and(reviewPanel.locator('[data-review-file="result.txt"]'));
@@ -6693,7 +6693,7 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await selectChangesScope(page, "Unstaged");
   await unstaged.waitFor();
   await staged.waitFor({ state: "hidden" });
-  await selectChangesScope(page, "Live changes");
+  await selectChangesScope(page, "Uncommitted");
   await stagedDiff.waitFor();
   await added.waitFor();
   const removed = scroll.locator('[data-git-file="module/obsolete.txt"]');

@@ -1,5 +1,6 @@
 // @env browser
-import { ChevronRightIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
+import { cn } from "cn";
+import { ChevronRightIcon } from "lucide-react";
 import { useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -39,7 +40,7 @@ interface GitTreeRowsProps extends Omit<GitTreeProps, "files" | "filter"> {
   onDirectoryChange(path: string, open: boolean): void;
 }
 
-const TREE_ROW = "h-7 w-full min-w-0 justify-start gap-1.5 text-xs font-normal";
+const TREE_ROW = "h-7 w-full min-w-0 justify-start gap-1.5 rounded-md px-1 text-xs font-normal";
 
 function groupFiles(files: readonly GitTreeFile[]): GitTreeNode[] {
   const root: GitTreeNode[] = [];
@@ -84,27 +85,19 @@ function GitTreeRows({ nodes, ...props }: GitTreeRowsProps): JSX.Element {
                     variant="ghost"
                     data-git-tree-directory={node.path}
                     title={node.path}
-                    className={
-                      TREE_ROW +
-                      " group px-1.5 aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
-                    }
+                    className={cn(
+                      TREE_ROW,
+                      "group aria-expanded:bg-transparent aria-expanded:hover:bg-muted",
+                    )}
                   >
                     <ChevronRightIcon
                       aria-hidden="true"
-                      className="text-muted-foreground group-data-[state=open]:rotate-90"
-                    />
-                    <FolderIcon
-                      aria-hidden="true"
-                      className="text-muted-foreground group-data-[state=open]:hidden"
-                    />
-                    <FolderOpenIcon
-                      aria-hidden="true"
-                      className="hidden text-muted-foreground group-data-[state=open]:block"
+                      className="size-3 text-muted-foreground group-data-[state=open]:rotate-90"
                     />
                     <span className="truncate">{referenceName(node.path)}</span>
                   </Button>
                 </CollapsibleTrigger>
-                <CollapsibleContent className="ms-2 min-w-0 border-s border-border/65 ps-1.5">
+                <CollapsibleContent className="min-w-0 ps-2.5">
                   <GitTreeRows nodes={node.children} {...props} />
                 </CollapsibleContent>
               </li>
@@ -123,10 +116,10 @@ function GitTreeRows({ nodes, ...props }: GitTreeRowsProps): JSX.Element {
               data-git-tree-area={props.area}
               title={path}
               aria-current={selected || undefined}
-              className={TREE_ROW + " ps-7 pe-1.5"}
+              className={cn(TREE_ROW, "ps-2", selected && "bg-muted text-brand hover:text-brand")}
               onClick={() => props.onActivate(path)}
             >
-              <WorkspaceEntryIcon path={path} />
+              <WorkspaceEntryIcon path={path} className="size-3.5" />
               <span className="min-w-0 flex-1 truncate text-start">{referenceName(path)}</span>
               {summary && <DiffStats stats={summary} />}
             </Button>

@@ -93,7 +93,7 @@ it("tracks staged renames, moved worktree edits and same-length untracked conten
   renameSync(join(project, "dirty move.txt"), join(nested, "moved.txt"));
   writeFileSync(join(nested, "测试.bin"), Buffer.from([0, 3, 4]));
   writeFileSync(join(project, "restore.txt"), "restore base\n");
-  const current = await captureGitSnapshot(project);
+  const current = await captureGitSnapshot(project, true);
   const changes = compareGitSnapshots(baseline, current, "finished")?.changes;
   expect(changes).toHaveLength(4);
   expect(changes).toEqual(
@@ -111,6 +111,7 @@ it("tracks staged renames, moved worktree edits and same-length untracked conten
         area: "staged",
         kind: "renamed",
         origin: "existing",
+        stats: { added: 0, removed: 0 },
       }),
       expect.objectContaining({
         path: "a folder/测试.bin",
@@ -129,6 +130,65 @@ it("tracks staged renames, moved worktree edits and same-length untracked conten
   expect(readFileSync(index)).toEqual(oldIndex);
   expect(git("show", ":a folder/staged  renamed.txt")).toBe("a staged rename");
   expect(readFileSync(join(nested, "moved.txt"), "utf8")).toBe("existing unstaged edit\n");
+  expect(changes?.find((change) => change.path === "a folder/moved.txt")).not.toHaveProperty(
+    "stats",
+  );
+  expect(changes?.find((change) => change.path === "a folder/测试.bin")).not.toHaveProperty(
+    "stats",
+  );
+});
+
+it("reports available line counts separately for the index and working tree", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-git-numstat-"));
+  const project = realpathSync(fixture.path);
+  const git = (...args: string[]): void => {
+    execFileSync("git", args, { cwd: project, windowsHide: true });
+  };
+  git("init", "-q");
+  git("config", "core.autocrlf", "false");
+  const text = join(project, "变化 详情.txt");
+  const binary = join(project, "数据.bin");
+  writeFileSync(text, "before\n");
+  writeFileSync(binary, Buffer.from([0, 1, 2]));
+  git("add", ".");
+  const unborn = await captureGitSnapshot(project, true);
+  expect(compareGitSnapshots(undefined, unborn, "workspace")?.changes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ path: "变化 详情.txt", stats: { added: 1, removed: 0 } }),
+    ]),
+  );
+  git(
+    "-c",
+    "user.name=Pilot",
+    "-c",
+    "user.email=pilot@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "Git line counts fixture",
+  );
+  writeFileSync(text, "staged\nextra\n");
+  git("add", "变化 详情.txt");
+  writeFileSync(text, "staged\nextra\nunstaged\n");
+  writeFileSync(binary, Buffer.from([0, 3, 4]));
+  const current = await captureGitSnapshot(project, true);
+  const changes = compareGitSnapshots(undefined, current, "workspace")?.changes;
+  expect(changes).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        area: "staged",
+        path: "变化 详情.txt",
+        stats: { added: 2, removed: 1 },
+      }),
+      expect.objectContaining({
+        area: "unstaged",
+        path: "变化 详情.txt",
+        stats: { added: 1, removed: 0 },
+      }),
+    ]),
+  );
+  expect(changes?.find((change) => change.path === "数据.bin")).not.toHaveProperty("stats");
 });
 
 it("keeps a deletion and identical additions separate when a rename is ambiguous", async () => {
