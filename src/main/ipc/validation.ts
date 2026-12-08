@@ -80,6 +80,21 @@ const gitDiffRequest = z.strictObject({
   area: z.enum(["staged", "unstaged", "untracked"]),
   live: z.boolean().optional(),
 });
+const gitObjectId = z.string().regex(GIT_OBJECT_ID);
+const gitComparisonRequest = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("branch"),
+    ref: z.string().regex(/^refs\/(?:heads|remotes)\/[^\0\r\n]+$/),
+  }),
+  z.strictObject({ kind: z.literal("commit"), id: gitObjectId }),
+]);
+const gitComparisonDiffRequest = z.strictObject({
+  selection: gitComparisonRequest,
+  before: gitObjectId.nullable(),
+  after: gitObjectId,
+  path: mentionId,
+  previousPath: mentionId.optional(),
+});
 const gitPatchSelection = z.strictObject({
   path: mentionId,
   revision: z.string().regex(/^[a-f0-9]{64}$/),
@@ -363,6 +378,9 @@ const inputs = {
   [IPC.sessionGitHead]: z.tuple([nonBlank]),
   [IPC.sessionGitChanges]: z.tuple([z.uuid(), z.boolean().optional()]),
   [IPC.sessionGitDiff]: z.tuple([z.uuid(), gitDiffRequest]),
+  [IPC.sessionGitComparisonOptions]: session,
+  [IPC.sessionGitComparison]: z.tuple([z.uuid(), gitComparisonRequest]),
+  [IPC.sessionGitComparisonDiff]: z.tuple([z.uuid(), gitComparisonDiffRequest]),
   [IPC.sessionStageGit]: z.tuple([z.uuid(), gitStageSelection]),
   [IPC.sessionPreviewGitCommit]: z.tuple([z.uuid(), z.array(gitPatchSelection).min(1)]),
   [IPC.sessionCommitGit]: z.tuple([

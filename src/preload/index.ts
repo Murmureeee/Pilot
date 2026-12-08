@@ -140,6 +140,12 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionGitChanges, composerId, live),
   sessionGitDiff: (composerId, request) =>
     ipcRenderer.invoke(IPC.sessionGitDiff, composerId, request),
+  sessionGitComparisonOptions: (composerId) =>
+    ipcRenderer.invoke(IPC.sessionGitComparisonOptions, composerId),
+  sessionGitComparison: (composerId, request) =>
+    ipcRenderer.invoke(IPC.sessionGitComparison, composerId, request),
+  sessionGitComparisonDiff: (composerId, request) =>
+    ipcRenderer.invoke(IPC.sessionGitComparisonDiff, composerId, request),
   sessionStageGit: (composerId, selection) =>
     ipcRenderer.invoke(IPC.sessionStageGit, composerId, selection),
   sessionPreviewGitCommit: (composerId, selections) =>

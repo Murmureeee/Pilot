@@ -27,6 +27,10 @@ import type {
   GitChangesView,
   GitCommitPreview,
   GitCommitResult,
+  GitComparisonDiffRequest,
+  GitComparisonOptions,
+  GitComparisonRequest,
+  GitComparisonView,
   GitDiffRequest,
   GitFileDiff,
   GitPatchSelection,
@@ -256,6 +260,15 @@ export interface PiApi {
   sessionGitHead(directory: string): Promise<ProjectGitHead | null>;
   sessionGitChanges(composerId: string, live?: boolean): Promise<GitChangesView | null>;
   sessionGitDiff(composerId: string, request: GitDiffRequest): Promise<GitFileDiff>;
+  sessionGitComparisonOptions(composerId: string): Promise<GitComparisonOptions>;
+  sessionGitComparison(
+    composerId: string,
+    request: GitComparisonRequest,
+  ): Promise<GitComparisonView>;
+  sessionGitComparisonDiff(
+    composerId: string,
+    request: GitComparisonDiffRequest,
+  ): Promise<GitFileDiff>;
   sessionStageGit(composerId: string, selection: GitStageSelection): Promise<void>;
   sessionPreviewGitCommit(
     composerId: string,

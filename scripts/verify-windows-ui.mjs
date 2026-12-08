@@ -46,6 +46,7 @@ import {
   verifyWorkbenchRestore,
   verifyFirstRun,
   verifyGitAnnotations,
+  verifyGitComparison,
   verifyGitPublishing,
   verifyGitWorktrees,
   verifyWorkerWorktrees,
@@ -543,6 +544,7 @@ async function runReviewWorkbenchScenes() {
     );
   });
   await runGitWorktreeScene();
+  await runGitComparisonScene();
   await runPullRequestCheckScene();
 }
 
@@ -663,6 +665,7 @@ async function runInitialIntegrationScenes() {
 }
 
 async function runCoreDesktopScenes() {
+  await runGitComparisonScene();
   await runNotificationHistoryScenes();
   await runTaskOverviewScenes();
   await runSessionImportScenes();
@@ -1070,6 +1073,19 @@ async function runPullRequestCheckScene() {
   }, project);
 }
 
+async function runGitComparisonScene() {
+  const profile = join(scratch, "git-comparison-profile");
+  const project = join(scratch, "git-comparison-project");
+  const alternate = join(scratch, "git-comparison-worktree");
+  mkdirSync(profile);
+  mkdirSync(project);
+  await withApp(profile, async (page, window, app) => {
+    await runScene("Compare Git branches and commits without changing either worktree", () =>
+      verifyGitComparison(page, window, app, project, alternate),
+    );
+  });
+}
+
 try {
   if (shard) await runDesktopScenes(shard);
   else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
@@ -1108,6 +1124,7 @@ try {
   }
   else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
+  else if (process.argv.includes("--git-comparison")) await runGitComparisonScene();
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
   else if (process.argv.includes("--file-tab-context-menu")) await runFileTabContextScene();

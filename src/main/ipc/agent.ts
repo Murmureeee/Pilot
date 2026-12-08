@@ -222,6 +222,15 @@ export function registerAgentRoutes({
   handle(IPC.sessionGitDiff, (_event, composerId, request) =>
     host.getGitFileDiff(composerId, request),
   );
+  handle(IPC.sessionGitComparisonOptions, (_event, composerId) =>
+    host.getGitComparisonOptions(composerId),
+  );
+  handle(IPC.sessionGitComparison, (_event, composerId, request) =>
+    host.getGitComparison(composerId, request),
+  );
+  handle(IPC.sessionGitComparisonDiff, (_event, composerId, request) =>
+    host.getGitComparisonDiff(composerId, request),
+  );
   handle(IPC.sessionStageGit, (_event, composerId, selection) =>
     host.stageGit(composerId, selection),
   );

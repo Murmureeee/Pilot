@@ -3,16 +3,23 @@ import { useEffect, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type { AppendGitAnnotations, GitChangesRange, GitReview } from "@renderer/lib/types";
+import type {
+  AppendGitAnnotations,
+  GitChangesRange,
+  GitReview,
+  GitReviewNavigation,
+} from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
+import type { GitComparisonRequest } from "@shared/contract";
 
 import { ChangesScopeSelect, gitChangeRanges } from "./changes-scope-select";
 import { FileChangesPanel } from "./file-changes-panel";
 import { GitChangesPanel } from "./git-changes-panel";
+import { GitComparisonDialog } from "./git-comparison-dialog";
 import { GitWorktreeDialog } from "./git-worktree-dialog";
 
-const savedScopes = new Map<string, { gitRange: GitChangesRange; turnReplyId?: string }>();
+const savedScopes = new Map<string, GitReviewNavigation>();
 
 export function ReviewChanges({
   composerId,
@@ -33,7 +40,9 @@ export function ReviewChanges({
 }): JSX.Element {
   const locale = useLocale();
   const panel = useRef<HTMLDivElement>(null);
-  const [navigation] = useState<{ gitRange: GitChangesRange; turnReplyId?: string }>(() => {
+  const pickerTrigger = useRef<HTMLElement | null>(null);
+  const [picker, setPicker] = useState<GitComparisonRequest["kind"]>();
+  const [navigation] = useState<GitReviewNavigation>(() => {
     const key = JSON.stringify([composerId, workingDirectory]);
     const saved = savedScopes.get(key);
     if (saved) return saved;
@@ -42,6 +51,7 @@ export function ReviewChanges({
     return initial;
   });
   const [range, setRange] = useState<GitChangesRange>(navigation.gitRange);
+  const [comparison, setComparison] = useState(navigation.comparison);
   const review = useFileChangesStore((state) =>
     state.review?.sessionId === sessionId ? state.review : null,
   );
@@ -73,18 +83,50 @@ export function ReviewChanges({
       if (review) useFileChangesStore.getState().close();
     }
     if (switchedPanel)
-      requestAnimationFrame(() => {
-        const controls = panel.current?.querySelectorAll<HTMLElement>("[data-changes-scope]");
-        Array.from(controls ?? [])
-          .find((control) => control.getClientRects().length > 0)
-          ?.focus({ preventScroll: true });
-      });
+      requestAnimationFrame(() => findScopeControl()?.focus({ preventScroll: true }));
   }
 
-  const scopeControl = <ChangesScopeSelect value="turn" options={options} onChange={changeRange} />;
+  function openComparison(kind: GitComparisonRequest["kind"], trigger?: HTMLElement): void {
+    pickerTrigger.current = trigger ?? findScopeControl();
+    requestAnimationFrame(() => setPicker(kind));
+  }
+
+  function findScopeControl(): HTMLElement | null {
+    const controls = panel.current?.querySelectorAll<HTMLElement>("[data-changes-scope]");
+    return (
+      Array.from(controls ?? []).find((control) => control.getClientRects().length > 0) ?? null
+    );
+  }
+
+  function chooseRange(next: GitChangesRange): void {
+    if (next === "compare-branch" || next === "compare-commit") {
+      openComparison(next === "compare-branch" ? "branch" : "commit");
+    } else changeRange(next);
+  }
+
+  const scopeControl = <ChangesScopeSelect value="turn" options={options} onChange={chooseRange} />;
 
   return (
     <div ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {picker && active && workingDirectory && (
+        <GitComparisonDialog
+          composerId={composerId}
+          kind={picker}
+          workingDirectory={workingDirectory}
+          finalFocus={() =>
+            pickerTrigger.current?.getClientRects().length
+              ? pickerTrigger.current
+              : findScopeControl()
+          }
+          onCancel={() => setPicker(undefined)}
+          onCompare={(request) => {
+            navigation.comparison = request;
+            setComparison(request);
+            changeRange(request.kind === "branch" ? "compare-branch" : "compare-commit");
+            setPicker(undefined);
+          }}
+        />
+      )}
       {gitAvailable && (
         <div hidden={showFileChanges} className="flex min-h-0 flex-1 flex-col">
           <GitChangesPanel
@@ -94,7 +136,13 @@ export function ReviewChanges({
             active={active && !showFileChanges}
             liveReview={git}
             range={gitRange}
-            onRangeChange={changeRange}
+            onRangeChange={chooseRange}
+            comparison={
+              gitRange === "compare-branch" || gitRange === "compare-commit"
+                ? comparison
+                : undefined
+            }
+            onChooseComparison={openComparison}
             canShowTurn={canShowTurn}
             onAppendAnnotations={onAppendAnnotations}
           />

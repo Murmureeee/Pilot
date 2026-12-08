@@ -10,6 +10,10 @@
 
 ### 2026-12-08
 
+<a name="git-comparison-delivery"></a>
+
+- **只读分支与提交比较。** 复用变更与文件页的工具栏、文件列表、目录树和差异行。Ubuntu 26.04.1 x86_64、KDE Wayland 上的实际 Electron 场景复验了双工作树归属、远端跟踪分支与本地基准、根提交、第一父提交、无共同祖先、重命名、删除、二进制、同路径暂存与未暂存，以及索引字节与 Git 状态一致。用同一夹具核对简中亮色 1100 × 750 和 790 × 480、英文暗色 720 × 480（150%）的变更和文件页。Linux 格式化、类型、Lint、Vitest（893 项通过、4 项跳过）、Knip、构建、Electron 冒烟、开发挂载与单实例检查通过。Windows CI 与发版验收待执行。[工作台规格](./spec/workbench-tabs.md#分支与提交比较) · [Git 比较桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="workbench-integration-2026-12-08"></a>
 
 - **工作台与样式合并复验。** Tailwind 类名整理通过 Windows 构建与两组桌面检查，合并提交为 `b31e08b`。工作台集成保留共享文件工具栏的两个容器查询类名。首轮 CI 复现了读取 Git 增删统计可能刷新索引的问题，修复提交 `9f806a9` 增加时间戳夹具并保留索引字节一致性断言。修复后本机八步与 PR 检查专项通过，891 项 Vitest 通过、3 项按环境跳过。GitHub Windows 构建与两组桌面检查、Linux AppImage 和 Debian 包冒烟均通过，合并提交为 `3244101`。[Tailwind PR #25](https://github.com/Murmureeee/Pilot/pull/25) · [工作台 PR #26 与改版前后截图](https://github.com/Murmureeee/Pilot/pull/26) · [Windows 检查](https://github.com/Murmureeee/Pilot/actions/runs/48045587815) · [Linux 冒烟](https://github.com/Murmureeee/Pilot/actions/runs/48045588004)

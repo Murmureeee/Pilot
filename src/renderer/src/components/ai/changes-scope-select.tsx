@@ -19,6 +19,8 @@ const RANGE_LABELS = {
   ...GIT_CHANGE_AREA_LABELS,
   history: "任务变更记录",
   checkpoint: "任务检查点",
+  "compare-branch": "分支比较",
+  "compare-commit": "提交差异",
   turn: "本轮变更",
 } satisfies Record<GitChangesRange, string>;
 
@@ -26,6 +28,8 @@ export function gitChangeRanges(view: GitChangesView, canShowTurn: boolean): Git
   return [
     "live",
     ...GIT_CHANGE_AREAS,
+    "compare-branch",
+    "compare-commit",
     ...(view.hasHistory ? (["history"] as const) : []),
     ...(view.checkpoint ? (["checkpoint"] as const) : []),
     ...(canShowTurn ? (["turn"] as const) : []),

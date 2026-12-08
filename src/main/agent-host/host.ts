@@ -18,6 +18,10 @@ import type {
   GitChangesView,
   GitCommitPreview,
   GitCommitResult,
+  GitComparisonDiffRequest,
+  GitComparisonOptions,
+  GitComparisonRequest,
+  GitComparisonView,
   GitDiffRequest,
   GitFileDiff,
   GitPatchSelection,
@@ -113,6 +117,11 @@ import {
 } from "../workspace/git-branch-actions";
 import { captureGitSnapshot, compareGitSnapshots } from "../workspace/git-changes";
 import { gitCheckpointDiff, rollbackTarget, verifyGitRollback } from "../workspace/git-checkpoint";
+import {
+  readGitComparison,
+  readGitComparisonDiff,
+  readGitComparisonOptions,
+} from "../workspace/git-comparison";
 import {
   applyGitCommit,
   gitActionError,
@@ -2135,6 +2144,46 @@ export class AgentHost {
     } catch (error) {
       throw gitActionError(error);
     }
+  }
+
+  private async readGitComparisonInScope<Result>(
+    composerId: string,
+    read: (directory: string) => Promise<Result>,
+  ): Promise<Result> {
+    this.checkComposerId(composerId);
+    const directory = this.getWorkingDirectory();
+    if (!directory) throw new Error("请先选择工作目录。");
+    this.checkWorkspaceAvailable(directory);
+    try {
+      const result = await read(directory);
+      this.checkGitActionSession(composerId, directory);
+      this.checkWorkspaceAvailable(directory);
+      return result;
+    } catch (error) {
+      throw gitActionError(error);
+    }
+  }
+
+  async getGitComparisonOptions(composerId: string): Promise<GitComparisonOptions> {
+    return this.readGitComparisonInScope(composerId, readGitComparisonOptions);
+  }
+
+  async getGitComparison(
+    composerId: string,
+    request: GitComparisonRequest,
+  ): Promise<GitComparisonView> {
+    return this.readGitComparisonInScope(composerId, (directory) =>
+      readGitComparison(directory, request),
+    );
+  }
+
+  async getGitComparisonDiff(
+    composerId: string,
+    request: GitComparisonDiffRequest,
+  ): Promise<GitFileDiff> {
+    return this.readGitComparisonInScope(composerId, (directory) =>
+      readGitComparisonDiff(directory, request),
+    );
   }
 
   private gitActionDirectory(composerId: string): string {

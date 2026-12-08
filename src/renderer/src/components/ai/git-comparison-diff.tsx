@@ -1,0 +1,121 @@
+// @env browser
+import { useEffect, useState, type JSX } from "react";
+
+import { Button } from "@renderer/components/ui/button";
+import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block";
+import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import { openWorkspaceReference } from "@renderer/stores/review";
+import type { GitComparisonDiffRequest, GitFileDiff } from "@shared/contract";
+
+import { DiffLines } from "./file-diff-preview";
+
+export function GitComparisonDiff({
+  composerId,
+  workingDirectory,
+  selection,
+  before,
+  after,
+  path,
+  previousPath,
+}: GitComparisonDiffRequest & { composerId: string; workingDirectory: string }): JSX.Element {
+  const locale = useLocale();
+  const [response, setResponse] = useState<{ data?: GitFileDiff; error?: string }>();
+  const [editorError, setEditorError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let disposed = false;
+    void window.pi
+      .sessionGitComparisonDiff(composerId, { selection, before, after, path, previousPath })
+      .then(
+        (data) => {
+          if (!disposed) setResponse({ data });
+        },
+        (reason: unknown) => {
+          if (!disposed)
+            setResponse({ error: reason instanceof Error ? reason.message : String(reason) });
+        },
+      );
+    return () => {
+      disposed = true;
+    };
+  }, [after, attempt, before, composerId, path, previousPath, selection]);
+
+  const data = response?.data;
+  const target = data?.canOpen ? data.referencePaths?.path : undefined;
+  return (
+    <div className="min-w-0 border-t" data-git-diff>
+      {data?.patch ? (
+        <CodeBlock size="sm" className="rounded-none">
+          <CodeBlockContent aria-label={t("逐行差异", locale)}>{data.patch}</CodeBlockContent>
+        </CodeBlock>
+      ) : data?.diff ? (
+        <div
+          className="scrollbar-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          tabIndex={0}
+          aria-label={t("逐行差异", locale)}
+        >
+          <DiffLines
+            diff={data.diff}
+            path={path}
+            lineTargets={data.lineTargets}
+            onOpenFile={
+              target
+                ? (line) =>
+                    void openWorkspaceReference(
+                      { path: target, kind: "file", line },
+                      workingDirectory,
+                    )
+                : undefined
+            }
+            onOpenLine={
+              target
+                ? (line) => {
+                    setEditorError(undefined);
+                    void window.pi
+                      .sessionOpenWorkspaceFile(
+                        composerId,
+                        { path: target, workingDirectory },
+                        line,
+                      )
+                      .catch((reason: unknown) =>
+                        setEditorError(reason instanceof Error ? reason.message : String(reason)),
+                      );
+                  }
+                : undefined
+            }
+          />
+        </div>
+      ) : response?.error ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+          <p role="alert" className="text-xs wrap-anywhere text-destructive">
+            {localizeError(response.error, locale)}
+          </p>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              setResponse(undefined);
+              setAttempt((previous) => previous + 1);
+            }}
+          >
+            {t("重试", locale)}
+          </Button>
+        </div>
+      ) : (
+        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          {t(data ? "此文件没有可用的差异预览。" : "加载中…", locale)}
+        </p>
+      )}
+      {data?.diff?.truncated && (
+        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          {t("仅显示部分差异", locale)}
+        </p>
+      )}
+      {editorError && (
+        <p role="alert" className="px-3 py-2 text-xs text-destructive">
+          {localizeError(editorError, locale)}
+        </p>
+      )}
+    </div>
+  );
+}
