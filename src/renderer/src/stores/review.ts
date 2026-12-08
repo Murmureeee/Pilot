@@ -22,7 +22,7 @@ import {
 } from "@renderer/lib/workbench-preferences";
 import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
-import type { TerminalReveal } from "@shared/contract";
+import type { TerminalRecord, TerminalReveal } from "@shared/contract";
 
 const initialTabs = { tab: "start", tabs: ["start"] } as const;
 const readingLines = new WeakMap<WorkspaceReferenceTab, number>();
@@ -523,9 +523,24 @@ export function showTerminalRecord({
     selectWorkingDirectory(agent) !== workingDirectory
   )
     return false;
-  useReviewStore.getState().show(composerId, "terminal");
-  useReviewStore.setState({ terminalTarget: terminalId });
+  revealTerminal(composerId, terminalId);
   return true;
+}
+
+export function showSavedBackgroundCommand(record: TerminalRecord, trigger: HTMLElement): void {
+  const agent = useAgentStore.getState();
+  if (
+    agent.composerId === record.composerId &&
+    agent.view === "chat" &&
+    record.source === "agent" &&
+    record.saved
+  )
+    revealTerminal(record.composerId, record.id, trigger);
+}
+
+function revealTerminal(composerId: string, terminalId: string, trigger?: HTMLElement): void {
+  useReviewStore.getState().show(composerId, "terminal", trigger);
+  useReviewStore.setState({ terminalTarget: terminalId });
 }
 
 export function activateReview(tab?: ReviewTab, trigger?: HTMLElement): void {

@@ -1,5 +1,5 @@
 // @env browser
-import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
+import { ArrowUpRightIcon, GlobeIcon, TerminalIcon } from "lucide-react";
 import { memo, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -17,9 +17,9 @@ import { formatDuration } from "@renderer/lib/duration";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { replyInProgress, replySegments, stepCounts } from "@renderer/lib/reply-segments";
 import type { ReplyEntry, VerificationIndicator } from "@renderer/lib/types";
-import { showVerificationRun } from "@renderer/stores/review";
+import { showSavedBackgroundCommand, showVerificationRun } from "@renderer/stores/review";
 import { TURN_HOOK_TRACE_TOOL } from "@shared/constants";
-import type { TranscriptLocation, UiMessage, WebSource } from "@shared/contract";
+import type { TerminalRecord, TranscriptLocation, UiMessage, WebSource } from "@shared/contract";
 import { transcriptPartKey } from "@shared/transcript-search";
 
 import { FileChangesCard } from "./file-changes-card";
@@ -46,6 +46,7 @@ export const AssistantReply = memo(function AssistantReply({
   hasLaterMessages,
   findLocation,
   verificationByTask,
+  backgroundByRun,
   onRetrySubtask,
 }: {
   messages: UiMessage[];
@@ -59,6 +60,7 @@ export const AssistantReply = memo(function AssistantReply({
   hasLaterMessages: boolean;
   findLocation?: TranscriptLocation;
   verificationByTask: ReadonlyMap<string, VerificationIndicator>;
+  backgroundByRun: ReadonlyMap<string, readonly TerminalRecord[]>;
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
@@ -80,6 +82,8 @@ export const AssistantReply = memo(function AssistantReply({
     const run = taskId && verificationByTask.get(taskId);
     return run ? [run] : [];
   });
+  const runIds = new Set(messages.flatMap(({ timing }) => (timing ? [timing.runId] : [])));
+  const backgroundResults = [...runIds].flatMap((runId) => backgroundByRun.get(runId) ?? []);
   const turnHooks = entries.filter(
     ({ part }) => part.type === "tool" && part.toolName === TURN_HOOK_TRACE_TOOL,
   );
@@ -231,7 +235,7 @@ export const AssistantReply = memo(function AssistantReply({
               />
             ),
         )}
-      {composerId && verifications.length > 0 && (
+      {composerId && (verifications.length > 0 || backgroundResults.length > 0) && (
         <div className="flex min-w-0 flex-wrap gap-1">
           {verifications.map(({ runId, kind, status }) => (
             <Button
@@ -249,6 +253,30 @@ export const AssistantReply = memo(function AssistantReply({
                 t(VERIFICATION_LABELS[kind], locale),
                 t(VERIFICATION_STATUS_LABELS[status], locale),
               ])}
+              <ArrowUpRightIcon aria-hidden="true" data-icon="inline-end" />
+            </Button>
+          ))}
+          {backgroundResults.map((record) => (
+            <Button
+              key={record.id}
+              size="xs"
+              variant="outline"
+              className="max-w-full min-w-0 justify-start overflow-hidden"
+              data-reply-background-command={record.id}
+              title={
+                record.command
+                  ? record.command + "\n" + record.workingDirectory
+                  : record.workingDirectory
+              }
+              onClick={(event) => showSavedBackgroundCommand(record, event.currentTarget)}
+            >
+              <TerminalIcon aria-hidden="true" data-icon="inline-start" />
+              <span className="truncate">
+                {t(record.status === "success" ? "后台命令已完成" : "后台命令失败", locale)}
+              </span>
+              {record.exitCode !== undefined && (
+                <span className="shrink-0">{t("退出码 {0}", locale, [record.exitCode])}</span>
+              )}
               <ArrowUpRightIcon aria-hidden="true" data-icon="inline-end" />
             </Button>
           ))}

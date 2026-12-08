@@ -2,6 +2,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { cn } from "cn";
 import {
+  ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
   CircleAlertIcon,
@@ -25,6 +26,12 @@ import { IconButton } from "@renderer/components/ui/icon-button";
 import { DEFAULT_TERMINAL_SIZE, TERMINAL_STATUS_LABELS } from "@renderer/lib/constants";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import {
+  selectActiveSession,
+  selectPlanReview,
+  selectWorkspaceRun,
+  useAgentStore,
+} from "@renderer/stores/agent";
 import { useReviewStore } from "@renderer/stores/review";
 import type { TerminalRecord } from "@shared/contract";
 import { wslShellLabel } from "@shared/wsl-project";
@@ -79,9 +86,11 @@ function TerminalStatus({ record }: { record: TerminalRecord }): JSX.Element {
 export default function TerminalPanel({
   composerId,
   workingDirectory,
+  onContinueStarted,
 }: {
   composerId: string;
   workingDirectory: string | null;
+  onContinueStarted(): void;
 }): JSX.Element {
   const locale = useLocale();
   const view = useRef<Terminal>(null);
@@ -92,12 +101,28 @@ export default function TerminalPanel({
   const [retry, refresh] = useState(0);
   const [listError, setListError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
+  const [continuing, setContinuing] = useState(false);
+  const [continueError, setContinueError] = useState<{ id: string; message: string }>();
+  const archived = useAgentStore((state) => Boolean(selectActiveSession(state)?.archived));
+  const busy = useAgentStore((state) =>
+    Boolean(selectWorkspaceRun(state) || selectPlanReview(state)),
+  );
+  const worktreeRemoved = useAgentStore((state) => state.worktree?.removed === true);
   const terminalTarget = useReviewStore((state) => state.terminalTarget);
   const selected = terminalTarget
-    ? records?.find(
-        ({ id, workingDirectory: cwd }) => id === terminalTarget && cwd === workingDirectory,
-      )
+    ? records?.find(({ id }) => id === terminalTarget)
     : (records?.find(({ id }) => id === selectedId) ?? records?.at(-1));
+  const hasSavedResult =
+    selected?.source === "agent" && selected.saved && Boolean(selected.runId && selected.command);
+  const continueBlocked = !hasSavedResult
+    ? undefined
+    : archived
+      ? "请先恢复已归档的聊天，再用此结果继续。"
+      : worktreeRemoved
+        ? "工作树已移除或无法访问。请检查工作树目录。"
+        : selected.workingDirectory !== workingDirectory
+          ? "工作目录已变更，请重新打开终端。"
+          : undefined;
 
   useEffect(() => {
     let disposed = false;
@@ -163,6 +188,23 @@ export default function TerminalPanel({
       () => showFeedback("已复制输出"),
       (error: unknown) => showFeedbackError("无法复制输出。请重试。", error),
     );
+  };
+
+  const continueFromResult = async (): Promise<void> => {
+    if (!selected || !hasSavedResult || continueBlocked || busy || continuing) return;
+    setContinuing(true);
+    setContinueError(undefined);
+    try {
+      await window.pi.sessionContinueBackgroundCommand(composerId, selected.id, locale);
+      onContinueStarted();
+    } catch (cause) {
+      setContinueError({
+        id: selected.id,
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+    } finally {
+      setContinuing(false);
+    }
   };
 
   if (listError)
@@ -288,12 +330,54 @@ export default function TerminalPanel({
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1 truncate" title={selected.workingDirectory}>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <span
+              data-terminal-cwd
+              className="min-w-0 flex-1 truncate"
+              title={selected.workingDirectory}
+            >
               {selected.workingDirectory}
             </span>
             <TerminalStatus record={selected} />
+            {selected.source === "agent" &&
+              selected.status !== "running" &&
+              selected.status !== "stopping" && (
+                <span data-terminal-exit-code={selected.exitCode} className="shrink-0 tabular-nums">
+                  {selected.exitCode === undefined
+                    ? t("退出码未知", locale)
+                    : t("退出码 {0}", locale, [selected.exitCode])}
+                </span>
+              )}
           </div>
+          {hasSavedResult && (
+            <div className="grid min-w-0 justify-items-start gap-1.5">
+              <Button
+                size="xs"
+                variant="outline"
+                data-terminal-continue
+                className="h-auto min-h-6 max-w-full py-1 whitespace-normal"
+                disabled={busy || Boolean(continueBlocked)}
+                aria-disabled={continuing || Boolean(continueBlocked) || busy || undefined}
+                aria-busy={continuing || undefined}
+                onClick={() => void continueFromResult()}
+              >
+                <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
+                {t("用此结果开始新一轮", locale)}
+              </Button>
+              {continueBlocked && (
+                <p className="text-xs text-muted-foreground">{t(continueBlocked, locale)}</p>
+              )}
+              {continueError?.id === selected.id && (
+                <p
+                  role="alert"
+                  data-terminal-continue-error
+                  className="text-xs wrap-anywhere text-destructive"
+                >
+                  {localizeError(continueError.message, locale)}
+                </p>
+              )}
+            </div>
+          )}
         </ReviewObjectHeader>
       ) : (
         <div className="flex shrink-0 flex-col items-start gap-2 px-3 py-4">

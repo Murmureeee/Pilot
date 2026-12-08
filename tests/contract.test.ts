@@ -119,6 +119,7 @@ describe("IPC contract", () => {
     expect(IPC.sessionOpenTerminal).toBe("session:open-terminal");
     expect(IPC.sessionWriteTerminal).toBe("session:write-terminal");
     expect(IPC.sessionStopTerminal).toBe("session:stop-terminal");
+    expect(IPC.sessionContinueBackgroundCommand).toBe("session:continue-background-command");
   });
 
   it("keeps update status notifications separate from invoke channels", () => {

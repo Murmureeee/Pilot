@@ -1361,6 +1361,12 @@ export const EN_MESSAGES: Record<string, string> = {
   "Agent 后台命令": "Agent background command",
   后台命令已完成: "Background command completed",
   后台命令失败: "Background command failed",
+  用此结果开始新一轮: "Start a new turn with this result",
+  退出码未知: "Unknown exit code",
+  "请先恢复已归档的聊天，再用此结果继续。":
+    "Restore the archived chat to continue with this result.",
+  "找不到可用于继续的后台命令结果。请重新打开终端。":
+    "The saved background command result is unavailable. Open the Terminal tab again.",
   后台命令输出存储失败: "Background command output storage failed",
   "无法清理后台命令输出。请重试。": "Could not remove background command output. Try again.",
   "该后台命令的输出已不可用。": "Output from this background command is unavailable.",

@@ -834,7 +834,18 @@ export default function App(): JSX.Element {
                       </p>
                     }
                   >
-                    <TerminalPanel composerId={composerId} workingDirectory={workingDirectory} />
+                    <TerminalPanel
+                      composerId={composerId}
+                      workingDirectory={workingDirectory}
+                      onContinueStarted={() => {
+                        const current = useAgentStore.getState();
+                        if (
+                          current.composerId === composerId &&
+                          selectWorkingDirectory(current) === workingDirectory
+                        )
+                          editComposer({ shortcut: "focus-composer" });
+                      }}
+                    />
                   </Suspense>
                 }
                 subagents={

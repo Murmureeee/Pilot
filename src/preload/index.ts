@@ -266,6 +266,8 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionResizeTerminal, id, terminalId, size),
   sessionStopTerminal: (id, terminalId) =>
     ipcRenderer.invoke(IPC.sessionStopTerminal, id, terminalId),
+  sessionContinueBackgroundCommand: (id, terminalId, locale) =>
+    ipcRenderer.invoke(IPC.sessionContinueBackgroundCommand, id, terminalId, locale),
   onTerminalEvent: (callback) => {
     const listener = (_event: unknown, event: TerminalEvent): void => callback(event);
     ipcRenderer.on(TERMINAL_EVENT_CHANNEL, listener);

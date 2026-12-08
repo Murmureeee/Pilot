@@ -24,3 +24,13 @@ export interface TerminalEntry {
   emitted: number;
   pending?: ReturnType<typeof setTimeout>;
 }
+
+export interface SavedBackgroundCommand {
+  record: TerminalRecord;
+  data: string;
+}
+
+export interface BackgroundCommandSave {
+  runId?: string;
+  evicted: string[];
+}

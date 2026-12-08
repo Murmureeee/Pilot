@@ -546,6 +546,7 @@ const inputs = {
   [IPC.sessionWriteTerminal]: z.tuple([z.uuid(), z.uuid(), z.string().min(1).max(1_048_576)]),
   [IPC.sessionResizeTerminal]: z.tuple([z.uuid(), z.uuid(), terminalSize]),
   [IPC.sessionStopTerminal]: sessionChange,
+  [IPC.sessionContinueBackgroundCommand]: z.tuple([z.uuid(), z.uuid(), z.enum(SUPPORTED_LOCALES)]),
   [IPC.settingsModelCatalog]: providerRef,
   [IPC.settingsTestProvider]: providerRef,
   [IPC.settingsPickWorkingDirectory]: locale,
