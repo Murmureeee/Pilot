@@ -1,25 +1,69 @@
 # Pilot 开发路线图
 
-从这里接手待开发、发行待办和平台待验事项。规格、设计和架构决定各有维护入口。[开发文档入口](./README.md) · [功能开发流程](./FEATURE_WORKFLOW.md)
+从这里接手待开发、发行待办和平台待验事项。规格、设计和架构决定各有维护入口。[开发文档入口](./README.md) · [功能开发流程](./FEATURE_WORKFLOW.md) · [技术栈与架构](./TECHNOLOGY.md)
 
 ## 当前进度
 
 最近一次公开发行是 `v0.22.0`，已通过公开更新复验。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.22.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
-[后续版本](#后续版本) · [最近发布](#最近发布) · [待开发](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
+主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
+
+[后续版本](#后续版本) · [最近发布](#最近发布) · [既有里程碑](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
 ## 后续版本
 
-每个小版本围绕一个用户能完成的流程，通常包含两到三个相关模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
+以下为拟开发范围。每个小版本围绕一个用户能完成的流程，包含两到三个可独立验收的模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
-### 0.19.0 任务总览
+### 0.23.0 Git 审查
 
-**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#task-overview-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0190-release)
+**P1，拟开发。** 在同一「变更」页核对工作区改动、分支差异和指定提交。
 
-- **统一任务视图。** 用会话、运行和实际工作目录把待处理请求、运行中的回合、中断及近期结果放进同一入口。支持全部项目和当前项目，以及按状态筛选。从条目跳回原会话、审批卡、验证结果或定时运行历史。[后台任务规格](./spec/background-tasks.md#任务总览) · [任务总览](../src/renderer/src/views/tasks/TaskOverview.tsx)
-- **定时任务入口。** 从项目范围查看启停、下次运行、最近结果。沿现有设置执行暂停、启用、立即运行或从历史重跑，共用原有模型、思考档位和只读策略。对同一任务显示正在运行的实例。[现有定时任务界面](../src/renderer/src/views/settings/ScheduledTaskSettings.tsx) · [PI Desktop 定时任务指南](https://docs.aiuo.net/guide/automations)
-- **后台命令结果。** 把 Agent 后台命令的完成或失败连接回原会话和输出，保留退出码及工作目录。使用现有终端归属和通知去重。[后台命令工具](../src/main/agent-host/tools/bash.ts) · [通知历史实现](../src/main/task-notifications/history.ts)
-- **整版验收。** 同时运行两个项目的任务，其中一项等待审批、一项后台命令失败、一项定时运行。切换项目后逐条跳转并核对归属。在暂停、立即运行与到期竞争、应用重启、归档或删除后复核状态和去重。
+- [ ] **分支和提交比较。** 新增只读比较范围。从本地分支和已有的远端跟踪分支选择基准，按共同祖先查看当前分支引入的改动。从提交列表查看指定提交相对父提交的差异。开工时明确无共同祖先、根提交和合并提交的提示与比较规则。比较对象及工作树归属显示在工具栏。[工作台规格](./spec/workbench-tabs.md#变更) · [现有工作树比较](../src/main/workspace/git-worktrees.ts)
+- [ ] **差异阅读。** 从差异区块按需展开未改动的上下文，沿用文件和行号跳转。用多文件夹具测量列表首屏、打开首份差异和切换范围的耗时，再决定加载与序列化的优化范围。[工作台规格](./spec/workbench-tabs.md#变更页) · [PI Desktop 差异序列化改动](https://github.com/vastsa/PI-Desktop/pull/2518)
+- [ ] **操作与布局复核。** 用同一份 Git 夹具核对工具栏、文件树和差异区的密度、增删数、展开状态和键盘焦点。覆盖单文件、多组文件及已有的暂存、批注和 PR 检查入口。[审查面板设计](./DESIGN.md#变更与发布) · [Windows 桌面场景](../scripts/verify-windows-ui.mjs)
+- **整版验收。** 同一仓库准备两个分支和两个工作树，包含暂存与未暂存同时修改的路径、重命名、删除和二进制文件。对照 Git 核对各范围的文件与行号，验证只读比较前后的 Git 状态，并用亮暗主题、窄窗和 150% 缩放切换范围和文件。
+
+### 0.24.0 任务恢复与证据
+
+**P1，拟开发。** 从原会话找回后台结果，核对可用证据后继续工作。
+
+- [ ] **验证输出恢复。** 复现 v0.22.0 首轮公开更新复验中出现的验证输出缺失。用受控写盘失败和进程中断夹具区分运行中断、结果保存失败和读取失败，保留可读取的输出并把失败原因关联到原验证。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release) · [验证历史保存](../src/main/verification/history.ts)
+- [ ] **后台结果与继续入口。** 将完成或失败的后台命令结果带回发起会话，显示退出码和原目录。用户可从已保存的结果明确发起下一轮，沿用权限和工作树校验。按原会话、运行与命令记录对结果去重。[后台任务规格](./spec/background-tasks.md#任务总览) · [PI Desktop 后台命令完成](https://github.com/vastsa/PI-Desktop/pull/2372)
+- **整版验收。** 两个工作树分别产生验证失败和后台命令结果。在输出写入和结束时分别中断，重启后从任务总览与原会话打开结果，核对日志、退出码、回合归属和继续入口。以文件和命令日志检查重复事件处理，复核失效工作树、归档和删除的状态。
+
+### 0.25.0 大项目定位
+
+**P1，拟开发。** 在大型项目里从搜索结果定位文件和代码行，将引用交给当前会话。
+
+- [ ] **分批搜索。** 让文件页和输入坞的项目搜索能继续查找并分批呈现结果。分别提示扫描范围与结果数量，沿用共享忽略规则和按实际工作目录校验。切换查询或工作树时停止前一批结果交付。[工作区搜索实现](../src/main/workspace/search.ts) · [工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [PI Desktop 忽略规则](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/03-runtime/15-workspace-ignore-rules.md)
+- [ ] **文件与行号引用。** 从文件树和代码预览把选定文件或行号加入当前输入坞，预览路径与工作树归属。从发送后的引用打开原工作树中的目标文件与行号，复用现有文件标签和焦点返回。[文件引用设计](./DESIGN.md#文件引用) · [PI Desktop 文件管理器行引用](https://github.com/vastsa/PI-Desktop/pull/2129)
+- **整版验收。** 使用超过 5,000 个条目且匹配结果超过 40 个的仓库，核对跨批排序、重复项、忽略规则和中文及空格路径。连续改查询并切换工作树，检查结果归属、取消和失效引用。对照记录同一夹具的首批结果、后续结果和切入文件耗时，再按基线验收优化。
+
+### 0.26.0 项目模型与工具配置
+
+**P1，拟开发。** 在不同项目和会话里选择合适的模型，遇到模型失效或 MCP 断线时能看到原因和恢复入口。
+
+- [ ] **项目默认模型与跨供应商选模。** 允许项目设置默认模型，并从会话中选择任一已配置供应商的可用模型。按会话、项目、全局的顺序解析显式选择，提供恢复上一级默认的入口。明确未配置、已移除与凭据失效的提示和处理，复核旧会话及显式定时任务配置。[现有模型解析](../src/shared/providers.ts) · [模型配置指南](./guide/model-configuration.md)
+- [ ] **MCP 断线处理。** 区分连接暂时不可用、认证失效和配置错误。在后续调用时重建失效连接，提供查看状态、登录和重连入口。对结果未知的调用交由用户确认后重试。复用实际工作目录与现有工具权限。[MCP 安装规格](./spec/mcp-install-form.md) · [PI Desktop MCP 重连](https://github.com/vastsa/PI-Desktop/pull/2481) · [PI Desktop MCP 指南](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/guide/mcp-market.md)
+- **整版验收。** 用两个项目、两个供应商和一个可中断的 MCP 端点，核对默认模型层级、重载、旧会话、模型移除及定时任务。分别模拟认证失败和传输中断，在两个工作树交替调用，核对重连后可用性、工具权限、敏感字段遮盖与调用次数。
+
+## 最近发布
+
+### 0.22.0 备份与换机迁移
+
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#backup-migration-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
+
+- **补齐本机备份。** 纳入定时任务、通知历史与可按会话校验的文件标签描述，恢复预览显示每类数据的数量及归属。兼容旧版本备份。恢复的定时任务暂停，确认项目路径与模型后再启用。[备份规格](./spec/backup-migration.md#本机数据备份) · [文件标签保存格式](../src/renderer/src/lib/workbench-preferences.ts)
+- **按类别迁移设置。** 可选供应商与模型配置、独立技能、MCP 定义及工作流设置，导入前预览新增、同名冲突和需要重新配置的项目。凭据由目标设备重新配置，项目路径和信任在目标设备核对，新导入的 MCP 及定时任务从停用状态开始。[备份设置](../src/renderer/src/views/settings/BackupSettings.tsx) · [PI Desktop 配置同步边界](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/03-runtime/22-config-sync.md)
+- **整版验收。** 在两个隔离配置中恢复旧备份、迁移选中类别并处理冲突。复验包损坏、取消和写入失败回滚，核对原有聊天、失效工作树及任务启停状态。
+
+### 0.21.0 并行工作树协作
+
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#worker-worktrees-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0210-release)
+
+- **关联工作会话。** 从父任务创建或关联独立工作会话，记录分工和实际工作树。创建前展示基准分支、目录和已有会话冲突。每个会话有自己的转录、权限和停止入口。[并行工作树协作规格](./spec/worker-worktrees.md) · [PI Desktop Worker Sessions](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/README.md#when-one-agent-is-not-enough)
+- **进度与结果交接。** 在父任务和任务总览查看工作会话的状态，从结果打开原工作树的文件证据、验证结果与提交。复用现有差异和合并预览，由用户选择要合并的工作树。[工作树实现](../src/main/workspace/git-worktrees.ts) · [上游会话关联决策](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/adr/plugin-registered-worker-hierarchy.md)
+- **整版验收。** 用同一项目的两个工作树处理独立改动，验证审批、日志和证据互不串线。中途单独停止一个会话，重启后继续查看结果。核对工作树已移除、分支变化、脏目录和合并冲突的提示与回退。
 
 ### 0.20.0 目标与验收
 
@@ -30,49 +74,38 @@
 - **跨回合证据。** 在同一目标下汇集各轮的通过、失败、中断和人工核对记录。可打开对应验证输出和保存的文件差异，明确归属的本地提交可复制哈希。缺少证据的条件保持待核对。[目标证据](../src/main/agent-host/goals.ts)
 - **整版验收。** 用两个回合处理同一目标。先要求修订并复验旧计划失效，再制造部分通过、失败和中断。重启后继续原目标，逐条核对证据属于正确的回合与工作树，完成状态由用户确认。
 
-### 0.21.0 并行工作树协作
+### 0.19.0 任务总览
 
-**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#worker-worktrees-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0210-release)
+**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#task-overview-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0190-release)
 
-- **关联工作会话。** 从父任务创建或关联独立工作会话，记录分工和实际工作树。创建前展示基准分支、目录和已有会话冲突。每个会话有自己的转录、权限和停止入口。[并行工作树协作规格](./spec/worker-worktrees.md) · [PI Desktop Worker Sessions](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/README.md#when-one-agent-is-not-enough)
-- **进度与结果交接。** 在父任务和任务总览查看工作会话的状态，从结果打开原工作树的文件证据、验证结果与提交。复用现有差异和合并预览，由用户选择要合并的工作树。[工作树实现](../src/main/workspace/git-worktrees.ts) · [上游会话关联决策](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/adr/plugin-registered-worker-hierarchy.md)
-- **整版验收。** 用同一项目的两个工作树处理独立改动，验证审批、日志和证据互不串线。中途单独停止一个会话，重启后继续查看结果。核对工作树已移除、分支变化、脏目录和合并冲突的提示与回退。
-
-### 0.22.0 备份与换机迁移
-
-**已发布并通过公开更新复验。** [功能验收](./DEVELOPMENT_HISTORY.md#backup-migration-delivery) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
-
-- **补齐本机备份。** 纳入定时任务、通知历史与可按会话校验的文件标签描述，恢复预览显示每类数据的数量及归属。兼容旧版本备份。恢复的定时任务暂停，确认项目路径与模型后再启用。[备份规格](./spec/backup-migration.md#本机数据备份) · [文件标签保存格式](../src/renderer/src/lib/workbench-preferences.ts)
-- **按类别迁移设置。** 可选供应商与模型配置、独立技能、MCP 定义及工作流设置，导入前预览新增、同名冲突和需要重新配置的项目。凭据由目标设备重新配置，项目路径和信任在目标设备核对，新导入的 MCP 及定时任务从停用状态开始。[备份设置](../src/renderer/src/views/settings/BackupSettings.tsx) · [PI Desktop 配置同步边界](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/03-runtime/22-config-sync.md)
-- **整版验收。** 在两个隔离配置中恢复旧备份、迁移选中类别并处理冲突。复验包损坏、取消和写入失败回滚，核对原有聊天、失效工作树及任务启停状态。
-
-生产签名、原生桌面、系统休眠和安装版通知后正常退出按凭据、设备及环境继续推进。公开版本的问题复现后按影响安排补丁。[发行待办](#发行待办) · [平台待验](#平台待验)
-
-## 最近发布
-
-### 0.15.0 项目搜索
-
-- 文件树、`@`、Glob 和 Grep 已接入主进程的项目忽略规则。共用夹具覆盖根规则、嵌套规则、顺序和反选、中文与空格路径、普通目录、工作树切换、结果上限及显式读取边界。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [项目搜索测试](../tests/project-discovery.test.ts) · [本机验收](./DEVELOPMENT_HISTORY.md#project-search-delivery)
-- 已公开发布。Windows 公开 HTTPS 更新复验通过，已核对安装包和更新清单。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.15.0) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0150-release)
-
-### 0.16.0 MCP 安装表单
-
-- 市场预览已为本地命令和远程 HTTP 提供逐字段表单，保留说明、公开默认值、必填与敏感标记、支持的格式和选项。已公开发布并通过更新复验。[安装规格](./spec/mcp-install-form.md) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0160-release) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
-- 用本地命令的环境变量和远程 HTTP 的请求头验收默认值、必填校验、切换连接、取消、失败重试、高级 JSON 往返及停用保存。敏感值通过环境变量与请求头加密保存，声明在 URL 或命令参数中使用敏感值的连接显示不可安装的原因。[安装规格](./spec/mcp-install-form.md) · [市场桌面场景](../scripts/verify-windows-ui.mjs) · [独立 Skill 与 MCP 决策](./adr/0001-independent-skills-and-mcp.md)
-
-### 0.17.0 长会话性能
-
-- 已完成长短会话基线和对照，首要开销在长会话历史渲染。打开后优先呈现最近消息，早期内容随滚动和搜索呈现。长会话首次打开和切入的中位耗时分别下降约 78% 和 83%。[实测与规格](./spec/session-performance.md) · [性能脚本](../scripts/verify-windows-performance.mjs)
-- Windows 已复验旧搜索命中、图片、分叉和原任务证据，公开发布与更新复验通过。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0170-release)
+- **统一任务视图。** 用会话、运行和实际工作目录把待处理请求、运行中的回合、中断及近期结果放进同一入口。支持全部项目和当前项目，以及按状态筛选。从条目跳回原会话、审批卡、验证结果或定时运行历史。[后台任务规格](./spec/background-tasks.md#任务总览) · [任务总览](../src/renderer/src/views/tasks/TaskOverview.tsx)
+- **定时任务入口。** 从项目范围查看启停、下次运行、最近结果。沿现有设置执行暂停、启用、立即运行或从历史重跑，共用原有模型、思考档位和只读策略。对同一任务显示正在运行的实例。[现有定时任务界面](../src/renderer/src/views/settings/ScheduledTaskSettings.tsx) · [PI Desktop 定时任务指南](https://docs.aiuo.net/guide/automations)
+- **后台命令结果。** 把 Agent 后台命令的完成或失败连接回原会话和输出，保留退出码及工作目录。使用现有终端归属和通知去重。[后台命令工具](../src/main/agent-host/tools/bash.ts) · [通知历史实现](../src/main/task-notifications/history.ts)
+- **整版验收。** 同时运行两个项目的任务，其中一项等待审批、一项后台命令失败、一项定时运行。切换项目后逐条跳转并核对归属。在暂停、立即运行与到期竞争、应用重启、归档或删除后复核状态和去重。
 
 ### 0.18.0 工作台重启恢复
 
 - 文件标签顺序、选中项、行号和阅读位置已按会话与实际工作目录保存。Windows 完成主目录和关联工作树独立恢复、无效标签提示及键盘焦点回退验收。[工作台恢复规格](./spec/workbench-tabs.md#工作台重启恢复) · [本机验收](./DEVELOPMENT_HISTORY.md#workbench-restore-delivery)
 - 已复验归档、永久删除、项目重定位和无效恢复数据。已公开发布并通过更新复验。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0180-release)
 
+### 0.17.0 长会话性能
+
+- 已完成长短会话基线和对照，首要开销在长会话历史渲染。打开后优先呈现最近消息，早期内容随滚动和搜索呈现。长会话首次打开和切入的中位耗时分别下降约 78% 和 83%。[实测与规格](./spec/session-performance.md) · [性能脚本](../scripts/verify-windows-performance.mjs)
+- Windows 已复验旧搜索命中、图片、分叉和原任务证据，公开发布与更新复验通过。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0170-release)
+
+### 0.16.0 MCP 安装表单
+
+- 市场预览已为本地命令和远程 HTTP 提供逐字段表单，保留说明、公开默认值、必填与敏感标记、支持的格式和选项。已公开发布并通过更新复验。[安装规格](./spec/mcp-install-form.md) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0160-release) · [PI Desktop 安装流程](https://docs.aiuo.net/guide/mcp-market#inspect-the-endpoint-and-install)
+- 用本地命令的环境变量和远程 HTTP 的请求头验收默认值、必填校验、切换连接、取消、失败重试、高级 JSON 往返及停用保存。敏感值通过环境变量与请求头加密保存，声明在 URL 或命令参数中使用敏感值的连接显示不可安装的原因。[安装规格](./spec/mcp-install-form.md) · [市场桌面场景](../scripts/verify-windows-ui.mjs) · [独立 Skill 与 MCP 决策](./adr/0001-independent-skills-and-mcp.md)
+
+### 0.15.0 项目搜索
+
+- 文件树、`@`、Glob 和 Grep 已接入主进程的项目忽略规则。共用夹具覆盖根规则、嵌套规则、顺序和反选、中文与空格路径、普通目录、工作树切换、结果上限及显式读取边界。[工作区读取规格](./spec/workspace-reading.md#项目发现与忽略规则) · [项目搜索测试](../tests/project-discovery.test.ts) · [本机验收](./DEVELOPMENT_HISTORY.md#project-search-delivery)
+- 已公开发布。Windows 公开 HTTPS 更新复验通过，已核对安装包和更新清单。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.15.0) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0150-release)
+
 ## 开发顺序
 
-列表沿用原里程碑和优先级，开工顺序以实际任务安排为准。P1 用于日常效率和发行完善，P2 用于扩展能力。接手时核对现有实现和测试，分批交付时在原条目记录下一批可验收结果。[路线图条目模板](./FEATURE_WORKFLOW.md#路线图条目模板)
+下列里程碑保留原有交付记录。接下来的实施顺序见[后续版本](#后续版本)。P1 用于日常效率和发行完善，P2 用于扩展能力。接手时核对现有实现和测试，分批交付时在原条目记录下一批可验收结果。[路线图条目模板](./FEATURE_WORKFLOW.md#路线图条目模板)
 
 ### 10. 上手、澄清与迁移
 
@@ -83,7 +116,7 @@
 - [x] **项目重定位。** 可为失效项目预览并更新会话、草稿和已核对工作树。已复验目标冲突、信任重验、原目录历史和写入回滚。[重定位规格](./spec/session-migration.md#项目重定位) · [实际验收](./DEVELOPMENT_HISTORY.md#project-relocation-delivery)
 
 ### 11. 会话与工作台改进
-**P1，剩余交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
+**P1，以下事项已交付。** 大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
 - [x] **0.10.0 主目标 · 标签页工作台。** Windows 用同一项目的两个工作树复验跨页引用、草稿、批注与提交的归属。Debian 12 x64 在 Xvfb 和 Openbox 下复验亮暗主题、宽窄布局、键盘交互和子智能体历史。[布局与验收](./spec/workbench-tabs.md) · [版本验收记录](./DEVELOPMENT_HISTORY.md#workbench-tabs-acceptance)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
@@ -96,7 +129,7 @@
 
 ### 12. 任务反馈与集成体验
 
-**P1，已交付以下基础能力。后续从任务总览推进。** [0.19.0 排期](#0190-任务总览)
+**P1，以下事项已交付。** [0.19.0 发布条目](#0190-任务总览) · [任务恢复与证据排期](#0240-任务恢复与证据)
 
 - [x] **Pilot 短时操作反馈。** 聊天、审查、设置和扩展入口共用 Sonner 顶部悬浮提示。按主列、覆盖式面板和对话框定位，提示出现时内容位置保持稳定。Windows 专项验收覆盖提示位置、单条反馈、错误原因和取消导出。[操作反馈规格](./spec/operation-feedback.md) · [设计规范](./DESIGN.md#57-短时操作反馈)
 - [x] **MCP 安装表单。** 市场预览已接入逐字段表单、JSON 编辑和加密保存，完成本机验收。[0.16.0 排期](#0160-mcp-安装表单) · [实际验收](./DEVELOPMENT_HISTORY.md#mcp-install-form-delivery)
@@ -107,7 +140,7 @@
 
 ### 8. 模型验收与跨平台发行
 
-**P1，等待 Windows 生产签名证书。** 现有签名校验已用临时证书验收。[首轮跨平台验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
+**P1，等待 Windows 生产签名证书。** 现有签名校验已用临时证书验收。凭据、设备和原生环境的复验随条件就绪推进。公开版本已复现的问题按影响评估补丁。[首轮跨平台验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
 
 - [ ] **Windows 正式签名。** SignPath Foundation 申请获批并取得证书后接入发布流程。核对正式安装包、应用和卸载器的签名及发布者，再从公开旧版验证升级。[签名政策](./CODE_SIGNING.md) · [签名验收脚本](../scripts/verify-windows-signing.mjs) · [构建与发布工作流](../.github/workflows/windows.yml)
 
@@ -115,7 +148,7 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 
 ## 平台待验
 
-- [ ] **Windows 验证输出持久化。** v0.22.0 首次公开复验中，一条工作树验证曾在重启后显示为中断且缺少输出。同提交重跑通过，待复现并取得验证结果写盘时的错误。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
+- [ ] **Windows 验证输出持久化。** v0.22.0 首次公开复验中，一条工作树验证曾在重启后显示为中断且缺少输出。同提交重跑通过，在 0.24.0 收集写盘和重启证据并复验。[任务恢复与证据排期](#0240-任务恢复与证据) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
 ### 9. 定时任务与生态扩展
 
@@ -131,7 +164,7 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 
 ## 待评估方向
 
-大项目搜索的结果上限与分页、会话级跨供应商选模、退出应用后的系统调度、SSH 和容器项目、局域网访问、跨设备配置同步、日语和韩语以及检索增强生成仍待明确范围和验收。局域网访问需要先定义设备配对、撤销和项目访问边界，配置同步在本机迁移稳定后评估。[PI Desktop 局域网访问范围](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/01-product/03-lan-webui-mvp.md)
+待评估候选包括退出应用后的系统调度、SSH 与容器项目、局域网访问、跨设备配置同步、日语与韩语以及检索增强生成。局域网访问先明确设备配对、撤销和项目访问边界。配置同步先定义端侧凭据、冲突与删除语义。[PI Desktop 局域网访问范围](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/01-product/03-lan-webui-mvp.md)
 
 ## 搁置事项
 

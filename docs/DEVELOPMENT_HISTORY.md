@@ -10,6 +10,10 @@
 
 ### 2026-12-08
 
+<a name="workbench-integration-2026-12-08"></a>
+
+- **工作台与样式合并复验。** Tailwind 类名整理通过 Windows 构建与两组桌面检查，合并提交为 `b31e08b`。工作台集成保留共享文件工具栏的两个容器查询类名。首轮 CI 复现了读取 Git 增删统计可能刷新索引的问题，修复提交 `9f806a9` 增加时间戳夹具并保留索引字节一致性断言。修复后本机八步与 PR 检查专项通过，891 项 Vitest 通过、3 项按环境跳过。GitHub Windows 构建与两组桌面检查、Linux AppImage 和 Debian 包冒烟均通过，合并提交为 `3244101`。[Tailwind PR #25](https://github.com/Murmureeee/Pilot/pull/25) · [工作台 PR #26 与改版前后截图](https://github.com/Murmureeee/Pilot/pull/26) · [Windows 检查](https://github.com/Murmureeee/Pilot/actions/runs/48045587815) · [Linux 冒烟](https://github.com/Murmureeee/Pilot/actions/runs/48045588004)
+
 - **变更页视觉对齐。** 对照用户提供的 Codex「未提交」页面，重排分支和范围、增删汇总、紧凑操作组与右侧文件树。正文单组从文件行开始，PR 检查移至工具栏对话框。Windows 八步与审查、导航、PR 检查共 14 个桌面场景通过，891 项 Vitest 通过、3 项按环境跳过。用 790 像素宽的 Pilot 面板截取浅色简中、单文件未提交的夹具，核对工具栏、折叠文件行和右侧目录都显示 +1 / −1。复验 PR 刷新、分支切换、登录失效、缺少 CLI 和关闭后的焦点归还。[工作台规格](./spec/workbench-tabs.md#变更页) · [桌面场景](../scripts/verify-windows-ui.mjs)
 
 - **Windows 开发启动端口。** 本机 Windows 的 TCP 保留范围覆盖 5173，IPv4 和 IPv6 均返回 `EACCES`。Windows 开发服务器默认使用 4173，启动验证改走同一配置。八步验证通过，890 项 Vitest 通过、3 项按环境跳过。另用隔离配置执行 `pnpm dev`，确认渲染层从 `localhost:4173` 挂载并清理本次测试进程。[开发配置](../electron.vite.config.ts) · [启动验证](../scripts/verify-windows.mjs)
