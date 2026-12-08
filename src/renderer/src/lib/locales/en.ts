@@ -554,6 +554,27 @@ export const EN_MESSAGES: Record<string, string> = {
   "{0} 的操作": "Actions for {0}",
   "已连接，{0} 个工具": "Connected, {0} tools",
   重新连接: "Reconnect",
+  "MCP 连接暂时不可用": "MCP connection temporarily unavailable",
+  "MCP 身份验证失败": "MCP authentication failed",
+  "MCP 配置错误": "MCP configuration error",
+  "MCP 连接失败": "MCP connection failed",
+  "此 MCP 服务需要身份验证。请检查凭据。":
+    "This MCP server requires authentication. Check its credentials.",
+  "MCP 服务配置无效。请检查命令、地址和协议。":
+    "The MCP server configuration is invalid. Check the command, address, and protocol.",
+  "MCP 连接已断开。可以重新连接后重试。":
+    "The MCP connection was interrupted. Reconnect and try again.",
+  "上次 MCP 调用的结果未知。确认后才能重试。":
+    "The previous MCP call’s result is unknown. Confirm before retrying.",
+  "MCP 工具执行失败。": "The MCP tool failed.",
+  "无法保存 MCP 调用记录，调用未发送。":
+    "The MCP call was not sent because its record could not be saved.",
+  "尚未连接 MCP 服务": "MCP server is not connected yet",
+  "MCP 已连接": "MCP connected",
+  "重试「{0}」？": "Retry “{0}”?",
+  "上次调用的结果未知。再次调用可能重复执行。":
+    "The previous call’s result is unknown. Retrying may repeat the operation.",
+  重试一次: "Retry once",
   "配置 MCP 服务": "Configure MCP server",
   "添加本地程序或 Streamable HTTP 地址。": "Add a local program or a Streamable HTTP URL.",
   传输方式: "Transport",

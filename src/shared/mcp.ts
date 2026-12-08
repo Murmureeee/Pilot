@@ -38,6 +38,15 @@ export interface McpOAuthRef {
   composerId?: string;
 }
 
+export type McpConnectionFailure = "transport" | "authentication" | "configuration";
+
+export interface McpProjectConnectionStatus {
+  id: string;
+  status: "idle" | "connected" | "error";
+  failure?: McpConnectionFailure;
+  error?: string;
+}
+
 export interface McpServerInfo extends McpServerFields {
   registryKey?: string;
   transport: McpTransportConfig;
@@ -46,6 +55,7 @@ export interface McpServerInfo extends McpServerFields {
   status: "disabled" | "connected" | "error";
   tools: { name: string; label: string }[];
   error?: string;
+  failure?: McpConnectionFailure;
   oauth?: McpOAuthInfo;
   oauthClient?: McpOAuthClient;
 }

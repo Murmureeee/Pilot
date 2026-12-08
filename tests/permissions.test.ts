@@ -222,6 +222,30 @@ describe("PermissionManager", () => {
     expect(await pending).toMatchObject({ block: true });
   });
 
+  it("requires a one-time confirmation for an MCP call after an unknown result", async () => {
+    const name = "mcp__example__write";
+    const { manager, events } = makeManager([{ toolName: name }], "full-access");
+    const pending = gateTool(
+      manager,
+      name,
+      {},
+      {
+        label: "Example / Write",
+        serverName: "Example",
+        toolName: "write",
+        requireConfirmation: false,
+        retryUnknown: true,
+      },
+    );
+    await flush();
+    expect(events).toHaveLength(1);
+    expect(events[0].mcp?.retryUnknown).toBe(true);
+    expect(events[0].rule).toBeUndefined();
+    expect(() => manager.respond(events[0].requestId, "global")).toThrow("此操作需要逐次审批。");
+    manager.respond(events[0].requestId, "once");
+    await expect(pending).resolves.toBeUndefined();
+  });
+
   it("exposes parallel pending requests in order and clears only the answered requests", async () => {
     const { manager, events } = makeManager();
     const first = gateTool(manager, "write_file", { path: "first.txt" });

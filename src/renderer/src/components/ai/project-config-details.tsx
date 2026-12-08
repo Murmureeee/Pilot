@@ -20,8 +20,14 @@ import {
 import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
-import { selectProjectDirectory, selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
+import {
+  selectProjectDirectory,
+  selectProjectGroup,
+  selectWorkingDirectory,
+  useAgentStore,
+} from "@renderer/stores/agent";
 import { VERIFICATION_KINDS } from "@shared/contract";
+import type { McpProjectConnectionStatus } from "@shared/mcp";
 import type {
   ProjectConfigInfo,
   ProjectExtensionInfo,
@@ -31,6 +37,7 @@ import type {
 } from "@shared/project-config";
 
 import { PROJECT_CONFIG_FILE } from "../../../../shared/project-config";
+import { McpConnectionStatus } from "./mcp-connection-status";
 import { McpOAuthControl } from "./mcp-oauth-control";
 import { PluginPackageDialog } from "./plugin-package-dialog";
 import { ProjectDefaultModel } from "./project-default-model";
@@ -219,7 +226,7 @@ function useProjectConfig(composerId: string | null): {
         if (live) setConfig(data);
       },
       (cause: unknown) => {
-        if (live) setError(String(cause));
+        if (live) setError(cause instanceof Error ? cause.message : String(cause));
       },
     );
     const unsubscribe = window.pi.onAgentEvent((event) => {
@@ -235,6 +242,100 @@ function useProjectConfig(composerId: string | null): {
     };
   }, [composerId, directory, reload]);
   return { config: config?.directory === directory ? config : null, error, refresh };
+}
+
+function ProjectMcpControls({
+  name,
+  composerId,
+  config,
+  refresh,
+}: {
+  name: string;
+  composerId: string;
+  config: ProjectConfigInfo;
+  refresh(): void;
+}): JSX.Element | null {
+  const locale = useLocale();
+  const currentDirectory = useAgentStore(selectWorkingDirectory);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [error, setError] = useState<string>();
+  const [returned, setReturned] = useState<{
+    source: ProjectConfigInfo;
+    connection: McpProjectConnectionStatus;
+  }>();
+  const connection =
+    returned?.source === config
+      ? returned.connection
+      : Object.hasOwn(config.mcpConnections ?? {}, name)
+        ? config.mcpConnections?.[name]
+        : undefined;
+  const oauth = Object.hasOwn(config.mcpOAuth ?? {}, name) ? config.mcpOAuth?.[name] : undefined;
+  const staleLogin =
+    oauth?.status === "required" &&
+    connection?.failure !== undefined &&
+    connection.failure !== "authentication";
+  const inScope = config.directory === currentDirectory;
+  if (!connection && !oauth) return null;
+
+  async function reconnect(): Promise<void> {
+    if (!connection || reconnecting || !inScope) return;
+    setReconnecting(true);
+    setError(undefined);
+    try {
+      const next = await window.pi.reconnectProjectMcp(
+        composerId,
+        config.directory,
+        config.revision,
+        connection.id,
+      );
+      setReturned({ source: config, connection: next });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setReconnecting(false);
+      refresh();
+    }
+  }
+
+  return (
+    <div className="grid min-w-0 gap-1.5" data-project-mcp-connection={name}>
+      {connection && (
+        <McpConnectionStatus
+          status={connection.status}
+          failure={connection.failure}
+          error={connection.error}
+        />
+      )}
+      <div className="flex min-w-0 flex-wrap items-start gap-1.5">
+        {inScope && oauth && !staleLogin && (
+          <McpOAuthControl
+            key={composerId + oauth.revision}
+            info={oauth}
+            name={name}
+            composerId={composerId}
+            onChanged={refresh}
+          />
+        )}
+        {inScope && connection && config.trust === "trusted" && (
+          <Button
+            variant="outline"
+            size="xs"
+            data-project-mcp-reconnect
+            aria-busy={reconnecting || undefined}
+            aria-disabled={reconnecting || undefined}
+            onClick={() => void reconnect()}
+          >
+            {t("重新连接", locale)}
+          </Button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-xs wrap-anywhere text-destructive">
+          {localizeError(error, locale)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 const EXTENSION_STATUS: Record<ProjectExtensionInfo["status"], string> = {
@@ -387,7 +488,18 @@ function ProjectConfigDialogBody({
                 </p>
               )}
             </div>
-            <ProjectConfigEntries config={config} />
+            <ProjectConfigEntries
+              config={config}
+              mcpActions={(name) => (
+                <ProjectMcpControls
+                  key={composerId + config.directory + config.revision + name}
+                  name={name}
+                  composerId={composerId}
+                  config={config}
+                  refresh={refresh}
+                />
+              )}
+            />
             {declaredSkills.length > 0 && (
               <ProjectExtensions
                 composerId={composerId}
@@ -517,20 +629,15 @@ export function ProjectConfigSettingsSection({
       <ProjectConfigEntries
         config={config}
         section={section}
-        mcpActions={(name) => {
-          if (!Object.hasOwn(config.mcpOAuth ?? {}, name)) return;
-          const oauth = config.mcpOAuth?.[name];
-          if (oauth)
-            return (
-              <McpOAuthControl
-                key={composerId + oauth.revision}
-                info={oauth}
-                name={name}
-                composerId={composerId}
-                onChanged={refresh}
-              />
-            );
-        }}
+        mcpActions={(name) => (
+          <ProjectMcpControls
+            key={composerId + config.directory + config.revision + name}
+            name={name}
+            composerId={composerId}
+            config={config}
+            refresh={refresh}
+          />
+        )}
       />
       <ProjectConfigDialog
         composerId={composerId}

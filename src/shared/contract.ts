@@ -141,6 +141,7 @@ export const IPC = {
   sessionPersona: "session:persona",
   sessionInstructionSources: "session:instruction-sources",
   sessionProjectConfig: "session:project-config",
+  sessionReconnectProjectMcp: "session:reconnect-project-mcp",
   sessionPreviewProjectExtension: "session:preview-project-extension",
   sessionInstallProjectExtension: "session:install-project-extension",
   sessionSetProjectTrust: "session:set-project-trust",
@@ -641,7 +642,7 @@ export interface PermissionRequest {
   commandShell?: CommandShell;
   position?: { index: number; total: number };
   file?: PermissionFilePreview;
-  mcp?: { server: string; tool: string };
+  mcp?: { server: string; tool: string; retryUnknown?: boolean };
   web?: { domain: string; url: string; query?: string };
   rule?: ToolRule;
 }
@@ -851,6 +852,7 @@ export type NewSessionTarget = { directory: string } | { standalone: true };
 
 export interface SessionMeta extends SessionSettings {
   goals?: SessionGoal[];
+  unresolvedMcpCalls?: string[];
   importedFrom?: SessionImportOrigin;
   relocatedFrom?: string[];
   worktree?: ManagedWorktree;

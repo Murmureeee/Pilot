@@ -1108,6 +1108,16 @@ export class SessionStore {
     });
   }
 
+  setMcpCallUnresolved(id: string, key: string, unresolved: boolean): void {
+    const meta = this.getMeta(id);
+    if (!meta) throw new Error("找不到该会话。");
+    const calls = new Set(meta.unresolvedMcpCalls);
+    if (calls.has(key) === unresolved) return;
+    if (unresolved) calls.add(key);
+    else calls.delete(key);
+    this.updateMeta(id, { unresolvedMcpCalls: calls.size ? [...calls] : undefined });
+  }
+
   updateGoals(id: string, goals: NonNullable<SessionMeta["goals"]>, clearPlan = false): void {
     if (!this.updateMeta(id, { goals, ...(clearPlan && { planMode: undefined }) }))
       throw new Error("找不到该会话。");

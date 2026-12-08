@@ -52,6 +52,7 @@ import type { ImportReport } from "@shared/imports";
 import type { McpServerInfo, McpServerInput, McpTransportConfig } from "@shared/mcp";
 
 import { isMcpOAuthCallbackUrl } from "../../../../shared/mcp";
+import { McpConnectionStatus } from "./mcp-connection-status";
 import { McpOAuthControl } from "./mcp-oauth-control";
 import { McpRegistryFields } from "./mcp-registry-fields";
 import { ProjectConfigSettingsSection } from "./project-config-details";
@@ -559,14 +560,17 @@ export function McpSettings({
                     }
                     actions={
                       <>
-                        {server.oauth && (
-                          <McpOAuthControl
-                            key={server.oauth.revision}
-                            info={server.oauth}
-                            name={server.name}
-                            onChanged={() => void run(() => window.pi.mcpList())}
-                          />
-                        )}
+                        {server.oauth &&
+                          (server.oauth.status !== "required" ||
+                            !server.failure ||
+                            server.failure === "authentication") && (
+                            <McpOAuthControl
+                              key={server.oauth.revision}
+                              info={server.oauth}
+                              name={server.name}
+                              onChanged={() => void run(() => window.pi.mcpList())}
+                            />
+                          )}
                         <div className="flex shrink-0 items-center gap-2">
                           <Switch
                             aria-label={t("启用 {0}", locale, [server.name])}
@@ -619,10 +623,17 @@ export function McpSettings({
                       </>
                     }
                   >
-                    {server.error && server.oauth?.status !== "required" && (
-                      <p role="alert" className="mt-1 text-xs wrap-anywhere text-destructive">
-                        {t(server.error, locale)}
-                      </p>
+                    {server.status === "error" && (
+                      <McpConnectionStatus
+                        status="error"
+                        failure={server.failure}
+                        error={
+                          server.oauth?.status === "required" &&
+                          (!server.failure || server.failure === "authentication")
+                            ? undefined
+                            : server.error
+                        }
+                      />
                     )}
                   </ResourceRow>
                 ))}

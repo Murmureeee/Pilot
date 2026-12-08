@@ -19,7 +19,7 @@
 **P1，开发中。** 在不同项目和会话里选择合适的模型，遇到模型失效或 MCP 断线时能看到原因和恢复入口。
 
 - [x] **项目默认模型与跨供应商选模。** 允许项目设置默认模型，并从会话中选择任一已配置供应商的可用模型。按会话、项目、全局的顺序解析显式选择，提供恢复上一级默认的入口。明确未配置、已移除与凭据失效的提示和处理，复核旧会话及显式定时任务配置。[模型选择规格](./spec/project-models.md) · [模型配置指南](./guide/model-configuration.md)
-- [ ] **MCP 断线处理。** 区分连接暂时不可用、认证失效和配置错误。在后续调用时重建失效连接，提供查看状态、登录和重连入口。对结果未知的调用交由用户确认后重试。复用实际工作目录与现有工具权限。[MCP 安装规格](./spec/mcp-install-form.md) · [PI Desktop MCP 重连](https://github.com/vastsa/PI-Desktop/pull/2481) · [PI Desktop MCP 指南](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/guide/mcp-market.md)
+- [x] **MCP 断线处理。** 区分传输、认证和配置故障，提供连接状态、登录和重连。调用结果未知时保存确认要求。复用实际工作目录和会话权限。[MCP 恢复规格](./spec/mcp-install-form.md#连接状态与恢复) · [实际复现与验收](./DEVELOPMENT_HISTORY.md#mcp-recovery-delivery)
 - **整版验收。** 用两个项目、两个供应商和一个可中断的 MCP 端点，核对默认模型层级、重载、旧会话、模型移除及定时任务。分别模拟认证失败和传输中断，在两个工作树交替调用，核对重连后可用性、工具权限、敏感字段遮盖与调用次数。
 
 ## 最近发布

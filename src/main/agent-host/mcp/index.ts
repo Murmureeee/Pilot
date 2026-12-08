@@ -2,14 +2,13 @@
 import { createHash } from "node:crypto";
 import { addAbortListener } from "node:events";
 
-import type { AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import {
   createMcpToolName,
+  isJsonRpcRequest,
   limitMcpContent,
   McpAuthRequiredError,
   McpClient,
-  McpHttpError,
-  McpTimeoutError,
   normalizeMcpInputSchema,
   StdioTransport,
   StreamableHttpTransport,
@@ -21,22 +20,38 @@ import {
 import { McpOAuthAuthorizationRequiredError } from "@earendil-works/pi-mcp/oauth";
 
 import type { Locale } from "@shared/contract";
-import type { McpOAuthInfo, McpServerInfo } from "@shared/mcp";
+import type { McpOAuthInfo, McpProjectConnectionStatus, McpServerInfo } from "@shared/mcp";
 
 import { APP_NAME, APP_PACKAGE_NAME } from "../../../shared/constants";
-import { MissingMcpEnvironment, resolveImportedMcp } from "../../external-import/mcp";
+import { resolveImportedMcp } from "../../external-import/mcp";
 import type { ImportedMcpConnection, ResolvedImportedMcp } from "../../external-import/types";
 import { decryptSecret } from "../../settings/secrets";
 import type { McpServerConfig, Settings } from "../../settings/types";
 import { mcpOAuthEndpoint, type McpOAuth } from "./oauth";
-import { MCP_OAUTH_CHANGED, MCP_OAUTH_REQUIRED } from "./oauth/constants";
+import { MCP_OAUTH_CHANGED } from "./oauth/constants";
 import type { McpOAuthEndpoint } from "./oauth/types";
-import type { McpConnection, McpTool, McpToolSession } from "./types";
+import {
+  MCP_CALL_FAILED,
+  MCP_UNKNOWN_RESULT,
+  McpCallRecordError,
+  McpCredentialsUnavailable,
+  mcpFailure,
+  rejectedMcpAuthentication,
+  trackMcpToolRequests,
+} from "./recovery";
+import type {
+  McpCallReceipt,
+  McpConnection,
+  McpTool,
+  McpToolHttpRequest,
+  McpToolSession,
+  McpUnknownCallStore,
+} from "./types";
 
 function readEncrypted<T>(stored?: string): T | undefined {
   if (!stored) return undefined;
   const plaintext = decryptSecret(stored);
-  if (!plaintext) throw new Error("MCP credentials are unreadable");
+  if (!plaintext) throw new McpCredentialsUnavailable();
   return JSON.parse(plaintext) as T;
 }
 
@@ -65,6 +80,7 @@ function createTransport(
   resolved: ResolvedImportedMcp,
   request = globalThis.fetch,
   authProvider?: StreamableHttpTransportOptions["authProvider"],
+  toolRequest?: McpToolHttpRequest,
 ): McpTransport {
   const { transport } = resolved;
   if (transport.type === "http") {
@@ -74,10 +90,22 @@ function createTransport(
       headers,
       authProvider,
       // A redirected endpoint must never receive the previous server's private headers.
-      fetch: (url, init) =>
-        (headers && Object.keys(headers).length) || new Headers(init?.headers).has("Authorization")
+      fetch: (url, init) => {
+        const requestHeaders = new Headers(init?.headers);
+        if (
+          toolRequest &&
+          init?.method === "POST" &&
+          requestHeaders.get("Content-Type") === "application/json" &&
+          typeof init.body === "string"
+        ) {
+          const message: unknown = JSON.parse(init.body);
+          if (isJsonRpcRequest(message) && message.method === "tools/call")
+            return toolRequest(new URL(transport.url), init.body, requestHeaders, init.signal);
+        }
+        return (headers && Object.keys(headers).length) || requestHeaders.has("Authorization")
           ? request(url, { ...init, redirect: "error" })
-          : request(url, init),
+          : request(url, init);
+      },
     });
   }
   return new StdioTransport({
@@ -88,13 +116,7 @@ function createTransport(
   });
 }
 
-function buildTool(
-  client: McpClient,
-  entry: Tool,
-  name: string,
-  serverName: string,
-  describeError: (error: unknown) => string | undefined,
-): McpTool {
+function buildTool(entry: Tool, name: string, serverName: string): McpTool {
   const label = `${serverName} / ${entry.title ?? entry.name}`;
   return {
     name,
@@ -103,28 +125,17 @@ function buildTool(
     description: entry.description ?? entry.name,
     parameters: normalizeMcpInputSchema(entry.inputSchema),
     executionMode: "sequential",
-    execute: async (_id, args, signal): Promise<AgentToolResult> => {
-      const result = await client
-        .callTool(entry.name, args as Record<string, unknown>, { signal })
-        .catch((error: unknown) => {
-          const message = describeError(error);
-          if (message) throw new Error(message);
-          throw error;
-        });
-      const { content } = await limitMcpContent(toLlmContent(result));
-      if (result.isError) {
-        const reason = content
-          .filter((part) => part.type === "text")
-          .map((part) => part.text)
-          .join("\n");
-        throw new Error(reason || "MCP 工具执行失败。");
-      }
-      return { content, details: { toolLabel: label } };
-    },
   };
 }
 
 export class McpManager {
+  private readonly projectObservations = new Map<
+    string,
+    { sequence: number; status: McpProjectConnectionStatus }
+  >();
+  private projectObservationSequence = 0;
+  private readonly unknownCalls = new Set<string>();
+  private readonly probes = new Set<Map<string, McpConnection>>();
   private readonly connections = new Map<string, McpConnection>();
   private readonly runConnections = new Map<Map<string, McpConnection>, string | undefined>();
   private readonly closing = new Set<Promise<void>>();
@@ -136,6 +147,7 @@ export class McpManager {
     private readonly version: string,
     private readonly request?: typeof globalThis.fetch,
     private readonly oauth?: McpOAuth,
+    private readonly toolRequest?: McpToolHttpRequest,
   ) {}
 
   oauthInfo(config: McpServerConfig): McpOAuthInfo | undefined {
@@ -234,6 +246,87 @@ export class McpManager {
     return connection;
   }
 
+  private projectKey(config: McpServerConfig, directory: string): string {
+    return createHash("sha256")
+      .update(JSON.stringify([directory, this.signature(config, directory)]))
+      .digest("hex");
+  }
+
+  private observeProject(
+    config: McpServerConfig,
+    directory: string | undefined,
+    connection: McpConnection,
+    sequence: number,
+  ): void {
+    if (!directory || !config.project) return;
+    const key = this.projectKey(config, directory);
+    const previous = this.projectObservations.get(key);
+    if (previous && previous.sequence > sequence) return;
+    this.projectObservations.delete(key);
+    this.projectObservations.set(key, {
+      sequence,
+      status: this.projectStatusOf(config.id, connection),
+    });
+    const oldest = this.projectObservations.keys().next().value;
+    if (oldest && this.projectObservations.size > 128) this.projectObservations.delete(oldest);
+  }
+
+  private projectStatusOf(id: string, connection: McpConnection): McpProjectConnectionStatus {
+    if (connection.failure)
+      return {
+        id,
+        status: "error",
+        failure: connection.failure.kind,
+        error: connection.failure.message,
+      };
+    return { id, status: connection.client.connectionState === "connected" ? "connected" : "idle" };
+  }
+
+  projectStatus(
+    workingDirectory: string,
+    projectServers: readonly McpServerConfig[],
+  ): McpProjectConnectionStatus[] {
+    return projectServers.map(
+      (config) =>
+        this.projectObservations.get(this.projectKey(config, workingDirectory))?.status ?? {
+          id: config.id,
+          status: "idle",
+        },
+    );
+  }
+
+  async reconnectProject(
+    workingDirectory: string,
+    config: McpServerConfig,
+  ): Promise<McpProjectConnectionStatus> {
+    const connection = this.createConnection(
+      config,
+      workingDirectory,
+      this.signature(config, workingDirectory),
+    );
+    const probe = new Map([[config.id, connection]]);
+    this.probes.add(probe);
+    try {
+      await connection.ready;
+    } finally {
+      this.probes.delete(probe);
+      await this.disconnect(probe, config.id);
+    }
+    return this.projectStatus(workingDirectory, [config])[0];
+  }
+
+  private loginRequired(connection: McpConnection, error: unknown): boolean {
+    return (
+      error instanceof McpOAuthAuthorizationRequiredError ||
+      Boolean(
+        connection.endpoint &&
+        this.oauth &&
+        error instanceof McpAuthRequiredError &&
+        this.oauth.recordChallenge(connection.endpoint, error.wwwAuthenticate),
+      )
+    );
+  }
+
   private disconnect(
     connections: Map<string, McpConnection>,
     id: string,
@@ -270,23 +363,21 @@ export class McpManager {
     cwd?: string,
   ): Promise<void> {
     const { client, signature } = connection;
-    let endpoint: McpOAuthEndpoint | undefined;
-    const loginRequired = (error: unknown): boolean =>
-      error instanceof McpOAuthAuthorizationRequiredError ||
-      Boolean(
-        endpoint &&
-        this.oauth &&
-        error instanceof McpAuthRequiredError &&
-        this.oauth.recordChallenge(endpoint, error.wwwAuthenticate),
-      );
+    const sequence = ++this.projectObservationSequence;
+    let configuring = true;
     try {
       const imported = importedConnection(config);
       const resolved = resolveConnection(config, cwd, imported);
       if (this.oauth && resolved.transport.type === "http")
-        endpoint = mcpOAuthEndpoint(config, resolved.transport.url, resolved.headers);
-      await client.connect(
-        createTransport(resolved, this.request, endpoint && this.oauth?.provider(endpoint)),
+        connection.endpoint = mcpOAuthEndpoint(config, resolved.transport.url, resolved.headers);
+      const transport = createTransport(
+        resolved,
+        this.request,
+        connection.endpoint && this.oauth?.provider(connection.endpoint),
+        this.toolRequest,
       );
+      configuring = false;
+      await client.connect(trackMcpToolRequests(transport, connection));
       const entries = client.serverCapabilities?.tools ? await client.listTools() : [];
       const include = imported?.includeTools ? new Set(imported.includeTools) : undefined;
       const exclude = new Set(imported?.excludeTools);
@@ -297,23 +388,14 @@ export class McpManager {
         .map((tool) => {
           const name = createMcpToolName(namespace, tool.name, (candidate) => names.has(candidate));
           names.add(name);
-          return buildTool(client, tool, name, config.name, (error) => {
-            if (loginRequired(error)) return MCP_OAUTH_REQUIRED;
-            if (endpoint && error instanceof McpHttpError) return "MCP 请求失败。请检查服务连接。";
-          });
+          return buildTool(tool, name, config.name);
         });
     } catch (error) {
       // Process output and response bodies can contain secrets from the server environment.
-      connection.error = loginRequired(error)
-        ? MCP_OAUTH_REQUIRED
-        : error instanceof MissingMcpEnvironment
-          ? "缺少 MCP 所需的环境变量。"
-          : error instanceof McpTimeoutError
-            ? "连接 MCP 服务超时。"
-            : error instanceof McpAuthRequiredError
-              ? "此 MCP 服务需要身份验证。"
-              : "无法连接 MCP 服务，请检查命令或地址。";
+      connection.failure = mcpFailure(error, this.loginRequired(connection, error), configuring);
       await client.close().catch(() => {});
+    } finally {
+      this.observeProject(config, cwd, connection, sequence);
     }
   }
 
@@ -336,7 +418,7 @@ export class McpManager {
           config;
         const connection = connections.get(id);
         await connection?.ready;
-        const connected = connection?.client.connectionState === "connected" && !connection.error;
+        const connected = connection?.client.connectionState === "connected" && !connection.failure;
         return {
           id,
           name,
@@ -352,7 +434,11 @@ export class McpManager {
           tools: connected
             ? connection.tools.map((tool) => ({ name: tool.name, label: tool.label }))
             : [],
-          error: enabled && !connected ? (connection?.error ?? "MCP 连接已断开。") : undefined,
+          failure: enabled && !connected ? (connection?.failure?.kind ?? "transport") : undefined,
+          error:
+            enabled && !connected
+              ? (connection?.failure?.message ?? "MCP 连接已断开。")
+              : undefined,
         };
       }),
     );
@@ -361,6 +447,8 @@ export class McpManager {
   openToolSession(
     workingDirectory: string | undefined,
     projectServers: readonly McpServerConfig[],
+    sessionId?: string,
+    savedUnknownCalls?: McpUnknownCallStore,
   ): McpToolSession {
     const configs = [...(this.getSettings().mcpServers ?? []), ...projectServers].filter(
       (config) => config.enabled && !this.pausedPluginServers.has(config.id),
@@ -371,7 +459,12 @@ export class McpManager {
     for (const config of configs) {
       const signature = this.signature(config, workingDirectory);
       const idle = this.connections.get(config.id);
-      if (idle?.signature === signature && !idle.error && !this.reconnectOnSync.has(config.id)) {
+      if (
+        idle?.signature === signature &&
+        !idle.failure &&
+        idle.client.connectionState !== "closed" &&
+        !this.reconnectOnSync.has(config.id)
+      ) {
         this.connections.delete(config.id);
         connections.set(config.id, idle);
       } else {
@@ -380,6 +473,18 @@ export class McpManager {
         connections.set(config.id, this.createConnection(config, workingDirectory, signature));
       }
     }
+    const pending = sessionId ? this.unknownCalls : new Set<string>();
+    const unknown: McpUnknownCallStore = savedUnknownCalls ?? {
+      has: (key) => pending.has(key),
+      mark: (key) => {
+        pending.add(key);
+      },
+      clear: (key) => {
+        pending.delete(key);
+      },
+    };
+    const visible = new Map<string, { config: McpServerConfig; tool: McpTool; key: string }>();
+    const approvals = new Map<string, string>();
     return {
       tools: async (signal) => {
         signal.throwIfAborted();
@@ -393,34 +498,155 @@ export class McpManager {
         } finally {
           listener[Symbol.dispose]();
         }
-        return [...connections.values()].flatMap((connection) =>
-          connection.client.connectionState === "connected" ? connection.tools : [],
-        );
+        signal.throwIfAborted();
+        const tools: AgentTool[] = [];
+        for (const config of configs) {
+          const connection = connections.get(config.id);
+          if (!connection || connection.client.connectionState !== "connected") continue;
+          for (const tool of connection.tools) {
+            const key = createHash("sha256")
+              .update(
+                JSON.stringify([
+                  sessionId,
+                  workingDirectory,
+                  connection.signature,
+                  tool.remoteName,
+                ]),
+              )
+              .digest("hex");
+            visible.set(tool.name, { config, tool, key });
+            tools.push({
+              ...tool,
+              execute: async (callId, args, callSignal) => {
+                const approved = approvals.get(tool.name) === callId;
+                if (approved) approvals.delete(tool.name);
+                if (unknown.has(key) && !approved) throw new Error(MCP_UNKNOWN_RESULT);
+                return this.call(
+                  config,
+                  workingDirectory,
+                  connections,
+                  tool,
+                  args as Record<string, unknown>,
+                  unknown,
+                  key,
+                  approved,
+                  callSignal,
+                );
+              },
+            });
+          }
+        }
+        return tools;
       },
       policyOf: (name) => {
-        for (const config of configs) {
-          const tool = connections.get(config.id)?.tools.find((entry) => entry.name === name);
-          if (tool)
-            return {
-              label: tool.label,
-              serverName: config.name,
-              toolName: tool.remoteName,
-              requireConfirmation: config.policy === "confirm",
-            };
-        }
+        const entry = visible.get(name);
+        if (entry)
+          return {
+            label: entry.tool.label,
+            serverName: entry.config.name,
+            toolName: entry.tool.remoteName,
+            requireConfirmation: entry.config.policy === "confirm",
+            retryUnknown: unknown.has(entry.key) || undefined,
+          };
+      },
+      approveRetry: (name, callId) => {
+        const entry = visible.get(name);
+        if (entry && unknown.has(entry.key)) approvals.set(name, callId);
       },
       close: async () => {
         const closed = [...connections.keys()].map((id) => this.disconnect(connections, id));
         this.runConnections.delete(connections);
+        visible.clear();
+        approvals.clear();
         await Promise.all(closed);
       },
     };
   }
 
+  private async call(
+    config: McpServerConfig,
+    workingDirectory: string | undefined,
+    connections: Map<string, McpConnection>,
+    tool: McpTool,
+    args: Record<string, unknown>,
+    unknown: McpUnknownCallStore,
+    key: string,
+    approved: boolean,
+    signal?: AbortSignal,
+  ): Promise<AgentToolResult> {
+    signal?.throwIfAborted();
+    let connection = connections.get(config.id);
+    if (!connection) throw new Error("MCP 连接已断开。");
+    if (connection.failure || connection.client.connectionState === "closed") {
+      this.disconnect(connections, config.id);
+      connection = this.createConnection(config, workingDirectory, connection.signature);
+      connections.set(config.id, connection);
+    }
+    await connection.ready;
+    signal?.throwIfAborted();
+    if (connection.failure) throw new Error(connection.failure.message);
+    if (
+      connections.get(config.id) !== connection ||
+      connection.client.connectionState !== "connected"
+    )
+      throw new Error("MCP 连接已断开。");
+    const currentTool = connection.tools.find(({ remoteName }) => remoteName === tool.remoteName);
+    if (!currentTool || JSON.stringify(currentTool.parameters) !== JSON.stringify(tool.parameters))
+      throw new Error("MCP 工具定义已变更。请开始新一轮后重试。");
+    if (connection.pendingCall) throw new Error("MCP 服务仍在处理另一条调用。");
+
+    const unresolvedBeforeDispatch = unknown.has(key);
+    if (unresolvedBeforeDispatch && !approved) throw new Error(MCP_UNKNOWN_RESULT);
+    const sequence = ++this.projectObservationSequence;
+    const receipt: McpCallReceipt = { mark: () => unknown.mark(key) };
+    const clearReceipt = (): void => {
+      try {
+        unknown.clear(key);
+      } catch {
+        throw new McpCallRecordError("无法更新 MCP 调用记录。请检查会话存储。");
+      }
+    };
+    connection.pendingCall = receipt;
+    try {
+      let result;
+      /* oxlint-disable eslint/preserve-caught-error -- Remote errors may contain credentials or tool arguments. */
+      try {
+        result = await connection.client.callTool(tool.remoteName, args, { signal });
+      } catch (error) {
+        if (error instanceof McpCallRecordError) throw error;
+        const auth = rejectedMcpAuthentication(error);
+        if (receipt.responded) {
+          this.observeProject(config, workingDirectory, connection, sequence);
+          clearReceipt();
+          throw new Error(MCP_CALL_FAILED);
+        }
+        if (auth && receipt.id !== undefined && !unresolvedBeforeDispatch) clearReceipt();
+        if (signal?.aborted && !auth) {
+          if (receipt.id !== undefined) throw new Error(MCP_UNKNOWN_RESULT);
+          signal.throwIfAborted();
+        }
+        connection.failure = mcpFailure(error, this.loginRequired(connection, error));
+        this.observeProject(config, workingDirectory, connection, sequence);
+        throw new Error(
+          receipt.id !== undefined && !auth ? MCP_UNKNOWN_RESULT : connection.failure.message,
+        );
+      }
+      /* oxlint-enable eslint/preserve-caught-error */
+      this.observeProject(config, workingDirectory, connection, sequence);
+      clearReceipt();
+      if (result.isError) throw new Error(MCP_CALL_FAILED);
+      const { content } = await limitMcpContent(toLlmContent(result));
+      return { content, details: { toolLabel: tool.label } };
+    } finally {
+      connection.pendingCall = undefined;
+    }
+  }
+
   async close(): Promise<void> {
-    for (const connections of [this.connections, ...this.runConnections.keys()])
+    for (const connections of [this.connections, ...this.runConnections.keys(), ...this.probes])
       for (const id of connections.keys()) this.disconnect(connections, id);
     this.runConnections.clear();
+    this.probes.clear();
     await Promise.all([this.oauth?.close(), ...this.closing]);
   }
 }

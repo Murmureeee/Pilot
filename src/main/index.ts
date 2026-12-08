@@ -22,6 +22,7 @@ import {
 import { hasSavedModel, resolveSessionModel } from "../shared/providers";
 import { AgentHost } from "./agent-host/host";
 import { McpManager } from "./agent-host/mcp";
+import { createMcpToolHttpRequest } from "./agent-host/mcp/http";
 import { McpOAuth } from "./agent-host/mcp/oauth";
 import { SessionStore } from "./agent-host/session-store";
 import { runAgentSmoke } from "./agent-host/smoke";
@@ -250,13 +251,11 @@ function startDesktop(): (entry: ProjectEntry) => void {
   );
   const networkSession = session.fromPartition("pilot-network", { cache: false });
   const network = createDesktopNetwork(networkSession);
-  const webRequest = createWebRequest(
-    async (url) => {
-      await network.configureProxy(networkSession);
-      return networkSession.resolveProxy(url.href);
-    },
-    APP_NAME + "/" + app.getVersion(),
-  );
+  const resolveProxy = async (url: URL): Promise<string> => {
+    await network.configureProxy(networkSession);
+    return networkSession.resolveProxy(url.href);
+  };
+  const webRequest = createWebRequest(resolveProxy, APP_NAME + "/" + app.getVersion());
   const mcp = new McpManager(
     getSettings,
     app.getVersion(),
@@ -267,6 +266,7 @@ function startDesktop(): (entry: ProjectEntry) => void {
       request: network.fetch,
       openBrowser: (url) => shell.openExternal(url),
     }),
+    createMcpToolHttpRequest(resolveProxy),
   );
   const host = new AgentHost({
     store,
