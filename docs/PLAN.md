@@ -6,7 +6,7 @@
 
 最近一次公开发行是 `v0.22.0`，已通过公开更新复验。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.22.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
-本轮工作台布局与 Windows 开发端口修复、Tailwind 类名整理各有独立 PR。公开版本按发行标签和安装包验收记录确认。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25)
+主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
 
 [后续版本](#后续版本) · [最近发布](#最近发布) · [既有里程碑](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
@@ -28,7 +28,7 @@
 **P1，拟开发。** 从原会话找回后台结果，核对可用证据后继续工作。
 
 - [ ] **验证输出恢复。** 复现 v0.22.0 首轮公开更新复验中出现的验证输出缺失。用受控写盘失败和进程中断夹具区分运行中断、结果保存失败和读取失败，保留可读取的输出并把失败原因关联到原验证。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release) · [验证历史保存](../src/main/verification/history.ts)
-- [ ] **后台结果与继续入口。** 在已有通知和任务总览之外，把完成或失败的后台命令结果带回发起会话，显示退出码和原目录。由用户明确从结果继续，沿用权限和工作树校验。按原会话、运行与命令记录去重，按已保存结果续跑。[后台任务规格](./spec/background-tasks.md#任务总览) · [PI Desktop 后台命令完成](https://github.com/vastsa/PI-Desktop/pull/2372)
+- [ ] **后台结果与继续入口。** 将完成或失败的后台命令结果带回发起会话，显示退出码和原目录。用户可从已保存的结果明确发起下一轮，沿用权限和工作树校验。按原会话、运行与命令记录对结果去重。[后台任务规格](./spec/background-tasks.md#任务总览) · [PI Desktop 后台命令完成](https://github.com/vastsa/PI-Desktop/pull/2372)
 - **整版验收。** 两个工作树分别产生验证失败和后台命令结果。在输出写入和结束时分别中断，重启后从任务总览与原会话打开结果，核对日志、退出码、回合归属和继续入口。以文件和命令日志检查重复事件处理，复核失效工作树、归档和删除的状态。
 
 ### 0.25.0 大项目定位
