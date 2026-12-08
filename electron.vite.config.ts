@@ -20,7 +20,8 @@ export default defineConfig({
     },
   },
   renderer: {
-    server: process.env.PILOT_VERIFY_DEV === '1' ? { host: '127.0.0.1', port: 0 } : undefined,
+    // Windows can reserve Vite's default port (5173) for system use.
+    server: process.platform === 'win32' ? { port: 4173 } : undefined,
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src'),
