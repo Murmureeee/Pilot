@@ -15,6 +15,7 @@ export const GIT_PUBLISH_TIMEOUT_MS = 60_000;
 export const GIT_BRANCH_REF_PREFIX = "refs/heads/";
 export const GIT_REMOTE_REF_PREFIX = "refs/remotes/";
 export const GIT_COMPARISON_HISTORY_LIMIT = 100;
+export const GIT_DIFF_CONTEXT_CAPACITY = 24;
 export const WORKTREE_PATCH_PREVIEW_LIMIT = 100_000;
 export const WORKTREE_UNAVAILABLE = "工作树已移除或无法访问。请检查工作树目录。";
 export const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;

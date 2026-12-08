@@ -30,6 +30,7 @@ import type {
   GitEntry,
   GitFileState,
   GitWorktree,
+  SaveGitDiffContext,
 } from "./types";
 
 export function gitFilePath(directory: string, root: string, path: string): string {
@@ -269,6 +270,7 @@ export async function gitFileDiff(
   change: GitChange,
   expected?: GitFileState,
   nativeDiff?: FileDiff,
+  saveContext?: SaveGitDiffContext,
 ): Promise<GitFileDiff> {
   const { root, entries } = snapshot;
   const { path, area, previousPath, resolved } = change;
@@ -308,15 +310,19 @@ export async function gitFileDiff(
     nativeDiff ??
     (before !== undefined && shown !== undefined ? buildTextDiff(before, shown ?? "").diff : null);
   const referencePaths = diff?.hunks.length ? paths : undefined;
-  if (typeof after !== "string" || !worktree) return { diff, canOpen: false, referencePaths };
-  if (worktree.text === after) return { diff, canOpen: true, referencePaths };
+  const context =
+    diff && typeof shown === "string"
+      ? saveContext?.({ root, path, diff, after: shown })
+      : undefined;
+  const detail = { diff, referencePaths, ...(context && { context }) };
+  if (typeof after !== "string" || !worktree) return { ...detail, canOpen: false };
+  if (worktree.text === after) return { ...detail, canOpen: true };
   const lineTargets =
     area === "staged" && diff ? editorLineTargets(diff, after, worktree.text) : undefined;
   return {
-    diff,
+    ...detail,
     canOpen: Boolean(lineTargets && Object.keys(lineTargets).length),
     lineTargets,
-    referencePaths,
   };
 }
 

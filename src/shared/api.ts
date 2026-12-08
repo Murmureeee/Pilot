@@ -31,6 +31,8 @@ import type {
   GitComparisonOptions,
   GitComparisonRequest,
   GitComparisonView,
+  GitDiffContextPage,
+  GitDiffContextRequest,
   GitDiffRequest,
   GitFileDiff,
   GitPatchSelection,
@@ -270,6 +272,10 @@ export interface PiApi {
     request: GitComparisonDiffRequest,
   ): Promise<GitFileDiff>;
   sessionStageGit(composerId: string, selection: GitStageSelection): Promise<void>;
+  sessionGitDiffContext(
+    composerId: string,
+    request: GitDiffContextRequest,
+  ): Promise<GitDiffContextPage>;
   sessionPreviewGitCommit(
     composerId: string,
     selections: GitPatchSelection[],

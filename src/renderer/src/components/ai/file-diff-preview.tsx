@@ -1,6 +1,5 @@
 // @env browser
-import { cn } from "cn";
-import { ArrowUpRightIcon, LoaderCircleIcon, Undo2Icon } from "lucide-react";
+import { LoaderCircleIcon, Undo2Icon } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -17,6 +16,8 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
 import { openWorkspaceReference } from "@renderer/stores/review";
 import type { FileChangeSummary, FileDiff, FileDiffLine } from "@shared/contract";
+
+import { DiffLineRow } from "./diff-line-row";
 
 function hunkHeader(lines: FileDiffLine[]): string {
   const before = lines.find((line) => line.before !== undefined)?.before ?? 0;
@@ -64,6 +65,7 @@ export function DiffLines({
   lineTargets,
   hunkAction,
   lineAction,
+  hunkGap,
 }: {
   diff: FileDiff;
   path: string;
@@ -72,6 +74,7 @@ export function DiffLines({
   lineTargets?: Record<number, number>;
   hunkAction?(index: number): ReactNode;
   lineAction?(line: FileDiffLine, index: number): ReactNode;
+  hunkGap?(index: number): ReactNode;
 }): JSX.Element {
   const locale = useLocale();
   const [highlighted, setHighlighted] = useState<ReactNode[][] | null>(null);
@@ -101,6 +104,7 @@ export function DiffLines({
       <tbody>
         {diff.hunks.map((hunk, hunkIndex) => (
           <Fragment key={hunkIndex}>
+            {hunkGap?.(hunkIndex)}
             <tr className="bg-secondary/65 text-muted-foreground">
               <td colSpan={lineAction ? 5 : 4} className="px-3 py-0.5">
                 <div className="flex flex-wrap items-center gap-x-3">
@@ -113,67 +117,22 @@ export function DiffLines({
               const target =
                 line.after === undefined || !lineTargets ? line.after : lineTargets[line.after];
               return (
-                <tr
+                <DiffLineRow
                   key={lineIndex}
-                  data-diff-line={line.kind}
-                  className={cn(
-                    line.kind === "added" && "bg-success/10 dark:bg-success/15",
-                    line.kind === "removed" && "bg-destructive/10 dark:bg-destructive/15",
-                  )}
-                >
-                  {lineAction && <td className="w-6 min-w-6">{lineAction(line, lineIndex)}</td>}
-                  <td className="w-9 min-w-9 px-1.5 text-right text-muted-foreground tabular-nums select-none">
-                    {line.before}
-                  </td>
-                  <td className="w-9 min-w-9 px-1.5 text-right text-muted-foreground tabular-nums select-none">
-                    {target !== undefined && onOpenFile ? (
-                      <button
-                        type="button"
-                        data-diff-open-file-line={target}
-                        title={t("在文件标签打开第 {0} 行", locale, [target])}
-                        aria-label={t("在文件标签打开第 {0} 行", locale, [target])}
-                        className="rounded-sm underline underline-offset-2 outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => onOpenFile(target)}
-                      >
-                        {line.after}
-                      </button>
-                    ) : (
-                      line.after
-                    )}
-                    {target !== undefined && onOpenLine && (
-                      <button
-                        type="button"
-                        title={t("在编辑器中打开第 {0} 行", locale, [target])}
-                        aria-label={t("在编辑器中打开第 {0} 行", locale, [target])}
-                        className="ms-1 inline-flex rounded-sm align-middle outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => onOpenLine(target)}
-                      >
-                        <ArrowUpRightIcon aria-hidden="true" className="size-3" />
-                      </button>
-                    )}
-                  </td>
-                  <td
-                    className={cn(
-                      "w-5 min-w-5 text-center select-none",
-                      line.kind === "added" && "text-success",
-                      line.kind === "removed" && "text-destructive",
-                    )}
-                  >
-                    {line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}
-                  </td>
-                  <td className="pr-4 whitespace-pre">
-                    {line.text ? (highlighted?.[hunkIndex]?.[lineIndex] ?? line.text) : " "}
-                    {line.noNewline && (
-                      <span className="ml-3 text-muted-foreground select-none">
-                        {t("末尾无换行", locale)}
-                      </span>
-                    )}
-                  </td>
-                </tr>
+                  line={line}
+                  locale={locale}
+                  target={target}
+                  highlighted={highlighted?.[hunkIndex]?.[lineIndex]}
+                  withAction={Boolean(lineAction)}
+                  lineAction={lineAction?.(line, lineIndex)}
+                  onOpenFile={onOpenFile}
+                  onOpenLine={onOpenLine}
+                />
               );
             })}
           </Fragment>
         ))}
+        {hunkGap?.(diff.hunks.length)}
       </tbody>
     </table>
   );

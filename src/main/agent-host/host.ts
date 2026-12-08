@@ -22,6 +22,8 @@ import type {
   GitComparisonOptions,
   GitComparisonRequest,
   GitComparisonView,
+  GitDiffContextPage,
+  GitDiffContextRequest,
   GitDiffRequest,
   GitFileDiff,
   GitPatchSelection,
@@ -122,6 +124,7 @@ import {
   readGitComparisonDiff,
   readGitComparisonOptions,
 } from "../workspace/git-comparison";
+import { GitDiffContextCache } from "../workspace/git-diff-context";
 import {
   applyGitCommit,
   gitActionError,
@@ -266,6 +269,7 @@ export class AgentHost {
   private messageRollback?: MessageRollbackOperation;
   private gitCommit?: GitCommitOperation;
   private gitBranchOperation?: GitBranchOperation;
+  private readonly gitDiffContexts = new GitDiffContextCache();
   private gitBranchPreviewRequest = 0;
   private applyingGitSelection = false;
   private worktreePreview?: WorktreeOperationPreview;
@@ -2131,6 +2135,9 @@ export class AgentHost {
         change,
         saved?.checkpoint?.files.find(({ path }) => path === change.path)?.after,
         review?.partial?.diff,
+        request.live
+          ? (source) => this.gitDiffContexts.save(composerId, directory, source)
+          : undefined,
       );
       return {
         ...diff,
@@ -2182,8 +2189,18 @@ export class AgentHost {
     request: GitComparisonDiffRequest,
   ): Promise<GitFileDiff> {
     return this.readGitComparisonInScope(composerId, (directory) =>
-      readGitComparisonDiff(directory, request),
+      readGitComparisonDiff(directory, request, (source) =>
+        this.gitDiffContexts.save(composerId, directory, source),
+      ),
     );
+  }
+
+  getGitDiffContext(composerId: string, request: GitDiffContextRequest): GitDiffContextPage {
+    this.checkComposerId(composerId);
+    const directory = this.getWorkingDirectory();
+    if (!directory) throw new Error("请先选择工作目录。");
+    this.checkWorkspaceAvailable(directory);
+    return this.gitDiffContexts.page(composerId, directory, request);
   }
 
   private gitActionDirectory(composerId: string): string {

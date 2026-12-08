@@ -109,6 +109,86 @@ it("returns workspace-relative paths and old line numbers for a deleted file in 
   ]);
 });
 
+it("pages unchanged lines around Git hunks while keeping staged, unstaged and committed source separate", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-context-"));
+  const { composerId, host, git, write, index } = fixture(temp.path);
+  const path = "上下文.txt";
+  const base = Array.from({ length: 240 }, (_, offset) => "line " + (offset + 1)).join("\n") + "\n";
+  write(path, base);
+  git("add", "--", path);
+  git("commit", "-qm", "Baseline");
+  const committed = base
+    .replace("line 70\n", "committed 70\n")
+    .replace("line 155\n", "committed 155\n");
+  write(path, committed);
+  git("add", "--", path);
+  git("commit", "-qm", "Commit two changes");
+  const selection = { kind: "commit", id: git("rev-parse", "HEAD") } as const;
+  const { before, after } = await host.getGitComparison(composerId, selection);
+  const stagedText = committed.replaceAll("committed ", "staged ");
+  write(path, stagedText);
+  git("add", "--", path);
+  const worktree = "local prefix\n" + stagedText.replace("line 90\n", "working 90\n");
+  write(path, worktree);
+  const indexBefore = readFileSync(index);
+
+  const review = await host.getGitComparisonDiff(composerId, { selection, before, after, path });
+  const staged = await host.getGitFileDiff(composerId, { path, area: "staged", live: true });
+  const unstaged = await host.getGitFileDiff(composerId, { path, area: "unstaged", live: true });
+  expect(review.context?.gaps).toEqual([
+    { index: 0, before: 1, after: 1, count: 66 },
+    { index: 1, before: 74, after: 74, count: 78 },
+    { index: 2, before: 159, after: 159, count: 82 },
+  ]);
+  expect(staged.context?.gaps).toEqual(review.context?.gaps);
+  expect(staged.diff?.hunks).toHaveLength(2);
+  expect(staged.selectableHunks).toBe(true);
+  expect(staged.context?.revision).not.toBe(staged.revision);
+  expect(unstaged.context?.gaps[0]).toMatchObject({ index: 1, before: 4, after: 5 });
+
+  const leading = {
+    revision: review.context!.revision,
+    gapIndex: 0,
+    direction: "backward",
+  } as const;
+  const first = host.getGitDiffContext(composerId, { ...leading, offset: 0 });
+  expect(first.lines).toHaveLength(40);
+  expect(first.lines[0]).toEqual({ kind: "context", text: "line 27", before: 27, after: 27 });
+  expect(first.lines.at(-1)).toMatchObject({ before: 66, after: 66 });
+  expect(first.lineTargets?.[66]).toBe(67);
+  expect(first.nextOffset).toBe(40);
+  const rest = host.getGitDiffContext(composerId, { ...leading, offset: first.nextOffset! });
+  expect(rest.lines).toHaveLength(26);
+  expect(rest.lines.at(-1)).toMatchObject({ before: 26, after: 26 });
+  expect(rest.nextOffset).toBeUndefined();
+
+  const middle = host.getGitDiffContext(composerId, {
+    revision: staged.context!.revision,
+    gapIndex: 1,
+    direction: "forward",
+    offset: 0,
+  });
+  expect(middle.lines[0]).toMatchObject({ text: "line 74", before: 74, after: 74 });
+  expect(middle.lines.at(-1)).toMatchObject({ before: 113, after: 113 });
+  expect(middle.lineTargets?.[89]).toBe(90);
+  expect(middle.lineTargets?.[90]).toBeUndefined();
+  const trailing = host.getGitDiffContext(composerId, {
+    revision: unstaged.context!.revision,
+    gapIndex: 2,
+    direction: "forward",
+    offset: 0,
+  });
+  expect(trailing.lines[0]).toMatchObject({ before: 94, after: 95, text: "line 94" });
+  expect(trailing.canOpen).toBe(true);
+  expect(trailing.lineTargets).toBeUndefined();
+  expect(readFileSync(index)).toEqual(indexBefore);
+
+  write(path, worktree.replace("line 27\n", "worktree changed after opening diff\n"));
+  const repeated = host.getGitDiffContext(composerId, { ...leading, offset: 0 });
+  expect(repeated.lines).toEqual(first.lines);
+  expect(repeated.lineTargets?.[27]).toBeUndefined();
+});
+
 it("commits only the selected task hunk and preserves the other staged and worktree edits in the same file", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-select-"));
   const { project, index, host, composerId, git, write, selection } = fixture(temp.path);

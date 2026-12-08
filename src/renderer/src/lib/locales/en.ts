@@ -44,6 +44,11 @@ export const EN_MESSAGES: Record<string, string> = {
   "找不到这条 Git 文件变更。": "This Git file change was not found.",
   "本地没有此提交的第一父提交，无法比较。":
     "The first parent of this commit is unavailable locally.",
+  "向上展开 {0} 行": "Show {0} unchanged lines above",
+  "向下展开 {0} 行": "Show {0} unchanged lines below",
+  收起上下文: "Collapse unchanged lines",
+  "差异上下文已失效，请重新打开文件差异。": "The diff context expired. Reopen the file diff.",
+  "找不到选中的差异上下文。": "The selected diff context was not found.",
   本轮变更: "Turn changes",
   "将 {0} 纳入提交": "Include {0} in commit",
   编辑验证命令: "Edit verification command",

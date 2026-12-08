@@ -18,8 +18,8 @@
 
 **P1，开发中。** 在同一「变更」页核对工作区改动、分支差异和指定提交。
 
-- [ ] **分支和提交比较。** 已接入只读比较范围和工作树工具栏，Linux 双工作树专项通过。待 Windows CI 复验。下一批实现按需展开未改动的上下文。[比较规格](./spec/workbench-tabs.md#分支与提交比较) · [Linux 验收](./DEVELOPMENT_HISTORY.md#git-comparison-delivery)
-- [ ] **差异阅读。** 从差异区块按需展开未改动的上下文，沿用文件和行号跳转。用多文件夹具测量列表首屏、打开首份差异和切换范围的耗时，再决定加载与序列化的优化范围。[工作台规格](./spec/workbench-tabs.md#变更页) · [PI Desktop 差异序列化改动](https://github.com/vastsa/PI-Desktop/pull/2518)
+- [ ] **分支和提交比较。** 已接入只读比较范围和工作树工具栏，Linux 双工作树专项通过，待 Windows CI 复验。[比较规格](./spec/workbench-tabs.md#分支与提交比较) · [Linux 验收](./DEVELOPMENT_HISTORY.md#git-comparison-delivery)
+- [ ] **差异阅读。** 已实现按需展开及行号跳转，Linux 实际 Electron 与同一多文件夹具对照通过，待 Windows CI 复验。[上下文规格](./spec/workbench-tabs.md#展开未改动的行) · [实测记录](./DEVELOPMENT_HISTORY.md#git-context-delivery)
 - [ ] **操作与布局复核。** 用同一份 Git 夹具核对工具栏、文件树和差异区的密度、增删数、展开状态和键盘焦点。覆盖单文件、多组文件及已有的暂存、批注和 PR 检查入口。[审查面板设计](./DESIGN.md#变更与发布) · [Windows 桌面场景](../scripts/verify-windows-ui.mjs)
 - **整版验收。** 同一仓库准备两个分支和两个工作树，包含暂存与未暂存同时修改的路径、重命名、删除和二进制文件。对照 Git 核对各范围的文件与行号，验证只读比较前后的 Git 状态，并用亮暗主题、窄窗和 150% 缩放切换范围和文件。
 

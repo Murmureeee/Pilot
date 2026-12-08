@@ -146,6 +146,8 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionGitComparison, composerId, request),
   sessionGitComparisonDiff: (composerId, request) =>
     ipcRenderer.invoke(IPC.sessionGitComparisonDiff, composerId, request),
+  sessionGitDiffContext: (composerId, request) =>
+    ipcRenderer.invoke(IPC.sessionGitDiffContext, composerId, request),
   sessionStageGit: (composerId, selection) =>
     ipcRenderer.invoke(IPC.sessionStageGit, composerId, selection),
   sessionPreviewGitCommit: (composerId, selections) =>

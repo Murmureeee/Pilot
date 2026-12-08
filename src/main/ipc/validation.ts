@@ -95,6 +95,12 @@ const gitComparisonDiffRequest = z.strictObject({
   path: mentionId,
   previousPath: mentionId.optional(),
 });
+const gitDiffContextRequest = z.strictObject({
+  revision: z.uuid(),
+  gapIndex: z.number().int().nonnegative(),
+  offset: z.number().int().nonnegative(),
+  direction: z.enum(["forward", "backward"]),
+});
 const gitPatchSelection = z.strictObject({
   path: mentionId,
   revision: z.string().regex(/^[a-f0-9]{64}$/),
@@ -381,6 +387,7 @@ const inputs = {
   [IPC.sessionGitComparisonOptions]: session,
   [IPC.sessionGitComparison]: z.tuple([z.uuid(), gitComparisonRequest]),
   [IPC.sessionGitComparisonDiff]: z.tuple([z.uuid(), gitComparisonDiffRequest]),
+  [IPC.sessionGitDiffContext]: z.tuple([z.uuid(), gitDiffContextRequest]),
   [IPC.sessionStageGit]: z.tuple([z.uuid(), gitStageSelection]),
   [IPC.sessionPreviewGitCommit]: z.tuple([z.uuid(), z.array(gitPatchSelection).min(1)]),
   [IPC.sessionCommitGit]: z.tuple([
