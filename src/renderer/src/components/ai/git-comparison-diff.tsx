@@ -8,6 +8,7 @@ import { openWorkspaceReference } from "@renderer/stores/review";
 import type { GitComparisonDiffRequest, GitFileDiff } from "@shared/contract";
 
 import { DiffLines } from "./file-diff-preview";
+import { gitDiffContextRows } from "./git-diff-context-gap";
 
 export function GitComparisonDiff({
   composerId,
@@ -41,7 +42,22 @@ export function GitComparisonDiff({
   }, [after, attempt, before, composerId, path, previousPath, selection]);
 
   const data = response?.data;
-  const target = data?.canOpen ? data.referencePaths?.path : undefined;
+  const target = data?.referencePaths?.path;
+  const openFile = target
+    ? (line: number): void => {
+        void openWorkspaceReference({ path: target, kind: "file", line }, workingDirectory);
+      }
+    : undefined;
+  const openLine = target
+    ? (line: number): void => {
+        setEditorError(undefined);
+        void window.pi
+          .sessionOpenWorkspaceFile(composerId, { path: target, workingDirectory }, line)
+          .catch((reason: unknown) => {
+            setEditorError(reason instanceof Error ? reason.message : String(reason));
+          });
+      }
+    : undefined;
   return (
     <div className="min-w-0 border-t" data-git-diff>
       {data?.patch ? (
@@ -58,31 +74,15 @@ export function GitComparisonDiff({
             diff={data.diff}
             path={path}
             lineTargets={data.lineTargets}
-            onOpenFile={
-              target
-                ? (line) =>
-                    void openWorkspaceReference(
-                      { path: target, kind: "file", line },
-                      workingDirectory,
-                    )
-                : undefined
-            }
-            onOpenLine={
-              target
-                ? (line) => {
-                    setEditorError(undefined);
-                    void window.pi
-                      .sessionOpenWorkspaceFile(
-                        composerId,
-                        { path: target, workingDirectory },
-                        line,
-                      )
-                      .catch((reason: unknown) =>
-                        setEditorError(reason instanceof Error ? reason.message : String(reason)),
-                      );
-                  }
-                : undefined
-            }
+            onOpenFile={data.canOpen ? openFile : undefined}
+            onOpenLine={data.canOpen ? openLine : undefined}
+            hunkGap={gitDiffContextRows(
+              data.context,
+              composerId,
+              data.diff.hunks.length,
+              openFile,
+              openLine,
+            )}
           />
         </div>
       ) : response?.error ? (

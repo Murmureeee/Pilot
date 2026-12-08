@@ -23,7 +23,12 @@ import { readGitBranchState } from "./git-branch-actions";
 import { changeKind, parseNumstat } from "./git-changes";
 import { displayGitPatch, parseGitPatch } from "./git-patch";
 import { editorLineTargets, readGitBlob, readGitWorktreeFile } from "./git-review-files";
-import type { GitComparisonBase, GitComparisonEntry, GitComparisonRange } from "./types";
+import type {
+  GitComparisonBase,
+  GitComparisonEntry,
+  GitComparisonRange,
+  SaveGitDiffContext,
+} from "./types";
 
 async function comparisonBranches(root: string, exactRef?: string): Promise<GitComparisonBase[]> {
   const output = await readGit(root, [
@@ -201,6 +206,7 @@ function withinScope(scope: string, path: string): boolean {
 export async function readGitComparisonDiff(
   directory: string,
   request: GitComparisonDiffRequest,
+  saveContext?: SaveGitDiffContext,
 ): Promise<GitFileDiff> {
   const range = await selectedRange(directory, request.selection);
   if (range.before !== request.before || range.after !== request.after)
@@ -243,10 +249,12 @@ export async function readGitComparisonDiff(
     : undefined;
   const base: GitFileDiff = { diff, canOpen: false, patch: fallback, referencePaths };
   if (!diff?.hunks.length || !entry.afterMode.startsWith("100")) return base;
-  const current = readGitWorktreeFile(directory, root, path);
-  if (!current) return base;
   const after = await readGitBlob(root, entry.afterObject);
   if (typeof after !== "string") return base;
+  const context = saveContext?.({ root, path, diff, after });
+  if (context) base.context = context;
+  const current = readGitWorktreeFile(directory, root, path);
+  if (!current) return base;
   const normalize = (text: string): string => text.replaceAll("\r\n", "\n");
   if (normalize(current.text) === normalize(after)) return { ...base, canOpen: true };
   const lineTargets = editorLineTargets(diff, after, current.text);

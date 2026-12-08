@@ -8,6 +8,7 @@ import type {
   GitComparisonBranch,
   GitComparisonChange,
   GitComparisonView,
+  GitDiffContext,
   GitRollbackConflict,
   GitWorktreeRemainder,
   WorkspaceFilePreviewUnavailable,
@@ -55,6 +56,24 @@ export interface GitComparisonRange extends Omit<GitComparisonView, "changes"> {
 export interface GitComparisonEntry extends GitComparisonChange {
   afterObject: string;
   afterMode: string;
+}
+
+export interface GitDiffContextSource {
+  root: string;
+  path: string;
+  diff: FileDiff;
+  after: string;
+}
+
+export type SaveGitDiffContext = (source: GitDiffContextSource) => GitDiffContext | undefined;
+
+export interface StoredGitDiffContext {
+  composerId: string;
+  directory: string;
+  root: string;
+  path: string;
+  after: string;
+  context: GitDiffContext;
 }
 
 export interface GitPushTarget {

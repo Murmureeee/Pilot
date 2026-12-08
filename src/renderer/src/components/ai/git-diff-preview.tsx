@@ -28,6 +28,7 @@ import type {
 } from "@shared/contract";
 
 import { DiffLines } from "./file-diff-preview";
+import { gitDiffContextRows } from "./git-diff-context-gap";
 
 function summarizeDiff(diff: FileDiff | null): { added: number; removed: number } | undefined {
   if (!diff || diff.truncated) return undefined;
@@ -119,6 +120,23 @@ export function GitDiffPreview({
   const revision = data?.revision;
   const hunks = data?.diff?.hunks;
   const referencePaths = data?.referencePaths;
+  const openFile =
+    workingDirectory && referencePaths
+      ? (line: number): void => {
+          void openWorkspaceReference(
+            { path: referencePaths.path, kind: "file", line },
+            workingDirectory,
+          );
+        }
+      : undefined;
+  const openLine = (line: number): void => {
+    setError("");
+    void window.pi
+      .sessionOpenGitLine(composerId, { area, path, live }, line)
+      .catch((reason: unknown) => {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      });
+  };
   const annotate = (index: number, trigger: HTMLButtonElement): void => {
     const rows = hunks?.[index];
     if (!rows?.length || !workingDirectory || !referencePaths) return;
@@ -165,23 +183,17 @@ export function GitDiffPreview({
               diff={data.diff}
               path={path}
               lineTargets={data.lineTargets}
-              onOpenFile={
-                !refreshing && data.canOpen && workingDirectory && referencePaths
-                  ? (line) =>
-                      void openWorkspaceReference(
-                        { path: referencePaths.path, kind: "file", line },
-                        workingDirectory,
-                      )
-                  : undefined
-              }
-              onOpenLine={
-                !refreshing && data.canOpen
-                  ? (line) => {
-                      setError("");
-                      void window.pi
-                        .sessionOpenGitLine(composerId, { area, path, live }, line)
-                        .catch((reason: unknown) => setError(String(reason)));
-                    }
+              onOpenFile={!refreshing && data.canOpen ? openFile : undefined}
+              onOpenLine={!refreshing && data.canOpen ? openLine : undefined}
+              hunkGap={
+                !refreshing
+                  ? gitDiffContextRows(
+                      data.context,
+                      composerId,
+                      data.diff.hunks.length,
+                      openFile,
+                      openLine,
+                    )
                   : undefined
               }
               hunkAction={(index) => (

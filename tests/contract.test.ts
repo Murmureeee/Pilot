@@ -213,6 +213,7 @@ describe("IPC contract", () => {
     expect(IPC.sessionGitComparisonOptions).toBe("session:git-comparison-options");
     expect(IPC.sessionGitComparison).toBe("session:git-comparison");
     expect(IPC.sessionGitComparisonDiff).toBe("session:git-comparison-diff");
+    expect(IPC.sessionGitDiffContext).toBe("session:git-diff-context");
     expect(IPC.sessionStageGit).toBe("session:stage-git");
     expect(IPC.sessionPreviewGitCommit).toBe("session:preview-git-commit");
     expect(IPC.sessionCommitGit).toBe("session:commit-git");

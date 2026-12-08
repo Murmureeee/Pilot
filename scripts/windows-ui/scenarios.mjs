@@ -6753,12 +6753,19 @@ export async function verifyGitComparison(page, window, app, project, alternate)
     assert.deepEqual(await files.evaluateAll((rows) => rows.map((row) => row.dataset.gitFile).sort()), expected.toSorted());
   };
   const row = (name) => changes.locator(`[data-git-file="${name}"]`);
-  const showDiff = async (name, text) => {
-    const file = row(name);
+  const showDiff = async (file, text) => {
     await file.locator("[data-git-diff-toggle]").press("Enter");
     const diff = file.locator("[data-git-diff]");
     await diff.getByText(text).first().waitFor();
     return diff;
+  };
+  const expandContext = async (diff, gapIndex, direction, line, text) => {
+    const gap = diff.locator(`[data-git-context-gap="${gapIndex}"]`);
+    const added = diff.locator(`[data-git-context-line="${line}"]`);
+    await added.waitFor({ state: "hidden" });
+    await gap.locator(`[data-git-context-expand="${direction}"]`).press("Enter");
+    await added.getByText(text, { exact: true }).waitFor();
+    return gap;
   };
 
   await page.evaluate(() => {
@@ -6769,8 +6776,17 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await resize(page, window, wide);
   await openProject(project);
-  await changes.locator(`[data-git-area="staged"] [data-git-file="${path}"]`).waitFor();
-  await changes.locator(`[data-git-area="unstaged"] [data-git-file="${path}"]`).waitFor();
+  const staged = changes.locator('[data-git-area="staged"]').locator(`[data-git-file="${path}"]`);
+  const unstaged = changes.locator('[data-git-area="unstaged"]').locator(`[data-git-file="${path}"]`);
+  const stagedDiff = await showDiff(staged, "Staged-only wording");
+  const unstagedDiff = await showDiff(unstaged, "Unstaged-only wording");
+  const stagedHunk = stagedDiff.locator('[data-git-select-hunk="0"]');
+  await stagedHunk.check();
+  await expandContext(stagedDiff, 1, "forward", 45, "Line 45");
+  assert.ok(await stagedHunk.isChecked());
+  assert.doesNotMatch(await stagedDiff.innerText(), /Unstaged-only wording/);
+  await expandContext(unstagedDiff, 0, "backward", 40, "Staged-only wording");
+  assert.ok(await stagedHunk.isChecked());
   await openPicker("branch");
   await picker.getByRole("searchbox").press("Escape");
   await picker.waitFor({ state: "hidden" });
@@ -6783,15 +6799,21 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   await changes.locator("[data-git-select-file]").waitFor({ state: "hidden" });
   await button(changes, "Preview commit").waitFor({ state: "hidden" });
   assert.match((await row(path).innerText()).replace(/\s/g, ""), /\+2[−-]2/);
-  const notesDiff = await showDiff(path, "Feature line thirty");
+  const notesDiff = await showDiff(row(path), "Feature line thirty");
   await notesDiff.locator('[data-diff-line="added"]').getByText("Feature line thirty", { exact: true }).waitFor();
   assert.doesNotMatch(await notesDiff.innerText(), /Staged-only wording|Unstaged-only wording/);
+  const gap = await expandContext(notesDiff, 1, "forward", 5, "Line 5");
+  const collapse = gap.locator("[data-git-context-collapse]");
+  await collapse.and(page.locator(":focus")).waitFor();
+  await collapse.press("Enter");
+  await notesDiff.locator('[data-git-context-line="5"]').waitFor({ state: "hidden" });
+  await gap.locator('[data-git-context-expand="forward"]').and(page.locator(":focus")).waitFor();
   await notesDiff.locator('[data-diff-open-file-line="30"]').press("Enter");
   await page.locator('[data-reference-line="30"]').getByText("Feature line thirty", { exact: true }).waitFor();
   await openReviewChanges(page);
-  await showDiff("binary.bin", /Binary files/);
-  await showDiff("removed.txt", "Removed from the feature branch.");
-  await showDiff("rename new.txt", /rename from rename old\.txt/);
+  await showDiff(row("binary.bin"), /Binary files/);
+  await showDiff(row("removed.txt"), "Removed from the feature branch.");
+  await showDiff(row("rename new.txt"), /rename from rename old\.txt/);
 
   await resize(page, window, narrow, 1.5);
   await waitForReviewTransition(page.locator('[data-review-layout][data-open="true"]'));
@@ -6825,8 +6847,8 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   if (await changes.locator("[data-git-range-return]").isVisible()) {
     await changes.locator("[data-git-range-return]").press("Enter");
   }
-  await changes.locator(`[data-git-area="staged"] [data-git-file="${path}"]`).waitFor();
-  await changes.locator(`[data-git-area="unstaged"] [data-git-file="${path}"]`).waitFor();
+  await staged.waitFor();
+  await unstaged.waitFor();
   assert.deepEqual(snapshot(project), before);
   assert.deepEqual(snapshot(alternate), beforeAlternate);
 }

@@ -135,6 +135,10 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionGitComparisonOptions]: [sessionId],
   [IPC.sessionGitComparison]: [sessionId, comparisonSelection],
   [IPC.sessionGitComparisonDiff]: [sessionId, comparisonDiff],
+  [IPC.sessionGitDiffContext]: [
+    sessionId,
+    { revision: sessionId, gapIndex: 0, offset: 0, direction: "backward" },
+  ],
   [IPC.sessionStageGit]: [sessionId, { ...gitSelection, area: "unstaged" }],
   [IPC.sessionPreviewGitCommit]: [sessionId, [gitSelection]],
   [IPC.sessionCommitGit]: [sessionId, sessionId, "feat: review changes\n\nDetails"],
@@ -622,6 +626,10 @@ describe("IPC argument validation", () => {
     [IPC.sessionGitComparison, [sessionId, { kind: "branch", ref: "HEAD" }]],
     [IPC.sessionGitComparison, [sessionId, { kind: "commit", id: "deadbeef" }]],
     [IPC.sessionGitComparisonDiff, [sessionId, { ...comparisonDiff, after: "HEAD" }]],
+    [
+      IPC.sessionGitDiffContext,
+      [sessionId, { revision: sessionId, gapIndex: 0, offset: -1, direction: "forward" }],
+    ],
     [IPC.sessionStageGit, [sessionId, { ...gitSelection, area: "staged" }]],
     [IPC.sessionPreviewGitCommit, [sessionId, []]],
     [IPC.sessionCommitGit, [sessionId, sessionId, "  "]],

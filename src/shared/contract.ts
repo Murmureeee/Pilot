@@ -90,6 +90,7 @@ export const IPC = {
   sessionGitComparisonOptions: "session:git-comparison-options",
   sessionGitComparison: "session:git-comparison",
   sessionGitComparisonDiff: "session:git-comparison-diff",
+  sessionGitDiffContext: "session:git-diff-context",
   sessionStageGit: "session:stage-git",
   sessionPreviewGitCommit: "session:preview-git-commit",
   sessionCommitGit: "session:commit-git",
@@ -1030,12 +1031,39 @@ export interface GitComparisonDiffRequest {
 
 export interface GitFileDiff {
   diff: FileDiff | null;
+  context?: GitDiffContext;
   canOpen: boolean;
   lineTargets?: Record<number, number>;
   referencePaths?: GitDiffPaths;
   revision?: string;
   selectableHunks?: true;
   patch?: string;
+}
+
+export interface GitDiffContext {
+  revision: string;
+  gaps: GitDiffContextGap[];
+}
+
+export interface GitDiffContextGap {
+  index: number;
+  before: number;
+  after: number;
+  count: number;
+}
+
+export interface GitDiffContextRequest {
+  revision: string;
+  gapIndex: number;
+  offset: number;
+  direction: "forward" | "backward";
+}
+
+export interface GitDiffContextPage {
+  lines: FileDiffLine[];
+  nextOffset?: number;
+  canOpen: boolean;
+  lineTargets?: Record<number, number>;
 }
 
 export interface GitDiffPaths {
