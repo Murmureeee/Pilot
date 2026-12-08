@@ -658,7 +658,7 @@ export default function App(): JSX.Element {
 
   return (
     <div className="grid h-screen grid-cols-[max-content_minmax(0,1fr)] grid-rows-[var(--app-titlebar-height)_minmax(0,1fr)] overflow-hidden bg-window-frame text-foreground">
-      <div className="app-drag flex items-center pr-3 pl-[calc(env(titlebar-area-x,0px)_+_0.75rem)]">
+      <div className="app-drag flex items-center pr-3 pl-[calc(env(titlebar-area-x,0px)+0.75rem)]">
         <TopBar
           collapsed={sidebarCollapsed}
           onToggleSidebar={togglePanel}

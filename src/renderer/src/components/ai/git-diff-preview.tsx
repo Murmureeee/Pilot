@@ -157,7 +157,7 @@ export function GitDiffPreview({
       ) : (
         data?.diff && (
           <div
-            className="[scrollbar-width:thin] overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="scrollbar-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             tabIndex={0}
             aria-label={t("逐行差异", locale)}
           >
@@ -346,7 +346,7 @@ export function GitCheckpointFilePreview({
     <div className="min-w-0 border-t border-border" data-git-checkpoint-diff>
       {data?.diff && (
         <div
-          className="[scrollbar-width:thin] overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="scrollbar-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           tabIndex={0}
           aria-label={t("逐行差异", locale)}
         >

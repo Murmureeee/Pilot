@@ -238,7 +238,7 @@ export function FileDiffPreview({
   return (
     <div className="min-w-0 border-t" data-file-diff>
       <div
-        className="relative [scrollbar-width:thin] overflow-x-auto"
+        className="relative scrollbar-thin overflow-x-auto"
         tabIndex={diff ? 0 : undefined}
         aria-label={diff ? t("逐行差异", locale) : undefined}
       >

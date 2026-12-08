@@ -110,7 +110,7 @@ export function ModelCatalogDialog({
                   {t(allSelected ? "取消全选" : "全选", locale)}
                 </Button>
               </div>
-              <div className="max-h-80 min-h-0 [scrollbar-width:thin] overflow-y-auto overscroll-contain rounded-xl border p-1">
+              <div className="max-h-80 min-h-0 scrollbar-thin overflow-y-auto overscroll-contain rounded-xl border p-1">
                 {matches.length === 0 && (
                   <p className="px-2 py-3 text-sm text-muted-foreground">
                     {t("没有匹配的模型", locale)}

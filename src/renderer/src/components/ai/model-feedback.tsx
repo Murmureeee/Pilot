@@ -86,7 +86,7 @@ export function ModelFailureCard({
           >
             <ChevronDownIcon
               data-icon="inline-start"
-              className="group-data-[panel-open]/details:rotate-180"
+              className="group-data-panel-open/details:rotate-180"
             />
             {t("错误详情", locale)}
           </CollapsibleTrigger>

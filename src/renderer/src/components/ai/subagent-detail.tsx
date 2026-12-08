@@ -199,7 +199,7 @@ export function SubagentDetail({
         {trace.usageModel && (
           <div
             data-subagent-model
-            className="min-w-0 basis-full ps-9 @min-[32rem]:max-w-2/5 @min-[32rem]:basis-auto @min-[32rem]:ps-0 @min-[32rem]:text-end"
+            className="min-w-0 basis-full ps-9 @lg:max-w-2/5 @lg:basis-auto @lg:ps-0 @lg:text-end"
           >
             <SubtaskModel model={trace.usageModel} />
           </div>

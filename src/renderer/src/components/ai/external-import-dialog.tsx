@@ -244,7 +244,7 @@ export function ExternalImportDialog({
       <DialogContent
         closeLabel={t("关闭", locale)}
         showCloseButton={!locked}
-        className="max-h-[calc(100dvh-1.5rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 p-4 sm:max-w-[38rem] sm:p-5"
+        className="max-h-[calc(100dvh-1.5rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 p-4 sm:max-w-152 sm:p-5"
       >
         <DialogHeader className="pr-9">
           <DialogTitle>{t(option.title, locale)}</DialogTitle>

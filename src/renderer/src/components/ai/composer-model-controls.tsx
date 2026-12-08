@@ -208,7 +208,7 @@ export function ComposerModelControls({
                 orientation="vertical"
                 aria-label={modelTitle}
                 aria-busy={saving}
-                className="min-h-0 [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain p-1"
+                className="min-h-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain p-1"
               >
                 {defaultModel && (
                   <Toolbar.Button
@@ -396,7 +396,7 @@ export function ComposerModelControls({
                         <span
                           key={step}
                           className={cn(
-                            "relative -mx-[1.5px] size-[3px] rounded-full",
+                            "relative mx-[-1.5px] size-[3px] rounded-full",
                             stepIndex < index ? "bg-thinking-marker/70" : "bg-muted-foreground/45",
                           )}
                         />

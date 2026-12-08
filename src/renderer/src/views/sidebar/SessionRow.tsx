@@ -162,7 +162,7 @@ export function SessionRow({
               SIDEBAR_ROW_CLASS,
               current && "bg-sidebar-accent",
               SIDEBAR_DROP_INDICATOR_CLASS,
-              "data-[sidebar-dragging]:opacity-50",
+              "data-sidebar-dragging:opacity-50",
             )}
           >
             <button

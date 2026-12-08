@@ -877,7 +877,7 @@ export function GitChangesPanel({
               aria-valuemax={TREE_MAX_WIDTH}
               aria-valuenow={reading.treeWidth}
               tabIndex={0}
-              className="absolute inset-y-0 -start-1 z-10 w-2 cursor-col-resize touch-none outline-none hover:bg-border focus-visible:bg-ring"
+              className="absolute inset-y-0 -inset-s-1 z-10 w-2 cursor-col-resize touch-none outline-none hover:bg-border focus-visible:bg-ring"
               onKeyDown={(event) => {
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                 event.preventDefault();

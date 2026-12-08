@@ -98,7 +98,7 @@ export function SettingsView(): JSX.Element {
   return (
     <div
       ref={scroller}
-      className="settings-scroll min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
+      className="settings-scroll min-h-0 flex-1 scrollbar-gutter-both overflow-y-auto"
     >
       <div
         className={cn("workspace-column grid gap-8 pt-8 pb-12 sm:pt-10", {

@@ -224,7 +224,7 @@ export function ChatView({
               <MessageScrollerViewport
                 ref={viewportRef}
                 className={cn(
-                  "[scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] [scrollbar-gutter:stable_both-edges]",
+                  "scrollbar-thin [scrollbar-color:var(--border)_transparent] scrollbar-gutter-both",
                   !deferredCount && "[overflow-anchor:none]",
                 )}
               >
