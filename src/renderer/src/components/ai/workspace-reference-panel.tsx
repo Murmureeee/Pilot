@@ -29,6 +29,7 @@ import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -55,6 +56,7 @@ import type {
   WorkspaceReferenceTab,
 } from "@renderer/lib/types";
 import { referenceName } from "@renderer/lib/workspace-links";
+import { selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import {
   rejectRestoredWorkspaceReference,
   rememberWorkspaceFileReading,
@@ -276,8 +278,12 @@ function WorkspaceFiles({
   const directoryFocus = useRef<DirectoryTrail>(null);
   const appliedJump = useRef(0);
   const jumpReturnToFile = useRef(false);
-  const [jumpOpen, setJumpOpen] = useState(false);
+  const [jumpMode, setJumpMode] = useState<"locate" | "attach">();
   const [jumpValue, setJumpValue] = useState("");
+  const [jumpError, setJumpError] = useState<string>();
+  const [attachingLine, setAttachingLine] = useState(false);
+  const pendingLineMention = useRef<PromptMention>(null);
+  const lineRequest = useRef(0);
   const [jumpRequest, setJumpRequest] = useState(0);
   const [reload, setReload] = useState<{ reference: WorkspaceReferenceTab; count: number }>();
   const [loaded, setLoaded] = useState<{ data: WorkspaceReferenceLoad; count: number }>();
@@ -321,6 +327,7 @@ function WorkspaceFiles({
       .previewWorkspaceReference({
         path: reference.path,
         workingDirectory: reference.workingDirectory,
+        line: reference.validateLine ? reference.line : undefined,
       })
       .then(
         (preview) => {
@@ -432,12 +439,89 @@ function WorkspaceFiles({
 
   const editorLabel = t("在编辑器中打开", locale);
   const jumpLabel = t("定位行", locale);
+  const attachLineLabel = t("将行号加入草稿", locale);
   const parent = trail?.parents.at(-1);
   const previewPath = preview?.kind === "file" ? preview.path : undefined;
   const selectedPath = reference?.workingDirectory === workingDirectory ? previewPath : undefined;
   const name = path ? referenceName(path) : t("文件", locale);
   const directory = path ? path.slice(0, Math.max(0, path.lastIndexOf("/"))) : undefined;
   const pathPrefix = path && (directory || referenceName(workingDirectory));
+
+  async function prepareFileMention(
+    filePath: string,
+    sourceDirectory: string,
+    sourceLine?: number,
+  ): Promise<PromptMention | undefined> {
+    const scopeMatches = (state: ReturnType<typeof useAgentStore.getState>): boolean =>
+      state.composerId === composerId &&
+      state.view === "chat" &&
+      selectWorkingDirectory(state) === sourceDirectory;
+    if (!scopeMatches(useAgentStore.getState()))
+      throw new Error("工作目录已变更，请重新选择文件引用。");
+    let currentScope = true;
+    const unsubscribe = useAgentStore.subscribe((state) => {
+      if (!scopeMatches(state)) currentScope = false;
+    });
+    try {
+      const result = await window.pi.previewWorkspaceReference({
+        path: filePath,
+        workingDirectory: sourceDirectory,
+        line: sourceLine,
+      });
+      if (!currentScope || !panel.current?.isConnected) return;
+      if (result.kind !== "file") throw new Error("路径已变为文件夹。");
+      const label = referenceName(result.path);
+      return {
+        type: "file",
+        id: result.path,
+        label: sourceLine === undefined ? label : label + ":" + sourceLine,
+        meta: { workingDirectory: sourceDirectory, line: sourceLine },
+      };
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  function addFile(filePath: string, sourceDirectory: string): void {
+    void prepareFileMention(filePath, sourceDirectory).then(
+      (mention) => {
+        if (mention) onAppendFile?.(mention);
+      },
+      (cause: unknown) => {
+        if (useAgentStore.getState().composerId === composerId)
+          showFeedbackError("无法将文件加入草稿。", cause);
+      },
+    );
+  }
+
+  function showLineDialog(mode: "locate" | "attach"): void {
+    jumpReturnToFile.current = false;
+    setJumpError(undefined);
+    setJumpValue(line?.toString() ?? (mode === "attach" ? "1" : ""));
+    setJumpMode(mode);
+  }
+
+  async function addLine(
+    filePath: string,
+    sourceDirectory: string,
+    sourceLine: number,
+  ): Promise<void> {
+    if (attachingLine) return;
+    const request = ++lineRequest.current;
+    setAttachingLine(true);
+    setJumpError(undefined);
+    try {
+      const mention = await prepareFileMention(filePath, sourceDirectory, sourceLine);
+      if (!mention || request !== lineRequest.current) return;
+      pendingLineMention.current = mention;
+      setJumpMode(undefined);
+    } catch (cause) {
+      if (request === lineRequest.current)
+        setJumpError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      if (request === lineRequest.current) setAttachingLine(false);
+    }
+  }
 
   return (
     <div
@@ -517,19 +601,12 @@ function WorkspaceFiles({
           reference &&
           kind === "file" && (
             <>
-              {onAppendFile && previewPath && reference.workingDirectory && (
+              {onAppendFile && previewPath && referenceDirectory && (
                 <IconButton
                   label={t("加入消息草稿", locale)}
                   className="rounded-full"
                   variant="outline"
-                  onClick={() =>
-                    onAppendFile({
-                      type: "file",
-                      id: previewPath,
-                      label: referenceName(previewPath),
-                      meta: { workingDirectory },
-                    })
-                  }
+                  onClick={() => addFile(previewPath, referenceDirectory)}
                 >
                   <AtSignIcon aria-hidden="true" />
                 </IconButton>
@@ -616,15 +693,21 @@ function WorkspaceFiles({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={lines.length === 0}
-                    onSelect={() => {
-                      jumpReturnToFile.current = false;
-                      setJumpValue(line?.toString() ?? "");
-                      setJumpOpen(true);
-                    }}
+                    onSelect={() => showLineDialog("locate")}
                   >
                     <ListOrderedIcon aria-hidden="true" />
                     {jumpLabel}
                   </DropdownMenuItem>
+                  {onAppendFile && (
+                    <DropdownMenuItem
+                      disabled={!previewPath || !referenceDirectory || lines.length === 0}
+                      data-workspace-add-line-action
+                      onSelect={() => showLineDialog("attach")}
+                    >
+                      <AtSignIcon aria-hidden="true" />
+                      {t("将行号加入草稿…", locale)}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onSelect={reloadFile}>
                     <RotateCwIcon aria-hidden="true" />
                     {t("重新读取文件", locale)}
@@ -798,13 +881,30 @@ function WorkspaceFiles({
           state={reading.tree}
           selectedPath={selectedPath}
           onOpenFile={openFile}
+          onAppendFile={
+            onAppendFile ? (filePath) => addFile(filePath, workingDirectory) : undefined
+          }
         />
       </div>
-      <Dialog open={jumpOpen && active && !treeOnly} onOpenChange={setJumpOpen}>
+      <Dialog
+        open={Boolean(jumpMode && active && !treeOnly)}
+        onOpenChange={(open) => {
+          if (open) return;
+          lineRequest.current++;
+          setAttachingLine(false);
+          setJumpMode(undefined);
+        }}
+      >
         <DialogContent
           className="max-w-xs"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            const mention = pendingLineMention.current;
+            pendingLineMention.current = null;
+            if (mention) {
+              onAppendFile?.(mention);
+              return;
+            }
             (jumpReturnToFile.current ? fileScroll.current : moreActions.current)?.focus({
               preventScroll: true,
             });
@@ -812,7 +912,13 @@ function WorkspaceFiles({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{jumpLabel}</DialogTitle>
+            <DialogTitle>{jumpMode === "attach" ? attachLineLabel : jumpLabel}</DialogTitle>
+            {jumpMode === "attach" && reference && (
+              <DialogDescription className="grid gap-0.5 wrap-anywhere">
+                <bdi>{previewPath}</bdi>
+                <bdi>{reference.workingDirectory}</bdi>
+              </DialogDescription>
+            )}
           </DialogHeader>
           <form
             className="grid gap-3"
@@ -820,12 +926,17 @@ function WorkspaceFiles({
               event.preventDefault();
               const next = Number(jumpValue);
               if (!reference || !Number.isInteger(next) || next < 1 || next > lines.length) return;
+              if (jumpMode === "attach") {
+                if (previewPath && referenceDirectory)
+                  void addLine(previewPath, referenceDirectory, next);
+                return;
+              }
               reading.lineOverrides.set(reference, next);
               rememberWorkspaceFileReading(scrollPositions, reference, next);
               if (markdownView === "preview") onMarkdownViewChange("source");
               jumpReturnToFile.current = true;
               setJumpRequest((value) => value + 1);
-              setJumpOpen(false);
+              setJumpMode(undefined);
             }}
           >
             <div className="grid gap-2">
@@ -843,8 +954,19 @@ function WorkspaceFiles({
               />
             </div>
             <DialogFooter>
-              <Button type="submit">{jumpLabel}</Button>
+              <Button
+                type="submit"
+                data-workspace-confirm-line={jumpMode === "attach" || undefined}
+                aria-disabled={attachingLine || undefined}
+              >
+                {jumpMode === "attach" ? attachLineLabel : jumpLabel}
+              </Button>
             </DialogFooter>
+            {jumpError && (
+              <p role="alert" className="text-xs wrap-anywhere text-destructive">
+                {localizeError(jumpError, locale)}
+              </p>
+            )}
           </form>
         </DialogContent>
       </Dialog>

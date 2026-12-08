@@ -12,7 +12,10 @@ import type {
 
 import { MENTION_CONTEXT_HEADING } from "../../shared/constants";
 import { diffLineLabel, mentionToken } from "../../shared/mentions";
+import { WORKSPACE_LINE_UNAVAILABLE } from "../workspace/constants";
+import { readFileSnapshotResult } from "../workspace/file-changes";
 import { createToolPathResolver, isWithinDirectory } from "../workspace/paths";
+import { requireWorkspacePreviewLine } from "../workspace/reference";
 import { SKILL_UNAVAILABLE } from "./constants";
 import type { DisplayMention, PreparedPrompt } from "./types";
 
@@ -21,7 +24,7 @@ function tokenPositions(
   known: ReadonlyMap<string, DisplayMention["part"]>,
 ): DisplayMention[] {
   const matches: DisplayMention[] = [];
-  for (const match of text.matchAll(/@\[(?:file|directory|skill|diff):[^[\]\r\n]+\]/g)) {
+  for (const match of text.matchAll(/@\[(?:file|directory|skill|diff|line):[^[\]\r\n]+\]/g)) {
     const part = known.get(match[0]);
     if (part) matches.push({ offset: match.index, token: match[0], part });
   }
@@ -106,16 +109,23 @@ function diffReference(
 
 function workspaceReference(mention: Exclude<PromptMention, { type: "skill" }>): string {
   const { id, type } = mention;
+  const line = type === "file" ? mention.meta.line : undefined;
   try {
     assertRelativeReference(id);
     const resolve = createToolPathResolver(mention.meta.workingDirectory);
-    const stat = statSync(resolve(id));
+    const path = resolve(id);
+    const stat = statSync(path);
     if (type === "file" ? !stat.isFile() : !stat.isDirectory()) {
       throw new Error("Workspace entry type changed");
     }
+    if (line !== undefined) requireWorkspacePreviewLine(readFileSnapshotResult(path).text, line);
   } catch (error) {
-    throw new Error("所选文件或文件夹已不可用，请重新选择。", { cause: error });
+    throw new Error(
+      line === undefined ? "所选文件或文件夹已不可用，请重新选择。" : WORKSPACE_LINE_UNAVAILABLE,
+      { cause: error },
+    );
   }
+  if (line !== undefined) return "File " + JSON.stringify(id) + " line " + line;
   return `${type === "file" ? "File" : "Folder"} ${JSON.stringify(id)}`;
 }
 
@@ -188,6 +198,7 @@ export function prepareMentionPrompt(
       }
       const diff = mention.type === "file" ? mention.meta.diff : undefined;
       if (diff) part.diff = diff;
+      if (mention.type === "file" && mention.meta.line !== undefined) part.line = mention.meta.line;
       if (!references.has(token)) {
         references.set(token, diff ? diffReference(mention.id, diff) : workspaceReference(mention));
       }

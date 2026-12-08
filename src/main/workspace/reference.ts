@@ -13,7 +13,12 @@ import type {
   WorkspaceReferenceRequest,
 } from "@shared/contract";
 
-import { EDITOR_FILE_UNAVAILABLE, GIT_OBJECT_ID, MAX_DIRECTORY_PREVIEW_ENTRIES } from "./constants";
+import {
+  EDITOR_FILE_UNAVAILABLE,
+  GIT_OBJECT_ID,
+  MAX_DIRECTORY_PREVIEW_ENTRIES,
+  WORKSPACE_LINE_UNAVAILABLE,
+} from "./constants";
 import { createWorkspaceDiscovery } from "./discovery";
 import { readFileSnapshotResult } from "./file-changes";
 import { readGit, readOptionalGit } from "./git";
@@ -45,6 +50,11 @@ export const gitDiffReferenceSchema = z
       (!previousPath || Boolean(before)) &&
       (area !== "untracked" || !before),
   ) satisfies z.ZodType<GitDiffReference>;
+
+export function requireWorkspacePreviewLine(text: string | null, line: number): void {
+  if (!text || !Number.isSafeInteger(line) || line < 1 || line > text.split(/\r\n?|\n/).length)
+    throw new Error(WORKSPACE_LINE_UNAVAILABLE);
+}
 
 function requireReferenceDirectory(
   workingDirectory: string | undefined,
@@ -149,11 +159,13 @@ export function previewWorkspaceReference(
     const file = statSync(target);
     if (file.isFile()) {
       const snapshot = readFileSnapshotResult(target);
+      if (reference.line !== undefined) requireWorkspacePreviewLine(snapshot.text, reference.line);
       if (snapshot.text !== null) return { kind: "file", path, text: snapshot.text };
       const unavailable = snapshot.unavailable === "missing" ? "unreadable" : snapshot.unavailable;
       return { kind: "file", path, text: null, unavailable };
     }
-    if (!file.isDirectory()) throw new Error("Unsupported workspace entry");
+    if (!file.isDirectory() || reference.line !== undefined)
+      throw new Error("Unsupported workspace entry");
 
     const entries: WorkspaceEntry[] = [];
     const includes = createWorkspaceDiscovery(root)(target);
@@ -178,6 +190,11 @@ export function previewWorkspaceReference(
     entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.path.localeCompare(b.path));
     return { kind: "directory", path, entries, truncated };
   } catch (cause) {
-    throw new Error("无法预览该工作目录中的文件或文件夹。", { cause });
+    throw new Error(
+      reference.line === undefined
+        ? "无法预览该工作目录中的文件或文件夹。"
+        : WORKSPACE_LINE_UNAVAILABLE,
+      { cause },
+    );
   }
 }

@@ -11,6 +11,7 @@ export function InlineWorkspaceReference({
   path,
   kind,
   line,
+  validateLine,
   workingDirectory,
   previewable = true,
   chip,
@@ -19,6 +20,7 @@ export function InlineWorkspaceReference({
   path: string;
   kind: PromptMention["type"];
   line?: number;
+  validateLine?: boolean;
   workingDirectory?: string;
   previewable?: boolean;
   chip?: boolean;
@@ -30,7 +32,8 @@ export function InlineWorkspaceReference({
     "workspace-reference",
     chip ? "workspace-reference-chip" : "workspace-reference-link",
   );
-  const title = line ? path + ":" + line : path;
+  const location = line ? path + ":" + line : path;
+  const title = chip && workingDirectory ? location + "\n" + workingDirectory : location;
   if (!previewable || kind === "skill" || !sessionId || !directory) {
     return (
       <span className={className} title={title} data-reference-kind={kind}>
@@ -47,7 +50,7 @@ export function InlineWorkspaceReference({
       data-reference-kind={kind}
       onClick={(event) => {
         void openWorkspaceReference(
-          { path, kind, line },
+          { path, kind, line, validateLine },
           workingDirectory ?? directory,
           event.currentTarget,
         );

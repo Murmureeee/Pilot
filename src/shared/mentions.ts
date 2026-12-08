@@ -14,6 +14,10 @@ export function diffLineLabel(span: DiffLineSpan): string {
 
 export function mentionToken(mention: PromptMention | Pick<PromptMention, "type" | "id">): string {
   const { type, id } = mention;
+  if (mention.type === "file" && "meta" in mention && mention.meta.line !== undefined) {
+    const path = id.replace(/[%:[\]\r\n]/g, (character) => encodeURIComponent(character));
+    return "@[line:" + path + ":" + mention.meta.line + "]";
+  }
   if (mention.type === "file" && "meta" in mention && mention.meta.diff) {
     const { area, before, after, previousPath } = mention.meta.diff;
     const path = id.replace(/[%:[\]\r\n]/g, (character) => encodeURIComponent(character));
@@ -64,7 +68,11 @@ export function draftFromMessageParts(
       draft.push({
         ...reference,
         type: "file",
-        meta: { workingDirectory, ...(part.diff ? { diff: part.diff } : {}) },
+        meta: {
+          workingDirectory,
+          ...(part.diff ? { diff: part.diff } : {}),
+          ...(part.line === undefined ? {} : { line: part.line }),
+        },
       });
     } else if (workingDirectory) {
       draft.push({ ...reference, type: part.kind, meta: { workingDirectory } });

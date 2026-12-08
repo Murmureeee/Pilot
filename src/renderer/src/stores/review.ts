@@ -460,6 +460,7 @@ export async function openWorkspaceReference(
     const preview = await window.pi.previewWorkspaceReference({
       path: reference.path,
       workingDirectory: reference.workingDirectory,
+      line: reference.validateLine ? reference.line : undefined,
     });
     load = { reference: { ...reference, path: preview.path, kind: preview.kind }, preview };
   } catch (error) {

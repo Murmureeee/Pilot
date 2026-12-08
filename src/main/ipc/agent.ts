@@ -52,9 +52,11 @@ export function registerAgentRoutes({
     host.publishSnapshot(background.rendererReady(event.sender) ? "reveal" : undefined),
   );
   registerWorkspaceSearchRoutes(host);
-  handle(IPC.agentPreviewWorkspaceReference, (_event, reference) =>
-    previewWorkspaceReference(host.getWorkingDirectory(), reference),
-  );
+  handle(IPC.agentPreviewWorkspaceReference, (_event, reference) => {
+    const directory = host.getWorkingDirectory();
+    if (reference.line !== undefined) host.checkWorkspaceAvailable(directory);
+    return previewWorkspaceReference(directory, reference);
+  });
   handle(IPC.agentPrompt, (_event, input, expectedDirectory, composerId) => {
     exit.checkWorkAllowed();
     const result = host.prompt(input, composerId, expectedDirectory);

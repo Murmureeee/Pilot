@@ -44,6 +44,8 @@ import {
   verifyEditableShortcuts,
   verifyExternalEditor,
   verifyFileTabContextMenu,
+  verifyFileLineReferences,
+  verifyRestoredFileLineReferences,
   verifyWorkbenchRestorePreparation,
   verifyWorkbenchRestore,
   verifyFirstRun,
@@ -670,6 +672,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runGitComparisonScene();
+  await runFileLineReferenceScene();
   await runVerificationRecoveryScene();
   await runBackgroundCommandResultsScene();
   await runNotificationHistoryScenes();
@@ -1124,6 +1127,23 @@ async function runGitComparisonScene() {
   });
 }
 
+async function runFileLineReferenceScene() {
+  const profile = join(scratch, "file-line-reference-profile");
+  const project = join(scratch, "file-line-reference-project");
+  seedWorktreeRepository(project);
+  let records;
+  await withApp(profile, async (page, window) => {
+    await runScene("Attach and send file and line references from two worktrees", async () => {
+      records = await verifyFileLineReferences(page, window, model, project);
+    });
+  }, project);
+  await withApp(profile, async (page) => {
+    await runScene("Restore file references and reject stale original targets", () =>
+      verifyRestoredFileLineReferences(page, records),
+    );
+  });
+}
+
 try {
   if (shard) await runDesktopScenes(shard);
   else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
@@ -1168,6 +1188,10 @@ try {
   else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
   else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
   else if (process.argv.includes("--git-comparison")) await runGitComparisonScene();
+  else if (process.argv.includes("--file-line-references")) {
+    model = await startModelFixture();
+    await runFileLineReferenceScene();
+  }
   else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
   else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
   else if (process.argv.includes("--file-tab-context-menu")) await runFileTabContextScene();

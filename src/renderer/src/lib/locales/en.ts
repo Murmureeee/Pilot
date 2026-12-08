@@ -1546,6 +1546,12 @@ export const EN_MESSAGES: Record<string, string> = {
   "处理当前审批或计划后可加入草稿。":
     "Resolve the current approval or plan to add the comments to the draft.",
   加入消息草稿: "Add to draft",
+  将文件加入草稿: "Add file to draft",
+  将行号加入草稿: "Add line to draft",
+  "将行号加入草稿…": "Add line to draft…",
+  "无法将文件加入草稿。": "Could not add the file to the draft.",
+  "工作区中的该行已不可用，请重新选择。":
+    "That line is no longer available in the workspace. Choose another line.",
   "请处理以下差异批注。": "Please address these diff comments.",
   "差异批注的文件路径无效，请重新选择差异行。":
     "The diff comment's file path is invalid. Select the lines again.",

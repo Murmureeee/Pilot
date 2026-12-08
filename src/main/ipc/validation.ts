@@ -69,6 +69,7 @@ const mentionId = id.refine((value) => !value.includes("\0"));
 const workspaceReference = z.strictObject({
   path: mentionId,
   workingDirectory: nonBlank.optional(),
+  line: z.number().int().positive().optional(),
 });
 const locale = z.tuple([z.enum(SUPPORTED_LOCALES)]);
 const session = z.tuple([z.uuid()]);

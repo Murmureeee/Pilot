@@ -1,6 +1,7 @@
 // @env browser
 import { cn } from "cn";
 import {
+  AtSignIcon,
   ChevronRightIcon,
   FolderIcon,
   FolderOpenIcon,
@@ -15,6 +16,13 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuTrigger,
+} from "@renderer/components/ui/context-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@renderer/components/ui/input-group";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
@@ -39,6 +47,7 @@ export interface WorkspaceFileTreeState {
 interface TreeActions {
   workingDirectory: string;
   onOpenFile(path: string, trigger?: HTMLElement): void;
+  onAppendFile?(path: string): void;
   selectedPath?: string;
   selectedDirectoryPath?: string;
   expanded: ReadonlySet<string>;
@@ -46,6 +55,100 @@ interface TreeActions {
   filteredEntries?: ReadonlyMap<string, WorkspaceEntry[]>;
   location?: FileTreeLocation;
   disableCurrentFile?: boolean;
+}
+
+function WorkspaceTreeFileRow({
+  entry,
+  actions,
+}: {
+  entry: WorkspaceEntry;
+  actions: TreeActions;
+}): JSX.Element {
+  const locale = useLocale();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const appendRequested = useRef(false);
+  const current = entry.path === actions.selectedPath;
+  const highlighted = current && !actions.selectedDirectoryPath;
+  const location = entry.path === actions.location?.path ? actions.location : undefined;
+  const addFile = actions.onAppendFile;
+  const button = (
+    <Button
+      ref={(row) => {
+        buttonRef.current = row;
+        if (row) location?.complete(row);
+      }}
+      variant={highlighted ? "secondary" : "ghost"}
+      size="sm"
+      className={TREE_ROW + " ps-7 pe-1.5 disabled:opacity-100"}
+      title={entry.path}
+      aria-current={highlighted || undefined}
+      aria-keyshortcuts={addFile ? "Shift+F10" : undefined}
+      data-workspace-breadcrumb-current={highlighted && actions.disableCurrentFile ? "" : undefined}
+      disabled={current && actions.disableCurrentFile}
+      data-reference-entry={entry.path}
+      onClick={(event) => actions.onOpenFile(entry.path, event.currentTarget)}
+    >
+      <WorkspaceEntryIcon path={entry.path} />
+      <span className="truncate">{referenceName(entry.path)}</span>
+    </Button>
+  );
+
+  return (
+    <li className="min-w-0">
+      {addFile ? (
+        <ContextMenu>
+          <ContextMenuTrigger
+            asChild
+            onKeyDown={(event) => {
+              if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+              event.preventDefault();
+              const bounds = event.currentTarget.getBoundingClientRect();
+              event.currentTarget.dispatchEvent(
+                new MouseEvent("contextmenu", {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: bounds.left,
+                  clientY: bounds.bottom,
+                }),
+              );
+            }}
+          >
+            {button}
+          </ContextMenuTrigger>
+          <ContextMenuContent
+            aria-label={t("文件操作", locale)}
+            className="max-w-[min(24rem,calc(100vw-2rem))]"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              buttonRef.current?.focus({ preventScroll: true });
+              if (appendRequested.current) {
+                appendRequested.current = false;
+                addFile(entry.path);
+              }
+            }}
+          >
+            <ContextMenuLabel>
+              <span className="block truncate" title={entry.path}>
+                {entry.path}
+              </span>
+              <span className="block truncate" title={actions.workingDirectory}>
+                {actions.workingDirectory}
+              </span>
+            </ContextMenuLabel>
+            <ContextMenuItem
+              data-workspace-tree-add-file
+              onSelect={() => (appendRequested.current = true)}
+            >
+              <AtSignIcon aria-hidden="true" />
+              {t("将文件加入草稿", locale)}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        button
+      )}
+    </li>
+  );
 }
 
 interface FileTreeLocation {
@@ -245,36 +348,7 @@ function DirectoryEntries({
         if (entry.kind === "directory") {
           return <DirectoryBranch key={entry.path} path={entry.path} {...actions} />;
         }
-        const current = entry.path === actions.selectedPath;
-        const highlighted = current && !actions.selectedDirectoryPath;
-        const location = entry.path === actions.location?.path ? actions.location : undefined;
-        return (
-          <li key={entry.path} className="min-w-0">
-            <Button
-              ref={
-                location
-                  ? (row) => {
-                      if (row) location.complete(row);
-                    }
-                  : undefined
-              }
-              variant={highlighted ? "secondary" : "ghost"}
-              size="sm"
-              className={TREE_ROW + " ps-7 pe-1.5 disabled:opacity-100"}
-              title={entry.path}
-              aria-current={highlighted || undefined}
-              data-workspace-breadcrumb-current={
-                highlighted && actions.disableCurrentFile ? "" : undefined
-              }
-              disabled={current && actions.disableCurrentFile}
-              data-reference-entry={entry.path}
-              onClick={(event) => actions.onOpenFile(entry.path, event.currentTarget)}
-            >
-              <WorkspaceEntryIcon path={entry.path} />
-              <span className="truncate">{referenceName(entry.path)}</span>
-            </Button>
-          </li>
-        );
+        return <WorkspaceTreeFileRow key={entry.path} entry={entry} actions={actions} />;
       })}
       {entries.length === 0 && !truncated && (
         <li className="px-2 py-2 text-xs text-muted-foreground">{t("空文件夹", locale)}</li>
@@ -297,6 +371,7 @@ export function WorkspaceFileTree({
   composerId,
   workingDirectory,
   onOpenFile,
+  onAppendFile,
   selectedPath,
 }: WorkspaceTreeActions & {
   compact: boolean;
@@ -481,6 +556,7 @@ export function WorkspaceFileTree({
             path="."
             workingDirectory={workingDirectory}
             onOpenFile={onOpenFile}
+            onAppendFile={onAppendFile}
             selectedPath={selectedPath}
             expanded={expanded}
             onDirectoryChange={(path, open) => {
@@ -505,6 +581,7 @@ export function WorkspaceFileTree({
               filteredEntries={filteredEntries}
               workingDirectory={workingDirectory}
               onOpenFile={onOpenFile}
+              onAppendFile={onAppendFile}
               selectedPath={selectedPath}
               expanded={
                 new Set([...filteredEntries.keys()].filter((path) => !collapsedMatches.has(path)))

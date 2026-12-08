@@ -2093,7 +2093,7 @@ it("reads an explicitly selected disabled skill only during the selected task", 
 it("sends mention context to the provider and restores the same user parts from disk", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-referenced-message-"));
   const root = realpathSync(fixture.path);
-  writeFileSync(join(root, "example file.txt"), "sample");
+  writeFileSync(join(root, "example file.txt"), "sample\r\nsecond line");
   const provider = { id: "faux", kind: "faux", name: "Faux", modelId: "faux-default" } as const;
   const settings: Settings = {
     providers: [provider],
@@ -2121,7 +2121,7 @@ it("sends mention context to the provider and restores the same user parts from 
       return original.streamFn(model, context, options);
     },
   });
-  const text = "Review @[file:example file.txt].";
+  const text = "Review @[line:example file.txt:2].";
   try {
     await host.prompt({
       text,
@@ -2129,9 +2129,9 @@ it("sends mention context to the provider and restores the same user parts from 
         {
           type: "file",
           id: "example file.txt",
-          label: "example file.txt",
+          label: "example file.txt:2",
           offset: "Review ".length,
-          meta: { workingDirectory: root },
+          meta: { workingDirectory: root, line: 2 },
         },
       ],
     });
@@ -2143,7 +2143,8 @@ it("sends mention context to the provider and restores the same user parts from 
         type: "mention",
         kind: "file",
         id: "example file.txt",
-        label: "example file.txt",
+        label: "example file.txt:2",
+        line: 2,
         workingDirectory: root,
       },
       { type: "text", text: "." },
@@ -2154,11 +2155,12 @@ it("sends mention context to the provider and restores the same user parts from 
       message: { role: "user", parts },
     });
     expect(requests[0]).toContain(MENTION_CONTEXT_HEADING);
+    expect(requests[0]).toContain('File \\"example file.txt\\" line 2');
     expect(requests[0]).not.toContain("pilotReference");
     expect(store.load(id).find(({ role }) => role === "user")).toMatchObject({ content: text });
     expect((await host.loadSession(id)).messages[0].parts).toEqual(parts);
-    expect(host.copySession(id)).toContain("Review @example file.txt.");
-    expect(host.copySession(id)).not.toContain(MENTION_CONTEXT_HEADING);
+    const copied = host.copySession(id);
+    expect(copied.split("\n\n")[0]).toBe("【用户】Review @example file.txt:2.");
   } finally {
     resolveModel.mockRestore();
   }

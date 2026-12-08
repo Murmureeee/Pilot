@@ -151,6 +151,24 @@ it("previews the root and local references within their configured workspace", (
   expect(previewWorkspaceReference(root, { path: file, workingDirectory: root })).toEqual(
     textPreview,
   );
+  expect(
+    previewWorkspaceReference(root, { path: textPreview.path, workingDirectory: root, line: 2 }),
+  ).toEqual(textPreview);
+  expect(() => previewWorkspaceReference(root, { path: textPreview.path, line: 4 })).toThrow(
+    "该行已不可用",
+  );
+  expect(() =>
+    previewWorkspaceReference(root, { path: textPreview.path, workingDirectory: outside, line: 2 }),
+  ).toThrow("工作目录已变更");
+  for (const path of [
+    "src",
+    "src/missing.txt",
+    "src/asset.dat",
+    "src/large.txt",
+    "external/sample.txt",
+  ]) {
+    expect(() => previewWorkspaceReference(root, { path, line: 1 })).toThrow("该行已不可用");
+  }
   const aliases = ["./internal/说明 文档.txt"];
   if (process.platform === "win32" && existsSync(join(root, "SRC", "说明 文档.TXT"))) {
     aliases.push("SRC\\说明 文档.TXT");
