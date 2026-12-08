@@ -8,7 +8,15 @@ import {
   RotateCwIcon,
   SearchIcon,
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { DropdownMenuItem } from "@renderer/components/ui/dropdown-menu";
@@ -39,6 +47,9 @@ import type {
   GitChange,
   GitChangesView,
   GitCommitResult,
+  GitComparisonChange,
+  GitComparisonRequest,
+  GitComparisonView,
   GitPatchSelection,
   GitStageSelection,
 } from "@shared/contract";
@@ -49,6 +60,7 @@ import { GitAnnotationEditor, GitAnnotationQueue } from "./git-annotations";
 import { GitBranchActions } from "./git-branch-actions";
 import { GitChangesTree } from "./git-changes-tree";
 import { GitCommitDialog } from "./git-commit-dialog";
+import { GitComparisonDiff } from "./git-comparison-diff";
 import { GitCheckpointFilePreview, GitDiffPreview } from "./git-diff-preview";
 import { GitPullRequestChecksButton } from "./git-pull-request-checks";
 import { ResourceRow } from "./resource-row";
@@ -72,6 +84,7 @@ interface RangeReading {
 const TREE_MIN_WIDTH = 160;
 const TREE_MAX_WIDTH = 320;
 const rangeReadings = new Map<string, RangeReading>();
+type GitReviewFile = GitChange | (GitComparisonChange & { area: "comparison" });
 
 function readRange(key: string): RangeReading {
   return (
@@ -85,7 +98,7 @@ function readRange(key: string): RangeReading {
   );
 }
 
-function gitFileKey({ area, path }: Pick<GitChange, "area" | "path">): string {
+function gitFileKey({ area, path }: Pick<GitReviewFile, "area" | "path">): string {
   return area + ":" + path;
 }
 
@@ -98,57 +111,42 @@ function DiffNumbers({ summary }: { summary: DiffSummary }): JSX.Element {
   );
 }
 
-function GitChangeRow({
+function GitReviewFileRow({
   change,
-  composerId,
   expanded,
-  live,
-  revision,
-  refreshToken,
-  blocked,
-  selecting,
-  selection,
   onToggle,
-  onSelectFile,
-  onSelect,
-  onStage,
-  workingDirectory,
-  onAnnotate,
   summary,
-  onSummary,
+  selectionControl,
+  children,
 }: {
-  change: GitChange;
-  composerId: string;
+  change: GitReviewFile;
   expanded: boolean;
-  live: boolean;
-  revision: number;
-  refreshToken?: GitChangesView | null;
-  blocked: boolean;
-  selecting: boolean;
-  selection?: GitPatchSelection;
   onToggle(): void;
-  onSelectFile(checked: boolean): void;
-  onSelect(selection?: GitPatchSelection): void;
-  onStage(selection: GitStageSelection): void;
-  workingDirectory: string | null;
-  onAnnotate(source: GitAnnotationSource): void;
   summary?: DiffSummary;
-  onSummary(value: DiffSummary | undefined): void;
+  selectionControl?: ReactNode;
+  children: ReactNode;
 }): JSX.Element {
   const locale = useLocale();
   const name = referenceName(change.path);
   const prefix = change.path.slice(0, change.path.length - name.length);
   const statusId = useId();
+  const origin = change.area === "comparison" ? undefined : change.origin;
   const status = [
-    t(change.resolved ? "任务期间移出清单" : GIT_CHANGE_KIND_LABELS[change.kind], locale),
-    t(change.taskReverted ? "任务改动已撤销" : GIT_CHANGE_ORIGIN_LABELS[change.origin], locale),
+    t(
+      change.area !== "comparison" && change.resolved
+        ? "任务期间移出清单"
+        : GIT_CHANGE_KIND_LABELS[change.kind],
+      locale,
+    ),
+    change.area !== "comparison"
+      ? t(change.taskReverted ? "任务改动已撤销" : GIT_CHANGE_ORIGIN_LABELS[change.origin], locale)
+      : null,
     change.previousPath ? t("原路径 {0}", locale, [change.previousPath]) : null,
   ].filter(Boolean);
-  const selectable = live && change.area === "staged" && change.kind !== "conflicted";
   return (
     <li
       data-git-file={change.path}
-      data-git-origin={change.origin}
+      data-git-origin={origin}
       data-git-key={gitFileKey(change)}
       className="min-w-0 border-b border-border/65"
     >
@@ -181,39 +179,9 @@ function GitChangeRow({
           </span>
         </Button>
         {summary && <DiffStats stats={summary} />}
-        {selectable && (
-          <input
-            ref={(control) => {
-              if (control) control.indeterminate = Boolean(selection?.hunks);
-            }}
-            type="checkbox"
-            data-git-select-file
-            className="size-3.5 shrink-0 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={t("将 {0} 纳入提交", locale, [change.path])}
-            title={t("提交整个文件", locale)}
-            checked={Boolean(selection && !selection.hunks)}
-            disabled={blocked && !selecting}
-            aria-disabled={selecting || undefined}
-            aria-busy={selecting || undefined}
-            onChange={(event) => onSelectFile(event.currentTarget.checked)}
-          />
-        )}
+        {selectionControl}
       </div>
-      {expanded && (
-        <GitDiffPreview
-          key={revision}
-          composerId={composerId}
-          request={{ path: change.path, area: change.area, live }}
-          blocked={blocked}
-          selection={selection}
-          onSelect={onSelect}
-          onStage={onStage}
-          workingDirectory={workingDirectory}
-          onAnnotate={onAnnotate}
-          onSummary={onSummary}
-          refreshToken={refreshToken}
-        />
-      )}
+      {children}
     </li>
   );
 }
@@ -225,6 +193,8 @@ export function GitChangesPanel({
   liveReview,
   range,
   onRangeChange,
+  comparison,
+  onChooseComparison,
   canShowTurn,
   onAppendAnnotations,
 }: {
@@ -234,6 +204,8 @@ export function GitChangesPanel({
   liveReview: GitReview;
   range: GitChangesRange;
   onRangeChange(range: GitChangesRange): void;
+  comparison?: GitComparisonRequest;
+  onChooseComparison(kind: GitComparisonRequest["kind"], trigger?: HTMLElement): void;
   canShowTurn: boolean;
   onAppendAnnotations?: AppendGitAnnotations;
 }): JSX.Element {
@@ -249,6 +221,12 @@ export function GitChangesPanel({
   const restoringScroll = useRef(false);
   const drag = useRef<{ x: number; width: number }>(null);
   const [revision, setRevision] = useState(0);
+  const [compared, setCompared] = useState<{
+    selection: GitComparisonRequest;
+    revision: number;
+    view?: GitComparisonView;
+    error?: string;
+  }>();
   const [pullRequestRevision, setPullRequestRevision] = useState(0);
   const [selections, setSelections] = useState<GitPatchSelection[]>([]);
   const [staging, setStaging] = useState(false);
@@ -268,7 +246,28 @@ export function GitChangesPanel({
   }>();
   const panel = useRef<HTMLDivElement>(null);
   const annotationScope = JSON.stringify([composerId, workingDirectory]);
-  const rangeKey = JSON.stringify([composerId, workingDirectory, range]);
+  const rangeKey = JSON.stringify([composerId, workingDirectory, range, comparison]);
+  const currentComparison =
+    compared?.selection === comparison && compared?.revision === revision ? compared : undefined;
+  const comparisonView = currentComparison?.view;
+  useEffect(() => {
+    if (!active || !workingDirectory || !comparison) return;
+    let disposed = false;
+    void window.pi.sessionGitComparison(composerId, comparison).then(
+      (view) => {
+        if (!disposed) setCompared({ selection: comparison, revision, view });
+      },
+      (cause: unknown) => {
+        if (!disposed) {
+          const error = cause instanceof Error ? cause.message : String(cause);
+          setCompared({ selection: comparison, revision, error });
+        }
+      },
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [active, comparison, composerId, revision, workingDirectory]);
   const reading = readRange(rangeKey);
   const updateReading = (patch: Partial<RangeReading>): void => {
     rangeReadings.set(rangeKey, { ...readRange(rangeKey), ...patch });
@@ -277,12 +276,13 @@ export function GitChangesPanel({
   const treeOnly = compact && reading.treeOpen;
   const busy = useAgentStore((state) => selectWorkspaceRun(state) !== null);
   const showCheckpoint = range === "checkpoint";
-  const live = range !== "history" && !showCheckpoint;
+  const live = !comparison && range !== "history" && !showCheckpoint;
   const head = useProjectGitHead(active && live ? workingDirectory : null);
   const branch = head ? ("branch" in head ? head.branch : head.detachedAt) : undefined;
-  const history = useGitReview(live ? null : composerId, workingDirectory, false);
+  const history = useGitReview(live || comparison ? null : composerId, workingDirectory, false);
   const review = live ? liveReview : history;
-  const view = review.view;
+  const view = comparison ? undefined : review.view;
+  const error = comparison ? currentComparison?.error : review.error;
   const summariesForRange = (current: typeof fileSummaries): typeof fileSummaries =>
     current?.rangeKey === rangeKey && current.view === view && current.revision === revision
       ? current
@@ -298,9 +298,17 @@ export function GitChangesPanel({
   const selected = selections.filter((item) => staged.has(item.path));
   const checkpoint = showCheckpoint ? view?.checkpoint : undefined;
   const areaRange = GIT_CHANGE_AREAS.find((area) => area === range);
-  const groupedChanges = GIT_CHANGE_AREAS.filter((area) => !areaRange || areaRange === area).map(
-    (area) => ({ area, files: changes?.filter((change) => change.area === area) ?? [] }),
-  );
+  const groupedChanges: { area: GitReviewFile["area"]; files: GitReviewFile[] }[] = comparison
+    ? [
+        {
+          area: "comparison",
+          files: comparisonView?.changes.map((change) => ({ ...change, area: "comparison" })) ?? [],
+        },
+      ]
+    : GIT_CHANGE_AREAS.filter((area) => !areaRange || areaRange === area).map((area) => ({
+        area,
+        files: changes?.filter((change) => change.area === area) ?? [],
+      }));
   const filter = reading.filter.trim().replaceAll("\\", "/").toLowerCase();
   const matchPath = (path: string): boolean => path.toLowerCase().includes(filter);
   const filteredGroups = groupedChanges.map(({ area, files }) => ({
@@ -318,14 +326,16 @@ export function GitChangesPanel({
   const filteredHasFiles = checkpoint
     ? Boolean(matchingCheckpoint?.length)
     : filteredGroups.some(({ files }) => files.length > 0);
-  const ready = view !== undefined;
+  const ready = comparison ? Boolean(currentComparison) : view !== undefined;
 
   useEffect(() => {
-    if (!view?.changes) return;
+    if (!view?.changes && !comparisonView) return;
     const visibleKeys = new Set(
-      showCheckpoint && checkpoint
-        ? checkpoint.files.map(({ path }) => "checkpoint:" + checkpoint.id + ":" + path)
-        : view.changes.filter(({ area }) => !areaRange || areaRange === area).map(gitFileKey),
+      comparisonView
+        ? comparisonView.changes.map(({ path }) => gitFileKey({ path, area: "comparison" }))
+        : showCheckpoint && checkpoint
+          ? checkpoint.files.map(({ path }) => "checkpoint:" + checkpoint.id + ":" + path)
+          : view?.changes?.filter(({ area }) => !areaRange || areaRange === area).map(gitFileKey),
     );
     const current = readRange(rangeKey);
     const expanded = new Set([...current.expanded].filter((key) => visibleKeys.has(key)));
@@ -333,7 +343,7 @@ export function GitChangesPanel({
     rangeReadings.set(rangeKey, { ...current, expanded });
     setRemovedFromRange(rangeKey);
     redraw((value) => value + 1);
-  }, [areaRange, checkpoint, rangeKey, showCheckpoint, view]);
+  }, [areaRange, checkpoint, comparisonView, rangeKey, showCheckpoint, view]);
 
   useLayoutEffect(() => {
     if (!active || !panel.current) return;
@@ -387,8 +397,10 @@ export function GitChangesPanel({
     });
   };
   const refresh = (): void => {
-    liveReview.refresh();
-    if (!live) history.refresh();
+    if (!comparison) {
+      liveReview.refresh();
+      if (!live) history.refresh();
+    }
     setRevision((value) => value + 1);
   };
   const refreshSelection = (): void => {
@@ -457,8 +469,11 @@ export function GitChangesPanel({
     else expanded.add(key);
     updateReading({ expanded });
   };
-  const emptyMessage =
-    view === undefined ? "加载中…" : !view ? "当前目录没有 Git 工作树" : "暂无文件变更";
+  const emptyMessage = !ready
+    ? "加载中…"
+    : comparison || view
+      ? "暂无文件变更"
+      : "当前目录没有 Git 工作树";
   const setTreeWidth = (width: number): void => {
     updateReading({ treeWidth: Math.max(TREE_MIN_WIDTH, Math.min(TREE_MAX_WIDTH, width)) });
   };
@@ -486,8 +501,19 @@ export function GitChangesPanel({
           { added: 0, removed: 0 },
         )
       : undefined;
+  const comparisonObject =
+    comparison?.kind === "branch"
+      ? (comparisonView?.baseName ?? comparison.ref.replace(/^refs\/(heads|remotes)\//, ""))
+      : comparison?.id.slice(0, 10);
+  const comparisonDirectory = comparisonView?.directory ?? workingDirectory;
+  const comparisonHint =
+    comparisonView?.parentCount === 0
+      ? "根提交与空树比较"
+      : comparisonView && (comparisonView.parentCount ?? 0) > 1
+        ? "合并提交与第一父提交比较"
+        : undefined;
   return (
-    <div ref={panel} data-git-changes className="@container flex min-h-0 flex-1 flex-col">
+    <div ref={panel} data-git-changes className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <ReviewPageToolbar
         data-git-changes-toolbar
         context={
@@ -519,7 +545,38 @@ export function GitChangesPanel({
                 )
               )}
             </div>
-            {!live && phase && (
+            {comparison && comparisonObject && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="max-w-full min-w-0 shrink rounded-full"
+                data-git-comparison-change
+                aria-label={t(
+                  comparison.kind === "branch" ? "更改基准分支 {0}" : "更改提交 {0}",
+                  locale,
+                  [comparisonObject],
+                )}
+                title={comparison.kind === "commit" ? comparison.id : comparisonObject}
+                onClick={(event) => onChooseComparison(comparison.kind, event.currentTarget)}
+              >
+                <bdi className="truncate">{comparisonObject}</bdi>
+              </Button>
+            )}
+            {comparison && comparisonDirectory && (
+              <p
+                data-git-comparison-directory={comparisonDirectory}
+                className="max-w-full min-w-0 truncate text-xs text-muted-foreground"
+                title={comparisonDirectory}
+              >
+                {t("工作树 {0}", locale, [referenceName(comparisonDirectory)])}
+                {comparisonView?.branch && <bdi> · {comparisonView.branch}</bdi>}
+              </p>
+            )}
+            {comparisonHint && (
+              <p className="min-w-0 text-xs text-muted-foreground">{t(comparisonHint, locale)}</p>
+            )}
+            {!live && !comparison && phase && (
               <p className="text-xs text-muted-foreground">
                 {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
               </p>
@@ -542,6 +599,7 @@ export function GitChangesPanel({
                   type="button"
                   size="xs"
                   variant="ghost"
+                  title={t("返回实时变更", locale)}
                   onClick={() => {
                     changeRange("live");
                     requestAnimationFrame(() =>
@@ -550,11 +608,13 @@ export function GitChangesPanel({
                   }}
                 >
                   <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-                  {t("返回实时变更", locale)}
+                  <span className={comparison ? "@max-md:sr-only" : undefined}>
+                    {t("返回实时变更", locale)}
+                  </span>
                 </Button>
               </div>
             )}
-            {workingDirectory && (
+            {workingDirectory && !comparison && (
               <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
             )}
             <IconButton
@@ -621,7 +681,9 @@ export function GitChangesPanel({
                 onBranchChanged={() => {
                   refreshPullRequest();
                   for (const available of rangeOptions) {
-                    rangeReadings.delete(JSON.stringify([composerId, workingDirectory, available]));
+                    rangeReadings.delete(
+                      JSON.stringify([composerId, workingDirectory, available, null]),
+                    );
                   }
                   setStageError("");
                   setCommit(undefined);
@@ -676,10 +738,10 @@ export function GitChangesPanel({
           onSave={(note) => useGitAnnotationStore.getState().save(annotationScope, note)}
         />
       )}
-      {(review.error || changes === null) && (
+      {(error || changes === null) && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/65 px-3 py-2">
           <p role="alert" className="min-w-0 text-xs wrap-anywhere text-destructive">
-            {review.error ? localizeError(review.error, locale) : t("无法读取 Git 变更", locale)}
+            {error ? localizeError(error, locale) : t("无法读取 Git 变更", locale)}
           </p>
           <Button variant="outline" size="xs" onClick={refresh}>
             {t("重试", locale)}
@@ -805,43 +867,96 @@ export function GitChangesPanel({
                           : "sr-only"
                       }
                     >
-                      {t(GIT_CHANGE_AREA_LABELS[area], locale)}
+                      {t(
+                        area === "comparison" ? "已更改的文件" : GIT_CHANGE_AREA_LABELS[area],
+                        locale,
+                      )}
                     </h3>
                     <ul>
                       {files.map((change) => {
                         const key = gitFileKey(change);
+                        const expanded = reading.expanded.has(key);
+                        const blocked = busy || staging || Boolean(selectingPath);
+                        const selecting = selectingPath === change.path;
+                        const selection =
+                          area === "staged"
+                            ? selected.find((item) => item.path === change.path)
+                            : undefined;
+                        const selectable =
+                          live && change.area === "staged" && change.kind !== "conflicted";
                         return (
-                          <GitChangeRow
-                            key={range + ":" + change.path + ":" + view?.phase}
-                            composerId={composerId}
+                          <GitReviewFileRow
+                            key={rangeKey + ":" + change.path + ":" + view?.phase}
                             change={change}
-                            expanded={reading.expanded.has(key)}
-                            live={live}
-                            revision={revision}
-                            refreshToken={view}
-                            blocked={busy || staging || Boolean(selectingPath)}
-                            selecting={selectingPath === change.path}
-                            selection={
-                              area === "staged"
-                                ? selected.find((item) => item.path === change.path)
-                                : undefined
-                            }
+                            expanded={expanded}
                             onToggle={() => toggle(key)}
-                            onSelectFile={(checked) => void selectFile(change.path, checked)}
-                            onSelect={(selection) => select(change.path, selection)}
-                            onStage={(selection) => void stage(selection)}
-                            workingDirectory={workingDirectory}
-                            onAnnotate={setAnnotation}
                             summary={change.stats ?? summaries?.[key]}
-                            onSummary={(summary) =>
-                              setFileSummaries((current) => ({
-                                rangeKey,
-                                view,
-                                revision,
-                                files: { ...summariesForRange(current)?.files, [key]: summary },
-                              }))
+                            selectionControl={
+                              selectable && (
+                                <input
+                                  ref={(control) => {
+                                    if (control) control.indeterminate = Boolean(selection?.hunks);
+                                  }}
+                                  type="checkbox"
+                                  data-git-select-file
+                                  className="size-3.5 shrink-0 rounded-sm accent-brand focus-visible:ring-2 focus-visible:ring-ring"
+                                  aria-label={t("将 {0} 纳入提交", locale, [change.path])}
+                                  title={t("提交整个文件", locale)}
+                                  checked={Boolean(selection && !selection.hunks)}
+                                  disabled={blocked && !selecting}
+                                  aria-disabled={selecting || undefined}
+                                  aria-busy={selecting || undefined}
+                                  onChange={(event) =>
+                                    void selectFile(change.path, event.currentTarget.checked)
+                                  }
+                                />
+                              )
                             }
-                          />
+                          >
+                            {expanded &&
+                              (change.area === "comparison" ? (
+                                comparisonView && (
+                                  <GitComparisonDiff
+                                    key={JSON.stringify([
+                                      comparisonView.before,
+                                      comparisonView.after,
+                                      revision,
+                                    ])}
+                                    composerId={composerId}
+                                    workingDirectory={comparisonView.directory}
+                                    before={comparisonView.before}
+                                    after={comparisonView.after}
+                                    selection={comparisonView.request}
+                                    path={change.path}
+                                    previousPath={change.previousPath}
+                                  />
+                                )
+                              ) : (
+                                <GitDiffPreview
+                                  key={revision}
+                                  composerId={composerId}
+                                  request={{ path: change.path, area: change.area, live }}
+                                  blocked={blocked}
+                                  selection={selection}
+                                  onSelect={(selected) => select(change.path, selected)}
+                                  onStage={(stageSelection) => void stage(stageSelection)}
+                                  workingDirectory={workingDirectory}
+                                  onAnnotate={setAnnotation}
+                                  refreshToken={view}
+                                  onSummary={(summary) =>
+                                    setFileSummaries((current) => ({
+                                      rangeKey,
+                                      view,
+                                      revision,
+                                      files: {
+                                        ...summariesForRange(current)?.files,
+                                        [key]: summary,
+                                      },
+                                    }))
+                                  }
+                                />
+                              ))}
+                          </GitReviewFileRow>
                         );
                       })}
                     </ul>
@@ -849,7 +964,7 @@ export function GitChangesPanel({
                 );
               })
             ) : (
-              !(review.error || changes === null) && (
+              !(error || changes === null) && (
                 <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
                   {t(filter && hasFiles ? "没有匹配的文件" : emptyMessage, locale)}
                 </p>
@@ -937,7 +1052,7 @@ export function GitChangesPanel({
                     <div key={area}>
                       <h3 className="px-1.5 py-1 text-xs font-medium text-muted-foreground">
                         {t(
-                          groupsWithFiles.length > 1
+                          groupsWithFiles.length > 1 && area !== "comparison"
                             ? GIT_CHANGE_AREA_LABELS[area]
                             : "已更改的文件",
                           locale,

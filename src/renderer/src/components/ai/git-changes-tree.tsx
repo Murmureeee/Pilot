@@ -27,7 +27,7 @@ type GitTreeNode =
 
 interface GitTreeProps {
   files: readonly GitTreeFile[];
-  area: GitChange["area"] | "checkpoint";
+  area: GitChange["area"] | "checkpoint" | "comparison";
   selectedPath?: string;
   filter?: string;
   onActivate(path: string): void;

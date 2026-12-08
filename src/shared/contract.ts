@@ -87,6 +87,9 @@ export const IPC = {
   sessionGitHead: "session:git-head",
   sessionGitChanges: "session:git-changes",
   sessionGitDiff: "session:git-diff",
+  sessionGitComparisonOptions: "session:git-comparison-options",
+  sessionGitComparison: "session:git-comparison",
+  sessionGitComparisonDiff: "session:git-comparison-diff",
   sessionStageGit: "session:stage-git",
   sessionPreviewGitCommit: "session:preview-git-commit",
   sessionCommitGit: "session:commit-git",
@@ -982,6 +985,47 @@ export interface GitDiffRequest {
   path: string;
   area: GitChange["area"];
   live?: boolean;
+}
+
+export interface GitComparisonBranch {
+  ref: string;
+  name: string;
+  kind: "local" | "remote";
+}
+
+export interface GitComparisonCommit {
+  id: string;
+  subject: string;
+  parentCount: number;
+}
+
+export interface GitComparisonOptions {
+  head: { id: string; branch: string | null } | null;
+  branches: GitComparisonBranch[];
+  commits: GitComparisonCommit[];
+}
+
+export type GitComparisonRequest = { kind: "branch"; ref: string } | { kind: "commit"; id: string };
+
+export type GitComparisonChange = Pick<GitChange, "path" | "previousPath" | "kind" | "stats">;
+
+export interface GitComparisonView {
+  request: GitComparisonRequest;
+  directory: string;
+  before: string | null;
+  after: string;
+  branch: string | null;
+  baseName?: string;
+  parentCount?: number;
+  changes: GitComparisonChange[];
+}
+
+export interface GitComparisonDiffRequest {
+  selection: GitComparisonRequest;
+  before: string | null;
+  after: string;
+  path: string;
+  previousPath?: string;
 }
 
 export interface GitFileDiff {

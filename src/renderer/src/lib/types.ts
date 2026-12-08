@@ -9,6 +9,7 @@ import type {
   GitBranchOptions,
   GitChange,
   GitChangesView,
+  GitComparisonRequest,
   GitDiffPaths,
   GitFileDiff,
   GitPullRequestPreview,
@@ -468,7 +469,15 @@ export type GitChangesRange =
   | "untracked"
   | "history"
   | "checkpoint"
+  | "compare-branch"
+  | "compare-commit"
   | "turn";
+
+export interface GitReviewNavigation {
+  gitRange: GitChangesRange;
+  turnReplyId?: string;
+  comparison?: GitComparisonRequest;
+}
 
 export interface GitAnnotationSource {
   id: string;

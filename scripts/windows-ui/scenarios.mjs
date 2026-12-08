@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -6656,6 +6656,179 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await expectFeedback(page, "Switched to main");
   assert.equal(git("branch", "--show-current"), "main");
   await page.locator('header [title="Git branch main"]').waitFor({ state: "attached" });
+}
+
+export async function verifyGitComparison(page, window, app, project, alternate) {
+  const git = (directory, ...args) => execFileSync("git", args, {
+    cwd: directory, windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+  }).trim();
+  const run = (...args) => git(project, ...args);
+  const path = "资料/very-long-directory-name-for-the-desktop-review/notes # current.txt";
+  const pathParts = path.split("/");
+  const notes = ["Original header", ...Array.from({ length: 48 }, (_, index) => `Line ${index + 2}`)];
+  const writeNotes = (lines) => writeFileSync(join(project, ...pathParts), lines.join("\n") + "\n");
+  mkdirSync(join(project, ...pathParts.slice(0, -1)), { recursive: true });
+  run("init", "-q", "--initial-branch=main");
+  run("config", "user.name", "Pilot Desktop Test");
+  run("config", "user.email", "pilot@example.invalid");
+  run("config", "commit.gpgsign", "false");
+  run("config", "core.autocrlf", "false");
+  run("config", "core.quotePath", "false");
+  writeNotes(notes);
+  writeFileSync(join(project, "rename old.txt"), "The rename keeps this original content.\n");
+  writeFileSync(join(project, "removed.txt"), "Removed from the feature branch.\n");
+  writeFileSync(join(project, "binary.bin"), Buffer.from([0, 32, 40, 0]));
+  run("add", ".");
+  run("commit", "-qm", "Root review fixture");
+  const root = run("rev-parse", "HEAD");
+  writeFileSync(join(project, "main-only.txt"), "This base-only file is outside the comparison.\n");
+  run("add", "main-only.txt");
+  run("commit", "-qm", "Advance the base branch");
+  run("update-ref", "refs/remotes/origin/main", "HEAD");
+  run("switch", "-qc", "feature/review", root);
+  notes[0] = "Feature header";
+  notes[29] = "Feature line thirty";
+  writeNotes(notes);
+  renameSync(join(project, "rename old.txt"), join(project, "rename new.txt"));
+  unlinkSync(join(project, "removed.txt"));
+  writeFileSync(join(project, "binary.bin"), Buffer.from([0, 64, 48, 0]));
+  run("add", "-A");
+  run("commit", "-qm", "Feature review fixture");
+  run("worktree", "add", "-qb", "feature/alternate", alternate, root);
+  writeFileSync(join(alternate, "alternate-only.txt"), "The second worktree introduces this line.\n");
+  git(alternate, "add", "alternate-only.txt");
+  git(alternate, "commit", "-qm", "Alternate worktree fixture");
+  run("merge", "--no-ff", "-qm", "Merge alternate fixture", "feature/alternate");
+  const emptyTree = run("mktree");
+  run("branch", "unrelated", run("commit-tree", "-m", "Disconnected fixture", emptyTree));
+  notes[39] = "Staged-only wording";
+  writeNotes(notes);
+  run("add", "--", path);
+  notes[44] = "Unstaged-only wording";
+  writeNotes(notes);
+
+  const snapshot = (directory) => ({
+    head: git(directory, "rev-parse", "HEAD"),
+    status: git(directory, "status", "--porcelain=v1", "-z"),
+    index: readFileSync(git(directory, "rev-parse", "--path-format=absolute", "--git-path", "index")),
+    patch: git(directory, "diff", "--binary", "--no-ext-diff"),
+  });
+  const before = snapshot(project);
+  const beforeAlternate = snapshot(alternate);
+  const openProject = async (directory) => {
+    await app.evaluate(({ dialog }, folder) => {
+      const original = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => {
+        dialog.showOpenDialog = original;
+        return { canceled: false, filePaths: [folder] };
+      };
+    }, directory);
+    await page.evaluate(() => window.pi.sessionSelectProject("en"));
+    await waitForProjectDraft(page, directory);
+    await openReviewChanges(page);
+  };
+  const changes = page.locator("[data-git-changes]:visible");
+  const scope = changes.locator("[data-changes-scope]");
+  const picker = page.getByRole("dialog");
+  const openPicker = async (kind) => {
+    await scope.press("Enter");
+    await page.locator(`[data-changes-range-option="compare-${kind}"]`).press("Enter");
+    await picker.getByRole("searchbox").and(page.locator(":focus")).waitFor();
+  };
+  const choose = async (query, name) => {
+    const search = picker.getByRole("searchbox");
+    await search.fill(query);
+    const choice = picker.getByRole("button", { name, exact: typeof name === "string" })
+      .and(picker.locator("[data-git-comparison-option]"));
+    await choice.waitFor();
+    await search.press("ArrowDown");
+    await choice.and(page.locator(":focus")).waitFor();
+    await choice.press("Enter");
+    await picker.waitFor({ state: "hidden" });
+  };
+  const checkFiles = async (expected) => {
+    const files = changes.locator("[data-git-file]");
+    await files.last().waitFor();
+    assert.deepEqual(await files.evaluateAll((rows) => rows.map((row) => row.dataset.gitFile).sort()), expected.toSorted());
+  };
+  const row = (name) => changes.locator(`[data-git-file="${name}"]`);
+  const showDiff = async (name, text) => {
+    const file = row(name);
+    await file.locator("[data-git-diff-toggle]").press("Enter");
+    const diff = file.locator("[data-git-diff]");
+    await diff.getByText(text).first().waitFor();
+    return diff;
+  };
+
+  await page.evaluate(() => {
+    localStorage.setItem("pilot-locale", "en");
+    localStorage.setItem("pilot-theme", "light");
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  await openProject(project);
+  await changes.locator(`[data-git-area="staged"] [data-git-file="${path}"]`).waitFor();
+  await changes.locator(`[data-git-area="unstaged"] [data-git-file="${path}"]`).waitFor();
+  await openPicker("branch");
+  await picker.getByRole("searchbox").press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  await scope.and(page.locator(":focus")).waitFor();
+  await openPicker("branch");
+  await choose("origin/main", "origin/main");
+  const directory = (value) => changes.locator("[data-git-comparison-directory]").and(page.locator(`[title=${JSON.stringify(value)}]`));
+  await directory(project).waitFor();
+  await checkFiles([path, "alternate-only.txt", "binary.bin", "removed.txt", "rename new.txt"]);
+  await changes.locator("[data-git-select-file]").waitFor({ state: "hidden" });
+  await button(changes, "Preview commit").waitFor({ state: "hidden" });
+  assert.match((await row(path).innerText()).replace(/\s/g, ""), /\+2[−-]2/);
+  const notesDiff = await showDiff(path, "Feature line thirty");
+  await notesDiff.locator('[data-diff-line="added"]').getByText("Feature line thirty", { exact: true }).waitFor();
+  assert.doesNotMatch(await notesDiff.innerText(), /Staged-only wording|Unstaged-only wording/);
+  await notesDiff.locator('[data-diff-open-file-line="30"]').press("Enter");
+  await page.locator('[data-reference-line="30"]').getByText("Feature line thirty", { exact: true }).waitFor();
+  await openReviewChanges(page);
+  await showDiff("binary.bin", /Binary files/);
+  await showDiff("removed.txt", "Removed from the feature branch.");
+  await showDiff("rename new.txt", /rename from rename old\.txt/);
+
+  await resize(page, window, narrow, 1.5);
+  await waitForReviewTransition(page.locator('[data-review-layout][data-open="true"]'));
+  const assertComparisonControlsFit = async () => {
+    await assertFits(scope);
+    await assertFits(changes.locator("[data-git-comparison-change]"));
+    await assertFits(changes.locator("[data-git-range-return]"));
+  };
+  await assertComparisonControlsFit();
+  await openPicker("commit");
+  await choose("Root review fixture", /Root review fixture/);
+  await changes.getByText("Root commit compared with the empty tree", { exact: true }).waitFor();
+  await assertComparisonControlsFit();
+  await checkFiles([path, "binary.bin", "removed.txt", "rename old.txt"]);
+  await changes.locator("[data-git-comparison-change]").press("Enter");
+  await picker.getByRole("searchbox").and(page.locator(":focus")).waitFor();
+  await choose("Merge alternate fixture", /Merge alternate fixture/);
+  await changes.getByText("Merge commit compared with its first parent", { exact: true }).waitFor();
+  await checkFiles(["alternate-only.txt"]);
+  await openPicker("branch");
+  await choose("unrelated", "unrelated");
+  await changes.getByRole("alert").filter({ hasText: "The current branch and base branch have no common ancestor." }).waitFor();
+
+  await resize(page, window, wide);
+  await openProject(alternate);
+  await openPicker("branch");
+  await choose("main", "main");
+  await directory(alternate).waitFor();
+  await checkFiles(["alternate-only.txt"]);
+  await openProject(project);
+  if (await changes.locator("[data-git-range-return]").isVisible()) {
+    await changes.locator("[data-git-range-return]").press("Enter");
+  }
+  await changes.locator(`[data-git-area="staged"] [data-git-file="${path}"]`).waitFor();
+  await changes.locator(`[data-git-area="unstaged"] [data-git-file="${path}"]`).waitFor();
+  assert.deepEqual(snapshot(project), before);
+  assert.deepEqual(snapshot(alternate), beforeAlternate);
 }
 
 async function verifyLiveDiffLayout(page, window, amended) {

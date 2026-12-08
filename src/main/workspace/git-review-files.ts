@@ -199,7 +199,11 @@ export function matchesGitEntry(
   );
 }
 
-function editorLineTargets(diff: FileDiff, shown: string, live: string): Record<number, number> {
+export function editorLineTargets(
+  diff: FileDiff,
+  shown: string,
+  live: string,
+): Record<number, number> {
   const alignment = buildTextDiff(
     shown.replaceAll("\r\n", "\n"),
     live.replaceAll("\r\n", "\n"),

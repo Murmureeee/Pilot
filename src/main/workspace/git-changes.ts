@@ -23,7 +23,7 @@ import type {
   WorktreeFingerprint,
 } from "./types";
 
-function changeKind(code: string): GitChange["kind"] {
+export function changeKind(code: string): GitChange["kind"] {
   switch (code) {
     case "A":
     case "C":
@@ -104,7 +104,7 @@ function parseStatus(output: string): { head: string; entries: GitEntry[] } {
   return { head, entries };
 }
 
-function parseNumstat(output: string): Map<string, GitNumstatEntry> {
+export function parseNumstat(output: string): Map<string, GitNumstatEntry> {
   const stats = new Map<string, GitNumstatEntry>();
   const records = output.split("\0");
   for (let i = 0; i < records.length; i++) {

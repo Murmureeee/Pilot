@@ -58,26 +58,25 @@ export function displayGitPatch(patch: Buffer): string {
         );
 }
 
-function parsePartialPatch(patch: Buffer): GitSelectionReview["partial"] {
+export function parseGitPatch(patch: Buffer): GitSelectionReview["partial"] {
   if (!isUtf8(patch)) return;
   const parts = patch
     .toString("utf8")
     .replace(/\n$/, "")
     .split(/\n(?=@@ )/);
   const header = parts.shift() ?? "";
-  if (
-    parts.length === 0 ||
-    !/^index [a-f0-9]+\.\.[a-f0-9]+ 100(?:644|755)$/m.test(header) ||
-    patch.includes(Buffer.from("\ndiff --git "))
-  )
-    return;
+  if (parts.length === 0 || patch.includes(Buffer.from("\ndiff --git "))) return;
   const hunks: GitPatchHunk[] = [];
   const diff: FileDiffLine[][] = [];
   let lineCount = 0;
   for (const part of parts) {
     const [heading, ...lines] = part.split("\n");
     const range = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(heading);
-    if (!range || (lineCount += lines.length) > MAX_DIFF_PREVIEW_LINES) return;
+    if (!range) return;
+    lineCount += lines.length;
+    if (lineCount > MAX_DIFF_PREVIEW_LINES) {
+      return { header, hunks, diff: { hunks: diff, truncated: true } };
+    }
     let before = Number(range[1]);
     let after = Number(range[3]);
     const shown: FileDiffLine[] = [];
@@ -152,7 +151,12 @@ export async function readGitSelection(
     .update(patch)
     .digest("hex");
   const partial =
-    change.kind === "modified" && paths.length === 1 ? parsePartialPatch(patch) : undefined;
+    change.kind === "modified" && paths.length === 1 ? parseGitPatch(patch) : undefined;
+  if (
+    partial?.diff.truncated ||
+    (partial && !/^index [a-f0-9]+\.\.[a-f0-9]+ 100(?:644|755)$/m.test(partial.header))
+  )
+    return { paths, revision, patch };
   return { paths, revision, patch, partial };
 }
 

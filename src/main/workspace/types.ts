@@ -5,6 +5,9 @@ import type {
   FileChangeSummary,
   FileDiff,
   GitChange,
+  GitComparisonBranch,
+  GitComparisonChange,
+  GitComparisonView,
   GitRollbackConflict,
   GitWorktreeRemainder,
   WorkspaceFilePreviewUnavailable,
@@ -38,6 +41,20 @@ export interface GitBranchState {
   root: string;
   ref: string | null;
   commit: string | null;
+}
+
+export interface GitComparisonBase extends GitComparisonBranch {
+  id: string;
+}
+
+export interface GitComparisonRange extends Omit<GitComparisonView, "changes"> {
+  root: string;
+  scope: string;
+}
+
+export interface GitComparisonEntry extends GitComparisonChange {
+  afterObject: string;
+  afterMode: string;
 }
 
 export interface GitPushTarget {

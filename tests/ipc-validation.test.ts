@@ -8,6 +8,13 @@ const sessionId = "48687a06-2cb0-43a1-a627-9752f1621f1b";
 const run = { sessionId, runId: "7a6c4360-bb48-4cbd-ae92-b515fdd9ce8b" };
 const image = { type: "image", name: "fixture.png", mimeType: "image/png", data: "iVBORw0KGgo=" };
 const gitSelection = { path: "file.ts", revision: "a".repeat(64), hunks: [1] };
+const comparisonSelection = { kind: "branch", ref: "refs/remotes/origin/main" };
+const comparisonDiff = {
+  selection: comparisonSelection,
+  before: "b".repeat(40),
+  after: "c".repeat(40),
+  path: "file.ts",
+};
 const pluginId = "f192288a6029c4eafd0bd219";
 const pluginSource = { kind: "git", location: "https://example.test/plugin.git" };
 const draft: ProviderInput = {
@@ -125,6 +132,9 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionGitHead]: ["E:/projects/Pilot"],
   [IPC.sessionGitChanges]: [sessionId],
   [IPC.sessionGitDiff]: [sessionId, { path: "file.ts", area: "unstaged" }],
+  [IPC.sessionGitComparisonOptions]: [sessionId],
+  [IPC.sessionGitComparison]: [sessionId, comparisonSelection],
+  [IPC.sessionGitComparisonDiff]: [sessionId, comparisonDiff],
   [IPC.sessionStageGit]: [sessionId, { ...gitSelection, area: "unstaged" }],
   [IPC.sessionPreviewGitCommit]: [sessionId, [gitSelection]],
   [IPC.sessionCommitGit]: [sessionId, sessionId, "feat: review changes\n\nDetails"],
@@ -609,6 +619,9 @@ describe("IPC argument validation", () => {
     [IPC.sessionRemoveRecentProject, ["E:/projects/Pilot", true]],
     [IPC.sessionGitHead, [" "]],
     [IPC.sessionGitChanges, ["E:/projects/Pilot"]],
+    [IPC.sessionGitComparison, [sessionId, { kind: "branch", ref: "HEAD" }]],
+    [IPC.sessionGitComparison, [sessionId, { kind: "commit", id: "deadbeef" }]],
+    [IPC.sessionGitComparisonDiff, [sessionId, { ...comparisonDiff, after: "HEAD" }]],
     [IPC.sessionStageGit, [sessionId, { ...gitSelection, area: "staged" }]],
     [IPC.sessionPreviewGitCommit, [sessionId, []]],
     [IPC.sessionCommitGit, [sessionId, sessionId, "  "]],
