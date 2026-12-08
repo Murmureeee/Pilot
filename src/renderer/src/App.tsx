@@ -810,8 +810,13 @@ export default function App(): JSX.Element {
                     active={reviewOpen && tab === fileTab}
                     onAppendFile={
                       workingDirectory && canEdit
-                        ? (mention) =>
-                            editComposer({ draft: [mention], composerId, workingDirectory })
+                        ? (mention) => {
+                            if (
+                              mention.type === "file" &&
+                              mention.meta.workingDirectory === workingDirectory
+                            )
+                              editComposer({ draft: [mention], composerId, workingDirectory });
+                          }
                         : undefined
                     }
                   />

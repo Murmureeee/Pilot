@@ -237,6 +237,7 @@ export interface WorkspaceSearchPage {
 export interface WorkspaceReferenceRequest {
   path: string;
   workingDirectory?: string;
+  line?: number;
 }
 
 export const WORKSPACE_FILE_OPENERS = [
@@ -264,7 +265,7 @@ export type PromptMention =
       type: "file";
       id: string;
       label: string;
-      meta: { workingDirectory: string; diff?: GitDiffReference };
+      meta: { workingDirectory: string; diff?: GitDiffReference; line?: number };
     }
   | { type: "directory"; id: string; label: string; meta: { workingDirectory: string } }
   | {
@@ -482,6 +483,7 @@ export type UiUserPart =
       label: string;
       workingDirectory?: string;
       diff?: GitDiffReference;
+      line?: number;
     };
 
 export type UiPart =

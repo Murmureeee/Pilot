@@ -590,6 +590,16 @@ describe("IPC argument validation", () => {
     };
     const draftArgs = [sessionId, [mention]];
     expect(parseIpcArgs(IPC.sessionSaveDraft, draftArgs)).toEqual(draftArgs);
+    const line = { ...mention, meta: { workingDirectory: "E:/projects/Pilot", line: 8 } };
+    expect(parseIpcArgs(IPC.sessionSaveDraft, [sessionId, [line]])).toEqual([sessionId, [line]]);
+    const reference = { path: "notes.txt", workingDirectory: line.meta.workingDirectory, line: 8 };
+    expect(parseIpcArgs(IPC.agentPreviewWorkspaceReference, [reference])).toEqual([reference]);
+    expect(() =>
+      parseIpcArgs(IPC.agentPreviewWorkspaceReference, [{ ...reference, line: 0 }]),
+    ).toThrow(/Invalid IPC arguments/);
+    expect(() =>
+      parseIpcArgs(IPC.sessionSaveDraft, [sessionId, [{ ...line, meta: { ...line.meta, diff } }]]),
+    ).toThrow(/Invalid IPC arguments/);
     const promptArgs = [{ text: "Review the diff", mentions: [{ ...mention, offset: 0 }] }];
     expect(parseIpcArgs(IPC.agentPrompt, promptArgs)).toEqual(promptArgs);
     for (const invalid of [

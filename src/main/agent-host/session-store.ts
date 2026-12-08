@@ -142,6 +142,12 @@ export function messageParts(message: AgentMessage, getToolLabel = labelOf): UiP
             typeof part.label === "string" &&
             typeof part.id === "string" &&
             (part.workingDirectory === undefined || typeof part.workingDirectory === "string") &&
+            (part.line === undefined ||
+              (part.kind === "file" &&
+                Boolean(part.workingDirectory) &&
+                part.diff === undefined &&
+                Number.isSafeInteger(part.line) &&
+                part.line > 0)) &&
             (part.diff === undefined ||
               (part.kind === "file" && gitDiffReferenceSchema.safeParse(part.diff).success)),
       )

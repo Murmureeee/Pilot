@@ -204,6 +204,7 @@ export interface WorkspaceLink {
   path: string;
   kind: WorkspaceEntry["kind"];
   line?: number;
+  validateLine?: boolean;
 }
 
 export interface WorkspaceTextLink {
@@ -248,6 +249,7 @@ export type WorkspaceDirectoryLoad = { preview: WorkspaceDirectoryPreview } | { 
 export interface WorkspaceTreeActions {
   workingDirectory: string;
   onOpenFile(path: string, trigger: HTMLButtonElement): void;
+  onAppendFile?(path: string): void;
 }
 
 export type SettingsSection =

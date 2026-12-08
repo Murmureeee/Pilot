@@ -95,6 +95,36 @@ describe("agent prompt mentions", () => {
     expect(legacyMentionParts(text + suffix + "\nMore discussion")).toBeUndefined();
   });
 
+  it("keeps file and line references distinct and validates the line in the selected worktree", () => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-workspace-lines-"));
+    const root = realpathSync(fixture.path);
+    const first = join(root, "worktree A");
+    const second = join(root, "worktree B");
+    mkdirSync(first);
+    mkdirSync(second);
+    const id = "说明 100% [draft].md";
+    writeFileSync(join(first, id), "first\r\nsecond\rthird");
+    writeFileSync(join(second, id), "a different checkout");
+    const file = { type: "file", id, label: id, meta: { workingDirectory: first } } as const;
+    const one = { ...file, label: id + ":1", meta: { ...file.meta, line: 1 } };
+    const two = { ...file, label: id + ":2", meta: { ...file.meta, line: 2 } };
+    const draft = [file, " first ", one, " and ", two];
+    const input = promptFromDraft(draft);
+    const result = prepareMentionPrompt(input, (directory) => directory === first, []);
+    expect(mentionToken(two)).toBe("@[line:说明 100%25 %5Bdraft%5D.md:2]");
+    expect(result.reference?.context).toContain(mentionToken(file) + ': File "' + id + '"');
+    expect(result.reference?.context).toContain(mentionToken(one) + ': File "' + id + '" line 1');
+    expect(result.reference?.context).toContain(mentionToken(two) + ': File "' + id + '" line 2');
+    expect(draftFromMessageParts(result.reference?.parts ?? [])).toEqual(draft);
+    expect(() => prepareMentionPrompt(input, (directory) => directory === second, [])).toThrow(
+      "工作目录已变更",
+    );
+    writeFileSync(join(first, id), "now only one line");
+    expect(() => prepareMentionPrompt(input, (directory) => directory === first, [])).toThrow(
+      "该行已不可用",
+    );
+  });
+
   it("keeps multiple diff ranges for the same path and accepts a captured deletion", () => {
     const workspace = "a workspace";
     const path = "src/notes # [draft].md";

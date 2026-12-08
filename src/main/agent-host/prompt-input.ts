@@ -8,11 +8,18 @@ const id = z.string().min(1);
 const mentionId = id.refine((value) => !value.includes("\0"));
 const directory = z.string().refine((value) => value.trim().length > 0);
 const mentionOffset = z.number().int().nonnegative().optional();
+const fileMentionMeta = z
+  .strictObject({
+    workingDirectory: directory,
+    diff: gitDiffReferenceSchema.optional(),
+    line: z.number().int().positive().optional(),
+  })
+  .refine(({ diff, line }) => diff === undefined || line === undefined);
 const fileMention = z.strictObject({
   type: z.literal("file"),
   id: mentionId,
   label: id,
-  meta: z.strictObject({ workingDirectory: directory, diff: gitDiffReferenceSchema.optional() }),
+  meta: fileMentionMeta,
 });
 const directoryMention = z.strictObject({
   type: z.literal("directory"),

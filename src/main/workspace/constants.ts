@@ -62,3 +62,4 @@ export const EDITOR_NOT_FOUND = "找不到外部编辑器。请在「设置 → 
 export const EDITOR_START_FAILED = "外部编辑器启动失败。请在「设置 → 常规」检查启动程序后重试。";
 export const EDITOR_FILE_UNAVAILABLE = "文件不可用。请重新打开文件预览后重试。";
 export const EDITOR_LINE_UNAVAILABLE = "该行在工作树中不可用。请刷新差异后重试。";
+export const WORKSPACE_LINE_UNAVAILABLE = "工作区中的该行已不可用，请重新选择。";

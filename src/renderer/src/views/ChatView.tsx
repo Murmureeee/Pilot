@@ -330,7 +330,8 @@ export function ChatView({
                                                 chip
                                                 kind={part.kind}
                                                 path={part.id}
-                                                line={part.diff?.openLine}
+                                                line={part.line ?? part.diff?.openLine}
+                                                validateLine={part.line !== undefined}
                                                 previewable={
                                                   part.diff
                                                     ? part.diff.openLine !== undefined

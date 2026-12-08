@@ -10,6 +10,7 @@ export function mentionKey(mention: PromptMention): string {
     mention.id,
     mention.type === "skill" ? null : mention.meta.workingDirectory,
     mention.type === "file" ? mention.meta.diff : null,
+    mention.type === "file" ? mention.meta.line : null,
   ]);
 }
 
@@ -25,7 +26,14 @@ function mentionNode(
   chip.draggable = false;
   chip.dataset.mention = key;
   chip.dataset.referenceKind = mention.type;
-  chip.title = mention.type === "skill" ? mention.meta.description || mention.label : mention.id;
+  if (mention.type === "skill") chip.title = mention.meta.description || mention.label;
+  else {
+    const path =
+      mention.type === "file" && mention.meta.line
+        ? mention.id + ":" + mention.meta.line
+        : mention.id;
+    chip.title = path + "\n" + mention.meta.workingDirectory;
+  }
   chip.textContent = mention.label;
   return chip;
 }
