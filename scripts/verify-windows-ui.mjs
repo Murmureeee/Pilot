@@ -26,6 +26,7 @@ import {
   verifyAfterTurnVerification,
   verifyApprovals,
   verifyAuxiliaryModels,
+  verifyBackgroundCommandResults,
   verifyBackgroundTerminal,
   verifyBackupExport,
   verifyBackupImport,
@@ -94,6 +95,7 @@ import {
   verifyRestoredExternalEditor,
   verifyRestoredPinnedFile,
   verifyRestoredAuxiliaryModels,
+  verifyRestoredBackgroundCommandResults,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
@@ -669,6 +671,7 @@ async function runInitialIntegrationScenes() {
 async function runCoreDesktopScenes() {
   await runGitComparisonScene();
   await runVerificationRecoveryScene();
+  await runBackgroundCommandResultsScene();
   await runNotificationHistoryScenes();
   await runTaskOverviewScenes();
   await runSessionImportScenes();
@@ -910,6 +913,23 @@ async function runVerificationRecoveryScene() {
   }, project);
 }
 
+async function runBackgroundCommandResultsScene() {
+  const profile = join(scratch, "background-results-profile");
+  const project = join(scratch, "background-results-project");
+  seedWorktreeRepository(project);
+  let results;
+  await withApp(profile, async (page, window) => {
+    await runScene("Save completed background commands from two worktrees", async () => {
+      results = await verifyBackgroundCommandResults(page, window, model, project);
+    });
+  }, project);
+  await withApp(profile, async (page, window) => {
+    await runScene("Restore background results and continue explicitly in the original worktree", () =>
+      verifyRestoredBackgroundCommandResults(page, window, model, results),
+    );
+  }, project);
+}
+
 async function runOperationFeedbackScene() {
   mkdirSync(feedbackProject);
   const feedbackProfile = join(scratch, "feedback-profile");
@@ -1118,6 +1138,10 @@ try {
     await runTaskOverviewScenes();
   }
   else if (process.argv.includes("--verification-recovery")) await runVerificationRecoveryScene();
+  else if (process.argv.includes("--background-command-results")) {
+    model = await startModelFixture();
+    await runBackgroundCommandResultsScene();
+  }
   else if (process.argv.includes("--scheduled-models")) {
     model = await startModelFixture();
     mkdirSync(project);

@@ -1,10 +1,16 @@
 // @env node
-import { mkdtempDisposableSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempDisposableSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, expect, it, vi } from "vitest";
 
+import { AgentHost } from "../src/main/agent-host/host";
+import { McpManager } from "../src/main/agent-host/mcp";
+import { SessionStore } from "../src/main/agent-host/session-store";
+import type { Settings } from "../src/main/settings/types";
 import { TerminalManager } from "../src/main/terminal";
 import {
   TERMINAL_BACKLOG_LIMIT,
@@ -16,6 +22,8 @@ import { launchBackgroundCommand, launchInteractiveShell } from "../src/main/ter
 import type { TerminalExit, TerminalProcess } from "../src/main/terminal/types";
 import type { RunRef, TerminalEvent } from "../src/shared/contract";
 import type { BackgroundCommandResult } from "../src/shared/task-notifications";
+
+vi.mock("electron", () => ({ safeStorage: {} }));
 
 vi.mock("../src/main/terminal/process", () => ({
   launchInteractiveShell: vi.fn<typeof launchInteractiveShell>(),
@@ -181,6 +189,7 @@ it("retains a process after a failed stop so the user can retry", async () => {
 it("restores bounded command output only for its original session and directory", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-background-command-"));
   const sessionId = "c32c4911-d150-4bc1-89b0-169eafb90c89";
+  const runId = randomUUID();
   const otherSession = "b492b4aa-76e1-4ef3-90cd-22a31954229e";
   const reportError = vi.fn<() => void>();
   const history = () =>
@@ -199,7 +208,7 @@ it("restores bounded command output only for its original session and directory"
     queueMicrotask(() => append("discard first line\n\x1b[32m" + tail + "\x1b[0m"));
     return process;
   });
-  const { id } = await first.startBackground({ ...run, sessionId }, directory, "powershell", "job");
+  const { id } = await first.startBackground({ runId, sessionId }, directory, "powershell", "job");
   exit.resolve({ exitCode: 7 });
   await exit.promise;
   const command = notified.mock.calls[0][1];
@@ -210,12 +219,19 @@ it("restores bounded command output only for its original session and directory"
     history(),
   );
 
-  expect(reopened.list(sessionId)).toEqual([]);
+  expect(reopened.list(sessionId)).toMatchObject([{ id, runId, command: "job", saved: true }]);
+  expect(reopened.list(otherSession)).toEqual([]);
+  expect(reopened.savedBackground(sessionId, id)).toMatchObject({
+    data: tail,
+    record: { runId, id },
+  });
+  expect(() => reopened.savedBackground(otherSession, id)).toThrow("找不到可用于继续");
   expect(reopened.revealBackground(otherSession, command)).toBe(false);
   expect(reopened.revealBackground(sessionId, { ...command, workingDirectory: "E:/other" })).toBe(
     false,
   );
   expect(reopened.revealBackground(sessionId, command)).toBe(true);
+  expect(reopened.list(sessionId)).toHaveLength(1);
   expect(reopened.list(sessionId)).toMatchObject([
     { id, workingDirectory: directory, status: "failed", exitCode: 7 },
   ]);
@@ -226,5 +242,138 @@ it("restores bounded command output only for its original session and directory"
   expect(reopened.revealBackground(sessionId, command)).toBe(true);
   await reopened.removeComposer(sessionId, true);
   expect(reopened.revealBackground(sessionId, command)).toBe(false);
+  expect(() => reopened.savedBackground(sessionId, id)).toThrow("找不到可用于继续");
   expect(reportError).not.toHaveBeenCalled();
 });
+
+it("shows a legacy background result without assigning a run that was never recorded", () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-legacy-background-"));
+  const composerId = randomUUID();
+  const id = randomUUID();
+  const owner = join(temp.path, composerId);
+  mkdirSync(owner);
+  writeFileSync(
+    join(owner, id + ".json"),
+    JSON.stringify({
+      formatVersion: 1,
+      composerId,
+      id,
+      workingDirectory: directory,
+      shell: "bash",
+      status: "success",
+      exitCode: 0,
+      output: "legacy stdout",
+    }),
+  );
+  const manager = new TerminalManager(
+    () => {},
+    () => {},
+    undefined,
+    new BackgroundCommandHistory(temp.path, () => {}),
+  );
+  expect(manager.list(composerId)).toMatchObject([{ id, saved: true, exitCode: 0 }]);
+  expect(manager.output(composerId, id).data).toBe("legacy stdout");
+  expect(() => manager.savedBackground(composerId, id)).toThrow("找不到可用于继续");
+});
+
+it("continues a saved result only from the original available worktree and keeps the draft", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-background-continuation-"));
+  const root = realpathSync.native(temp.path);
+  const project = join(root, "project");
+  mkdirSync(project);
+  const git = (...args: string[]): void => {
+    execFileSync("git", args, { cwd: project, stdio: "pipe", windowsHide: true });
+  };
+  git("init", "-q", "--template=", "--initial-branch=main");
+  git(
+    "-c",
+    "user.name=Pilot Test",
+    "-c",
+    "user.email=pilot@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "Root",
+  );
+  const firstTree = join(root, "first worktree");
+  const secondTree = join(root, "second worktree");
+  git("worktree", "add", "-q", "-b", "first", firstTree);
+  git("worktree", "add", "-q", "-b", "second", secondTree);
+  const firstDirectory = realpathSync.native(firstTree);
+  const secondDirectory = realpathSync.native(secondTree);
+  const sessions = join(root, "sessions");
+  const store = new SessionStore(sessions);
+  const first = store.create(firstDirectory);
+  const second = store.create(secondDirectory);
+  const history = new BackgroundCommandHistory(join(sessions, "background-commands"), () => {});
+  const createResult = (composerId: string, workingDirectory: string, marker: string): string => {
+    const id = randomUUID();
+    history.save(
+      {
+        id,
+        composerId,
+        workingDirectory,
+        shell: "bash",
+        command: "fixture command " + marker,
+        status: "failed",
+        exitCode: 7,
+        source: "agent",
+      },
+      "saved output " + marker,
+      randomUUID(),
+    );
+    return id;
+  };
+  const firstId = createResult(first.id, firstDirectory, "first");
+  const secondId = createResult(second.id, secondDirectory, "second");
+  const terminal = new TerminalManager(
+    () => {},
+    () => {},
+    undefined,
+    history,
+  );
+  const settings: Settings = {
+    providers: [{ id: "demo", kind: "faux", name: "Demo", modelId: "faux-default" }],
+    activeProviderId: "demo",
+  };
+  const host = new AgentHost({
+    store,
+    getSettings: () => settings,
+    saveSettings: () => {},
+    broadcast: () => {},
+    skillsDir: join(root, "skills"),
+    terminal,
+    mcp: new McpManager(() => settings, "0.0.0"),
+  });
+  host.loadSession(first.id);
+  expect(() => host.continueBackgroundCommand(first.id, secondId, "en")).toThrow(
+    "找不到可用于继续",
+  );
+  host.saveSessionDraft(first.id, ["Keep this draft"]);
+  host.continueBackgroundCommand(first.id, firstId, "en");
+  expect(() => host.continueBackgroundCommand(first.id, firstId, "en")).toThrow("等待当前工作区");
+  await vi.waitFor(() => expect(host.hasActiveRun()).toBe(false), { timeout: 8000 });
+  const resumed = host.getSnapshot();
+  expect(resumed.composerDraft).toEqual(["Keep this draft"]);
+  const text = store.read(first.id).messages.find(({ role }) => role === "user")?.content;
+  expect(text).toContain(JSON.stringify(firstDirectory));
+  expect(text).toContain('"exitCode": 7');
+  expect(text).toContain("saved output first");
+  expect(text).not.toContain("saved output second");
+
+  await host.archiveSession(first.id, true);
+  host.revealSession(first.id);
+  expect(terminal.output(first.id, firstId).data).toBe("saved output first");
+  expect(() => host.continueBackgroundCommand(first.id, firstId, "en")).toThrow("未归档的会话");
+  await host.deleteSession(first.id);
+  expect(terminal.list(first.id)).toEqual([]);
+  expect(() => terminal.output(first.id, firstId)).toThrow("终端已不可用");
+  host.loadSession(second.id);
+  git("worktree", "remove", secondTree);
+  expect(terminal.output(second.id, secondId).data).toBe("saved output second");
+  expect(() => host.continueBackgroundCommand(second.id, secondId, "en")).toThrow(
+    "无法使用该工作目录",
+  );
+}, 15000);

@@ -40,6 +40,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@renderer/components/ui/message-scroller";
+import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
 import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
 import { chatRows } from "@renderer/lib/chat-rows";
@@ -86,6 +87,7 @@ export function ChatView({
   );
   const setFind = useAgentStore((state) => state.setChatFind);
   const composerId = useAgentStore((s) => s.composerId);
+  const backgroundByRun = useBackgroundCommandResults(sessionId);
   const busy = useAgentStore((s) => s.status !== "idle");
   const permission = useAgentStore((s) => s.pendingPermissions[0]);
   const projectTrust = useAgentStore((s) => s.pendingProjectTrust);
@@ -365,6 +367,7 @@ export function ChatView({
                                 onRetrySubtask={dockBlocked ? undefined : onRetrySubtask}
                                 messages={row.messages}
                                 verificationByTask={verificationByTask}
+                                backgroundByRun={backgroundByRun}
                                 sessionId={sessionId}
                                 composerId={composerId}
                                 projectDirectory={projectDirectory}

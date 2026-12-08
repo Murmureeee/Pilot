@@ -107,6 +107,7 @@ import { toPublicSettings } from "../settings";
 import { decryptSecret } from "../settings/secrets";
 import type { ProviderConfig, Settings } from "../settings/types";
 import { NewerFormatError } from "../storage-format";
+import { backgroundContinuationPrompt } from "../terminal/continuation";
 import type { VerificationManager } from "../verification";
 import { EDITOR_LINE_UNAVAILABLE, WORKTREE_UNAVAILABLE } from "../workspace/constants";
 import { readFileChange, restoreFileChange } from "../workspace/file-changes";
@@ -747,6 +748,24 @@ export class AgentHost {
     const cwd = createToolPathResolver(expectedDirectory)(".");
     if (!this.sessionId) this.deps.store.saveNewChatDraft(this.newChatDraft);
     return cwd;
+  }
+
+  continueBackgroundCommand(composerId: string, terminalId: string, locale: Locale): void {
+    this.checkComposerId(composerId);
+    const session = this.getCurrentSession();
+    if (!session || session.archived) throw new Error("请选择未归档的会话。");
+    const saved = this.deps.terminal?.savedBackground(composerId, terminalId);
+    if (!saved) throw new Error("找不到可用于继续的后台命令结果。请重新打开终端。");
+    const { workingDirectory } = saved.record;
+    this.checkRelocatedHistory(composerId, workingDirectory);
+    this.prepareTerminal(composerId, workingDirectory);
+    this.requireRunSlot(workingDirectory, composerId);
+    void this.prompt(
+      backgroundContinuationPrompt(saved, locale),
+      undefined,
+      workingDirectory,
+      true,
+    );
   }
 
   verificationScope(

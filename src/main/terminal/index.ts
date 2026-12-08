@@ -22,7 +22,7 @@ import {
 } from "./constants";
 import type { BackgroundCommandHistory } from "./history";
 import { launchBackgroundCommand, launchInteractiveShell } from "./process";
-import type { TerminalEntry, TerminalExit, TerminalProcess } from "./types";
+import type { SavedBackgroundCommand, TerminalEntry, TerminalExit, TerminalProcess } from "./types";
 
 export class TerminalManager {
   private readonly entries = new Map<string, TerminalEntry>();
@@ -53,6 +53,14 @@ export class TerminalManager {
   }
 
   list(composerId: string): TerminalRecord[] {
+    if (this.removing.has(composerId)) return [];
+    const saved = this.history?.list(composerId) ?? [];
+    const records = new Map(saved.map((record) => [record.id, record]));
+    for (const record of this.liveRecords(composerId)) records.set(record.id, record);
+    return [...records.values()];
+  }
+
+  private liveRecords(composerId: string): TerminalRecord[] {
     return [...this.entries.values()].flatMap(({ record }) =>
       record.composerId === composerId ? [record] : [],
     );
@@ -64,7 +72,7 @@ export class TerminalManager {
     shell: CommandShell,
     size: TerminalSize,
   ): TerminalRecord {
-    const existing = this.list(composerId).find(
+    const existing = this.liveRecords(composerId).find(
       (item) =>
         item.source === "user" &&
         item.status === "running" &&
@@ -96,32 +104,35 @@ export class TerminalManager {
   }
 
   output(composerId: string, id: string): TerminalOutput {
-    const entry = this.requested(composerId, id);
-    return { offset: entry.offset - entry.data.length, data: entry.data };
+    const entry = this.entries.get(id);
+    if (entry?.record.composerId === composerId)
+      return { offset: entry.offset - entry.data.length, data: entry.data };
+    const saved = this.removing.has(composerId) ? undefined : this.history?.read(composerId, id);
+    if (!saved) throw new Error("该终端已不可用。请刷新终端页签。");
+    return { offset: 0, data: saved.data };
+  }
+
+  savedBackground(composerId: string, id: string): SavedBackgroundCommand {
+    const saved = this.removing.has(composerId) ? undefined : this.history?.read(composerId, id);
+    if (!saved?.record.command || !saved.record.runId)
+      throw new Error("找不到可用于继续的后台命令结果。请重新打开终端。");
+    return saved;
   }
 
   revealBackground(composerId: string, command: BackgroundCommandResult): boolean {
     if (this.removing.has(composerId)) return false;
-    const existing = this.entries.get(command.terminalId)?.record;
-    if (existing) {
-      return (
-        existing.composerId === composerId &&
-        existing.source === "agent" &&
-        existing.workingDirectory === command.workingDirectory &&
-        existing.status === command.result &&
-        existing.exitCode === command.exitCode
-      );
-    }
-    const saved = this.history?.read(composerId, command);
-    if (!saved) return false;
-    this.entries.set(saved.record.id, {
-      ...saved,
-      process: null,
-      offset: saved.data.length,
-      emitted: saved.data.length,
-    });
-    this.sendRecord(saved.record);
-    this.trimFinished();
+    const live = this.entries.get(command.terminalId)?.record;
+    const record = live ?? this.history?.read(composerId, command.terminalId)?.record;
+    if (
+      !record ||
+      record.composerId !== composerId ||
+      record.source !== "agent" ||
+      record.workingDirectory !== command.workingDirectory ||
+      record.status !== command.result ||
+      record.exitCode !== command.exitCode
+    )
+      return false;
+    if (!live) this.sendRecord(record);
     return true;
   }
 
@@ -160,7 +171,7 @@ export class TerminalManager {
     this.removing.add(composerId);
     try {
       await this.stopWhere((entry) => entry.record.composerId === composerId);
-      for (const record of this.list(composerId)) this.remove(record);
+      for (const record of this.liveRecords(composerId)) this.remove(record);
       if (removeHistory) this.history?.remove(composerId);
     } finally {
       this.removing.delete(composerId);
@@ -238,11 +249,19 @@ export class TerminalManager {
       exitCode,
       error: stopped ? undefined : error,
     };
+    const { id, composerId, source, status, workingDirectory } = entry.record;
+    const finishedRun =
+      source === "agent" && (status === "success" || status === "failed") ? entry.runId : undefined;
+    if (finishedRun) {
+      const saved = this.history?.save(entry.record, entry.data, finishedRun);
+      if (saved) {
+        entry.record = { ...entry.record, saved: true, runId: saved.runId };
+        for (const evictedId of saved.evicted) this.remove({ composerId, id: evictedId });
+      }
+    }
     this.sendRecord(entry.record);
     this.onActivityChanged();
-    const { id, composerId, source, status, workingDirectory } = entry.record;
     if (source === "agent" && entry.runId && (status === "success" || status === "failed")) {
-      this.history?.save(entry.record, entry.data);
       this.onBackgroundCommandFinished?.(
         { sessionId: composerId, runId: entry.runId },
         { terminalId: id, workingDirectory, result: status, exitCode },
@@ -256,11 +275,13 @@ export class TerminalManager {
     for (const { record } of finished.slice(
       0,
       Math.max(0, finished.length - TERMINAL_FINISHED_LIMIT),
-    ))
-      this.remove(record);
+    )) {
+      if (record.saved) this.entries.delete(record.id);
+      else this.remove(record);
+    }
   }
 
-  private remove({ composerId, id }: TerminalRecord): void {
+  private remove({ composerId, id }: Pick<TerminalRecord, "composerId" | "id">): void {
     this.entries.delete(id);
     this.broadcast({ type: "removed", composerId, id });
   }

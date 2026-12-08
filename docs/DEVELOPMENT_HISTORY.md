@@ -10,6 +10,10 @@
 
 ### 2026-12-08
 
+<a name="background-evidence-delivery"></a>
+
+- **后台命令证据。** 实际 Linux Electron 使用两个 Git 工作树执行退出码分别为 0 和 7 的后台命令。重启后从原回复读取各自的命令、退出码、执行目录与输出，核对每条结果只出现一次。由 A 的结果开始新回合，模型夹具收到 A 的原目录和保存输出，原草稿保留，后台命令只执行一次。复验归档、工作树移除、永久删除 A 后 B 仍可读取。旧记录缺少命令或回合标识时仍可查看。Linux 格式、类型、Lint、Vitest（902 项通过、4 项跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="verification-output-recovery"></a>
 
 - **验证输出恢复。** v0.22.0 的旧日志显示工作树 A 在第一次启动完成了验证。重启后原记录显示中断、耗时为零且没有输出。旧附件未保存文件系统错误。用两个实际工作树在 v0.22.0 Electron 中复现该画面。受控夹具分别在首批输出后强退、阻塞记录发布和破坏主记录。修复后在 Linux Electron 用同一双工作树夹具找回 A 的退出码和完整输出，B 保留自己的中断状态及已收到的输出。Linux 格式、类型、Lint、Vitest（899 项通过、4 项跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[旧版复验附件](https://github.com/Murmureeee/Pilot/actions/runs/47844954118/artifacts/16071622035) · [恢复规格](./spec/background-tasks.md#验证输出恢复)

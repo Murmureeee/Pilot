@@ -36,4 +36,8 @@ export function registerTerminalRoutes({
     host.checkComposerId(composerId);
     return terminal.stop(composerId, id);
   });
+  handle(IPC.sessionContinueBackgroundCommand, (_event, composerId, id, locale) => {
+    exit.checkWorkAllowed();
+    host.continueBackgroundCommand(composerId, id, locale);
+  });
 }

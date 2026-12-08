@@ -10117,6 +10117,133 @@ export async function verifyRestoredTaskOverview(page, fixture) {
   await overview.waitFor({ state: "hidden" });
 }
 
+export async function verifyBackgroundCommandResults(page, window, model, project) {
+  const shell = process.platform === "win32" ? "powershell" : "bash";
+  await page.evaluate(async ({ baseUrl, modelId, shell }) => {
+    localStorage.setItem("pilot-locale", "en");
+    localStorage.setItem("pilot-theme", "light");
+    await window.pi.settingsSave({
+      providers: [{ id: "background-results-fixture", kind: "openai-compatible",
+        name: "Background results fixture", baseUrl, modelId, models: [{ id: modelId, name: modelId }] }],
+      activeProviderId: "background-results-fixture", approvalMode: "standard", commandShell: shell,
+    });
+    await window.pi.settingsSetNotificationsEnabled(false);
+  }, { baseUrl: model.baseUrl, modelId: model.modelId, shell });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  const snapshot = () => page.evaluate(() => window.pi.getSnapshot());
+  const results = [];
+  for (const [name, exitCode] of [["a", 0], ["b", 7]]) {
+    await page.evaluate((path) => window.pi.sessionOpenDroppedProject(path), project);
+    await waitForProjectDraft(page, project);
+    const draft = await page.evaluate(async (name) => {
+      const { composerId } = await window.pi.getSnapshot();
+      const { branches } = await window.pi.sessionGitWorktrees(composerId);
+      const main = branches.find(({ name }) => name === "main");
+      return window.pi.sessionCreateGitWorktree(composerId, {
+        branch: `codex/background-result-${name}`, baseBranch: main.name, baseCommit: main.commit,
+      });
+    }, name);
+    const directory = draft.worktree.directory;
+    await waitForProjectDraft(page, directory);
+    const marker = `Saved background output from worktree ${name.toUpperCase()}`;
+    const reply = `The background task in worktree ${name.toUpperCase()} is recorded.`;
+    writeFileSync(join(directory, "background-result.cjs"), [
+      'require("node:fs").appendFileSync("background-invocations.log", "run\\n");',
+      `console.log(${JSON.stringify(marker)}); console.log(process.cwd()); process.exitCode = ${exitCode};`,
+    ].join("\n"));
+    const command = "node background-result.cjs" + (shell === "powershell" ? "; exit $LASTEXITCODE" : "");
+    await send(page, `Run the background fixture in worktree ${name.toUpperCase()}.`);
+    const running = await model.nextCompletion();
+    const { sessionId: composerId, activeRuns } = await snapshot();
+    const { runId } = activeRuns.find(({ sessionId }) => sessionId === composerId);
+    sendTool(running, `background-result-${name}`, "bash", { command, background: true });
+    const permission = page.locator("[data-permission-card]");
+    await permission.getByText(command, { exact: true }).waitFor();
+    await button(permission, "Allow once").press("Enter");
+    const answer = await model.nextCompletion();
+    const status = exitCode === 0 ? "success" : "failed";
+    const record = await waitForTaskOverviewData(async () => (await terminalRecords(page, composerId))
+      .find((record) => record.source === "agent" && record.status === status && record.saved), "saved background command");
+    answer.write({ content: reply });
+    answer.finish();
+    await page.getByText(reply, { exact: true }).waitFor();
+    await waitForNextTurnIdle(page, composerId);
+    assert.equal(record.runId, runId);
+    assert.equal(record.workingDirectory, directory);
+    assert.equal(record.exitCode, exitCode);
+    results.push({ record, marker, reply });
+  }
+  assert.notEqual(results[0].record.workingDirectory, results[1].record.workingDirectory);
+  return results;
+}
+
+export async function verifyRestoredBackgroundCommandResults(page, window, model, [first, second]) {
+  await page.waitForFunction(() => document.documentElement.lang === "en");
+  await resize(page, window, wide);
+  const load = (id) => page.evaluate((id) => window.pi.sessionLoad(id), id);
+  const panel = page.locator("[data-terminal-panel]:visible");
+  const continuation = panel.locator("[data-terminal-continue]");
+  const openFromReply = async ({ record, marker, reply }) => {
+    await load(record.composerId);
+    await page.getByText(reply, { exact: true }).waitFor();
+    const list = await terminalRecords(page, record.composerId);
+    assert.deepEqual(list.filter((item) => item.saved).map(({ id }) => id), [record.id]);
+    const original = list.find(({ id }) => id === record.id);
+    assert.equal(original.workingDirectory, record.workingDirectory);
+    assert.equal(original.exitCode, record.exitCode);
+    await page.locator(`[data-reply-background-command="${record.id}"]`).press("Enter");
+    await terminalStatus(page, record.status).waitFor();
+    assert.equal(await panel.locator("[data-terminal-cwd]").innerText(), record.workingDirectory);
+    assert.equal(await panel.locator("[data-terminal-exit-code]").innerText(), `Exit code ${record.exitCode}`);
+    assert.match((await terminalOutput(page, record)).data, new RegExp(marker));
+  };
+  await openFromReply(first);
+  await openFromReply(second);
+  const { composerId, id, workingDirectory, exitCode, command } = first.record;
+  await page.evaluate((id) => window.pi.sessionArchive(id, true), composerId);
+  await openFromReply(first);
+  await continuation.and(panel.getByRole("button", { disabled: true })).waitFor();
+  await page.evaluate((id) => window.pi.sessionArchive(id, false), composerId);
+  await openFromReply(first);
+  const draft = "Keep this unsent draft while reading the result.";
+  await editor(page).fill(draft);
+  await continuation.press("Enter");
+  const requested = await model.nextCompletion();
+  const last = requested.input.messages.at(-1);
+  assert.equal(last.role, "user");
+  const text = typeof last.content === "string" ? last.content : last.content.find(({ type }) => type === "text")?.text;
+  assert.match(text, /^Continue the current task using this saved background command result\./);
+  const evidence = JSON.parse(text.slice(text.indexOf("\n\n") + 2));
+  assert.deepEqual({ workingDirectory: evidence.workingDirectory, exitCode: evidence.exitCode, command: evidence.command },
+    { workingDirectory, exitCode, command });
+  assert.match(evidence.output, new RegExp(first.marker));
+  assert.doesNotMatch(evidence.output, new RegExp(second.marker));
+  assert.equal((await page.evaluate(() => window.pi.getSnapshot())).activeRuns.find(({ sessionId }) => sessionId === composerId).workingDirectory, workingDirectory);
+  assert.equal(await editor(page).innerText(), draft);
+  requested.write({ content: "Continued in the original worktree using the saved result." });
+  requested.finish();
+  await page.getByText("Continued in the original worktree using the saved result.", { exact: true }).waitFor();
+  await waitForNextTurnIdle(page, composerId);
+  assert.equal(readFileSync(join(workingDirectory, "background-invocations.log"), "utf8"), "run\n");
+  const notices = await page.evaluate(async (id) => (await window.pi.taskNotificationHistory())
+    .filter((notice) => notice.command?.terminalId === id), id);
+  assert.equal(notices.length, 1);
+
+  renameSync(second.record.workingDirectory, second.record.workingDirectory + " moved");
+  await openFromReply(second);
+  if (!(await continuation.isDisabled())) {
+    await continuation.press("Enter");
+    await panel.locator("[data-terminal-continue-error]").waitFor();
+  }
+  assert.ok(!(await page.evaluate(() => window.pi.getSnapshot())).activeRuns.length);
+  await page.evaluate((id) => window.pi.sessionDelete(id), composerId);
+  await page.locator(`[data-session-id="${composerId}"]`).waitFor({ state: "hidden" });
+  await openFromReply(second);
+  await assert.rejects(terminalOutput(page, first.record));
+}
+
 async function chooseImportPaths(app, paths, properties) {
   await app.evaluate(({ dialog }, fixture) => {
     const show = dialog.showOpenDialog;

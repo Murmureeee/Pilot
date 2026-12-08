@@ -18,8 +18,8 @@
 
 **P1，开发中。** 从原会话找回后台结果，核对可用证据后继续工作。
 
-- [ ] **验证输出恢复。** 已复现旧版症状，Linux 验收通过进程中断、保存和读取诊断及双工作树恢复，待 Windows CI 复验。[恢复规格](./spec/background-tasks.md#验证输出恢复) · [实际复现和验收](./DEVELOPMENT_HISTORY.md#verification-output-recovery)
-- [ ] **后台结果与继续入口。** 将完成或失败的后台命令结果带回发起会话，显示退出码和原目录。用户可从已保存的结果明确发起下一轮，沿用权限和工作树校验。按原会话、运行与命令记录对结果去重。[后台任务规格](./spec/background-tasks.md#任务总览) · [PI Desktop 后台命令完成](https://github.com/vastsa/PI-Desktop/pull/2372)
+- [x] **验证输出恢复。** 通过进程中断、保存和读取诊断及双工作树恢复。Linux 本机与 Windows CI 通过。[恢复规格](./spec/background-tasks.md#验证输出恢复) · [实际复现和验收](./DEVELOPMENT_HISTORY.md#verification-output-recovery) · [Windows CI](https://github.com/Murmureeee/Pilot/actions/runs/48083693941)
+- [ ] **后台结果与继续入口。** 已在 Linux 复验原会话的结果归属、重启、归档、删除、失效工作树与明确续跑，待 Windows CI 复验。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面验收](./DEVELOPMENT_HISTORY.md#background-evidence-delivery)
 - **整版验收。** 两个工作树分别产生验证失败和后台命令结果。在输出写入和结束时分别中断，重启后从任务总览与原会话打开结果，核对日志、退出码、回合归属和继续入口。以文件和命令日志检查重复事件处理，复核失效工作树、归档和删除的状态。
 
 ### 0.25.0 大项目定位

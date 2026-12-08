@@ -425,6 +425,7 @@ export interface PiApi {
   sessionWriteTerminal(composerId: string, id: string, data: string): Promise<void>;
   sessionResizeTerminal(composerId: string, id: string, size: TerminalSize): Promise<void>;
   sessionStopTerminal(composerId: string, id: string): Promise<void>;
+  sessionContinueBackgroundCommand(composerId: string, id: string, locale: Locale): Promise<void>;
   onTerminalEvent(callback: (event: TerminalEvent) => void): () => void;
   settingsGet(): Promise<PublicSettings>;
   settingsExportMigration(

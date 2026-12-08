@@ -160,6 +160,7 @@ export const IPC = {
   sessionWriteTerminal: "session:write-terminal",
   sessionResizeTerminal: "session:resize-terminal",
   sessionStopTerminal: "session:stop-terminal",
+  sessionContinueBackgroundCommand: "session:continue-background-command",
   settingsModelCatalog: "settings:model-catalog",
   settingsTestProvider: "settings:test-provider",
   settingsPickWorkingDirectory: "settings:pick-working-directory",
@@ -1163,6 +1164,8 @@ export interface TerminalSize {
 export interface TerminalRecord {
   id: string;
   composerId: string;
+  runId?: string;
+  saved?: true;
   workingDirectory: string;
   shell: CommandShell;
   source: "user" | "agent";
