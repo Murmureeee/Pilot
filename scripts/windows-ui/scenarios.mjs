@@ -194,6 +194,21 @@ async function assertFits(locator) {
   });
 }
 
+async function assertReviewToolbarOrder(toolbar) {
+  const controls = [
+    toolbar.locator("[data-review-page-context]"),
+    toolbar.locator("[data-review-page-actions]"),
+    toolbar.locator("[data-review-page-tree-toggle]"),
+  ];
+  const bounds = await Promise.all(controls.map(async (control) => {
+    await control.waitFor();
+    return control.boundingBox();
+  }));
+  assert.ok(bounds.every((box, index) =>
+    index === 0 || bounds[index - 1].x + bounds[index - 1].width <= box.x + 1
+  ), "Review toolbar context should precede actions, with the file tree toggle farthest right");
+}
+
 async function send(page, text) {
   await editor(page).fill(text);
   await page.keyboard.press("Enter");
@@ -4371,9 +4386,17 @@ async function verifyReviewFilePresentation(page, window, project) {
   const filePanel = review.getByRole("tabpanel").locator('[data-workspace-file-layout="side"]');
   await filePanel.waitFor();
   const tree = filePanel.locator("[data-workspace-file-tree]");
-  const treeToggle = button(filePanel, "File tree");
-  if ((await treeToggle.getAttribute("aria-expanded")) === "false") await treeToggle.click();
-  const header = filePanel.locator("header").first();
+  const header = filePanel.locator("[data-review-page-toolbar]");
+  const treeToggle = header.locator("[data-review-page-tree-toggle]").and(button(header, "File tree"));
+  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  await assertReviewToolbarOrder(header);
+  if ((await treeToggle.getAttribute("aria-expanded")) === "true") {
+    await treeToggle.press("Enter");
+    await tree.waitFor({ state: "hidden" });
+  }
+  await treeToggle.press("Enter");
+  await filter.and(page.locator(":focus")).waitFor();
+  assert.equal(await treeToggle.getAttribute("aria-expanded"), "true");
   const breadcrumb = header.locator("[data-workspace-file-breadcrumb]");
   const editorButton = button(header, "Open in editor");
   const moreActions = button(header, "More actions");
@@ -4388,7 +4411,6 @@ async function verifyReviewFilePresentation(page, window, project) {
   await treeToggle.hover();
   await page.locator('[data-slot="tooltip-content"]').getByText("Hide file tree", { exact: true }).waitFor();
   await page.mouse.move(0, 0);
-  const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
   await filter.clear();
   const folders = [button(tree, "references"), button(tree, "examples")];
   for (const folder of folders) {
@@ -5292,7 +5314,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
   await checkpoint.waitFor({ state: "hidden" });
   await reviewPanel.locator('[data-git-file="result.txt"]').waitFor();
   await button(reviewPanel, "Back to live changes").press("Enter");
-  await reviewPanel.locator("[data-changes-scope]").getByText("Live changes", { exact: true }).waitFor();
+  await reviewPanel.locator("[data-changes-scope]").getByText("Uncommitted", { exact: true }).waitFor();
   await currentTab.press("Escape");
   await reviewPanel.waitFor({ state: "hidden" });
   const resultTab = currentTab.and(reviewPanel.locator('[data-review-file="result.txt"]'));
@@ -6639,7 +6661,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
 async function verifyLiveDiffLayout(page, window, amended) {
   const review = page.locator('[data-review-layout][data-open="true"]');
   const scope = review.locator("[data-changes-scope]");
-  const toolbar = review.locator("[data-git-changes-toolbar]");
+  const toolbar = review.locator("[data-git-changes-toolbar][data-review-page-toolbar]");
   const scroll = review.locator("[data-git-changes-scroll]");
   const fullWidth = review.locator("[data-review-full-width]");
   const path = "module/" + amended;
@@ -6652,6 +6674,8 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await fullWidth.press("Enter");
   await review.and(page.locator('[data-review-layout="full"]')).waitFor();
   await waitForReviewTransition(review);
+  await assertReviewToolbarOrder(toolbar);
+  assert.equal(await toolbar.locator("[data-review-page-context]").locator("[data-changes-scope]").count(), 1);
   if ((await worktreeToggle.getAttribute("aria-expanded")) === "false") await worktreeToggle.press("Enter");
   await stagedDiff.locator('[data-diff-line="added"]').getByText("New item A", { exact: true }).waitFor();
   const added = worktreeDiff.locator('[data-diff-line="added"]').getByText("Worktree-only item", { exact: true });
@@ -6669,7 +6693,7 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await selectChangesScope(page, "Unstaged");
   await unstaged.waitFor();
   await staged.waitFor({ state: "hidden" });
-  await selectChangesScope(page, "Live changes");
+  await selectChangesScope(page, "Uncommitted");
   await stagedDiff.waitFor();
   await added.waitFor();
   const removed = scroll.locator('[data-git-file="module/obsolete.txt"]');
@@ -6678,10 +6702,23 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
 
   const tree = review.locator("[data-git-changes-tree]");
-  const treeToggle = toolbar.locator("[data-git-changes-tree-toggle]");
-  if (!(await tree.isVisible())) await treeToggle.press("Enter");
+  const treeToggle = toolbar.locator("[data-git-changes-tree-toggle][data-review-page-tree-toggle]");
   const filter = tree.getByRole("searchbox", { name: "Filter files", exact: true });
+  if (!(await tree.isVisible())) {
+    await treeToggle.press("Enter");
+    await filter.and(page.locator(":focus")).waitFor();
+  }
+  assert.equal(await treeToggle.getAttribute("aria-expanded"), "true");
   await assertFits(filter);
+  const stagedEntry = tree.locator(`[data-git-tree-area="staged"][data-git-tree-file="${path}"]`);
+  const moduleFolder = tree.locator('[data-git-tree-directory="module"]').first();
+  await moduleFolder.and(page.locator('[aria-expanded="true"]')).waitFor();
+  await stagedEntry.waitFor();
+  await moduleFolder.press("Enter");
+  await stagedEntry.waitFor({ state: "hidden" });
+  assert.equal(await moduleFolder.getAttribute("aria-expanded"), "false");
+  await moduleFolder.press("Enter");
+  await stagedEntry.waitFor();
   await filter.fill(amended);
   const treeFiles = tree.locator("[data-git-tree-file]");
   await tree.locator('[data-git-tree-file="module/obsolete.txt"]').waitFor({ state: "hidden" });
@@ -6721,6 +6758,7 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await resize(page, window, narrow, 1.5);
   await review.and(page.locator('[data-review-layout="overlay"]')).waitFor();
   await assertFits(scope);
+  await assertFits(treeToggle);
   if (!(await tree.isVisible())) await treeToggle.press("Enter");
   await filter.fill(amended);
   await worktreeEntry.press("Enter");

@@ -1965,14 +1965,14 @@ export class AgentHost {
       const saved = this.gitRecord(sessionId, directory);
       if (saved) {
         if (!live) return finishedGitView(saved);
-        const current = await captureGitSnapshot(directory);
+        const current = await captureGitSnapshot(directory, true);
         this.checkComposerId(composerId);
         return this.liveGitView(saved, current);
       }
     }
 
     const baseline = run ? await run.gitBaseline : interrupted?.gitBaseline;
-    const current = await captureGitSnapshot(directory);
+    const current = await captureGitSnapshot(directory, live);
     this.checkComposerId(composerId);
     if (!live && run?.gitChangesAtEnd) return run.gitChangesAtEnd;
     const view = compareGitSnapshots(

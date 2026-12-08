@@ -94,7 +94,6 @@ async function verifyDevelopmentStartup(profile) {
     process.execPath,
     [electronVite, "dev", "--", `--user-data-dir=${profile}`, "--inspect=0"],
     {
-      env: { ...process.env, PILOT_VERIFY_DEV: "1" },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     },

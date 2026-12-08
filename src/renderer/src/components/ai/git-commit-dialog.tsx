@@ -88,17 +88,18 @@ export function GitCommitDialog({
     >
       <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
         {selections.length > 0 && (
-          <span className="text-xs text-muted-foreground" role="status">
+          <span className="sr-only" role="status">
             {t("已选 {0} 个文件", locale, [selections.length])}
           </span>
         )}
         <DialogTrigger
-          render={<Button ref={trigger} variant="outline" size="xs" />}
+          render={<Button ref={trigger} variant="ghost" size="icon-sm" className="rounded-full" />}
           disabled={disabled || waiting || !selections.length}
+          aria-label={t(waiting && !preview ? "正在生成预览…" : "预览提交", locale)}
+          title={t(waiting && !preview ? "正在生成预览…" : "预览提交", locale)}
           onClick={() => void review()}
         >
           <GitCommitHorizontalIcon data-icon="inline-start" aria-hidden="true" />
-          {t(waiting && !preview ? "正在生成预览…" : "预览提交", locale)}
         </DialogTrigger>
       </div>
       {error && !preview && (

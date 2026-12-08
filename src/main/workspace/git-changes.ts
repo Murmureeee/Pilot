@@ -15,7 +15,13 @@ import {
 } from "./constants";
 import { readGit } from "./git";
 import { createToolPathResolver, isWithinDirectory } from "./paths";
-import type { GitEntry, GitObjectFormat, GitSnapshot, WorktreeFingerprint } from "./types";
+import type {
+  GitEntry,
+  GitNumstatEntry,
+  GitObjectFormat,
+  GitSnapshot,
+  WorktreeFingerprint,
+} from "./types";
 
 function changeKind(code: string): GitChange["kind"] {
   switch (code) {
@@ -96,6 +102,58 @@ function parseStatus(output: string): { head: string; entries: GitEntry[] } {
   }
   if (!head) throw new Error("Git status did not include HEAD");
   return { head, entries };
+}
+
+function parseNumstat(output: string): Map<string, GitNumstatEntry> {
+  const stats = new Map<string, GitNumstatEntry>();
+  const records = output.split("\0");
+  for (let i = 0; i < records.length; i++) {
+    const fields = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(records[i]);
+    if (!fields) continue;
+    const [, added, removed, filename] = fields;
+    // With -z, renames have a leading empty path followed by the old and new paths.
+    const previousPath = filename ? undefined : records[++i];
+    const path = filename || records[++i];
+    if (path && added !== "-" && removed !== "-") {
+      stats.set(path, { previousPath, stats: { added: Number(added), removed: Number(removed) } });
+    }
+  }
+  return stats;
+}
+
+async function populateEntryStats(root: string, entries: GitEntry[]): Promise<void> {
+  const areas = ["staged", "unstaged"] as const;
+  await Promise.all(
+    areas.map(async (area) => {
+      const files = entries.filter((entry) => entry.area === area && entry.kind !== "conflicted");
+      if (!files.length) return;
+      try {
+        const output = await readGit(root, [
+          // Porcelain diff can refresh index metadata even with --no-optional-locks.
+          "-c",
+          "diff.autoRefreshIndex=false",
+          "diff",
+          ...(area === "staged" ? ["--cached"] : []),
+          "--numstat",
+          "-z",
+          "--find-renames",
+          "--no-color",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-relative",
+          "--ignore-submodules=all",
+          "--",
+        ]);
+        const stats = parseNumstat(output);
+        for (const file of files) {
+          const match = stats.get(file.path);
+          if (match && match.previousPath === file.previousPath) file.stats = match.stats;
+        }
+      } catch {
+        // A failed summary must not hide the status or block its review actions.
+      }
+    }),
+  );
 }
 
 export function hashGitBlob(format: GitObjectFormat, content: Buffer): string {
@@ -223,6 +281,7 @@ function detectWorktreeRenames(entries: GitEntry[], baseline: GitEntry[]): GitEn
       kind: "renamed",
       previousPath: source.path,
       path: destination.path,
+      stats: undefined,
       fingerprint: source.fingerprint + ":" + destination.fingerprint,
     });
     paired.add(destination);
@@ -230,7 +289,10 @@ function detectWorktreeRenames(entries: GitEntry[], baseline: GitEntry[]): GitEn
   return entries.filter((entry) => !paired.has(entry)).map((entry) => renames.get(entry) ?? entry);
 }
 
-export async function captureGitSnapshot(directory: string | undefined): Promise<GitSnapshot> {
+export async function captureGitSnapshot(
+  directory: string | undefined,
+  includeStats = false,
+): Promise<GitSnapshot> {
   if (!directory) return null;
   try {
     const cwd = createToolPathResolver(directory)(".");
@@ -280,6 +342,7 @@ export async function captureGitSnapshot(directory: string | undefined): Promise
         }),
       );
     }
+    if (includeStats) await populateEntryStats(root, entries);
     return { root, head, format, entries };
   } catch (error) {
     const { code, stderr } = error as ExecFileException & { stderr?: string };
@@ -317,8 +380,8 @@ export function compareGitSnapshots(
     current.entries,
     sameHead ? (before?.entries ?? []) : [],
   ).map((entry): GitChange => {
-    const { fingerprint, area, path, previousPath, kind } = entry;
-    const change = { area, path, previousPath, kind };
+    const { fingerprint, area, path, previousPath, kind, stats } = entry;
+    const change = { area, path, previousPath, kind, ...(stats && { stats }) };
     const id = key(area, path);
     const previous = previousEntries.get(id);
     currentPaths.add(id);

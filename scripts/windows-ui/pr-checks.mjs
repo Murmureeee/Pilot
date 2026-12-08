@@ -1,8 +1,8 @@
 // @env node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 
 const source = `using System;
 using System.IO;
@@ -69,7 +69,12 @@ export function createPullRequestCheckFixture(project, directory) {
     ],
   });
   setConclusion("FAILURE");
-  return { directory, git, setConclusion };
+  const pathKey = Object.keys(process.env).find((name) => name.toLowerCase() === "path") ?? "PATH";
+  const gitDirectory = process.env[pathKey]?.split(delimiter).find(
+    (entry) => entry && existsSync(join(entry, "git.exe")) && !existsSync(join(entry, "gh.exe")),
+  );
+  assert.ok(gitDirectory, "Expected a Git directory without the GitHub CLI");
+  return { directory, git, gitDirectory, setConclusion };
 }
 
 export async function verifyPullRequestChecks(page, app, fixture) {
@@ -83,7 +88,17 @@ export async function verifyPullRequestChecks(page, app, fixture) {
   await page.locator("[data-composer-editor]").waitFor();
   await page.keyboard.press("Control+Shift+d");
 
-  const section = page.getByRole("region", { name: "PR checks", exact: true });
+  const changes = page.locator("[data-git-changes]");
+  const opener = changes.locator("[data-git-pr-checks]");
+  const dialog = page.getByRole("dialog", { name: "PR checks", exact: true });
+  const inline = changes.getByRole("region", { name: "PR checks", exact: true, includeHidden: true });
+  await opener.waitFor();
+  assert.equal(await inline.count(), 0);
+  await dialog.waitFor({ state: "hidden" });
+  await opener.press("Enter");
+  await dialog.waitFor();
+
+  const section = dialog.getByRole("region", { name: "PR checks", exact: true });
   const summary = section.getByRole("button", { name: "PR checks", exact: true });
   const pull = section.getByRole("link", { name: "#42 Desktop CI fixture", exact: true });
   const refresh = section.getByRole("button", { name: "Refresh PR checks", exact: true });
@@ -118,4 +133,16 @@ export async function verifyPullRequestChecks(page, app, fixture) {
   await summary.press("Enter");
   await refresh.press("Enter");
   await section.getByRole("alert").filter({ hasText: /gh sign-in|gh login/ }).waitFor();
+
+  await app.evaluate((_electron, gitDirectory) => {
+    const key = Object.keys(process.env).find((name) => name.toLowerCase() === "path") ?? "PATH";
+    process.env[key] = gitDirectory;
+  }, fixture.gitDirectory);
+  await refresh.press("Enter");
+  await section.getByRole("alert").filter({ hasText: "GitHub CLI was not found." }).waitFor();
+
+  await dialog.getByRole("button", { name: "Close", exact: true }).press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await opener.and(page.locator(":focus")).waitFor();
+  assert.equal(await inline.count(), 0);
 }

@@ -15,7 +15,7 @@ import type { GitChangesRange } from "@renderer/lib/types";
 import type { GitChangesView } from "@shared/contract";
 
 const RANGE_LABELS = {
-  live: "实时变更",
+  live: "未提交",
   ...GIT_CHANGE_AREA_LABELS,
   history: "任务变更记录",
   checkpoint: "任务检查点",
@@ -37,11 +37,13 @@ export function ChangesScopeSelect({
   options,
   onChange,
   disabled,
+  grouped = false,
 }: {
   value: GitChangesRange;
   options: readonly GitChangesRange[];
   onChange(range: GitChangesRange): void;
   disabled?: boolean;
+  grouped?: boolean;
 }): JSX.Element {
   const locale = useLocale();
   const items = options.map((option) => ({
@@ -59,7 +61,11 @@ export function ChangesScopeSelect({
     >
       <SelectTrigger
         size="sm"
-        className="max-w-full shrink-0 text-xs"
+        className={
+          grouped
+            ? "max-w-full shrink-0 rounded-full border-transparent bg-transparent text-xs shadow-none dark:bg-transparent"
+            : "max-w-full shrink-0 text-xs"
+        }
         data-changes-scope
         data-changes-range={value}
         aria-label={t("变更范围", locale)}
