@@ -78,7 +78,9 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.appPreparePagePreview]: ["http://localhost:5173/"],
   [IPC.appPagePreviewReport]: [2, true],
   [IPC.agentPrompt]: ["  preserve prompt whitespace  "],
-  [IPC.agentSearchWorkspace]: ["src/报告"],
+  [IPC.agentSearchWorkspace]: ["src/报告", "E:/projects/Pilot", sessionId, run.runId],
+  [IPC.agentMoreWorkspaceSearch]: [run.runId, 40],
+  [IPC.agentCancelWorkspaceSearch]: [run.runId],
   [IPC.agentResolveDroppedPaths]: [sessionId, "E:/project", ["E:/project/report.txt"]],
   [IPC.agentPreviewWorkspaceReference]: [
     { path: "src/报告.md", workingDirectory: "E:/projects/Pilot" },
@@ -536,7 +538,8 @@ describe("IPC argument validation", () => {
     const args = ["review the selected file", "E:/projects/Pilot"];
     expect(parseIpcArgs(IPC.agentPrompt, args)).toEqual(args);
     expect(parseIpcArgs(IPC.agentPrompt, [args[0], null])).toEqual([args[0], null]);
-    expect(parseIpcArgs(IPC.agentSearchWorkspace, args)).toEqual(args);
+    const search = [...args, sessionId, run.runId];
+    expect(parseIpcArgs(IPC.agentSearchWorkspace, search)).toEqual(search);
   });
 
   it("accepts a session ID when choosing a project for an existing chat", () => {
@@ -709,7 +712,9 @@ describe("IPC argument validation", () => {
     [IPC.appSetTitlebarTheme, ["other-theme"]],
     [IPC.appSetLocale, ["fr"]],
     [IPC.agentPrompt, [" \t\n"]],
-    [IPC.agentSearchWorkspace, ["x".repeat(513)]],
+    [IPC.agentSearchWorkspace, ["x".repeat(513), "E:/projects/Pilot", sessionId, run.runId]],
+    [IPC.agentMoreWorkspaceSearch, [run.runId, 41]],
+    [IPC.agentMoreWorkspaceSearch, [run.runId, 20_000]],
     [IPC.agentPreviewWorkspaceReference, [{ path: "src\0index.ts" }]],
     [IPC.skillsImport, ["other-language", sessionId]],
     [IPC.skillsRead, [sessionId, "odd\0skill", "E:/project"]],

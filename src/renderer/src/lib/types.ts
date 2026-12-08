@@ -25,6 +25,7 @@ import type {
   UpdateStatus,
   VerificationRun,
   WorkspaceEntry,
+  WorkspaceSearchPage,
   WorkspaceReferencePreview,
   WorkspaceReferenceRequest,
 } from "@shared/contract";
@@ -124,6 +125,8 @@ export interface ComposerSuggestion {
   shortcut?: string;
   icon: ReactNode;
   attached?: boolean;
+  pagination?: boolean;
+  disabled?: boolean;
   select(): void;
 }
 
@@ -180,10 +183,21 @@ export interface ComposerModelControlsProps {
 }
 
 export interface WorkspaceSearchResult {
-  workingDirectory: string;
-  query: string;
-  entries: WorkspaceEntry[];
+  requestId: string;
+  page?: WorkspaceSearchPage;
   error?: string;
+  paging?: boolean;
+}
+
+export interface WorkspaceSearch {
+  page?: WorkspaceSearchPage;
+  entries: WorkspaceEntry[];
+  pending: boolean;
+  paging: boolean;
+  error?: string;
+  canLoadMore: boolean;
+  loadMore(): void;
+  retry(): void;
 }
 
 export interface WorkspaceLink {

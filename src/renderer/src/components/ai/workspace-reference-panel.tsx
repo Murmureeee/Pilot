@@ -789,6 +789,7 @@ function WorkspaceFiles({
           )}
         </div>
         <WorkspaceFileTree
+          composerId={composerId}
           id={treeId}
           compact={compact}
           hidden={!showTree || !active}

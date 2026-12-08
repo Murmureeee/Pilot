@@ -41,7 +41,11 @@ import {
   toolRuleSchema,
   verificationCommandSchema,
 } from "../settings/schema";
-import { GIT_OBJECT_ID } from "../workspace/constants";
+import {
+  GIT_OBJECT_ID,
+  WORKSPACE_SEARCH_PAGE_SIZE,
+  WORKSPACE_SEARCH_SCAN_LIMIT,
+} from "../workspace/constants";
 import type { IpcChannel } from "./types";
 
 const none = z.tuple([]);
@@ -270,8 +274,19 @@ const inputs = {
   ]),
   [IPC.agentSearchWorkspace]: z.tuple([
     z.string().max(WORKSPACE_QUERY_LENGTH),
-    nonBlank.optional(),
+    projectDirectory,
+    z.uuid(),
+    z.uuid(),
   ]),
+  [IPC.agentMoreWorkspaceSearch]: z.tuple([
+    z.uuid(),
+    z
+      .int()
+      .min(WORKSPACE_SEARCH_PAGE_SIZE)
+      .max(WORKSPACE_SEARCH_SCAN_LIMIT - 1)
+      .refine((offset) => offset % WORKSPACE_SEARCH_PAGE_SIZE === 0),
+  ]),
+  [IPC.agentCancelWorkspaceSearch]: session,
   [IPC.agentPreviewWorkspaceReference]: z.tuple([workspaceReference]),
   [IPC.agentAbort]: z.tuple([runRef]),
   [IPC.agentStopSubtask]: z.tuple([runRef, z.string().trim().min(1).max(512)]),

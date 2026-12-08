@@ -47,6 +47,8 @@ export const IPC = {
   agentResume: "agent:resume",
   agentCompact: "agent:compact",
   agentSearchWorkspace: "agent:search-workspace",
+  agentMoreWorkspaceSearch: "agent:more-workspace-search",
+  agentCancelWorkspaceSearch: "agent:cancel-workspace-search",
   agentResolveDroppedPaths: "agent:resolve-dropped-paths",
   agentPreviewWorkspaceReference: "agent:preview-workspace-reference",
   agentAbort: "agent:abort",
@@ -222,6 +224,14 @@ export const IPC = {
 export interface WorkspaceEntry {
   path: string;
   kind: "file" | "directory";
+}
+
+export interface WorkspaceSearchPage {
+  entries: WorkspaceEntry[];
+  scanned: number;
+  matched: number;
+  scanComplete: boolean;
+  nextOffset?: number;
 }
 
 export interface WorkspaceReferenceRequest {

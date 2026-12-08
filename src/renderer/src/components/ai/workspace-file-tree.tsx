@@ -25,6 +25,7 @@ import { WORKSPACE_QUERY_LENGTH } from "@shared/constants";
 import type { WorkspaceEntry } from "@shared/contract";
 
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
+import { WorkspaceSearchStatus } from "./workspace-search-status";
 
 const TREE_ROW = "h-7 w-full min-w-0 justify-start gap-1.5 font-normal";
 
@@ -293,6 +294,7 @@ export function WorkspaceFileTree({
   filterRef,
   state,
   id,
+  composerId,
   workingDirectory,
   onOpenFile,
   selectedPath,
@@ -302,6 +304,7 @@ export function WorkspaceFileTree({
   filterRef: Ref<HTMLInputElement>;
   state: WorkspaceFileTreeState;
   id: string;
+  composerId: string;
   selectedPath?: string;
 }): JSX.Element {
   const locale = useLocale();
@@ -312,7 +315,13 @@ export function WorkspaceFileTree({
   const [location, setLocation] = useState<FileTreeLocation>();
   const [unavailable, setUnavailable] = useState<string>();
   const filter = query.trim();
-  const search = useWorkspaceSearch(workingDirectory, !hidden && filter ? filter : null);
+  const search = useWorkspaceSearch(
+    composerId,
+    workingDirectory,
+    !hidden && filter ? filter : null,
+  );
+  const filterBar = useRef<HTMLDivElement>(null);
+  const returnPaginationFocus = useRef(false);
   const locateButton = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDivElement>(null);
@@ -322,6 +331,15 @@ export function WorkspaceFileTree({
   const filteredEntries = useMemo(() => groupMatchingFiles(search.entries), [search.entries]);
   const matches = filteredEntries.get(".")!;
   const activeLocation = !hidden && location?.path === selectedPath ? location : undefined;
+
+  useLayoutEffect(() => {
+    if (search.canLoadMore || search.error || search.pending || !returnPaginationFocus.current)
+      return;
+    returnPaginationFocus.current = false;
+    if (document.activeElement === document.body && !hidden) {
+      filterBar.current?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+    }
+  }, [hidden, search.canLoadMore, search.error, search.pending]);
 
   useLayoutEffect(() => {
     setLocation(undefined);
@@ -400,7 +418,10 @@ export function WorkspaceFileTree({
         compact ? "flex-1" : "max-w-72 min-w-40 flex-[0_0_34%] border-s",
       )}
     >
-      <div className="flex shrink-0 items-center gap-1 border-b border-border/65 px-2 py-2">
+      <div
+        ref={filterBar}
+        className="flex shrink-0 items-center gap-1 border-b border-border/65 px-2 py-2"
+      >
         <InputGroup>
           <InputGroupAddon>
             <SearchIcon aria-hidden="true" />
@@ -478,11 +499,7 @@ export function WorkspaceFileTree({
           ref={filteredViewport}
           className="min-h-0 flex-1 scrollbar-thin overflow-auto overscroll-contain p-2"
         >
-          {search.error ? (
-            <p role="alert" className="px-2 py-2 text-xs text-destructive">
-              {localizeError(search.error, locale)}
-            </p>
-          ) : matches.length > 0 ? (
+          {matches.length > 0 ? (
             <DirectoryEntries
               entries={matches}
               filteredEntries={filteredEntries}
@@ -501,9 +518,37 @@ export function WorkspaceFileTree({
               location={activeLocation}
             />
           ) : (
-            <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
-              {t(search.pending ? "正在搜索文件…" : "没有匹配的文件。请调整关键词。", locale)}
+            !search.error && (
+              <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+                {t(search.pending ? "正在搜索文件…" : "没有匹配的文件。请调整关键词。", locale)}
+              </p>
+            )
+          )}
+        </div>
+      )}
+      {filter && (search.page || search.error) && (
+        <div className="grid shrink-0 justify-items-start gap-1.5 border-t px-2 py-2">
+          {search.page && <WorkspaceSearchStatus page={search.page} />}
+          {search.error && (
+            <p role="alert" className="text-xs wrap-anywhere text-destructive">
+              {localizeError(search.error, locale)}
             </p>
+          )}
+          {(search.canLoadMore || search.error) && (
+            <Button
+              size="xs"
+              variant="outline"
+              data-workspace-search-more
+              aria-disabled={search.paging || undefined}
+              onClick={(event) => {
+                if (search.paging) return;
+                returnPaginationFocus.current = document.activeElement === event.currentTarget;
+                if (search.error) search.retry();
+                else search.loadMore();
+              }}
+            >
+              {t(search.error ? "重试" : search.paging ? "加载中…" : "加载更多", locale)}
+            </Button>
           )}
         </div>
       )}

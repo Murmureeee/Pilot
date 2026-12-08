@@ -11,10 +11,24 @@ import type {
   GitDiffContext,
   GitRollbackConflict,
   GitWorktreeRemainder,
+  WorkspaceEntry,
   WorkspaceFilePreviewUnavailable,
 } from "@shared/contract";
 
 export type WorkspaceDiscovery = (directory: string) => ((entry: Dirent) => boolean) | undefined;
+
+export interface WorkspaceSearchSnapshot {
+  entries: WorkspaceEntry[];
+  scanned: number;
+  scanComplete: boolean;
+}
+
+export interface WorkspaceSearchRequest {
+  composerId: string;
+  workingDirectory: string;
+  controller: AbortController;
+  snapshot?: WorkspaceSearchSnapshot;
+}
 
 export interface WslLaunch {
   executable: string;
