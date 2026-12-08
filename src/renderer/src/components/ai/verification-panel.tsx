@@ -70,7 +70,15 @@ function VerificationStatusText({ run }: { run: VerificationRun }): JSX.Element 
   );
 }
 
-function VerificationOutput({ output, active }: { output: string; active: boolean }): JSX.Element {
+function VerificationOutput({
+  output,
+  active,
+  unavailable,
+}: {
+  output: string;
+  active: boolean;
+  unavailable: boolean;
+}): JSX.Element {
   const locale = useLocale();
   const viewport = useRef<HTMLPreElement>(null);
   const follow = useRef(true);
@@ -92,7 +100,7 @@ function VerificationOutput({ output, active }: { output: string; active: boolea
           follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 20;
         }}
       >
-        {output || t("暂无输出", locale)}
+        {output || t(unavailable ? "没有可读取的验证输出。" : "暂无输出", locale)}
       </CodeBlockContent>
     </CodeBlock>
   );
@@ -104,22 +112,37 @@ function VerificationDetails({
   busy,
   pending,
   canRepair,
+  readError,
+  retryingRead,
   onRerun,
   onRepair,
+  onRetryRead,
 }: {
   result: VerificationResult;
   visible: boolean;
   busy: boolean;
   pending: boolean;
   canRepair: boolean;
+  readError?: string;
+  retryingRead: boolean;
   onRerun(): void;
   onRepair(): void;
+  onRetryRead(): void;
 }): JSX.Element {
   const locale = useLocale();
   const active = isRunning(result);
   const [now, setNow] = useState(Date.now);
   const [outputOpen, setOutputOpen] = useState<boolean>();
-  const showOutput = outputOpen ?? result.status !== "success";
+  const outputButton = useRef<HTMLButtonElement>(null);
+  const restoreOutputFocus = useRef(false);
+  const readFailed = Boolean(readError) || result.outputIssue === "read-failed";
+  const saveFailed = result.outputIssue === "save-failed" || Boolean(result.saveError);
+  const showOutput = outputOpen ?? (result.status !== "success" || readFailed || saveFailed);
+  useLayoutEffect(() => {
+    if (readFailed || !restoreOutputFocus.current) return;
+    restoreOutputFocus.current = false;
+    if (document.activeElement === document.body) outputButton.current?.focus();
+  }, [readFailed]);
   useEffect(() => {
     if (!active || !visible) return;
     const timer = setInterval(() => setNow(Date.now()), 250);
@@ -181,13 +204,66 @@ function VerificationDetails({
           </div>
         )}
       </dl>
+      {result.status === "interrupted" && !result.error && (
+        <p data-verification-interrupted className="text-xs text-muted-foreground">
+          {t("验证进程在完成前中断。", locale)}
+        </p>
+      )}
+      {saveFailed && (
+        <p
+          role="alert"
+          data-verification-output-issue="save-failed"
+          className="text-xs wrap-anywhere text-destructive"
+        >
+          {localizeError(result.saveError ?? "无法保存此验证结果。", locale)}
+          {result.outputIssue === "save-failed" && result.outputIssueCode
+            ? ` (${result.outputIssueCode})`
+            : null}
+        </p>
+      )}
+      {readFailed && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p
+            role="alert"
+            data-verification-output-issue="read-failed"
+            className="min-w-0 text-xs wrap-anywhere text-destructive"
+          >
+            {localizeError(readError ?? "无法读取此验证结果。", locale)}
+            {result.outputIssue === "read-failed" && result.outputIssueCode
+              ? ` (${result.outputIssueCode})`
+              : null}
+            {result.output && (
+              <span className="block">{t("下方显示仍可读取的输出。", locale)}</span>
+            )}
+          </p>
+          <Button
+            variant="outline"
+            size="xs"
+            aria-disabled={retryingRead || undefined}
+            aria-busy={retryingRead || undefined}
+            onClick={(event) => {
+              if (retryingRead) return;
+              restoreOutputFocus.current = document.activeElement === event.currentTarget;
+              onRetryRead();
+            }}
+          >
+            {t("重新读取验证输出", locale)}
+          </Button>
+        </div>
+      )}
       <Collapsible open={showOutput} onOpenChange={setOutputOpen}>
-        <CollapsibleTrigger render={<Button size="sm" variant="ghost" className="group px-2" />}>
+        <CollapsibleTrigger
+          render={<Button ref={outputButton} size="sm" variant="ghost" className="group px-2" />}
+        >
           <ChevronRightIcon data-icon="inline-start" className="group-aria-expanded:rotate-90" />
           {t("输出", locale)}
         </CollapsibleTrigger>
         <CollapsibleContent keepMounted>
-          <VerificationOutput output={result.output} active={visible && showOutput} />
+          <VerificationOutput
+            output={result.output}
+            active={visible && showOutput}
+            unavailable={readFailed}
+          />
           {result.truncated && (
             <p className="mt-1 text-xs text-muted-foreground">
               {t("输出较长，已省略前段。", locale)}
@@ -198,11 +274,6 @@ function VerificationDetails({
       {result.error && (
         <p role="alert" className="text-xs wrap-anywhere text-destructive">
           {localizeError(result.error, locale)}
-        </p>
-      )}
-      {result.saveError && (
-        <p role="alert" className="text-xs text-destructive">
-          {t(result.saveError, locale)}
         </p>
       )}
       {result.status === "failed" && (
@@ -251,6 +322,9 @@ export function VerificationPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [readError, setReadError] = useState<{ runId: string; message: string }>();
+  const [readRetry, setReadRetry] = useState(0);
+  const [retryingRun, setRetryingRun] = useState<string>();
   const [configuring, setConfiguring] = useState(false);
   const [editingCommand, setEditingCommand] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -267,11 +341,14 @@ export function VerificationPanel({
   const busy = Boolean(activeRun);
   const newestRun = activeRun ?? runs[0];
   const selectedId = selected ?? newestRun?.runId;
+  const failedRead = readError?.runId === selectedId ? readError?.message : undefined;
+  const retryingRead = retryingRun !== undefined && retryingRun === selectedId;
+  const selectedSummary = failedRead ? runs.find((run) => run.runId === selectedId) : undefined;
   const current = loaded?.runId === selectedId ? loaded : undefined;
   const result =
-    latest && latest.runId === selectedId && latest.revision >= (current?.revision ?? -1)
+    latest && latest.runId === selectedId && latest.revision > (current?.revision ?? -1)
       ? latest
-      : current;
+      : (current ?? (selectedSummary && { ...selectedSummary, output: "" }));
 
   useLayoutEffect(() => {
     if (!target) return;
@@ -305,7 +382,7 @@ export function VerificationPanel({
         setRuns((items) => mergeRuns(items, value.runs));
       },
       (cause: unknown) => {
-        if (active) setError(String(cause));
+        if (active) setError(cause instanceof Error ? cause.message : String(cause));
       },
     );
     return () => {
@@ -319,16 +396,30 @@ export function VerificationPanel({
     let active = true;
     void window.pi.sessionVerificationRun(composerId, selectedId).then(
       (value) => {
-        if (active) setLoaded(value);
+        if (!active) return;
+        setLoaded(value);
+        setReadError(undefined);
+        setRetryingRun(undefined);
       },
       (cause: unknown) => {
-        if (active) setError(String(cause));
+        if (!active) return;
+        setReadError({
+          runId: selectedId,
+          message: cause instanceof Error ? cause.message : String(cause),
+        });
+        setRetryingRun(undefined);
       },
     );
     return () => {
       active = false;
     };
-  }, [composerId, selectedId, retry]);
+  }, [composerId, readRetry, retry, selectedId]);
+
+  const retryRead = (): void => {
+    if (!selectedId || retryingRead) return;
+    setRetryingRun(selectedId);
+    setReadRetry((value) => value + 1);
+  };
 
   const perform = async (action: () => Promise<VerificationResult | void>): Promise<void> => {
     if (pending) return;
@@ -341,7 +432,7 @@ export function VerificationPanel({
         setSelected(next.runId);
       }
     } catch (cause) {
-      setError(String(cause));
+      setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setPending(false);
     }
@@ -459,12 +550,12 @@ export function VerificationPanel({
             {t("加载中…", locale)}
           </p>
         )}
-        {state && runs.length === 0 && (
+        {state && runs.length === 0 && !selectedId && (
           <p className="text-xs text-muted-foreground">
             {t("运行验证后，结果会显示在这里。", locale)}
           </p>
         )}
-        {runs.length > 0 && (
+        {(runs.length > 0 || selectedId) && (
           <div className="grid min-w-0 gap-3">
             {selectedId !== newestRun?.runId && (
               <Button
@@ -484,6 +575,9 @@ export function VerificationPanel({
                 busy={busy}
                 pending={pending}
                 canRepair={canRepair}
+                readError={failedRead}
+                retryingRead={retryingRead}
+                onRetryRead={retryRead}
                 onRerun={() =>
                   void perform(() => window.pi.sessionRerunVerification(composerId, result.runId))
                 }
@@ -494,6 +588,24 @@ export function VerificationPanel({
                   })
                 }
               />
+            ) : failedRead ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p
+                  role="alert"
+                  data-verification-output-issue="read-failed"
+                  className="min-w-0 text-xs wrap-anywhere text-destructive"
+                >
+                  {localizeError(failedRead, locale)}
+                </p>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  aria-disabled={retryingRead || undefined}
+                  onClick={retryRead}
+                >
+                  {t("重新读取验证输出", locale)}
+                </Button>
+              </div>
             ) : (
               !error && (
                 <p role="status" className="text-xs text-muted-foreground">

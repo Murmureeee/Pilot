@@ -20,6 +20,7 @@ import {
   seedProjectRelocation,
   seedStorageProfiles,
   seedSubagentHistory,
+  seedVerificationRecovery,
   seedWorkbenchRestoreSessions,
   verifyAgentMemory,
   verifyAfterTurnVerification,
@@ -68,6 +69,7 @@ import {
   verifyRestoredMcpOAuth,
   verifyRestoredNotificationHistory,
   verifyRestoredTaskOverview,
+  verifyVerificationRecovery,
   verifyGoalAcceptance,
   verifyRestoredGoalAcceptance,
   verifyPlanAcceptance,
@@ -666,6 +668,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runGitComparisonScene();
+  await runVerificationRecoveryScene();
   await runNotificationHistoryScenes();
   await runTaskOverviewScenes();
   await runSessionImportScenes();
@@ -892,6 +895,21 @@ async function runTaskOverviewScenes() {
   });
 }
 
+async function runVerificationRecoveryScene() {
+  const profile = join(scratch, "verification-recovery-profile");
+  const project = join(scratch, "verification-recovery-project");
+  seedWorktreeRepository(project);
+  const runs = seedVerificationRecovery(profile, project, [
+    join(scratch, "verification-worktree-a"),
+    join(scratch, "verification-worktree-b"),
+  ]);
+  await withApp(profile, async (page, window) => {
+    await runScene("Recover verification evidence independently in two worktrees", () =>
+      verifyVerificationRecovery(page, window, runs),
+    );
+  }, project);
+}
+
 async function runOperationFeedbackScene() {
   mkdirSync(feedbackProject);
   const feedbackProfile = join(scratch, "feedback-profile");
@@ -1099,6 +1117,7 @@ try {
     model = await startModelFixture();
     await runTaskOverviewScenes();
   }
+  else if (process.argv.includes("--verification-recovery")) await runVerificationRecoveryScene();
   else if (process.argv.includes("--scheduled-models")) {
     model = await startModelFixture();
     mkdirSync(project);

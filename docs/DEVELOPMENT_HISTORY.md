@@ -10,6 +10,10 @@
 
 ### 2026-12-08
 
+<a name="verification-output-recovery"></a>
+
+- **验证输出恢复。** v0.22.0 的旧日志显示工作树 A 在第一次启动完成了验证。重启后原记录显示中断、耗时为零且没有输出。旧附件未保存文件系统错误。用两个实际工作树在 v0.22.0 Electron 中复现该画面。受控夹具分别在首批输出后强退、阻塞记录发布和破坏主记录。修复后在 Linux Electron 用同一双工作树夹具找回 A 的退出码和完整输出，B 保留自己的中断状态及已收到的输出。Linux 格式、类型、Lint、Vitest（899 项通过、4 项跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[旧版复验附件](https://github.com/Murmureeee/Pilot/actions/runs/47844954118/artifacts/16071622035) · [恢复规格](./spec/background-tasks.md#验证输出恢复)
+
 <a name="pilot-0230-release"></a>
 
 - **Pilot v0.23.0 正式发布。** 分支与提交比较 `1e3170c`、按需展开 `2bd0b83` 和发版准备 `e57dba6` 合入 `main`，标签指向 `2e14ad0`。Windows 与 Linux 打包和 Windows 两组桌面场景通过。已核对三项公开安装包的下载地址和大小，下载两份更新清单与 blockmap 并对照 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。Ubuntu 26.04.1 x86_64 实测从公开 v0.22.0 AppImage 升级，核对更新包 SHA-512 与 SHA-256、自动重启、草稿和主题恢复、Git 比较和上下文。首次完整下载遇到连接中断，重试后由应用完整下载并安装。[分支与提交 PR #28](https://github.com/Murmureeee/Pilot/pull/28) · [上下文与发版 PR #29](https://github.com/Murmureeee/Pilot/pull/29) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.23.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48068867052) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/48071687366)

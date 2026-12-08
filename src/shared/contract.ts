@@ -1220,6 +1220,8 @@ export interface VerificationRun extends RunRef {
   revision: number;
   error?: string;
   saveError?: string;
+  outputIssue?: "save-failed" | "read-failed";
+  outputIssueCode?: string;
 }
 
 export interface VerificationResult extends VerificationRun {
