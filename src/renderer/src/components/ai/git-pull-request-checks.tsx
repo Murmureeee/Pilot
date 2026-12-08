@@ -6,11 +6,12 @@ import {
   CircleMinusIcon,
   CircleXIcon,
   ClockIcon,
+  EllipsisIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
 } from "lucide-react";
-import { useEffect, useId, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -18,6 +19,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@renderer/components/ui/dialog";
+import { IconButton } from "@renderer/components/ui/icon-button";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { GitPullRequestChecks, GitPullRequestCheck } from "@shared/contract";
 
@@ -87,7 +90,36 @@ function CheckRow({ check }: { check: GitPullRequestCheck }): JSX.Element {
   );
 }
 
-export function GitPullRequestChecksPanel({ composerId }: { composerId: string }): JSX.Element {
+export function GitPullRequestChecksButton({
+  composerId,
+  requestKey,
+}: {
+  composerId: string;
+  requestKey: string;
+}): JSX.Element {
+  const locale = useLocale();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = t("PR 检查", locale);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <IconButton ref={trigger} label={label} className="rounded-full" data-git-pr-checks>
+            <EllipsisIcon aria-hidden="true" />
+          </IconButton>
+        }
+      />
+      <DialogContent finalFocus={trigger} className="max-w-md">
+        <DialogTitle>{label}</DialogTitle>
+        {open && <GitPullRequestChecksPanel key={requestKey} composerId={composerId} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GitPullRequestChecksPanel({ composerId }: { composerId: string }): JSX.Element {
   const locale = useLocale();
   const heading = useId();
   const [refresh, setRefresh] = useState(0);
@@ -121,11 +153,7 @@ export function GitPullRequestChecksPanel({ composerId }: { composerId: string }
   const summary = primaryStatus && CHECK_STATUS[primaryStatus];
   const SummaryIcon = summary ? summary.icon : null;
   return (
-    <section
-      aria-labelledby={heading}
-      aria-busy={loading}
-      className="min-w-0 border-b border-border/65 px-3 py-1"
-    >
+    <section aria-labelledby={heading} aria-busy={loading} className="min-w-0">
       <Collapsible
         open={expanded ?? (primaryStatus === "failure" || Boolean(error))}
         onOpenChange={setExpanded}

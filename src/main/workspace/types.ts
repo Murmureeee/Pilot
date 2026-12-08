@@ -109,6 +109,11 @@ export interface GitEntry extends Omit<GitChange, "origin" | "resolved"> {
   worktree?: WorktreeFingerprint;
 }
 
+export interface GitNumstatEntry {
+  previousPath?: string;
+  stats: NonNullable<GitChange["stats"]>;
+}
+
 export type GitSnapshot = GitWorktree | { unavailable: true } | null;
 
 export interface GitWorktree {

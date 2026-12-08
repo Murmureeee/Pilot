@@ -184,15 +184,17 @@ export function GitBranchActions({
         >
           <DropdownMenuTrigger
             render={
-              <Button ref={trigger} size="sm" variant="ghost" className="max-w-full min-w-0" />
+              <Button
+                ref={trigger}
+                size="xs"
+                variant="outline"
+                className="max-w-full rounded-full"
+              />
             }
             aria-label={t("分支操作", locale)}
             title={branch ?? t("分支操作", locale)}
           >
-            <GitBranchIcon data-icon="inline-start" aria-hidden="true" />
-            <span dir="auto" className="min-w-0 truncate">
-              {branch ?? t("分支操作", locale)}
-            </span>
+            Git
             <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
