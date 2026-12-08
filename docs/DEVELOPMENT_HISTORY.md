@@ -10,6 +10,10 @@
 
 ### 2026-12-08
 
+<a name="pilot-0240-release"></a>
+
+- **Pilot v0.24.0 正式发布。** 验证恢复 `8dee614`、后台命令证据 `df69311` 和发版准备 `842db32` 合入 `main`，标签指向 `7c01d12`。Windows 与 Linux 打包和 Windows 两组桌面场景通过。已核对公开标签、三项公开安装包的下载地址和大小，并下载两份更新清单和 Windows blockmap 校验 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。Ubuntu 26.04.1 x86_64 从公开 v0.23.0 AppImage 原地升级，校验 SHA-512 与 SHA-256。验证自动重启、草稿、主题、Git 索引与工作树状态，以及两个工作树各自的历史输出。A 恢复成功状态和退出码 0，B 保留中断状态和已收到的输出。首次完整下载连接中断，应用通过公开更新源重试成功。[验证恢复 PR #31](https://github.com/Murmureeee/Pilot/pull/31) · [后台证据与发版 PR #32](https://github.com/Murmureeee/Pilot/pull/32) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.24.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48096438715) · [Windows 公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/48099201904)
+
 <a name="background-evidence-delivery"></a>
 
 - **后台命令证据。** 实际 Linux Electron 使用两个 Git 工作树执行退出码分别为 0 和 7 的后台命令。重启后从原回复读取各自的命令、退出码、执行目录与输出，核对每条结果只出现一次。由 A 的结果开始新回合，模型夹具收到 A 的原目录和保存输出，原草稿保留，后台命令只执行一次。复验归档、工作树移除、永久删除 A 后 B 仍可读取。旧记录缺少命令或回合标识时仍可查看。Linux 格式、类型、Lint、Vitest（902 项通过、4 项跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面场景](../scripts/verify-windows-ui.mjs)

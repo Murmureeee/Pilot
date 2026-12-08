@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.23.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.23.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0230-release)
+最近一次公开发行是 `v0.24.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.24.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0240-release)
 
 主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
 
@@ -13,14 +13,6 @@
 ## 后续版本
 
 以下为拟开发范围。每个小版本围绕一个用户能完成的流程，包含两到三个可独立验收的模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
-
-### 0.24.0 任务恢复与证据
-
-**P1，开发中。** 从原会话找回后台结果，核对可用证据后继续工作。
-
-- [x] **验证输出恢复。** 通过进程中断、保存和读取诊断及双工作树恢复。Linux 本机与 Windows CI 通过。[恢复规格](./spec/background-tasks.md#验证输出恢复) · [实际复现和验收](./DEVELOPMENT_HISTORY.md#verification-output-recovery) · [Windows CI](https://github.com/Murmureeee/Pilot/actions/runs/48083693941)
-- [ ] **后台结果与继续入口。** 已在 Linux 复验原会话的结果归属、重启、归档、删除、失效工作树与明确续跑，待 Windows CI 复验。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面验收](./DEVELOPMENT_HISTORY.md#background-evidence-delivery)
-- **整版验收。** 两个工作树分别产生验证失败和后台命令结果。在输出写入和结束时分别中断，重启后从任务总览与原会话打开结果，核对日志、退出码、回合归属和继续入口。以文件和命令日志检查重复事件处理，复核失效工作树、归档和删除的状态。
 
 ### 0.25.0 大项目定位
 
@@ -39,6 +31,13 @@
 - **整版验收。** 用两个项目、两个供应商和一个可中断的 MCP 端点，核对默认模型层级、重载、旧会话、模型移除及定时任务。分别模拟认证失败和传输中断，在两个工作树交替调用，核对重连后可用性、工具权限、敏感字段遮盖与调用次数。
 
 ## 最近发布
+
+### 0.24.0 任务恢复与证据
+
+**已发布并通过公开更新复验。** [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0240-release)
+
+- **验证输出恢复。** 复现 v0.22.0 首轮公开更新中的重启后输出缺失，区分进程中断、记录保存失败和读取失败。Linux 从公开 v0.23.0 升级后恢复两个工作树各自的历史输出。[恢复规格](./spec/background-tasks.md#验证输出恢复) · [实际复现和验收](./DEVELOPMENT_HISTORY.md#verification-output-recovery)
+- **后台结果与继续入口。** 保存执行目录、退出码和输出，用户可以从原会话明确发起下一轮。两个工作树复验归属、去重、重启、归档、删除和失效工作树。[后台任务规格](./spec/background-tasks.md#任务总览) · [桌面验收](./DEVELOPMENT_HISTORY.md#background-evidence-delivery)
 
 ### 0.23.0 Git 审查
 
@@ -145,8 +144,6 @@
 Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac 上运行 `pnpm package:mac`。测试包验收失败时可先停用工作流的 `macos` 任务，继续发行 Windows 和 Linux。[打包入口](../scripts/package-mac.mjs) · [验收脚本](../scripts/verify-macos-package.mjs)
 
 ## 平台待验
-
-- [ ] **Windows 验证输出持久化。** v0.22.0 首次公开复验中，一条工作树验证曾在重启后显示为中断且缺少输出。同提交重跑通过，在 0.24.0 收集写盘和重启证据并复验。[任务恢复与证据排期](#0240-任务恢复与证据) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
 
 ### 9. 定时任务与生态扩展
 
