@@ -224,7 +224,7 @@ export function ProviderEditor({
           {t("仅已保存的模型会出现在当前提供方的对话模型列表中。", locale)}
         </p>
         {draft.models.length > 0 ? (
-          <div className="max-h-56 [scrollbar-width:thin] overflow-y-auto overscroll-contain rounded-xl border p-1">
+          <div className="max-h-56 scrollbar-thin overflow-y-auto overscroll-contain rounded-xl border p-1">
             {draft.models.map((model) => {
               const chosen = model.id === draft.modelId;
               return (

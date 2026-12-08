@@ -309,7 +309,7 @@ export function FileChangesPanel({
             if (active && !restoreScroll.current) viewer.scrollTop = event.currentTarget.scrollTop;
           }}
           className={cn(
-            "col-start-1 row-start-1 min-h-0 min-w-0 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain",
+            "col-start-1 row-start-1 min-h-0 min-w-0 scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain",
             !wide && showNavigator && "invisible",
           )}
         >

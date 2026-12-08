@@ -392,7 +392,7 @@ export function ReviewPanel({
             <TabsList
               ref={tabList}
               aria-label={t("标签页", locale)}
-              className="shrink [scrollbar-width:none] border-b-0"
+              className="shrink scrollbar-none border-b-0"
             >
               {tabs.map((value, index) => {
                 const file = isFileReviewTab(value) ? fileReferences.get(value) : undefined;

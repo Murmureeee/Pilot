@@ -216,7 +216,7 @@ export function FileChangesNavigator({
         onScroll={(event) => {
           if (!hidden) viewer.treeScrollTop = event.currentTarget.scrollTop;
         }}
-        className="min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain p-1.5"
+        className="min-h-0 flex-1 scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain p-1.5"
       >
         {entries.length ? (
           <FileChangesTree

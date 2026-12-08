@@ -939,7 +939,7 @@ export function Composer({
           aria-multiline="true"
           data-slot="input-group-control"
           data-composer-editor
-          className="composer-editor relative max-h-[min(14rem,38dvh)] min-h-[3.75rem] w-full overflow-y-auto px-4 pt-3.5 pb-2 text-sm leading-6 wrap-anywhere whitespace-pre-wrap outline-none"
+          className="composer-editor relative max-h-[min(14rem,38dvh)] min-h-15 w-full overflow-y-auto px-4 pt-3.5 pb-2 text-sm leading-6 wrap-anywhere whitespace-pre-wrap outline-none"
           aria-label={t("消息", locale)}
           aria-keyshortcuts={ariaKeyshortcuts([...focusKeys, "Shift+Tab", "ArrowUp"])}
           aria-placeholder={placeholder}

@@ -227,7 +227,7 @@ export function WorkspaceFileBreadcrumb({
         className={cn(
           SEGMENT_CLASS,
           isFile ? "shrink font-medium" : "text-muted-foreground",
-          placement === "root" && "shrink-[2]",
+          placement === "root" && "shrink-2",
         )}
         onClick={(event) => {
           anchor.current = event.currentTarget;
