@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.25.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.25.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0250-release)
+最近一次公开发行是 `v0.26.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.26.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0260-release)
 
 主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
 
@@ -12,17 +12,16 @@
 
 ## 后续版本
 
-以下为拟开发范围。每个小版本围绕一个用户能完成的流程，包含两到三个可独立验收的模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
+下一版本的功能范围待确定。每个小版本围绕一个用户能完成的流程，包含两到三个可独立验收的模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
+
+## 最近发布
 
 ### 0.26.0 项目模型与工具配置
 
-**P1，开发中。** 在不同项目和会话里选择合适的模型，遇到模型失效或 MCP 断线时能看到原因和恢复入口。
+**已发布并通过公开更新复验。** [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0260-release)
 
-- [x] **项目默认模型与跨供应商选模。** 允许项目设置默认模型，并从会话中选择任一已配置供应商的可用模型。按会话、项目、全局的顺序解析显式选择，提供恢复上一级默认的入口。明确未配置、已移除与凭据失效的提示和处理，复核旧会话及显式定时任务配置。[模型选择规格](./spec/project-models.md) · [模型配置指南](./guide/model-configuration.md)
-- [x] **MCP 断线处理。** 区分传输、认证和配置故障，提供连接状态、登录和重连。调用结果未知时保存确认要求。复用实际工作目录和会话权限。[MCP 恢复规格](./spec/mcp-install-form.md#连接状态与恢复) · [实际复现与验收](./DEVELOPMENT_HISTORY.md#mcp-recovery-delivery)
-- **整版验收。** 用两个项目、两个供应商和一个可中断的 MCP 端点，核对默认模型层级、重载、旧会话、模型移除及定时任务。分别模拟认证失败和传输中断，在两个工作树交替调用，核对重连后可用性、工具权限、敏感字段遮盖与调用次数。
-
-## 最近发布
+- **项目默认模型与跨供应商选模。** 会话、项目、全局依次解析，提供逐级恢复默认的入口。复验两个项目、两个供应商、关联工作树、旧会话、模型失效与定时任务。[模型选择规格](./spec/project-models.md) · [桌面验收](./DEVELOPMENT_HISTORY.md#project-models-delivery)
+- **MCP 断线处理。** 区分传输、认证和配置故障，提供连接状态、登录和重连。调用结果未知时按原会话和工作目录保留确认要求。通过重启、两工作树和服务端调用计数复验。[MCP 恢复规格](./spec/mcp-install-form.md#连接状态与恢复) · [桌面验收](./DEVELOPMENT_HISTORY.md#mcp-recovery-delivery)
 
 ### 0.25.0 大项目定位
 
