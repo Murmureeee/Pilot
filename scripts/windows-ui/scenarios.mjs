@@ -4035,6 +4035,23 @@ export async function verifyFileLineReferences(page, window, model, project) {
     const prompt = JSON.stringify(sent.content);
     assert.ok(prompt.includes(referenceFixturePath));
     assert.match(prompt, /line 7/);
+    if (name === "A") {
+      if (!(await review.isVisible())) await page.locator("#review-trigger").press("Enter");
+      await searchReviewFile(page, review, referenceFixturePath);
+      await button(review, "Add to draft").press("Enter");
+      await composer.locator("[data-mention]").getByText(fileName, { exact: true }).waitFor();
+      await page.waitForFunction(
+        async (path) => (await window.pi.getSnapshot()).composerDraft.some(
+          (part) => typeof part !== "string" && part.id === path,
+        ),
+        referenceFixturePath,
+      );
+      const labels = nextTurnLabels.en;
+      await button(page, labels.enqueue).press("Enter");
+      const queue = await revealNextTurns(page, labels, 1);
+      assert.deepEqual((await snapshot()).composerDraft, []);
+      await button(queue, labels.withdraw(1)).press("Enter");
+    }
     const response = "Received the file and line from worktree " + name + ".";
     completion.write({ content: response });
     completion.finish();
@@ -4074,7 +4091,7 @@ export async function verifyRestoredFileLineReferences(page, records) {
     await review.locator(`[data-review-file="${referenceFixturePath}"][aria-selected="true"]`).press("Escape");
     await cite(record).and(page.locator(":focus")).waitFor();
   }
-  const [first, second] = records;
+  const [first] = records;
   writeFileSync(join(first.directory, referenceFixturePath), "This file no longer has line 7.\n");
   await cite(first).press("Enter");
   await page.getByRole("alert").filter({ hasText: /line.*(?:unavailable|no longer|not available)/i }).waitFor();
@@ -4082,11 +4099,16 @@ export async function verifyRestoredFileLineReferences(page, records) {
   unlinkSync(join(first.directory, referenceFixturePath));
   await button(page, referenceFixturePath.split("/").at(-1)).and(page.locator('[data-reference-kind="file"]')).press("Enter");
   await review.getByRole("alert").getByText("Pilot could not preview this workspace item.", { exact: true }).waitFor();
-  await select(second);
-  renameSync(second.directory, second.directory + " moved");
-  await cite(second).press("Enter");
+}
+
+export async function verifyInvalidatedFileLineReference(page, record) {
+  await page.evaluate((id) => window.pi.sessionLoad(id), record.sessionId);
+  await page.getByText(record.response, { exact: true }).waitFor();
+  await button(page, record.lineName).and(page.locator('[data-reference-kind="file"]')).press("Enter");
   await page.getByRole("alert").filter({ hasText: /workspace|worktree|line/i }).last().waitFor();
+  const review = page.locator('[data-review-layout][data-open="true"]');
   assert.equal(await review.getByText(referenceFixtureMarker("A"), { exact: true }).count(), 0);
+  assert.equal(await review.getByText(referenceFixtureMarker("B"), { exact: true }).count(), 0);
 }
 
 export async function verifyWorkbenchRestorePreparation(page, window, chats) {

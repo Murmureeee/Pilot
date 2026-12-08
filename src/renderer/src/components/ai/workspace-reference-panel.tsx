@@ -475,7 +475,10 @@ function WorkspaceFiles({
         type: "file",
         id: result.path,
         label: sourceLine === undefined ? label : label + ":" + sourceLine,
-        meta: { workingDirectory: sourceDirectory, line: sourceLine },
+        meta: {
+          workingDirectory: sourceDirectory,
+          ...(sourceLine === undefined ? {} : { line: sourceLine }),
+        },
       };
     } finally {
       unsubscribe();

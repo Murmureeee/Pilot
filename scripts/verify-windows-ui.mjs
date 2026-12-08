@@ -45,6 +45,7 @@ import {
   verifyExternalEditor,
   verifyFileTabContextMenu,
   verifyFileLineReferences,
+  verifyInvalidatedFileLineReference,
   verifyRestoredFileLineReferences,
   verifyWorkbenchRestorePreparation,
   verifyWorkbenchRestore,
@@ -1138,8 +1139,16 @@ async function runFileLineReferenceScene() {
     });
   }, project);
   await withApp(profile, async (page) => {
-    await runScene("Restore file references and reject stale original targets", () =>
+    await runScene("Restore file references and reject stale files and lines", () =>
       verifyRestoredFileLineReferences(page, records),
+    );
+  });
+  const [, second] = records;
+  // On Windows the tracked file preview can keep the worktree open until Electron exits.
+  renameSync(second.directory, second.directory + " moved");
+  await withApp(profile, async (page) => {
+    await runScene("Keep a saved reference tied to its missing worktree", () =>
+      verifyInvalidatedFileLineReference(page, second),
     );
   });
 }
