@@ -54,6 +54,7 @@ export interface ImportedPlugin extends ImportedPluginFields {
 export interface Settings {
   providers: ProviderConfig[];
   activeProviderId: string;
+  projectModels?: Record<string, SessionModelSelection>;
   auxiliaryModel?: SessionModelSelection;
   subtaskModel?: SessionModelSelection;
   toolRules?: ToolRule[];

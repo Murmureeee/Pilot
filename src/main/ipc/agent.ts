@@ -103,6 +103,9 @@ export function registerAgentRoutes({
   handle(IPC.sessionUpdateSettings, (_event, composerId, input) =>
     host.updateSessionSettings(composerId, input),
   );
+  handle(IPC.sessionSetProjectModel, (_event, composerId, directory, model) =>
+    host.setProjectModel(composerId, directory, model),
+  );
   handle(IPC.sessionSetPlanMode, (_event, composerId, enabled) =>
     host.setPlanMode(composerId, enabled),
   );

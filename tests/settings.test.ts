@@ -27,6 +27,27 @@ async function mergeSettingsInput(current: Settings, input: SettingsInput): Prom
   return (await prepareSettingsInput(input))(current);
 }
 
+it("persists project model IDs through settings edits without exposing credentials", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-project-model-settings-"));
+  const project = realpathSync.native(profile.path);
+  const initial = loadSettings(profile.path);
+  const provider = initial.providers[0];
+  const selected = { providerId: provider.id, modelId: provider.modelId };
+  expect(initial.projectModels).toBeUndefined();
+  saveSettings(profile.path, {
+    ...initial,
+    providers: [{ ...provider, apiKey: "fixture-ciphertext" }],
+    projectModels: { [project]: selected },
+  });
+  const saved = loadSettings(profile.path);
+  const edited = (
+    await prepareSettingsChange({ kind: "preferences", values: { persona: "fixture" } })
+  )(saved);
+  expect(edited.projectModels).toEqual({ [project]: selected });
+  expect(toPublicSettings(edited).projectModels).toEqual({ [project]: selected });
+  expect(toPublicSettings(edited).providers[0]).not.toHaveProperty("apiKey");
+});
+
 it("preserves native provider endpoints and separates credentials when the URL changes", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-native-endpoint-"));
   const claude = {

@@ -109,6 +109,8 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.agentResolveDroppedPaths, composerId, workingDirectory, paths),
   sessionUpdateSettings: (composerId, input) =>
     ipcRenderer.invoke(IPC.sessionUpdateSettings, composerId, input),
+  sessionSetProjectModel: (composerId, directory, model) =>
+    ipcRenderer.invoke(IPC.sessionSetProjectModel, composerId, directory, model),
   sessionSetPlanMode: (composerId, enabled) =>
     ipcRenderer.invoke(IPC.sessionSetPlanMode, composerId, enabled),
   sessionReviewPlan: (composerId, proposalId, decision) =>

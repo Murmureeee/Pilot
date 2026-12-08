@@ -87,6 +87,7 @@ import type {
 } from "@renderer/lib/types";
 import {
   selectApprovalMode,
+  selectComposerProjectModel,
   selectComposerSettings,
   selectCurrentRun,
   selectProjectBinding,
@@ -230,7 +231,8 @@ export function Composer({
   const projectError = useAgentStore((s) => s.projectError);
 
   const attachments = useComposerImages(composerId);
-  const model = settings && selectedCatalogModel(settings, savedModel);
+  const projectModel = useAgentStore(selectComposerProjectModel);
+  const model = settings && selectedCatalogModel(settings, savedModel, projectModel);
   const supportsImages = Boolean(
     model && effectiveModelCapabilities(model.automatic, model.overrides).supportsImages,
   );

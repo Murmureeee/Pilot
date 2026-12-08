@@ -16,11 +16,20 @@ import { COMPOSER_MODEL_OPTION_CLASS } from "@renderer/lib/constants";
 import { displayProviderName, t, useLocale } from "@renderer/lib/i18n";
 import { levelLabel } from "@renderer/lib/thinking-level";
 import type { ComposerModelControlsProps } from "@renderer/lib/types";
-import { selectComposerSettings, useAgentStore } from "@renderer/stores/agent";
+import {
+  selectComposerProjectModel,
+  selectComposerSettings,
+  useAgentStore,
+} from "@renderer/stores/agent";
 import { THINKING_LEVELS } from "@shared/constants";
 import type { SessionModelSelection, ThinkingLevel } from "@shared/contract";
 import { effectiveModelCapabilities } from "@shared/model-capabilities";
-import { hasSavedModel, isOpenAiProvider, resolveSessionModel } from "@shared/providers";
+import {
+  isLocalOpenAiProvider,
+  isOpenAiProvider,
+  resolveComposerModel,
+  selectedCatalogModel,
+} from "@shared/providers";
 import { effectiveModelThinkingLevels, selectThinkingLevel } from "@shared/thinking";
 
 export function ComposerModelControls({
@@ -33,12 +42,34 @@ export function ComposerModelControls({
   const updateSessionSettings = useAgentStore((state) => state.updateSessionSettings);
   const setThinkingLevel = useAgentStore((state) => state.setThinkingLevel);
   const sessionModel = useAgentStore((state) => selectComposerSettings(state).model);
-  const selection = settings ? resolveSessionModel(settings, sessionModel) : undefined;
-  const provider = settings?.providers.find(({ id }) => id === settings.activeProviderId);
+  const projectModel = useAgentStore(selectComposerProjectModel);
+  const resolved = settings && resolveComposerModel(settings, sessionModel, projectModel);
+  const selection = resolved?.status === "unconfigured" ? undefined : resolved?.selection;
+  const provider = settings?.providers.find(({ id }) => id === selection?.providerId);
   const providerName = provider ? displayProviderName(provider, locale) : undefined;
   const activeModel = provider?.models.find(({ id }) => id === selection?.modelId);
-  const defaultModel = provider?.models.find(({ id }) => id === provider.modelId);
-  const usingDefault = !sessionModel || !provider || !hasSavedModel([provider], sessionModel);
+  const defaultModel = settings && selectedCatalogModel(settings, undefined, projectModel);
+  const inherited = settings && resolveComposerModel(settings, undefined, projectModel);
+  const usingDefault = !sessionModel;
+  const sourceLabel = t(
+    resolved?.source === "session"
+      ? "会话选择"
+      : resolved?.source === "project"
+        ? "项目默认模型"
+        : "全局默认模型",
+    locale,
+  );
+  const issue =
+    resolved?.status === "removed"
+      ? "此模型已移除。请选择其他模型或恢复默认。"
+      : resolved?.status === "unconfigured"
+        ? "未配置默认模型。请先配置供应商。"
+        : provider &&
+            !provider.hasKey &&
+            provider.kind !== "faux" &&
+            !isLocalOpenAiProvider(provider)
+          ? "此供应商缺少可用凭据。请检查模型设置。"
+          : undefined;
   const capabilities =
     activeModel && effectiveModelCapabilities(activeModel.automatic, activeModel.overrides);
   const levels = capabilities
@@ -68,9 +99,14 @@ export function ComposerModelControls({
   const thinkingTitle = t("思考强度", locale);
   const modelTitle = t("选择模型", locale);
   const summaryTitle = t(supportsThinking ? "模型与思考强度" : "当前模型", locale);
-  const modelName = activeModel?.name ?? modelTitle;
+  const modelName = activeModel?.name ?? selection?.modelId ?? modelTitle;
   const effort = t(levelLabel(level), locale);
-  const modelDescription = [modelName, providerName, supportsThinking ? effort : undefined]
+  const modelDescription = [
+    modelName,
+    providerName,
+    supportsThinking ? effort : undefined,
+    sourceLabel,
+  ]
     .filter(Boolean)
     .join(", ");
   const choosingModel = menu === "model";
@@ -156,6 +192,8 @@ export function ComposerModelControls({
         aria-description={modelDescription}
         title={modelDescription}
         disabled={!settings}
+        data-composer-model-source={resolved?.source}
+        data-composer-model-status={resolved?.status}
         className="flex h-8 max-w-64 min-w-0 items-center gap-1.5 rounded-full bg-secondary/75 px-3 text-xs text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/55 focus-visible:ring-inset disabled:opacity-60 data-[state=open]:bg-accent"
       >
         <span className="truncate">
@@ -210,80 +248,105 @@ export function ComposerModelControls({
                 aria-busy={saving}
                 className="min-h-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain p-1"
               >
-                {defaultModel && (
+                {(defaultModel || sessionModel || projectModel) && (
                   <Toolbar.Button
                     ref={usingDefault ? selectedModelRow : undefined}
                     type="button"
                     aria-pressed={usingDefault}
                     disabled={saving}
                     onClick={() => void commitModel(null)}
+                    data-composer-model-inherit
                     className={COMPOSER_MODEL_OPTION_CLASS}
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate text-[13px] leading-5">
-                        {t("跟随全局默认", locale)}
+                        {t(projectModel ? "跟随项目默认" : "跟随全局默认", locale)}
                       </span>
                       <span className="truncate text-xs leading-4 text-muted-foreground">
-                        {defaultModel.name}
+                        {defaultModel?.name ??
+                          (inherited?.status === "removed"
+                            ? inherited.selection.modelId
+                            : t("暂无已保存的模型", locale))}
                       </span>
-                      <span className="text-xs leading-4 text-muted-foreground">
-                        {t(
-                          effectiveModelCapabilities(defaultModel.automatic, defaultModel.overrides)
-                            .supportsImages
-                            ? "支持图像输入"
-                            : "仅支持文本输入",
-                          locale,
-                        )}
-                      </span>
+                      {defaultModel && (
+                        <span className="text-xs leading-4 text-muted-foreground">
+                          {t(
+                            effectiveModelCapabilities(
+                              defaultModel.automatic,
+                              defaultModel.overrides,
+                            ).supportsImages
+                              ? "支持图像输入"
+                              : "仅支持文本输入",
+                            locale,
+                          )}
+                        </span>
+                      )}
                     </span>
                     {usingDefault && (
                       <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                     )}
                   </Toolbar.Button>
                 )}
-                {provider?.models.map((model) => {
-                  const current = !usingDefault && model.id === selection?.modelId;
-                  return (
-                    <Toolbar.Button
-                      key={model.id}
-                      ref={current ? selectedModelRow : undefined}
-                      type="button"
-                      aria-pressed={current}
-                      disabled={saving}
-                      onClick={() =>
-                        void commitModel({ providerId: provider.id, modelId: model.id })
-                      }
-                      className={COMPOSER_MODEL_OPTION_CLASS}
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span title={model.name} className="truncate text-[13px] leading-5">
-                          {model.name}
-                        </span>
-                        {model.name !== model.id && (
-                          <span
-                            title={model.id}
-                            className="truncate text-xs leading-4 text-muted-foreground"
+                {settings?.providers
+                  .filter(({ models }) => models.length > 0)
+                  .map((item) => (
+                    <section key={item.id} aria-label={displayProviderName(item, locale)}>
+                      <p
+                        className="truncate px-2.5 pt-1.5 pb-0.5 text-xs text-muted-foreground"
+                        title={displayProviderName(item, locale)}
+                      >
+                        {displayProviderName(item, locale)}
+                      </p>
+                      {item.models.map((model) => {
+                        const current =
+                          !usingDefault &&
+                          item.id === selection?.providerId &&
+                          model.id === selection.modelId;
+                        return (
+                          <Toolbar.Button
+                            key={model.id}
+                            ref={current ? selectedModelRow : undefined}
+                            type="button"
+                            aria-pressed={current}
+                            disabled={saving}
+                            data-composer-provider={item.id}
+                            data-composer-model={model.id}
+                            onClick={() =>
+                              void commitModel({ providerId: item.id, modelId: model.id })
+                            }
+                            className={COMPOSER_MODEL_OPTION_CLASS}
                           >
-                            {model.id}
-                          </span>
-                        )}
-                        <span className="text-xs leading-4 text-muted-foreground">
-                          {t(
-                            effectiveModelCapabilities(model.automatic, model.overrides)
-                              .supportsImages
-                              ? "支持图像输入"
-                              : "仅支持文本输入",
-                            locale,
-                          )}
-                        </span>
-                      </span>
-                      {current && (
-                        <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                      )}
-                    </Toolbar.Button>
-                  );
-                })}
-                {!provider?.models.length && (
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span title={model.name} className="truncate text-[13px] leading-5">
+                                {model.name}
+                              </span>
+                              {model.name !== model.id && (
+                                <span
+                                  title={model.id}
+                                  className="truncate text-xs leading-4 text-muted-foreground"
+                                >
+                                  {model.id}
+                                </span>
+                              )}
+                              <span className="text-xs leading-4 text-muted-foreground">
+                                {t(
+                                  effectiveModelCapabilities(model.automatic, model.overrides)
+                                    .supportsImages
+                                    ? "支持图像输入"
+                                    : "仅支持文本输入",
+                                  locale,
+                                )}
+                              </span>
+                            </span>
+                            {current && (
+                              <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                            )}
+                          </Toolbar.Button>
+                        );
+                      })}
+                    </section>
+                  ))}
+                {!settings?.providers.some(({ models }) => models.length > 0) && (
                   <p className="px-2.5 py-2 text-xs text-muted-foreground">
                     {t("暂无已保存的模型", locale)}
                   </p>
@@ -338,6 +401,37 @@ export function ComposerModelControls({
                   </IconButton>
                 )}
               </div>
+              {resolved && (
+                <p
+                  className="text-center text-xs text-muted-foreground"
+                  data-composer-model-source-label
+                >
+                  {sourceLabel}
+                </p>
+              )}
+              {issue && (
+                <div className="grid justify-items-center gap-1 px-1 text-xs">
+                  <p
+                    role="alert"
+                    className="text-center text-destructive"
+                    data-composer-model-issue
+                  >
+                    {t(issue, locale)}
+                  </p>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setMenu(null);
+                      const store = useAgentStore.getState();
+                      store.setSettingsSection("providers");
+                      store.setView("settings");
+                    }}
+                  >
+                    {t("打开模型设置", locale)}
+                  </Button>
+                </div>
+              )}
               {canConfigureThinking && (
                 <Button
                   type="button"

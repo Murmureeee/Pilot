@@ -117,6 +117,11 @@ const valid: Record<IpcChannel, unknown[]> = {
     { model: { providerId: "local", modelId: "example" }, approvalMode: null },
   ],
   [IPC.sessionSetPlanMode]: [sessionId, true],
+  [IPC.sessionSetProjectModel]: [
+    sessionId,
+    "E:/projects/Pilot",
+    { providerId: "local", modelId: "example" },
+  ],
   [IPC.sessionReviewPlan]: [sessionId, run.runId, { type: "save", markdown: "1. Inspect a file." }],
   [IPC.sessionPlanAcceptance]: [sessionId, run.runId],
   [IPC.sessionPlanAcceptanceDiff]: [sessionId, run.runId, 0],
@@ -690,6 +695,11 @@ describe("IPC argument validation", () => {
     [IPC.sessionSaveDraft, [sessionId, [{ type: "file", id: "note" }]]],
     [IPC.sessionUpdateSettings, [sessionId, { model: { providerId: "local", modelId: "" } }]],
     [IPC.sessionUpdateSettings, [sessionId, { approvalMode: "unknown" }]],
+    [IPC.sessionSetProjectModel, [sessionId, " ", null]],
+    [
+      IPC.sessionSetProjectModel,
+      [sessionId, "E:/projects/Pilot", { providerId: "local", modelId: "" }],
+    ],
     [IPC.sessionSetPlanMode, [sessionId, "on"]],
     [IPC.sessionReviewPlan, [sessionId, "stale", { type: "execute" }]],
     [IPC.sessionReviewPlan, [sessionId, run.runId, { type: "execute", markdown: "other" }]],

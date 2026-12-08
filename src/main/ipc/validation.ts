@@ -336,6 +336,11 @@ const inputs = {
     }),
   ]),
   [IPC.sessionSetPlanMode]: sessionFlag,
+  [IPC.sessionSetProjectModel]: z.tuple([
+    z.uuid(),
+    projectDirectory,
+    z.strictObject({ providerId: nonBlank, modelId: nonBlank }).nullable(),
+  ]),
   [IPC.sessionSaveGoal]: z.tuple([z.uuid(), z.uuid()]),
   [IPC.sessionContinueGoal]: z.tuple([
     z.uuid(),

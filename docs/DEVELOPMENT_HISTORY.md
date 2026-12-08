@@ -10,6 +10,10 @@
 
 ### 2026-12-09
 
+<a name="project-models-delivery"></a>
+
+- **项目默认模型与跨供应商选模。** Linux Electron 在两个本地供应商端点和两个 Git 项目的关联工作树上核对真实请求。覆盖旧会话、全局和项目默认、会话显式覆盖、恢复默认、重启、模型删除及认证失败。项目默认值保存在本机项目设置，定时任务继续使用已保存的显式选择或全局默认。本地格式、类型、Lint、Vitest（911 项通过、4 项按环境跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[项目模型规格](./spec/project-models.md) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="pilot-0250-release"></a>
 
 - **Pilot v0.25.0 正式发布。** 分页搜索 `b15158c`、文件与行号引用 `bfa30ed`、发版准备 `9d8364d` 及草稿和工作树场景修复 `3954b60` 已合入。发行标签指向 `986b849`。候选首轮的 Windows Git 根提交与合并提交测试触发 5 秒超时，同提交重跑后 Windows 和 Linux 打包及两组 Windows 桌面场景全部通过。核对公开标签和三项安装包地址及大小，下载两份更新清单和 Windows blockmap 并校验 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。Ubuntu 26.04.1 x86_64 从公开 v0.24.0 AppImage 原地升级，差分请求收到 HTTP 501 后自动下载全量包，核对 SHA-512 与 SHA-256。重启保留草稿、暗色主题和 Git 状态，复验搜索从 40 条续至 57 条，以及中文路径文件第 7 行引用保留原工作目录。[分页 PR #34](https://github.com/Murmureeee/Pilot/pull/34) · [引用与发版 PR #35](https://github.com/Murmureeee/Pilot/pull/35) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.25.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48164593975) · [Windows 公开复验](https://github.com/Murmureeee/Pilot/actions/runs/48167963393)
