@@ -20,7 +20,7 @@ import {
 import { showFeedback } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
-import { selectProjectDirectory, useAgentStore } from "@renderer/stores/agent";
+import { selectProjectDirectory, selectProjectGroup, useAgentStore } from "@renderer/stores/agent";
 import { VERIFICATION_KINDS } from "@shared/contract";
 import type {
   ProjectConfigInfo,
@@ -33,6 +33,7 @@ import type {
 import { PROJECT_CONFIG_FILE } from "../../../../shared/project-config";
 import { McpOAuthControl } from "./mcp-oauth-control";
 import { PluginPackageDialog } from "./plugin-package-dialog";
+import { ProjectDefaultModel } from "./project-default-model";
 import { InstalledExtensionList, ResourceRow } from "./resource-row";
 
 const TRUST_LABELS: Record<ProjectTrustState, string> = {
@@ -319,6 +320,9 @@ function ProjectConfigDialogBody({
 }): JSX.Element {
   const locale = useLocale();
   const { config, error: loadError, refresh } = useProjectConfig(composerId);
+  const modelProject = useAgentStore((state) =>
+    state.composerId === composerId ? selectProjectGroup(state) : null,
+  );
   const waiting = useAgentStore((state) => Boolean(state.pendingProjectTrust));
   const content = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
@@ -360,6 +364,13 @@ function ProjectConfigDialogBody({
         tabIndex={0}
         className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-sm px-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
+        {modelProject && (
+          <ProjectDefaultModel
+            key={modelProject}
+            composerId={composerId}
+            projectDirectory={modelProject}
+          />
+        )}
         {config ? (
           <div className="grid gap-3">
             <div className="grid gap-0.5 text-sm">

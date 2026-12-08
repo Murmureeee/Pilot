@@ -1,5 +1,6 @@
 // @env all
 import type {
+  ComposerModelResolution,
   ModelCapabilities,
   ModelCatalogEntry,
   ProviderInput,
@@ -53,19 +54,47 @@ export function resolveSessionModel(
   },
   selection?: SessionModelSelection,
 ): SessionModelSelection | undefined {
+  const model = resolveComposerModel(settings, selection);
+  return model.status === "available" ? model.selection : undefined;
+}
+
+export function resolveComposerModel(
+  settings: {
+    providers: readonly Pick<ProviderInput, "id" | "models" | "modelId">[];
+    activeProviderId: string;
+  },
+  session?: SessionModelSelection,
+  project?: SessionModelSelection,
+): ComposerModelResolution {
+  const selection = session ?? project;
+  if (selection) {
+    return {
+      status: hasSavedModel(settings.providers, selection) ? "available" : "removed",
+      source: session ? "session" : "project",
+      selection,
+    };
+  }
   const provider = settings.providers.find(({ id }) => id === settings.activeProviderId);
-  if (provider && selection && hasSavedModel([provider], selection)) return selection;
-  if (provider?.modelId) return { providerId: provider.id, modelId: provider.modelId };
-  return undefined;
+  if (!provider?.modelId) return { status: "unconfigured", source: "global" };
+  const global = { providerId: provider.id, modelId: provider.modelId };
+  return {
+    status: hasSavedModel([provider], global) ? "available" : "removed",
+    source: "global",
+    selection: global,
+  };
 }
 
 export function selectedCatalogModel(
   settings: Pick<PublicSettings, "providers" | "activeProviderId">,
-  selection?: SessionModelSelection,
+  session?: SessionModelSelection,
+  project?: SessionModelSelection,
 ): PublicModelCatalogEntry | undefined {
-  const model = resolveSessionModel(settings, selection);
-  const provider = settings.providers.find(({ id }) => id === model?.providerId);
-  return provider?.models.find(({ id }) => id === model?.modelId);
+  const resolved = resolveComposerModel(settings, session, project);
+  if (resolved.status !== "available") return;
+  const { providerId, modelId } = resolved.selection;
+  return settings.providers
+    .find(({ id }) => id === providerId)
+    ?.models.find(({ id }) => id === modelId);
 }
 
 export function modelCatalogInput(

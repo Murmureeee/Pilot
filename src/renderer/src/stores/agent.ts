@@ -206,6 +206,12 @@ export function selectProjectGroup(
   return state.worktree?.projectDirectory ?? selectProjectDirectory(state);
 }
 
+export function selectComposerProjectModel(state: AgentStore): SessionMeta["model"] {
+  if (selectActiveSession(state)?.scheduled) return undefined;
+  const project = selectProjectGroup(state);
+  return project ? state.settings?.projectModels?.[project] : undefined;
+}
+
 export function selectProjectBinding(state: AgentStore): string | undefined {
   if (selectProjectDirectory(state)) return undefined;
   const hasDraft =

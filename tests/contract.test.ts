@@ -203,6 +203,7 @@ describe("IPC contract", () => {
     expect(IPC.sessionOpenDroppedProject).toBe("session:open-dropped-project");
     expect(IPC.sessionSaveDraft).toBe("session:save-draft");
     expect(IPC.sessionUpdateSettings).toBe("session:update-settings");
+    expect(IPC.sessionSetProjectModel).toBe("session:set-project-model");
     expect(IPC.sessionSetPlanMode).toBe("session:set-plan-mode");
     expect(IPC.sessionReviewPlan).toBe("session:review-plan");
     expect(IPC.sessionUseRecentProject).toBe("session:use-recent-project");

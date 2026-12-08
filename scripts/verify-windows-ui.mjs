@@ -20,6 +20,7 @@ import {
   seedProjectRelocation,
   seedStorageProfiles,
   seedSubagentHistory,
+  seedScopedModelChats,
   seedVerificationRecovery,
   seedWorkbenchRestoreSessions,
   verifyAgentMemory,
@@ -106,6 +107,8 @@ import {
   verifySearchAndExport,
   verifySettingLocations,
   verifySettings,
+  verifyScopedModels,
+  verifyRestoredScopedModels,
   verifySidebarOrganization,
   verifyStreamingReply,
   verifyStorageUpgradeNotice,
@@ -673,6 +676,7 @@ async function runInitialIntegrationScenes() {
 
 async function runCoreDesktopScenes() {
   await runGitComparisonScene();
+  await runScopedModelScenes();
   await runFileLineReferenceScene();
   await runVerificationRecoveryScene();
   await runBackgroundCommandResultsScene();
@@ -1153,10 +1157,36 @@ async function runFileLineReferenceScene() {
   });
 }
 
+async function runScopedModelScenes() {
+  const profile = join(scratch, "scoped-model-profile");
+  const projects = [join(scratch, "model-project-a"), join(scratch, "model-project-b")];
+  for (const directory of projects) seedWorktreeRepository(directory);
+  const chats = seedScopedModelChats(profile, projects, [join(scratch, "model-worktree-a"), join(scratch, "model-worktree-b")]);
+  const endpoints = [model, await startModelFixture()];
+  try {
+    await withApp(profile, async (page, window) => {
+      await runScene("Route linked worktree chats through session, project and global models", () =>
+        verifyScopedModels(page, window, endpoints, chats),
+      );
+    });
+    await withApp(profile, async (page) => {
+      await runScene("Restore model scopes and report expired credentials or removed models", () =>
+        verifyRestoredScopedModels(page, endpoints, chats),
+      );
+    });
+  } finally {
+    await endpoints[1].close();
+  }
+}
+
 try {
   if (shard) await runDesktopScenes(shard);
   else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
   else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
+  else if (process.argv.includes("--project-models")) {
+    model = await startModelFixture();
+    await runScopedModelScenes();
+  }
   else if (process.argv.includes("--session-import")) await runSessionImportScenes();
   else if (process.argv.includes("--notification-history")) {
     model = await startModelFixture();

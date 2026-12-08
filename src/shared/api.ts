@@ -80,6 +80,7 @@ import type {
   RunRef,
   RunBlocker,
   SessionMeta,
+  SessionModelSelection,
   SessionSearchResults,
   SessionInstructionSources,
   SessionSettingsInput,
@@ -229,6 +230,11 @@ export interface PiApi {
     paths: string[],
   ): Promise<PromptMention[]>;
   sessionUpdateSettings(composerId: string, input: SessionSettingsInput): Promise<void>;
+  sessionSetProjectModel(
+    composerId: string,
+    directory: string,
+    model: SessionModelSelection | null,
+  ): Promise<void>;
   sessionSetPlanMode(composerId: string, enabled: boolean): Promise<void>;
   sessionReviewPlan(composerId: string, proposalId: string, decision: PlanDecision): Promise<void>;
   sessionSaveGoal(composerId: string, proposalId: string): Promise<void>;

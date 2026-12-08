@@ -200,6 +200,13 @@ const storedSettings = z.looseObject({
   formatVersion: z.number().optional(),
   providers: z.array(provider),
   activeProviderId: z.string().default(""),
+  projectModels: z
+    .record(
+      z.string().min(1),
+      z.object({ providerId: z.string().min(1), modelId: z.string().min(1) }),
+    )
+    .optional()
+    .catch(undefined),
   auxiliaryModel: z
     .object({ providerId: z.string().min(1), modelId: z.string().min(1) })
     .optional()

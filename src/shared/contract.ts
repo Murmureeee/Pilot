@@ -67,6 +67,7 @@ export const IPC = {
   sessionSaveDraft: "session:save-draft",
   sessionSaveDraftImages: "session:save-draft-images",
   sessionUpdateSettings: "session:update-settings",
+  sessionSetProjectModel: "session:set-project-model",
   sessionSetPlanMode: "session:set-plan-mode",
   sessionReviewPlan: "session:review-plan",
   sessionPlanAcceptance: "session:plan-acceptance",
@@ -762,6 +763,14 @@ export interface SessionModelSelection {
   modelId: string;
 }
 
+export type ComposerModelResolution =
+  | {
+      source: "session" | "project" | "global";
+      status: "available" | "removed";
+      selection: SessionModelSelection;
+    }
+  | { source: "global"; status: "unconfigured"; selection?: undefined };
+
 export interface SessionSettings {
   model?: SessionModelSelection;
   approvalMode?: ApprovalMode;
@@ -1375,6 +1384,7 @@ export type ExternalEditor =
 export interface PublicSettings {
   providers: PublicProvider[];
   activeProviderId: string;
+  projectModels?: Record<string, SessionModelSelection>;
   auxiliaryModel: SessionModelSelection | null;
   subtaskModel: SessionModelSelection | null;
   toolRules?: ToolRule[];

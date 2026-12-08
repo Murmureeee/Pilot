@@ -6,7 +6,12 @@ import { useEffect, useId, useRef, useState, type JSX, type PointerEvent } from 
 
 import { Button } from "@renderer/components/ui/button";
 import { t, useLocale } from "@renderer/lib/i18n";
-import { selectComposerSettings, selectCurrentRun, useAgentStore } from "@renderer/stores/agent";
+import {
+  selectComposerProjectModel,
+  selectComposerSettings,
+  selectCurrentRun,
+  useAgentStore,
+} from "@renderer/stores/agent";
 import { LOCALE_DETAILS } from "@shared/constants";
 import { effectiveModelCapabilities, modelTokenLimit } from "@shared/model-capabilities";
 import { selectedCatalogModel } from "@shared/providers";
@@ -28,7 +33,11 @@ export function ContextUsage(): JSX.Element {
   const snapshotCapacity = useAgentStore((state) => state.contextWindow);
   const selectedModel = useAgentStore((state) =>
     state.settings
-      ? selectedCatalogModel(state.settings, selectComposerSettings(state).model)
+      ? selectedCatalogModel(
+          state.settings,
+          selectComposerSettings(state).model,
+          selectComposerProjectModel(state),
+        )
       : undefined,
   );
   const capabilities = run

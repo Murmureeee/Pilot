@@ -203,6 +203,7 @@ function mergeSettingsInput(current: Settings, input: SettingsInput): Settings {
   return {
     providers: merged,
     activeProviderId: input.activeProviderId,
+    projectModels: current.projectModels,
     auxiliaryModel:
       auxiliaryModel && hasSavedModel(merged, auxiliaryModel) ? auxiliaryModel : undefined,
     subtaskModel:
@@ -257,6 +258,7 @@ export function toPublicSettings(settings: Settings): PublicSettings {
       hasKey: Boolean(p.apiKey),
     })),
     activeProviderId: settings.activeProviderId,
+    projectModels: settings.projectModels,
     auxiliaryModel:
       settings.auxiliaryModel && hasSavedModel(settings.providers, settings.auxiliaryModel)
         ? settings.auxiliaryModel

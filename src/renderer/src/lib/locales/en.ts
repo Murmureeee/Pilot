@@ -878,6 +878,16 @@ export const EN_MESSAGES: Record<string, string> = {
   会话权限模式: "Chat approval mode",
   默认权限模式: "Default approval mode",
   跟随全局默认: "Use global default",
+  跟随项目默认: "Use project default",
+  项目默认模型: "Project default model",
+  全局默认模型: "Global default model",
+  会话选择: "Chat selection",
+  已保存的模型: "Saved models",
+  "此模型已移除。请选择其他模型或恢复默认。":
+    "This model was removed. Choose another model or restore the default.",
+  "未配置默认模型。请先配置供应商。": "No default model is configured. Configure a provider first.",
+  "此供应商缺少可用凭据。请检查模型设置。":
+    "This provider has no usable credentials. Check the model settings.",
   "会话已切换，请重试。": "The chat changed. Try again.",
   尚未配置: "Setup required",
   "尚未配置 Provider": "No provider configured",

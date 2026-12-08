@@ -39,6 +39,8 @@ export async function startModelFixture() {
   const titles = [];
   const received = new EventEmitter();
   let completionCount = 0;
+  let requireFreshCredentials = false;
+  let rejectedRequests = 0;
   const server = createServer(async (request, response) => {
     if (request.method === "GET" && request.url === "/v1/models") {
       response.writeHead(200, { "content-type": "application/json" });
@@ -47,6 +49,13 @@ export async function startModelFixture() {
     }
     if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
       response.writeHead(404).end();
+      return;
+    }
+    if (requireFreshCredentials) {
+      rejectedRequests++;
+      request.resume();
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: "Fixture credentials expired" } }));
       return;
     }
     try {
@@ -85,6 +94,8 @@ export async function startModelFixture() {
     visionModelId,
     utilityModelId,
     titles,
+    setAuthFailure(value) { requireFreshCredentials = value; },
+    get rejectedRequests() { return rejectedRequests; },
     async nextCompletion() {
       if (!pending.length)
         await once(received, "completion", { signal: AbortSignal.timeout(15_000) });

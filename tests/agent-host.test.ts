@@ -693,8 +693,6 @@ it("restores project drafts and their settings before creating a chat on the fir
   const modelB = { providerId: "beta", modelId: "model-b" };
   const a = host.getSnapshot().composerId;
   host.saveSessionDraft(a, draftA);
-  expect(() => host.updateSessionSettings(a, { model: modelA })).toThrow(/当前提供方/);
-  settings.activeProviderId = "alpha";
   host.updateSessionSettings(a, { model: modelA, approvalMode: "read-only" });
   expect(await host.bindProject(a, root)).toMatchObject({
     composerId: a,
@@ -707,7 +705,6 @@ it("restores project drafts and their settings before creating a chat on the fir
   const b = host.openProject(next).composerId;
   expect(b).not.toBe(a);
   expect(() => host.saveSessionDraft(a, ["stale"])).toThrow("会话已切换");
-  settings.activeProviderId = "beta";
   host.updateSessionSettings(b, { model: modelB, approvalMode: "full-access" });
   host.saveSessionDraft(b, draftB);
   expect(host.verificationScope(b, next)).toMatchObject({ sessionId: b, workingDirectory: next });
@@ -739,7 +736,6 @@ it("restores project drafts and their settings before creating a chat on the fir
   const resolve = vi.spyOn(models, "resolveModel");
   try {
     restarted.openProject(root);
-    settings.activeProviderId = "alpha";
     await restarted.prompt("A 演示", a);
     const file = join(root, "pilot-demo.txt");
     expect(existsSync(file)).toBe(false);
@@ -751,7 +747,6 @@ it("restores project drafts and their settings before creating a chat on the fir
 
     restarted.openProject(next);
     expect(restarted.getSnapshot().composerDraft).toEqual(draftB);
-    settings.activeProviderId = "beta";
     await restarted.prompt("B 演示", b);
     expect(existsSync(join(next, "pilot-demo.txt"))).toBe(true);
     expect(restarted.getSnapshot().sessionId).toBe(b);
@@ -798,7 +793,7 @@ it("uses the global defaults for older chats and after clearing session settings
     });
     settings.activeProviderId = "alternate";
     settings.approvalMode = "full-access";
-    await host.prompt("Use the active provider even when the previous model still exists: 演示");
+    await host.prompt("Keep the explicitly selected provider: 演示");
     expect(existsSync(file)).toBe(false);
     host.updateSessionSettings(old.id, { model: null, approvalMode: null });
     await host.prompt("Use both defaults: 演示");
@@ -811,6 +806,110 @@ it("uses the global defaults for older chats and after clearing session settings
     resolve.mockRestore();
   }
 });
+
+it("inherits model selection from the owning project and blocks missing explicit selections", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-project-models-"));
+  const root = realpathSync.native(profile.path);
+  const projectA = join(root, "project A");
+  const projectB = join(root, "project B");
+  const worktreeA = join(root, "worktree A");
+  const worktreeB = join(root, "worktree B");
+  mkdirSync(projectA);
+  mkdirSync(projectB);
+  const git = (directory: string, args: string[]): string =>
+    execFileSync("git", args, { cwd: directory, windowsHide: true, encoding: "utf8" }).trim();
+  const init = (project: string, worktree: string): string => {
+    git(project, ["init", "-q", "--template=", "--initial-branch=main"]);
+    git(project, [
+      "-c",
+      "user.name=Pilot Test",
+      "-c",
+      "user.email=pilot@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "Fixture",
+    ]);
+    git(project, ["worktree", "add", "-q", "-b", "task", worktree]);
+    return git(project, ["rev-parse", "HEAD"]);
+  };
+  const sessions = join(root, "sessions");
+  const store = new SessionStore(sessions);
+  for (const [projectDirectory, directory] of [
+    [projectA, worktreeA],
+    [projectB, worktreeB],
+  ]) {
+    const baseCommit = init(projectDirectory, directory);
+    store.saveWorktree({
+      id: randomUUID(),
+      projectDirectory,
+      directory,
+      baseCommit,
+      baseBranch: "main",
+      branch: "task",
+    });
+  }
+  const primary = { id: "primary", kind: "faux", name: "Primary", modelId: "model-a" } as const;
+  const alternate = {
+    id: "alternate",
+    kind: "faux",
+    name: "Alternate",
+    modelId: "model-b",
+  } as const;
+  const modelA = { providerId: primary.id, modelId: primary.modelId };
+  const modelB = { providerId: alternate.id, modelId: alternate.modelId };
+  let settings: Settings = { providers: [primary, alternate], activeProviderId: primary.id };
+  const createHost = (sessionStore: SessionStore): AgentHost =>
+    new AgentHost({
+      store: sessionStore,
+      getSettings: () => settings,
+      saveSettings: (value) => {
+        settings = value;
+      },
+      broadcast: () => {},
+      skillsDir: join(root, "skills"),
+      mcp: new McpManager(() => settings, "0.0.0"),
+    });
+  const host = createHost(store);
+  const first = store.create(worktreeA, randomUUID(), { approvalMode: "read-only" });
+  const second = store.create(worktreeB);
+  host.loadSession(first.id);
+  expect(() => host.setProjectModel(first.id, projectB, modelB)).toThrow("项目已切换");
+  host.setProjectModel(first.id, projectA, modelB);
+  expect(host.getSnapshot().settings.projectModels).toEqual({ [projectA]: modelB });
+  const restarted = createHost(new SessionStore(sessions));
+  const resolved = vi.spyOn(models, "resolveModel");
+  try {
+    restarted.loadSession(first.id);
+    await restarted.prompt("Use inherited project model", first.id);
+    restarted.updateSessionSettings(first.id, { model: modelA });
+    await restarted.prompt("Use explicit session model", first.id);
+    restarted.updateSessionSettings(first.id, { model: null });
+    await restarted.prompt("Restore inherited project model", first.id);
+    restarted.loadSession(second.id);
+    await restarted.prompt("Use global model in project B", second.id);
+    expect(resolved.mock.calls.map(([provider]) => provider.id)).toEqual([
+      alternate.id,
+      primary.id,
+      alternate.id,
+      primary.id,
+    ]);
+    restarted.loadSession(first.id);
+    settings = { ...settings, providers: [primary] };
+    expect(() => restarted.prompt("Do not switch providers", first.id)).toThrow("所选模型已不可用");
+    expect(resolved).toHaveBeenCalledTimes(4);
+    restarted.setProjectModel(first.id, projectA, null);
+    expect(restarted.getSnapshot().sessions.find(({ id }) => id === first.id)?.approvalMode).toBe(
+      "read-only",
+    );
+    await restarted.prompt("Restore global model", first.id);
+    expect(resolved.mock.calls.at(-1)?.[0].id).toBe(primary.id);
+  } finally {
+    resolved.mockRestore();
+  }
+}, 20_000);
 
 it("starts a fresh draft for the chosen project and preserves explicit standalone chats", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-new-chat-targets-"));

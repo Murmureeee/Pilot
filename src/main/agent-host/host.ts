@@ -55,6 +55,7 @@ import type {
   PlanAcceptanceEvidence,
   PromptInput,
   PromptMention,
+  PublicSettings,
   RunBlocker,
   RunRef,
   SessionMeta,
@@ -86,7 +87,7 @@ import {
 } from "../../shared/mentions";
 import { applyMessageEvent } from "../../shared/message-events";
 import { effectiveModelCapabilities } from "../../shared/model-capabilities";
-import { hasSavedModel, resolveSessionModel, selectedCatalogModel } from "../../shared/providers";
+import { hasSavedModel, resolveComposerModel, selectedCatalogModel } from "../../shared/providers";
 import { effectiveModelThinkingLevels } from "../../shared/thinking";
 import {
   WORKER_ASSIGNMENT_LIMIT,
@@ -622,9 +623,15 @@ export class AgentHost {
     const scheduledModel = scheduled ? scheduled.model : meta?.scheduled ? meta.model : undefined;
     if (scheduledModel && !hasSavedModel(settings.providers, scheduledModel))
       throw new Error(SCHEDULED_MODEL_UNAVAILABLE);
-    const selection =
-      scheduledModel ??
-      resolveSessionModel(settings, scheduled ? undefined : sessionSettings.model);
+    const scheduledExecution = Boolean(scheduled || meta?.scheduled);
+    const resolved = resolveComposerModel(
+      settings,
+      scheduledExecution ? scheduledModel : sessionSettings.model,
+      scheduledExecution ? undefined : this.projectModel(settings, meta ?? null),
+    );
+    if (resolved.status === "removed")
+      throw new Error("所选模型已不可用。请重新选择模型或恢复默认设置。");
+    const selection = resolved.selection;
     const provider = selection && settings.providers.find((p) => p.id === selection.providerId);
     if (!selection || !provider) throw new Error("尚未配置 provider，请先到设置页添加");
     const active = { ...provider, modelId: selection.modelId };
@@ -668,6 +675,8 @@ export class AgentHost {
     }
 
     const apiKey = decryptSecret(active.apiKey);
+    if (active.apiKey && !apiKey && active.kind !== "faux")
+      throw new Error("无法读取此提供方的凭据。请在模型设置中重新配置凭据。");
     const { model, streamFn } = resolveModel(active, apiKey, this.deps.request);
     const thinkingLevel = thinkingForRun(model, settings, scheduledThinking);
     const { contextWindow } = model;
@@ -1007,17 +1016,31 @@ export class AgentHost {
     return droppedWorkspaceReferences(workingDirectory, paths);
   }
 
-  private catalogModel(
-    settings: ReturnType<typeof toPublicSettings>,
-    session: Pick<SessionMeta, "model" | "scheduled">,
-  ): ReturnType<typeof selectedCatalogModel> {
-    const { model, scheduled } = session;
-    if (!scheduled || !model) return selectedCatalogModel(settings, model);
-    const provider = settings.providers.find(({ id }) => id === model.providerId);
-    return provider?.models.find(({ id }) => id === model.modelId);
+  private projectModel(
+    settings: Pick<PublicSettings, "projectModels">,
+    session: SessionMeta | null,
+  ): SessionModelSelection | undefined {
+    const directory = session
+      ? session.standalone
+        ? undefined
+        : session.workingDirectory
+      : this.getProjectDirectory();
+    const project = this.deps.store.projectOf(directory);
+    return project ? settings.projectModels?.[project] : undefined;
   }
 
-  private supportsImages(session = this.getCurrentSession() ?? this.currentSettings): boolean {
+  private catalogModel(
+    settings: ReturnType<typeof toPublicSettings>,
+    session = this.getCurrentSession(),
+  ): ReturnType<typeof selectedCatalogModel> {
+    return selectedCatalogModel(
+      settings,
+      (session ?? this.currentSettings).model,
+      session?.scheduled ? undefined : this.projectModel(settings, session),
+    );
+  }
+
+  private supportsImages(session = this.getCurrentSession()): boolean {
     const model = this.catalogModel(toPublicSettings(this.deps.getSettings()), session);
     return Boolean(
       model && effectiveModelCapabilities(model.automatic, model.overrides).supportsImages,
@@ -1034,9 +1057,8 @@ export class AgentHost {
       throw new Error("请先完成定时任务的执行，再更改会话模型。");
     if (input.model) {
       const settings = this.deps.getSettings();
-      const chosen = resolveSessionModel(settings, input.model);
-      if (chosen?.providerId !== input.model.providerId || chosen.modelId !== input.model.modelId)
-        throw new Error("请从当前提供方已保存的模型中选择。");
+      if (!hasSavedModel(settings.providers, input.model))
+        throw new Error("请从已保存的提供方模型中选择。");
     }
     const changes: SessionSettings = {};
     if (input.model !== undefined) changes.model = input.model ?? undefined;
@@ -1053,6 +1075,26 @@ export class AgentHost {
         };
     }
     this.updateCurrentSettings(changes);
+  }
+
+  setProjectModel(id: string, expectedProject: string, model: SessionModelSelection | null): void {
+    this.checkComposerId(id);
+    const directory = this.getProjectDirectory();
+    if (
+      this.deps.store.projectOf(directory) !== expectedProject ||
+      this.getCurrentSession()?.archived
+    )
+      throw new Error("项目已切换，请重新打开项目模型设置。");
+    this.checkWorkspaceAvailable(directory);
+    createToolPathResolver(expectedProject)(".");
+    const settings = this.deps.getSettings();
+    if (model && !hasSavedModel(settings.providers, model))
+      throw new Error("请从已保存的提供方模型中选择。");
+    const projectModels = { ...settings.projectModels };
+    if (model) projectModels[expectedProject] = model;
+    else delete projectModels[expectedProject];
+    this.deps.saveSettings({ ...settings, projectModels });
+    this.publishSnapshot();
   }
 
   setPlanMode(id: string, enabled: boolean): void {
@@ -3147,7 +3189,7 @@ export class AgentHost {
     const checkpoint =
       !ownRun && this.sessionId ? this.deps.store.checkpoint(this.sessionId) : undefined;
     const settings = toPublicSettings(this.deps.getSettings());
-    const selected = this.catalogModel(settings, this.getCurrentSession() ?? this.currentSettings);
+    const selected = this.catalogModel(settings);
     const configured = selected
       ? effectiveModelCapabilities(selected.automatic, selected.overrides)
       : null;
