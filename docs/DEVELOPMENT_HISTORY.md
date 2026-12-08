@@ -10,6 +10,10 @@
 
 ### 2026-12-09
 
+<a name="pilot-0260-release"></a>
+
+- **Pilot v0.26.0 正式发布。** 项目模型 `6bf3b14`、MCP 恢复 `29851ce` 及发版准备 `d25d6a9` 已合入。发行标签指向 `bf46192`。Windows 与 Linux 打包和两组 Windows 桌面场景通过。核对公开标签和三个安装包的下载地址与大小，下载两份更新清单及 Windows blockmap 并校验 SHA-256。Windows 公开 HTTPS 更新及两组桌面复验通过。Ubuntu 26.04.1 x86_64 从公开 v0.25.0 AppImage 原地升级，差分请求收到 HTTP 501 后自动下载全量包，校验 SHA-512 和 SHA-256。重启保留旧会话、草稿和暗色主题，复验模型路由和 MCP 重连、断线后的确认重试。首次更新后的夹具等待供应商设置刷新超时，修正等待条件后从 v0.25.0 完整重跑通过。[项目模型 PR #37](https://github.com/Murmureeee/Pilot/pull/37) · [MCP 与发版 PR #38](https://github.com/Murmureeee/Pilot/pull/38) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.26.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48179505333) · [Windows 公开复验](https://github.com/Murmureeee/Pilot/actions/runs/48181757890)
+
 <a name="mcp-recovery-delivery"></a>
 
 - **MCP 连接恢复。** 实际 Linux Electron 中让回环服务收到请求后关闭连接，首轮复现 Chromium 重发同一 JSON-RPC 请求。修复后，服务端只收到工作树 A 的原调用、B 的独立调用和用户确认后的 A 重试。拒绝、重连探测和审批卡容器上的回车均无新增调用。核对重启后未知结果的作用域、认证与配置分类、登录和撤销、错误脱敏。本地格式、类型、Lint、Vitest（924 项通过、4 项按环境跳过）、Knip、构建、冒烟和开发挂载通过。HTTP 工具调用使用 Electron 解析的首选代理路由和已安装的系统信任证书，需要配置最终工具端点。[连接恢复规格](./spec/mcp-install-form.md#连接状态与恢复) · [桌面场景](../scripts/verify-windows-ui.mjs)
