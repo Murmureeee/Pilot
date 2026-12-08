@@ -7,6 +7,7 @@ import {
   realpathSync,
   renameSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -93,6 +94,8 @@ it("tracks staged renames, moved worktree edits and same-length untracked conten
   renameSync(join(project, "dirty move.txt"), join(nested, "moved.txt"));
   writeFileSync(join(nested, "测试.bin"), Buffer.from([0, 3, 4]));
   writeFileSync(join(project, "restore.txt"), "restore base\n");
+  const restoredAt = new Date(Date.now() - 60_000);
+  utimesSync(join(project, "restore.txt"), restoredAt, restoredAt);
   const current = await captureGitSnapshot(project, true);
   const changes = compareGitSnapshots(baseline, current, "finished")?.changes;
   expect(changes).toHaveLength(4);

@@ -129,6 +129,9 @@ async function populateEntryStats(root: string, entries: GitEntry[]): Promise<vo
       if (!files.length) return;
       try {
         const output = await readGit(root, [
+          // Porcelain diff can refresh index metadata even with --no-optional-locks.
+          "-c",
+          "diff.autoRefreshIndex=false",
           "diff",
           ...(area === "staged" ? ["--cached"] : []),
           "--numstat",
