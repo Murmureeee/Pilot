@@ -254,7 +254,7 @@ export function Composer({
   const mentionOpen = trigger?.kind === "mention";
   const skillSearchOpen = trigger?.kind === "command" || mentionOpen;
   const workspaceQuery = pickerOpen ? pickerQuery : mentionOpen ? trigger.query : null;
-  const workspace = useWorkspaceSearch(workingDirectory, workspaceQuery);
+  const workspace = useWorkspaceSearch(composerId, workingDirectory, workspaceQuery);
 
   const attachEditor = useCallback((field: HTMLDivElement | null): void => {
     editor.current = field;
@@ -510,6 +510,16 @@ export function Composer({
           mentionOpen ? t("工作目录", locale) : undefined,
         );
       }
+      if (workspace.canLoadMore || workspace.error) {
+        options.push({
+          id: "workspace-search-more",
+          label: t(workspace.error ? "重试" : workspace.paging ? "加载中…" : "加载更多", locale),
+          icon: <FolderIcon />,
+          pagination: true,
+          disabled: workspace.paging,
+          select: workspace.error ? workspace.retry : workspace.loadMore,
+        });
+      }
     }
   }
   const exactShortcut =
@@ -705,7 +715,8 @@ export function Composer({
       (activeIndex >= 0 || pending || trigger?.kind === "command")
     ) {
       event.preventDefault();
-      options[activeIndex]?.select();
+      const selected = options[activeIndex];
+      if (selected && !selected.disabled) selected.select();
       return true;
     }
     return false;
@@ -853,6 +864,7 @@ export function Composer({
             setActiveIndex={setHighlighted}
             feedback={feedback}
             error={localizedLookupError}
+            workspacePage={workspace.page}
             inlineDetails
           />
         </ComposerSuggestionPopover>
@@ -1076,6 +1088,7 @@ export function Composer({
                   setActiveIndex={setHighlighted}
                   feedback={feedback}
                   error={localizedLookupError}
+                  workspacePage={workspace.page}
                 />
               </DialogContent>
             </Dialog>

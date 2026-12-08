@@ -8399,6 +8399,24 @@ export async function verifyProjectSearchIgnores(page, window, project) {
     [manifest, visible, `notes/${retained}`].sort());
   await filter.fill(ignored);
   await tree.getByText("No matching files. Try a different search.", { exact: true }).waitFor();
+
+  const query = "page-fixture-";
+  const files = Array.from({ length: 42 }, (_, index) => {
+    const path = query + String(index).padStart(2, "0") + " 中文.txt";
+    writeFileSync(join(project, path), "Workspace search page fixture.\n");
+    return path;
+  });
+  const count = (scope, visible) => scope.locator(
+    `[data-workspace-search-visible="${visible}"][data-workspace-search-matched="${files.length}"]`,
+  );
+  const last = files.at(-1);
+  await filter.fill(query);
+  await count(tree, 40).waitFor();
+  await button(tree, "Load more").press("Enter");
+  await count(tree, 42).waitFor();
+  await row(last).waitFor();
+  assert.deepEqual(await tree.locator("[data-reference-entry]:visible").evaluateAll((rows) =>
+    rows.map((entry) => entry.dataset.referenceEntry)), files);
   await filter.clear();
   await row(manifest).press("Enter");
 
@@ -8410,6 +8428,33 @@ export async function verifyProjectSearchIgnores(page, window, project) {
     .or(panel.getByRole("link", { name: linkName, exact: true })).press("Enter");
   await review.locator(`[data-review-file="${ignored}"][aria-selected="true"]`).waitFor();
   await panel.locator("[data-workspace-file-scroll]").getByText(explicitText, { exact: true }).waitFor();
+
+  await review.locator("[data-review-new-tab]").press("Enter");
+  const search = review.getByRole("combobox", { name: locales[1].workbenchSearch, exact: true });
+  await search.and(page.locator(":focus")).waitFor();
+  await search.fill(query);
+  await count(review, 40).waitFor();
+  await search.press("ArrowUp");
+  await review.getByRole("option", { name: "Load more", selected: true }).waitFor();
+  await search.press("Enter");
+  await count(review, 42).waitFor();
+  await search.and(page.locator(":focus")).waitFor();
+  await review.getByRole("option").and(review.locator(`[title="${last}"]`)).waitFor();
+  await search.fill(last);
+  await review.getByRole("option").and(review.locator(`[title="${last}"]`)).waitFor();
+  await review.locator("[data-workspace-search-visible=\"1\"][data-workspace-search-matched=\"1\"]").waitFor();
+
+  await page.locator("#review-trigger").press("Enter");
+  await review.waitFor({ state: "hidden" });
+  await field.fill("@" + query);
+  await field.press("End");
+  await count(page.locator("[data-composer-suggestions]"), 40).waitFor();
+  await mentions.getByRole("option", { name: "Load more", exact: true }).click();
+  await count(page.locator("[data-composer-suggestions]"), 42).waitFor();
+  await mentions.getByText(last, { exact: true }).waitFor();
+  await field.and(page.locator(":focus")).waitFor();
+  await field.clear();
+  await mentions.waitFor({ state: "hidden" });
 }
 
 export async function verifyCommandsAndTemplates(page, app, model, originalProject, project) {

@@ -78,8 +78,12 @@ const api: PiApi = {
   continueNextTurns: (id) => ipcRenderer.invoke(IPC.agentContinueNextTurns, id),
   agentResume: (run, compact) => ipcRenderer.invoke(IPC.agentResume, run, compact),
   agentCompact: (composerId, focus) => ipcRenderer.invoke(IPC.agentCompact, composerId, focus),
-  searchWorkspace: (query, expectedDirectory) =>
-    ipcRenderer.invoke(IPC.agentSearchWorkspace, query, expectedDirectory),
+  searchWorkspace: (query, workingDirectory, composerId, requestId) =>
+    ipcRenderer.invoke(IPC.agentSearchWorkspace, query, workingDirectory, composerId, requestId),
+  moreWorkspaceSearch: (requestId, offset) =>
+    ipcRenderer.invoke(IPC.agentMoreWorkspaceSearch, requestId, offset),
+  cancelWorkspaceSearch: (requestId) =>
+    ipcRenderer.invoke(IPC.agentCancelWorkspaceSearch, requestId),
   previewWorkspaceReference: (reference) =>
     ipcRenderer.invoke(IPC.agentPreviewWorkspaceReference, reference),
   agentAbort: (run) => ipcRenderer.invoke(IPC.agentAbort, run),

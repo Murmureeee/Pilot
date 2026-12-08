@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 import { createTools } from "../src/main/agent-host/tools";
 import { readGit } from "../src/main/workspace/git";
 import { previewWorkspaceReference } from "../src/main/workspace/reference";
-import { searchWorkspace } from "../src/main/workspace/search";
+import { searchWorkspace, workspaceSearchPage } from "../src/main/workspace/search";
 import { getCommandShell } from "../src/main/workspace/shell";
 import type { WorkspaceReferencePreview } from "../src/shared/contract";
 
@@ -106,7 +106,9 @@ it("applies root and nested ignore rules consistently across project discovery",
   ).toEqual(visible);
   expect(directoryPreview(root, ".").entries).toContainEqual({ kind: "directory", path: "empty" });
   expect(directoryPreview(root, "empty").entries).toEqual([]);
-  expect((await searchWorkspace(root, ".txt")).map(({ path }) => path).sort()).toEqual(visible);
+  expect((await searchWorkspace(root, ".txt")).entries.map(({ path }) => path).sort()).toEqual(
+    visible,
+  );
 
   const { glob, grep } = searchTools(root);
   const names = await glob.execute("glob", { pattern: "*.txt" });
@@ -192,7 +194,7 @@ it("uses each linked worktree's own rules and excludes Git metadata from discove
   ]) {
     const entries = directoryPreview(root, ".").entries.map(({ path }) => path);
     expect(entries.sort()).toEqual([".gitignore", expected]);
-    const mentions = await searchWorkspace(root, "check.txt");
+    const { entries: mentions } = await searchWorkspace(root, "check.txt");
     expect(mentions).toEqual([{ kind: "file", path: expected }]);
     const { glob, grep } = searchTools(root);
     expect(toolLines(await glob.execute("glob", { pattern: "*-check.txt" }))).toEqual([expected]);
@@ -213,7 +215,15 @@ it("preserves the separate result limits for directory, mention, Glob and Grep d
   const directory = directoryPreview(root, ".");
   expect(directory.entries).toHaveLength(200);
   expect(directory.truncated).toBe(true);
-  expect(await searchWorkspace(root, "limit-")).toHaveLength(40);
+  const results = await searchWorkspace(root, "limit-");
+  expect(workspaceSearchPage(results, 0)).toMatchObject({
+    matched: 205,
+    scanned: 205,
+    scanComplete: true,
+    nextOffset: 40,
+  });
+  expect(workspaceSearchPage(results, 0).entries).toHaveLength(40);
+  expect(workspaceSearchPage(results, 200).entries).toHaveLength(5);
   const { glob, grep } = searchTools(root);
   expect(toolLines(await glob.execute("glob", { pattern: "limit-*.txt" }))).toHaveLength(200);
   expect(toolLines(await grep.execute("grep", { pattern: "Limit marker" }))).toHaveLength(50);

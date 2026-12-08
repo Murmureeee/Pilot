@@ -16,6 +16,7 @@ import { openWorkspaceReference } from "@renderer/stores/review";
 import type { WorkspaceEntry } from "@shared/contract";
 
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
+import { WorkspaceSearchStatus } from "./workspace-search-status";
 
 interface ReviewFileSearchProps {
   composerId: string;
@@ -45,9 +46,20 @@ function FileSearch({
   const needle = query.trim();
   const isUrl = /^(?:https?:|[a-z][a-z\d+.-]*:\/\/)/i.test(needle);
   const search = editing && !isUrl && Boolean(needle);
-  const { entries, pending, error } = useWorkspaceSearch(workingDirectory, search ? needle : null);
-  const showOptions = search && entries.length > 0;
-  const optionId = selection === undefined ? undefined : listId + "-" + selection;
+  const result = useWorkspaceSearch(composerId, workingDirectory, search ? needle : null);
+  const { entries, pending, error } = result;
+  const hasMoreAction = Boolean(result.canLoadMore || error);
+  const optionCount = entries.length + Number(hasMoreAction);
+  const showOptions = search && optionCount > 0;
+  const optionId =
+    selection === undefined || selection >= optionCount ? undefined : listId + "-" + selection;
+  const loadMoreLabel = t(error ? "重试" : result.paging ? "加载中…" : "加载更多", locale);
+
+  function loadMore(): void {
+    if (result.paging) return;
+    if (error) result.retry();
+    else result.loadMore();
+  }
 
   function cancelRequest(): void {
     request.current++;
@@ -74,6 +86,7 @@ function FileSearch({
     if (!isUrl) {
       const entry = entries[selection ?? 0];
       if (entry) openEntry(entry);
+      else if (hasMoreAction) loadMore();
       return;
     }
     if (opening) return;
@@ -126,7 +139,7 @@ function FileSearch({
         event.preventDefault();
         const direction = event.key === "ArrowDown" ? 1 : -1;
         const next =
-          ((selection ?? (direction === 1 ? -1 : 0)) + direction + entries.length) % entries.length;
+          ((selection ?? (direction === 1 ? -1 : 0)) + direction + optionCount) % optionCount;
         setSelection(next);
         list.current?.children[next]?.scrollIntoView({ block: "nearest" });
       }}
@@ -193,8 +206,25 @@ function FileSearch({
               )}
             </button>
           ))}
+          {hasMoreAction && (
+            <button
+              type="button"
+              id={listId + "-" + entries.length}
+              role="option"
+              tabIndex={-1}
+              aria-selected={selection === entries.length}
+              aria-disabled={result.paging || undefined}
+              data-workspace-search-more
+              className="min-w-0 cursor-pointer rounded-sm px-2 py-1.5 text-start text-muted-foreground hover:bg-muted aria-selected:bg-accent aria-selected:text-accent-foreground"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={loadMore}
+            >
+              {loadMoreLabel}
+            </button>
+          )}
         </div>
       )}
+      {result.page && <WorkspaceSearchStatus page={result.page} />}
       {openError && (
         <p id={listId + "-error"} role="alert" className="text-xs text-destructive">
           {localizeError(openError, locale)}

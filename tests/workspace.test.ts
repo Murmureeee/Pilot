@@ -91,11 +91,11 @@ describe("workspace reference search", () => {
     const root = realpathSync(fixture.path);
     mkdirSync(join(root, "src", "reports"), { recursive: true });
     writeFileSync(join(root, "src", "reports", "季度 报告.md"), "sample");
-    expect(await searchWorkspace(root, "")).toEqual([{ path: "src", kind: "directory" }]);
-    expect(await searchWorkspace(root, "季度")).toEqual([
+    expect((await searchWorkspace(root, "")).entries).toEqual([{ path: "src", kind: "directory" }]);
+    expect((await searchWorkspace(root, "季度")).entries).toEqual([
       { path: "src/reports/季度 报告.md", kind: "file" },
     ]);
-    expect(await searchWorkspace(root, "SRC\\REPORTS")).toEqual([
+    expect((await searchWorkspace(root, "SRC\\REPORTS")).entries).toEqual([
       { path: "src/reports", kind: "directory" },
       { path: "src/reports/季度 报告.md", kind: "file" },
     ]);
@@ -112,9 +112,9 @@ describe("workspace reference search", () => {
     writeFileSync(join(workspace, "node_modules", "dependency-only.md"), "sample");
     writeFileSync(join(workspace, ".git", "git-only.md"), "sample");
     symlinkSync(outside, join(workspace, "external"), "junction");
-    expect(await searchWorkspace(realpathSync(workspace), "only.md")).toEqual([]);
-    expect(await searchWorkspace(realpathSync(workspace), "../outside")).toEqual([]);
-    expect(await searchWorkspace(undefined, "only.md")).toEqual([]);
+    expect((await searchWorkspace(realpathSync(workspace), "only.md")).entries).toEqual([]);
+    expect((await searchWorkspace(realpathSync(workspace), "../outside")).entries).toEqual([]);
+    expect((await searchWorkspace(undefined, "only.md")).entries).toEqual([]);
   });
 });
 

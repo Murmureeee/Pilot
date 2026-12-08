@@ -1,39 +1,52 @@
 // @env node
 import { opendir } from "node:fs/promises";
 
-import type { WorkspaceEntry } from "../../shared/contract";
+import type { WorkspaceEntry, WorkspaceSearchPage } from "../../shared/contract";
+import {
+  WORKSPACE_SEARCH_DIRECTORY_BUFFER_SIZE,
+  WORKSPACE_SEARCH_PAGE_SIZE,
+  WORKSPACE_SEARCH_SCAN_LIMIT,
+} from "./constants";
 import { createWorkspaceDiscovery } from "./discovery";
 import { createToolPathResolver } from "./paths";
-
-const SCAN_LIMIT = 5_000;
-const RESULT_LIMIT = 40;
+import type { WorkspaceSearchSnapshot } from "./types";
 
 export async function searchWorkspace(
   workingDirectory: string | undefined,
   query: string,
-): Promise<WorkspaceEntry[]> {
-  if (!workingDirectory) return [];
+  signal?: AbortSignal,
+): Promise<WorkspaceSearchSnapshot> {
+  signal?.throwIfAborted();
+  if (!workingDirectory) return { entries: [], scanned: 0, scanComplete: true };
   const resolvePath = createToolPathResolver(workingDirectory);
   const needle = query.trim().replaceAll("\\", "/").replace(/^\.\//, "").toLowerCase();
   const directories = [""];
   const visited = new Set<string>();
   const matches: { entry: WorkspaceEntry; rank: number }[] = [];
   let scanned = 0;
+  let scanComplete = true;
 
   try {
-    const discovery = createWorkspaceDiscovery(resolvePath("."));
-    for (const prefix of directories) {
-      if (scanned >= SCAN_LIMIT) break;
+    const root = resolvePath(".");
+    const discovery = createWorkspaceDiscovery(root);
+    scan: for (const prefix of directories) {
+      signal?.throwIfAborted();
       try {
-        const path = resolvePath(prefix || ".");
+        const path = prefix ? resolvePath(prefix) : root;
         if (visited.has(path)) continue;
         visited.add(path);
         const includes = discovery(path);
         if (!includes) continue;
-        const directory = await opendir(path);
+        const directory = await opendir(path, {
+          bufferSize: WORKSPACE_SEARCH_DIRECTORY_BUFFER_SIZE,
+        });
         for await (const item of directory) {
+          signal?.throwIfAborted();
+          if (scanned === WORKSPACE_SEARCH_SCAN_LIMIT) {
+            scanComplete = false;
+            break scan;
+          }
           scanned++;
-          if (scanned > SCAN_LIMIT) break;
           const isDirectory = item.isDirectory();
           if ((!isDirectory && !item.isFile()) || !includes(item)) continue;
 
@@ -56,15 +69,41 @@ export async function searchWorkspace(
           });
         }
       } catch (error) {
+        signal?.throwIfAborted();
         if (!prefix) throw error;
+        scanComplete = false;
       }
     }
+    signal?.throwIfAborted();
   } catch (cause) {
+    signal?.throwIfAborted();
     throw new Error("无法搜索工作目录。", { cause });
   }
 
-  return matches
-    .sort((a, b) => a.rank - b.rank || a.entry.path.localeCompare(b.entry.path))
-    .slice(0, RESULT_LIMIT)
+  const entries = matches
+    .sort((a, b) => {
+      const left = a.entry.path;
+      const right = b.entry.path;
+      return (
+        a.rank - b.rank || left.localeCompare(right) || (left < right ? -1 : Number(left > right))
+      );
+    })
     .map(({ entry }) => entry);
+  return { entries, scanned, scanComplete };
+}
+
+export function workspaceSearchPage(
+  snapshot: WorkspaceSearchSnapshot,
+  offset: number,
+): WorkspaceSearchPage {
+  const { entries, scanned, scanComplete } = snapshot;
+  const end = offset + WORKSPACE_SEARCH_PAGE_SIZE;
+  const page: WorkspaceSearchPage = {
+    entries: entries.slice(offset, end),
+    scanned,
+    matched: entries.length,
+    scanComplete,
+  };
+  if (end < entries.length) page.nextOffset = end;
+  return page;
 }

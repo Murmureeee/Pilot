@@ -25,11 +25,11 @@ import {
   workspaceFileForEditor,
   workspaceFileGitHubUrl,
 } from "../workspace/reference";
-import { searchWorkspace } from "../workspace/search";
 import { getCommandShell } from "../workspace/shell";
 import { firstWslDistribution } from "../workspace/wsl";
 import { getRendererLocale, handle } from "./transport";
 import type { IpcContext } from "./types";
+import { registerWorkspaceSearchRoutes } from "./workspace-search";
 
 export function registerAgentRoutes({
   host,
@@ -51,10 +51,7 @@ export function registerAgentRoutes({
   handle(IPC.agentGetSnapshot, (event) =>
     host.publishSnapshot(background.rendererReady(event.sender) ? "reveal" : undefined),
   );
-  handle(IPC.agentSearchWorkspace, (_event, query, expectedDirectory) => {
-    if (expectedDirectory !== undefined) host.checkWorkingDirectory(expectedDirectory);
-    return searchWorkspace(host.getWorkingDirectory(), query);
-  });
+  registerWorkspaceSearchRoutes(host);
   handle(IPC.agentPreviewWorkspaceReference, (_event, reference) =>
     previewWorkspaceReference(host.getWorkingDirectory(), reference),
   );

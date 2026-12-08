@@ -237,6 +237,8 @@ describe("IPC contract", () => {
     expect(IPC.agentResume).toBe("agent:resume");
     expect(IPC.agentCompact).toBe("agent:compact");
     expect(IPC.agentSearchWorkspace).toBe("agent:search-workspace");
+    expect(IPC.agentMoreWorkspaceSearch).toBe("agent:more-workspace-search");
+    expect(IPC.agentCancelWorkspaceSearch).toBe("agent:cancel-workspace-search");
     expect(IPC.agentPreviewWorkspaceReference).toBe("agent:preview-workspace-reference");
     expect(IPC.appOpenPath).toBe("app:open-path");
     expect(IPC.appSetLocale).toBe("app:set-locale");

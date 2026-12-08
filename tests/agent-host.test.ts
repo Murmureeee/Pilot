@@ -1069,7 +1069,7 @@ it("uses each project's files and tools after switching and reopening sessions",
   const betaId = host.getSnapshot().sessionId!;
   expect(readFileSync(join(beta, "pilot-demo.txt"), "utf8")).toContain("faux");
   await host.loadSession(alphaId);
-  expect(await searchWorkspace(host.getWorkingDirectory(), ".md")).toEqual([
+  expect((await searchWorkspace(host.getWorkingDirectory(), ".md")).entries).toEqual([
     { path: "alpha.md", kind: "file" },
   ]);
   expect(() => host.checkWorkingDirectory(beta)).toThrow("工作目录已变更");

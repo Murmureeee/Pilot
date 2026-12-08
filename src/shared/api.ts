@@ -100,7 +100,7 @@ import type {
   VerificationResult,
   VerificationRun,
   VerificationState,
-  WorkspaceEntry,
+  WorkspaceSearchPage,
   WorkspaceFileOpener,
   WorkspaceReferencePreview,
   WorkspaceReferenceRequest,
@@ -192,7 +192,14 @@ export interface PiApi {
   continueNextTurns(composerId: string): Promise<void>;
   agentResume(run: RunRef, compact?: boolean): Promise<void>;
   agentCompact(composerId: string, focus?: string): Promise<void>;
-  searchWorkspace(query: string, expectedDirectory?: string): Promise<WorkspaceEntry[]>;
+  searchWorkspace(
+    query: string,
+    workingDirectory: string,
+    composerId: string,
+    requestId: string,
+  ): Promise<WorkspaceSearchPage>;
+  moreWorkspaceSearch(requestId: string, offset: number): Promise<WorkspaceSearchPage>;
+  cancelWorkspaceSearch(requestId: string): Promise<void>;
   previewWorkspaceReference(
     reference: WorkspaceReferenceRequest,
   ): Promise<WorkspaceReferencePreview>;

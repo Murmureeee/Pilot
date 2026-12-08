@@ -395,6 +395,10 @@ export const EN_MESSAGES: Record<string, string> = {
   "JSON 中包含重复字段。": "The JSON contains duplicate fields.",
   "此条目没有受支持的连接方式。": "No supported connection is available for this entry.",
   加载更多: "Load more",
+  "已扫描 {0} 项": "Scanned {0} entries",
+  "已扫描 {0} 项，范围受限": "Scanned {0} entries (limited coverage)",
+  "已显示 {0} / {1} 条结果": "Showing {0} / {1} matches",
+  "项目搜索已失效，请重新搜索。": "The project search expired. Search again.",
   "无法读取 MCP Registry。请检查连接后重试。":
     "Could not reach MCP Registry. Check your connection and try again.",
   "MCP Registry 返回了无法读取的目录。请重试。":

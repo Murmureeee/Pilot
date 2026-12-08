@@ -5,6 +5,9 @@ import { Popover } from "radix-ui";
 import { Fragment, useLayoutEffect, useRef, type JSX, type ReactNode, type RefObject } from "react";
 
 import type { ComposerSuggestion } from "@renderer/lib/types";
+import type { WorkspaceSearchPage } from "@shared/contract";
+
+import { WorkspaceSearchStatus } from "./workspace-search-status";
 
 export function ComposerSuggestionPopover({
   anchor,
@@ -43,6 +46,7 @@ export function ComposerSuggestions({
   setActiveIndex,
   feedback,
   error,
+  workspacePage,
   inlineDetails = false,
 }: {
   id: string;
@@ -52,6 +56,7 @@ export function ComposerSuggestions({
   setActiveIndex(index: number): void;
   feedback: string;
   error?: string;
+  workspacePage?: WorkspaceSearchPage;
   inlineDetails?: boolean;
 }): JSX.Element {
   const active = useRef<HTMLDivElement>(null);
@@ -71,7 +76,21 @@ export function ComposerSuggestions({
     >
       <div id={id} role="listbox" aria-label={label}>
         {options.map(
-          ({ id: key, label: name, detail, group, shortcut, icon, attached, select }, index) => (
+          (
+            {
+              id: key,
+              label: name,
+              detail,
+              group,
+              shortcut,
+              icon,
+              attached,
+              pagination,
+              disabled,
+              select,
+            },
+            index,
+          ) => (
             <Fragment key={key}>
               {group && options[index - 1]?.group !== group && (
                 <div
@@ -86,7 +105,9 @@ export function ComposerSuggestions({
                 ref={index === activeIndex ? active : undefined}
                 role="option"
                 aria-selected={index === activeIndex}
+                aria-disabled={disabled || undefined}
                 aria-description={group}
+                data-workspace-search-more={pagination || undefined}
                 className={cn(
                   "flex min-h-7 cursor-pointer gap-2 rounded-md px-2.5 py-1 text-[13px] leading-5",
                   inlineDetails ? "items-center" : "items-start",
@@ -94,7 +115,7 @@ export function ComposerSuggestions({
                 )}
                 onMouseMove={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={select}
+                onClick={disabled ? undefined : select}
               >
                 <span
                   aria-hidden="true"
@@ -155,6 +176,11 @@ export function ComposerSuggestions({
           ),
         )}
       </div>
+      {workspacePage && (
+        <div className="px-2.5 py-1">
+          <WorkspaceSearchStatus page={workspacePage} />
+        </div>
+      )}
       {error && (
         <p role="alert" className="px-2.5 py-1.5 text-xs wrap-anywhere text-destructive">
           {error}
