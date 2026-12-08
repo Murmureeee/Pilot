@@ -4,9 +4,8 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   ChevronRightIcon,
-  FileTextIcon,
   HistoryIcon,
-  PanelRightIcon,
+  RotateCwIcon,
   SearchIcon,
 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
@@ -48,10 +47,12 @@ import type {
 import { ChangesScopeSelect, gitChangeRanges } from "./changes-scope-select";
 import { GitAnnotationEditor, GitAnnotationQueue } from "./git-annotations";
 import { GitBranchActions } from "./git-branch-actions";
+import { GitChangesTree } from "./git-changes-tree";
 import { GitCommitDialog } from "./git-commit-dialog";
 import { GitCheckpointFilePreview, GitDiffPreview } from "./git-diff-preview";
 import { GitPullRequestChecksPanel } from "./git-pull-request-checks";
 import { ResourceRow } from "./resource-row";
+import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
 
 interface DiffSummary {
   added: number;
@@ -64,6 +65,7 @@ interface RangeReading {
   filter: string;
   scrollTop: number;
   treeWidth: number;
+  selectedKey?: string;
 }
 
 const TREE_MIN_WIDTH = 160;
@@ -95,34 +97,6 @@ function DiffNumbers({ summary }: { summary: DiffSummary }): JSX.Element {
   );
 }
 
-function GitTreeRow({
-  path,
-  area,
-  onActivate,
-}: {
-  path: string;
-  area: GitChange["area"] | "checkpoint";
-  onActivate(): void;
-}): JSX.Element {
-  return (
-    <li className="min-w-0">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        data-git-tree-file={path}
-        data-git-tree-area={area}
-        title={path}
-        className="h-7 w-full min-w-0 justify-start gap-1.5 px-1.5 font-normal"
-        onClick={onActivate}
-      >
-        <FileTextIcon data-icon="inline-start" aria-hidden="true" />
-        <span className="min-w-0 truncate">{path}</span>
-      </Button>
-    </li>
-  );
-}
-
 function GitChangeRow({
   change,
   composerId,
@@ -139,6 +113,8 @@ function GitChangeRow({
   onStage,
   workingDirectory,
   onAnnotate,
+  summary,
+  onSummary,
 }: {
   change: GitChange;
   composerId: string;
@@ -155,9 +131,10 @@ function GitChangeRow({
   onStage(selection: GitStageSelection): void;
   workingDirectory: string | null;
   onAnnotate(source: GitAnnotationSource): void;
+  summary?: DiffSummary;
+  onSummary(value: DiffSummary | undefined): void;
 }): JSX.Element {
   const locale = useLocale();
-  const [summary, setSummary] = useState<DiffSummary>();
   const name = referenceName(change.path);
   const selectable = live && change.area === "staged" && change.kind !== "conflicted";
   return (
@@ -243,7 +220,7 @@ function GitChangeRow({
           onStage={onStage}
           workingDirectory={workingDirectory}
           onAnnotate={onAnnotate}
-          onSummary={setSummary}
+          onSummary={onSummary}
           refreshToken={refreshToken}
         />
       )}
@@ -293,6 +270,12 @@ export function GitChangesPanel({
   const [checkpointSummaries, setCheckpointSummaries] = useState<
     Record<string, DiffSummary | undefined>
   >({});
+  const [fileSummaries, setFileSummaries] = useState<{
+    rangeKey: string;
+    view: GitChangesView | null | undefined;
+    revision: number;
+    files: Record<string, DiffSummary | undefined>;
+  }>();
   const panel = useRef<HTMLDivElement>(null);
   const annotationScope = JSON.stringify([composerId, workingDirectory]);
   const rangeKey = JSON.stringify([composerId, workingDirectory, range]);
@@ -310,6 +293,11 @@ export function GitChangesPanel({
   const history = useGitReview(live ? null : composerId, workingDirectory, false);
   const review = live ? liveReview : history;
   const view = review.view;
+  const summariesForRange = (current: typeof fileSummaries): typeof fileSummaries =>
+    current?.rangeKey === rangeKey && current.view === view && current.revision === revision
+      ? current
+      : undefined;
+  const summaries = summariesForRange(fileSummaries)?.files;
   const phase = (view ?? liveReview.view)?.phase;
   const changes = view?.changes;
   const staged = new Set(
@@ -391,6 +379,7 @@ export function GitChangesPanel({
 
   const navigateToFile = (key: string): void => {
     updateReading({
+      selectedKey: key,
       expanded: new Set(readRange(rangeKey).expanded).add(key),
       ...(compact ? { treeOpen: false } : {}),
     });
@@ -491,99 +480,129 @@ export function GitChangesPanel({
     new Set(groupedChanges.flatMap(({ files }) => files.map(({ path }) => path))).size;
   return (
     <div ref={panel} data-git-changes className="@container flex min-h-0 flex-1 flex-col">
-      <div
+      <ReviewPageToolbar
         data-git-changes-toolbar
-        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border/65 px-3 py-1.5"
-      >
-        <ChangesScopeSelect value={range} options={rangeOptions} onChange={changeRange} />
-        {phase && (
-          <p className="text-xs text-muted-foreground">
-            {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
-          </p>
-        )}
-        {hasFiles && (
-          <span className="text-xs text-muted-foreground">
-            {t("变更了 {0} 个文件", locale, [numberOfFiles])}
-          </span>
-        )}
-        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-          {live ? (
-            <GitBranchActions
-              key={composerId + ":" + workingDirectory}
-              composerId={composerId}
-              branch={branch}
-              disabled={busy || staging || Boolean(selectingPath)}
-              onRemoteChanged={refreshPullRequest}
-              onWorktreeChanged={refreshSelection}
-              otherActions={
-                (liveReview.view?.hasHistory || liveReview.view?.checkpoint) && (
-                  <>
-                    {liveReview.view.hasHistory && (
-                      <DropdownMenuItem
-                        disabled={staging || Boolean(selectingPath)}
-                        onClick={() => changeRange("history")}
-                      >
-                        <HistoryIcon aria-hidden="true" />
-                        {t("任务变更记录", locale)}
-                      </DropdownMenuItem>
-                    )}
-                    {liveReview.view.checkpoint && (
-                      <DropdownMenuItem
-                        disabled={staging || Boolean(selectingPath)}
-                        onClick={() => changeRange("checkpoint")}
-                      >
-                        <HistoryIcon aria-hidden="true" />
-                        {t("任务检查点", locale)}
-                      </DropdownMenuItem>
-                    )}
-                  </>
-                )
-              }
-              onBranchChanged={() => {
-                refreshPullRequest();
-                for (const available of rangeOptions) {
-                  rangeReadings.delete(JSON.stringify([composerId, workingDirectory, available]));
+        context={
+          <>
+            {live && (
+              <GitBranchActions
+                key={composerId + ":" + workingDirectory}
+                composerId={composerId}
+                branch={branch}
+                disabled={busy || staging || Boolean(selectingPath)}
+                onRemoteChanged={refreshPullRequest}
+                onWorktreeChanged={refreshSelection}
+                otherActions={
+                  (liveReview.view?.hasHistory || liveReview.view?.checkpoint) && (
+                    <>
+                      {liveReview.view.hasHistory && (
+                        <DropdownMenuItem
+                          disabled={staging || Boolean(selectingPath)}
+                          onClick={() => changeRange("history")}
+                        >
+                          <HistoryIcon aria-hidden="true" />
+                          {t("任务变更记录", locale)}
+                        </DropdownMenuItem>
+                      )}
+                      {liveReview.view.checkpoint && (
+                        <DropdownMenuItem
+                          disabled={staging || Boolean(selectingPath)}
+                          onClick={() => changeRange("checkpoint")}
+                        >
+                          <HistoryIcon aria-hidden="true" />
+                          {t("任务检查点", locale)}
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )
                 }
-                setStageError("");
-                setCommit(undefined);
-                refreshSelection();
-              }}
-            />
-          ) : (
-            <div className="flex min-w-0 flex-wrap items-center gap-1">
-              <Button
-                data-git-range-return
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => {
-                  changeRange("live");
-                  requestAnimationFrame(() =>
-                    panel.current?.querySelector<HTMLElement>("[data-changes-scope]")?.focus(),
-                  );
+                onBranchChanged={() => {
+                  refreshPullRequest();
+                  for (const available of rangeOptions) {
+                    rangeReadings.delete(JSON.stringify([composerId, workingDirectory, available]));
+                  }
+                  setStageError("");
+                  setCommit(undefined);
+                  refreshSelection();
                 }}
-              >
-                <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-                {t("返回实时变更", locale)}
-              </Button>
-            </div>
-          )}
-          {workingDirectory && (
-            <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
-          )}
-          <IconButton
-            label={t("搜索", locale)}
-            data-git-changes-search
-            aria-expanded={showSearch}
-            onClick={() => {
-              setSearchOpen(!showSearch);
-              if (showSearch && !reading.treeOpen) updateReading({ filter: "" });
-              if (!showSearch) requestAnimationFrame(() => searchInput.current?.focus());
-            }}
-          >
-            <SearchIcon aria-hidden="true" />
-          </IconButton>
-          <IconButton
+              />
+            )}
+            <ChangesScopeSelect value={range} options={rangeOptions} onChange={changeRange} />
+            {phase && (
+              <p className="text-xs text-muted-foreground">
+                {t(GIT_REVIEW_PHASE_LABELS[phase], locale)}
+              </p>
+            )}
+            {hasFiles && (
+              <span className="text-xs text-muted-foreground">
+                {t("变更了 {0} 个文件", locale, [numberOfFiles])}
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {!live && (
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
+                <Button
+                  data-git-range-return
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => {
+                    changeRange("live");
+                    requestAnimationFrame(() =>
+                      panel.current?.querySelector<HTMLElement>("[data-changes-scope]")?.focus(),
+                    );
+                  }}
+                >
+                  <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
+                  {t("返回实时变更", locale)}
+                </Button>
+              </div>
+            )}
+            {workingDirectory && (
+              <GitAnnotationQueue scope={annotationScope} onAppend={onAppendAnnotations} />
+            )}
+            <IconButton
+              label={t("搜索", locale)}
+              data-git-changes-search
+              className="rounded-full"
+              variant="outline"
+              aria-expanded={showSearch}
+              onClick={() => {
+                setSearchOpen(!showSearch);
+                if (showSearch && !reading.treeOpen) updateReading({ filter: "" });
+                if (!showSearch) requestAnimationFrame(() => searchInput.current?.focus());
+              }}
+            >
+              <SearchIcon aria-hidden="true" />
+            </IconButton>
+            <IconButton
+              label={t("刷新", locale)}
+              variant="outline"
+              className="rounded-full"
+              onClick={refresh}
+            >
+              <RotateCwIcon aria-hidden="true" />
+            </IconButton>
+            {live && changes && (
+              <GitCommitDialog
+                composerId={composerId}
+                selections={selected}
+                disabled={busy || staging || Boolean(selectingPath)}
+                onRefresh={refreshSelection}
+                onApplied={(result) => {
+                  setCommit(result);
+                  setStageError("");
+                  refreshSelection();
+                }}
+              />
+            )}
+          </>
+        }
+        treeToggle={
+          <ReviewFileTreeToggle
             label={t(reading.treeOpen ? "隐藏文件目录" : "显示文件目录", locale)}
             data-git-changes-tree-toggle
             aria-controls={treeId}
@@ -592,25 +611,11 @@ export function GitChangesPanel({
               updateReading({ treeOpen: !reading.treeOpen });
               if (!reading.treeOpen) requestAnimationFrame(() => filterInput.current?.focus());
             }}
-          >
-            <PanelRightIcon aria-hidden="true" />
-          </IconButton>
-          {live && changes && (
-            <GitCommitDialog
-              composerId={composerId}
-              selections={selected}
-              disabled={busy || staging || Boolean(selectingPath)}
-              onRefresh={refreshSelection}
-              onApplied={(result) => {
-                setCommit(result);
-                setStageError("");
-                refreshSelection();
-              }}
-            />
-          )}
-        </div>
+          />
+        }
+      >
         {showSearch && (
-          <InputGroup className="basis-full">
+          <InputGroup>
             <InputGroupAddon>
               <SearchIcon aria-hidden="true" />
             </InputGroupAddon>
@@ -632,7 +637,7 @@ export function GitChangesPanel({
             />
           </InputGroup>
         )}
-      </div>
+      </ReviewPageToolbar>
       {annotation && (
         <GitAnnotationEditor
           key={annotation.id}
@@ -799,6 +804,15 @@ export function GitChangesPanel({
                             onStage={(selection) => void stage(selection)}
                             workingDirectory={workingDirectory}
                             onAnnotate={setAnnotation}
+                            summary={summaries?.[key]}
+                            onSummary={(summary) =>
+                              setFileSummaries((current) => ({
+                                rangeKey,
+                                view,
+                                revision,
+                                files: { ...summariesForRange(current)?.files, [key]: summary },
+                              }))
+                            }
                           />
                         );
                       })}
@@ -874,16 +888,20 @@ export function GitChangesPanel({
           </div>
           <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-2">
             {checkpoint ? (
-              <ul>
-                {matchingCheckpoint?.map(({ path }) => (
-                  <GitTreeRow
-                    key={path}
-                    path={path}
-                    area="checkpoint"
-                    onActivate={() => navigateToFile(checkpointKey(path))}
-                  />
-                ))}
-              </ul>
+              <GitChangesTree
+                files={(matchingCheckpoint ?? []).map(({ path }) => ({
+                  path,
+                  summary: checkpointSummaries[checkpointKey(path)],
+                }))}
+                area="checkpoint"
+                filter={filter}
+                selectedPath={
+                  matchingCheckpoint?.find(
+                    ({ path }) => checkpointKey(path) === reading.selectedKey,
+                  )?.path
+                }
+                onActivate={(path) => navigateToFile(checkpointKey(path))}
+              />
             ) : (
               filteredGroups.map(
                 ({ area, files }) =>
@@ -892,16 +910,18 @@ export function GitChangesPanel({
                       <h3 className="px-1.5 py-1 text-xs font-medium text-muted-foreground">
                         {t(GIT_CHANGE_AREA_LABELS[area], locale)}
                       </h3>
-                      <ul>
-                        {files.map((change) => (
-                          <GitTreeRow
-                            key={change.path}
-                            path={change.path}
-                            area={area}
-                            onActivate={() => navigateToFile(gitFileKey(change))}
-                          />
-                        ))}
-                      </ul>
+                      <GitChangesTree
+                        files={files.map((file) => ({
+                          path: file.path,
+                          summary: summaries?.[gitFileKey(file)],
+                        }))}
+                        area={area}
+                        filter={filter}
+                        selectedPath={
+                          files.find((file) => gitFileKey(file) === reading.selectedKey)?.path
+                        }
+                        onActivate={(path) => navigateToFile(gitFileKey({ path, area }))}
+                      />
                     </div>
                   ),
               )

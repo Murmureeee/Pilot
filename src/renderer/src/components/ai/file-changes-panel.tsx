@@ -1,12 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import {
-  ChevronRightIcon,
-  ChevronsDownUpIcon,
-  FileDiffIcon,
-  FilePlusIcon,
-  FolderTreeIcon,
-} from "lucide-react";
+import { ChevronRightIcon, ChevronsDownUpIcon, FileDiffIcon, FilePlusIcon } from "lucide-react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -33,6 +27,7 @@ import type { FileChangeSummary } from "@shared/contract";
 import { DiffStats } from "./diff-stats";
 import { FileChangesNavigator } from "./file-changes-navigator";
 import { FileDiffPreview } from "./file-diff-preview";
+import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
 
 function fileChangesInTreeOrder(nodes: readonly FileChangeNode[]): FileChangeSummary[] {
   return nodes.flatMap((node) =>
@@ -250,33 +245,36 @@ export function FileChangesPanel({
         event.stopPropagation();
       }}
     >
-      <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/70 bg-muted/40 px-2.5 py-1">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {scopeControl}
-          <h2 className="text-xs font-medium">{t("变更了 {0} 个文件", locale, [count])}</h2>
-          {date && (
-            <time dateTime={date.toISOString()} className="text-xs text-muted-foreground">
-              {date.toLocaleString(LOCALE_DETAILS[locale].htmlLang, {
-                dateStyle: "short",
-                timeStyle: "short",
-              })}
-            </time>
-          )}
-          {stats && <DiffStats stats={stats} />}
-        </div>
-        <div className="flex items-center gap-1">
+      <ReviewPageToolbar
+        context={
+          <>
+            {scopeControl}
+            <h2 className="text-xs font-medium">{t("变更了 {0} 个文件", locale, [count])}</h2>
+            {date && (
+              <time dateTime={date.toISOString()} className="text-xs text-muted-foreground">
+                {date.toLocaleString(LOCALE_DETAILS[locale].htmlLang, {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}
+              </time>
+            )}
+            {stats && <DiffStats stats={stats} />}
+          </>
+        }
+        actions={
           <IconButton
-            size="icon-xs"
+            variant="outline"
+            className="rounded-full"
             label={t("收起所有差异", locale)}
             disabled={review.expanded.length === 0}
             onClick={collapseFiles}
           >
             <ChevronsDownUpIcon aria-hidden="true" />
           </IconButton>
-          <IconButton
+        }
+        treeToggle={
+          <ReviewFileTreeToggle
             ref={navigatorToggle}
-            variant={showNavigator ? "secondary" : "ghost"}
-            size="icon-xs"
             disabled={changes.length === 0}
             label={navigatorLabel}
             aria-expanded={showNavigator}
@@ -285,11 +283,9 @@ export function FileChangesPanel({
               if (!wide) focusNavigator.current = !showNavigator;
               setNavigatorOpen(!showNavigator);
             }}
-          >
-            <FolderTreeIcon aria-hidden="true" />
-          </IconButton>
-        </div>
-      </div>
+          />
+        }
+      />
       <div
         className={cn(
           "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)]",

@@ -9,8 +9,6 @@ import {
   EllipsisIcon,
   FileCodeIcon,
   ListOrderedIcon,
-  PanelRightCloseIcon,
-  PanelRightOpenIcon,
   RotateCwIcon,
 } from "lucide-react";
 import {
@@ -64,7 +62,7 @@ import {
 import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract";
 
 import { ResourceRow } from "./resource-row";
-import { ReviewObjectHeader } from "./review-object-header";
+import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 import { WorkspaceFileBreadcrumb } from "./workspace-file-breadcrumb";
 import { WorkspaceFileTree, type WorkspaceFileTreeState } from "./workspace-file-tree";
@@ -440,7 +438,6 @@ function WorkspaceFiles({
   const name = path ? referenceName(path) : t("文件", locale);
   const directory = path ? path.slice(0, Math.max(0, path.lastIndexOf("/"))) : undefined;
   const pathPrefix = path && (directory || referenceName(workingDirectory));
-  const FileTreeIcon = showTree ? PanelRightCloseIcon : PanelRightOpenIcon;
 
   return (
     <div
@@ -448,199 +445,205 @@ function WorkspaceFiles({
       data-workspace-file-layout={compact ? "compact" : "side"}
       className="@container flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      <ReviewObjectHeader className="flex items-center gap-1.5 px-2 py-1.5">
-        {parent && !treeOnly && (
-          <IconButton
-            label={t("返回上一级文件夹", locale)}
-            className="rounded-full"
-            onClick={() =>
-              changeDirectory({
-                reference: parent.reference,
-                parents: trail?.parents.slice(0, -1) ?? [],
-                restore: parent,
-              })
-            }
-          >
-            <ArrowLeftIcon aria-hidden="true" />
-          </IconButton>
-        )}
-        <div className="flex min-w-0 flex-1">
-          {path && kind === "file" && !treeOnly ? (
-            <>
-              <h2 className="sr-only">{name}</h2>
-              <WorkspaceFileBreadcrumb
-                key={path}
-                path={path}
-                workingDirectory={referenceDirectory ?? workingDirectory}
-                onOpenFile={(next) =>
-                  onOpenReference({ path: next, kind: "file" }, referenceDirectory)
-                }
-              />
-            </>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <h2
-                  ref={heading}
-                  tabIndex={path ? 0 : -1}
-                  aria-label={name}
-                  className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {path && kind === "directory" && (
-                    <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />
-                  )}
-                  {pathPrefix && (
-                    <span
-                      aria-hidden="true"
-                      className="flex max-w-1/2 min-w-0 gap-1 text-muted-foreground"
-                    >
-                      <span className="truncate">{pathPrefix}</span>
-                      <span>/</span>
-                    </span>
-                  )}
-                  <span dir="auto" className="truncate">
-                    {name}
-                  </span>
-                </h2>
-              </TooltipTrigger>
-              {path && (
-                <TooltipContent side="bottom" align="start" className="wrap-anywhere">
-                  {path}
-                </TooltipContent>
-              )}
-            </Tooltip>
-          )}
-        </div>
-        {!treeOnly && reference && kind === "file" && (
-          <div className="flex shrink-0 items-center gap-1">
-            {onAppendFile && previewPath && reference.workingDirectory && (
+      <ReviewPageToolbar
+        context={
+          <>
+            {parent && !treeOnly && (
               <IconButton
-                label={t("加入消息草稿", locale)}
+                label={t("返回上一级文件夹", locale)}
                 className="rounded-full"
-                variant="outline"
                 onClick={() =>
-                  onAppendFile({
-                    type: "file",
-                    id: previewPath,
-                    label: referenceName(previewPath),
-                    meta: { workingDirectory },
+                  changeDirectory({
+                    reference: parent.reference,
+                    parents: trail?.parents.slice(0, -1) ?? [],
+                    restore: parent,
                   })
                 }
               >
-                <AtSignIcon aria-hidden="true" />
+                <ArrowLeftIcon aria-hidden="true" />
               </IconButton>
             )}
-            {canRenderMarkdown && (
+            <div className="flex min-w-0 flex-1">
+              {path && kind === "file" && !treeOnly ? (
+                <>
+                  <h2 className="sr-only">{name}</h2>
+                  <WorkspaceFileBreadcrumb
+                    key={path}
+                    path={path}
+                    workingDirectory={referenceDirectory ?? workingDirectory}
+                    onOpenFile={(next) =>
+                      onOpenReference({ path: next, kind: "file" }, referenceDirectory)
+                    }
+                  />
+                </>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <h2
+                      ref={heading}
+                      tabIndex={path ? 0 : -1}
+                      aria-label={name}
+                      className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {path && kind === "directory" && (
+                        <WorkspaceEntryIcon path={path} kind={kind} className="size-3.5" />
+                      )}
+                      {pathPrefix && (
+                        <span
+                          aria-hidden="true"
+                          className="flex max-w-1/2 min-w-0 gap-1 text-muted-foreground"
+                        >
+                          <span className="truncate">{pathPrefix}</span>
+                          <span>/</span>
+                        </span>
+                      )}
+                      <span dir="auto" className="truncate">
+                        {name}
+                      </span>
+                    </h2>
+                  </TooltipTrigger>
+                  {path && (
+                    <TooltipContent side="bottom" align="start" className="wrap-anywhere">
+                      {path}
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              )}
+            </div>
+          </>
+        }
+        actions={
+          !treeOnly &&
+          reference &&
+          kind === "file" && (
+            <>
+              {onAppendFile && previewPath && reference.workingDirectory && (
+                <IconButton
+                  label={t("加入消息草稿", locale)}
+                  className="rounded-full"
+                  variant="outline"
+                  onClick={() =>
+                    onAppendFile({
+                      type: "file",
+                      id: previewPath,
+                      label: referenceName(previewPath),
+                      meta: { workingDirectory },
+                    })
+                  }
+                >
+                  <AtSignIcon aria-hidden="true" />
+                </IconButton>
+              )}
+              {canRenderMarkdown && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full"
+                      aria-label={t("Markdown 视图", locale)}
+                      title={t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
+                      data-workspace-markdown-view
+                    >
+                      <FileCodeIcon data-icon="inline-start" aria-hidden="true" />
+                      <span className="@max-[32rem]:sr-only">
+                        {t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
+                      </span>
+                      <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuRadioGroup value={markdownView}>
+                      {(Object.keys(MARKDOWN_VIEW_LABELS) as MarkdownFileView[]).map((view) => (
+                        <DropdownMenuRadioItem
+                          key={view}
+                          value={view}
+                          onSelect={() => onMarkdownViewChange(view)}
+                        >
+                          {t(MARKDOWN_VIEW_LABELS[view], locale)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {previewPath && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  aria-label={editorLabel}
+                  onClick={() =>
+                    void window.pi
+                      .sessionOpenWorkspaceFile(
+                        composerId,
+                        { path: previewPath, workingDirectory: reference.workingDirectory },
+                        line,
+                      )
+                      .catch((cause: unknown) =>
+                        showFeedbackError("无法在编辑器中打开文件。", cause),
+                      )
+                  }
+                >
+                  <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
+                  <span className="@max-[32rem]:sr-only">{editorLabel}</span>
+                </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
+                  <IconButton
+                    ref={moreActions}
+                    label={t("更多操作", locale)}
                     variant="outline"
-                    size="sm"
                     className="rounded-full"
-                    aria-label={t("Markdown 视图", locale)}
-                    title={t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
-                    data-workspace-markdown-view
                   >
-                    <FileCodeIcon data-icon="inline-start" aria-hidden="true" />
-                    <span className="@max-[32rem]:sr-only">
-                      {t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
-                    </span>
-                    <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
-                  </Button>
+                    <EllipsisIcon aria-hidden="true" />
+                  </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuRadioGroup value={markdownView}>
-                    {(Object.keys(MARKDOWN_VIEW_LABELS) as MarkdownFileView[]).map((view) => (
-                      <DropdownMenuRadioItem
-                        key={view}
-                        value={view}
-                        onSelect={() => onMarkdownViewChange(view)}
-                      >
-                        {t(MARKDOWN_VIEW_LABELS[view], locale)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
+                  <DropdownMenuItem
+                    disabled={!previewPath}
+                    onSelect={() => {
+                      if (!previewPath) return;
+                      void navigator.clipboard.writeText(previewPath).then(
+                        () => showFeedback("已复制路径"),
+                        (cause: unknown) => showFeedbackError("无法复制路径。", cause),
+                      );
+                    }}
+                  >
+                    <CopyIcon aria-hidden="true" />
+                    {t("复制路径", locale)}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={lines.length === 0}
+                    onSelect={() => {
+                      jumpReturnToFile.current = false;
+                      setJumpValue(line?.toString() ?? "");
+                      setJumpOpen(true);
+                    }}
+                  >
+                    <ListOrderedIcon aria-hidden="true" />
+                    {jumpLabel}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={reloadFile}>
+                    <RotateCwIcon aria-hidden="true" />
+                    {t("重新读取文件", locale)}
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-            )}
-            {previewPath && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-full"
-                aria-label={editorLabel}
-                onClick={() =>
-                  void window.pi
-                    .sessionOpenWorkspaceFile(
-                      composerId,
-                      { path: previewPath, workingDirectory: reference.workingDirectory },
-                      line,
-                    )
-                    .catch((cause: unknown) => showFeedbackError("无法在编辑器中打开文件。", cause))
-                }
-              >
-                <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
-                <span className="@max-[32rem]:sr-only">{editorLabel}</span>
-              </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <IconButton
-                  ref={moreActions}
-                  label={t("更多操作", locale)}
-                  variant="outline"
-                  className="rounded-full"
-                >
-                  <EllipsisIcon aria-hidden="true" />
-                </IconButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  disabled={!previewPath}
-                  onSelect={() => {
-                    if (!previewPath) return;
-                    void navigator.clipboard.writeText(previewPath).then(
-                      () => showFeedback("已复制路径"),
-                      (cause: unknown) => showFeedbackError("无法复制路径。", cause),
-                    );
-                  }}
-                >
-                  <CopyIcon aria-hidden="true" />
-                  {t("复制路径", locale)}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={lines.length === 0}
-                  onSelect={() => {
-                    jumpReturnToFile.current = false;
-                    setJumpValue(line?.toString() ?? "");
-                    setJumpOpen(true);
-                  }}
-                >
-                  <ListOrderedIcon aria-hidden="true" />
-                  {jumpLabel}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={reloadFile}>
-                  <RotateCwIcon aria-hidden="true" />
-                  {t("重新读取文件", locale)}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
-        <IconButton
-          label={t("文件树", locale)}
-          tooltip={t(showTree ? "隐藏文件树" : "显示文件树", locale)}
-          side="bottom"
-          align="end"
-          variant={showTree ? "secondary" : "outline"}
-          className="rounded-full"
-          aria-controls={treeId}
-          aria-expanded={showTree}
-          onClick={toggleTree}
-        >
-          <FileTreeIcon aria-hidden="true" />
-        </IconButton>
-      </ReviewObjectHeader>
+            </>
+          )
+        }
+        treeToggle={
+          <ReviewFileTreeToggle
+            label={t("文件树", locale)}
+            tooltip={t(showTree ? "隐藏文件树" : "显示文件树", locale)}
+            aria-controls={treeId}
+            aria-expanded={showTree}
+            onClick={toggleTree}
+          />
+        }
+      />
       <div className="flex min-h-0 min-w-0 flex-1">
         <div
           ref={body}
