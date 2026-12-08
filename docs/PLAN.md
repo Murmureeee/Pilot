@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.24.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.24.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0240-release)
+最近一次公开发行是 `v0.25.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.25.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0250-release)
 
 主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
 
@@ -13,14 +13,6 @@
 ## 后续版本
 
 以下为拟开发范围。每个小版本围绕一个用户能完成的流程，包含两到三个可独立验收的模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
-
-### 0.25.0 大项目定位
-
-**P1，开发中。** 在大型项目里从搜索结果定位文件和代码行，将引用交给当前会话。
-
-- [x] **分批搜索。** 文件页和输入坞按批呈现搜索结果，分别提示扫描范围与结果数量。沿用共享忽略规则与实际工作目录校验，切换时取消旧查询。[项目搜索分页规格](./spec/workspace-reading.md#项目搜索分页) · [桌面验收与耗时](./DEVELOPMENT_HISTORY.md#project-search-pagination-delivery)
-- [x] **文件与行号引用。** 从文件树和代码预览把文件或选定的行加入输入坞，确认实际工作目录后发送。可从消息打开原文件并定位相应行。[文件引用设计](./DESIGN.md#文件引用) · [桌面验收](./DEVELOPMENT_HISTORY.md#file-line-references-delivery)
-- **整版验收。** 使用超过 5,000 个条目且匹配结果超过 40 个的仓库，核对跨批排序、重复项、忽略规则和中文及空格路径。连续改查询并切换工作树，检查结果归属、取消和失效引用。对照记录同一夹具的首批结果、后续结果和切入文件耗时，再按基线验收优化。
 
 ### 0.26.0 项目模型与工具配置
 
@@ -31,6 +23,13 @@
 - **整版验收。** 用两个项目、两个供应商和一个可中断的 MCP 端点，核对默认模型层级、重载、旧会话、模型移除及定时任务。分别模拟认证失败和传输中断，在两个工作树交替调用，核对重连后可用性、工具权限、敏感字段遮盖与调用次数。
 
 ## 最近发布
+
+### 0.25.0 大项目定位
+
+**已发布并通过公开更新复验。** [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0250-release)
+
+- **分批搜索。** 文件页和输入坞按批呈现搜索结果，分别显示扫描范围与结果数量。用每棵工作树 5,369 个可见文件、87 条匹配的夹具复验排序、去重、忽略规则、工作树切换和取消，并对照记录首批、后续批次及打开文件耗时。[项目搜索分页规格](./spec/workspace-reading.md#项目搜索分页) · [桌面验收与耗时](./DEVELOPMENT_HISTORY.md#project-search-pagination-delivery)
+- **文件与行号引用。** 从文件树和代码预览加入文件或选定行，从消息打开原文件并定位行号。双工作树复验草稿、重启、键盘焦点和失效引用。[文件引用设计](./DESIGN.md#文件引用) · [桌面验收](./DEVELOPMENT_HISTORY.md#file-line-references-delivery)
 
 ### 0.24.0 任务恢复与证据
 

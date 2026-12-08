@@ -10,6 +10,10 @@
 
 ### 2026-12-09
 
+<a name="pilot-0250-release"></a>
+
+- **Pilot v0.25.0 正式发布。** 分页搜索 `b15158c`、文件与行号引用 `bfa30ed`、发版准备 `9d8364d` 及草稿和工作树场景修复 `3954b60` 已合入。发行标签指向 `986b849`。候选首轮的 Windows Git 根提交与合并提交测试触发 5 秒超时，同提交重跑后 Windows 和 Linux 打包及两组 Windows 桌面场景全部通过。核对公开标签和三项安装包地址及大小，下载两份更新清单和 Windows blockmap 并校验 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。Ubuntu 26.04.1 x86_64 从公开 v0.24.0 AppImage 原地升级，差分请求收到 HTTP 501 后自动下载全量包，核对 SHA-512 与 SHA-256。重启保留草稿、暗色主题和 Git 状态，复验搜索从 40 条续至 57 条，以及中文路径文件第 7 行引用保留原工作目录。[分页 PR #34](https://github.com/Murmureeee/Pilot/pull/34) · [引用与发版 PR #35](https://github.com/Murmureeee/Pilot/pull/35) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.25.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48164593975) · [Windows 公开复验](https://github.com/Murmureeee/Pilot/actions/runs/48167963393)
+
 <a name="file-line-references-delivery"></a>
 
 - **文件与行号引用。** Ubuntu 26.04.1 x86_64 实际 Electron 用两个 Git 工作树复验同名文件的不同内容。用键盘从文件树加入文件，从预览对话框校对相对路径和实际目录后加入所选行。取消后焦点回到原控件。发送前恢复草稿，发送后原引用可定位到对应源码行，重启后保留会话历史及另一工作树的草稿。缩短或删除文件、移除工作树均显示失效原因。合入分页后的本地验收通过，Vitest 907 项通过、4 项按环境跳过。[文件与行规格](./spec/workspace-reading.md#从工作台引用文件或行) · [桌面场景](../scripts/verify-windows-ui.mjs)
