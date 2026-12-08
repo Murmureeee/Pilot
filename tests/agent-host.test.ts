@@ -1273,7 +1273,18 @@ it("keeps the original run and draft separate when switching to an overlapping f
   const ref = host.getSnapshot().activeRuns[0]!;
   const invalid = { sessionId: a, runId: b };
   try {
-    await vi.waitFor(() => expect(tools).toHaveBeenCalledWith(original, []));
+    await vi.waitFor(() =>
+      expect(tools).toHaveBeenCalledWith(
+        original,
+        [],
+        a,
+        expect.objectContaining({
+          has: expect.any(Function),
+          mark: expect.any(Function),
+          clear: expect.any(Function),
+        }),
+      ),
+    );
     expect(host.openProject(next)).toMatchObject({
       status: "idle",
       sessionId: null,

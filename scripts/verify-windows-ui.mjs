@@ -9,6 +9,7 @@ import { repository, withDesktop as withApp } from "./windows-ui/desktop.mjs";
 import { startModelFixture } from "./windows-ui/model.mjs";
 import { seedScheduleRecovery, verifyRecoveredSchedules, verifyScheduledTasks } from "./windows-ui/scheduled-tasks.mjs";
 import { startMcpOAuthFixture } from "./windows-ui/mcp-oauth.mjs";
+import { startMcpRecoveryFixture } from "./windows-ui/mcp-recovery.mjs";
 import { verifyPagePreview } from "./windows-ui/page-preview.mjs";
 import { createPullRequestCheckFixture, verifyPullRequestChecks } from "./windows-ui/pr-checks.mjs";
 import {
@@ -60,6 +61,7 @@ import {
   verifyImageConversation,
   verifyImageDraft,
   verifyInstructionSourceLayouts,
+  verifyInterruptedMcpCall,
   verifyInteractiveTerminal,
   verifyLayouts,
   verifyManualVerification,
@@ -72,6 +74,7 @@ import {
   verifyOperationFeedback,
   verifyParallelSessions,
   verifyRestoredMcpOAuth,
+  verifyRestoredMcpCall,
   verifyRestoredNotificationHistory,
   verifyRestoredTaskOverview,
   verifyVerificationRecovery,
@@ -675,6 +678,7 @@ async function runInitialIntegrationScenes() {
 }
 
 async function runCoreDesktopScenes() {
+  await runMcpRecoveryScenes();
   await runGitComparisonScene();
   await runScopedModelScenes();
   await runFileLineReferenceScene();
@@ -936,6 +940,28 @@ async function runBackgroundCommandResultsScene() {
       verifyRestoredBackgroundCommandResults(page, window, model, results),
     );
   }, project);
+}
+
+async function runMcpRecoveryScenes() {
+  const profile = join(scratch, "mcp-recovery-profile");
+  const project = join(scratch, "mcp-recovery-project");
+  seedWorktreeRepository(project);
+  const fixture = await startMcpRecoveryFixture();
+  try {
+    let first;
+    await withApp(profile, async (page, window) => {
+      await runScene("Record an unknown MCP call outcome after a transport interruption", async () => {
+        first = await verifyInterruptedMcpCall(page, window, model, fixture, project);
+      });
+    }, project);
+    await withApp(profile, async (page, window) => {
+      await runScene("Reconnect MCP, keep worktree scopes separate and retry once with explicit approval", () =>
+        verifyRestoredMcpCall(page, window, model, fixture, project, first),
+      );
+    });
+  } finally {
+    await fixture.close();
+  }
 }
 
 async function runOperationFeedbackScene() {
@@ -1258,6 +1284,10 @@ try {
   } else if (process.argv.includes("--worker-worktrees")) {
     model = await startModelFixture();
     await runWorkerWorktreeScenes();
+  }
+  else if (process.argv.includes("--mcp-recovery")) {
+    model = await startModelFixture();
+    await runMcpRecoveryScenes();
   }
   else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
   else if (process.argv.includes("--subtasks")) {

@@ -50,15 +50,17 @@ export function PermissionCard({
   const [error, setError] = useState<string | null>(null);
   const shell = request.toolName === "bash";
   const file = request.toolName === "write_file" || request.toolName === "edit_file";
-  const Icon = request.danger
-    ? AlertTriangleIcon
-    : shell
-      ? TerminalIcon
-      : file
-        ? FilePenLineIcon
-        : request.web
-          ? GlobeIcon
-          : PlugIcon;
+  const retryUnknown = request.mcp?.retryUnknown === true;
+  const Icon =
+    request.danger || retryUnknown
+      ? AlertTriangleIcon
+      : shell
+        ? TerminalIcon
+        : file
+          ? FilePenLineIcon
+          : request.web
+            ? GlobeIcon
+            : PlugIcon;
   const index = request.position?.index ?? 1;
   const total = Math.max(request.position?.total ?? 1, index + pendingCount - 1);
   const scope = request.rule && describeToolScope(request.rule, locale);
@@ -105,7 +107,7 @@ export function PermissionCard({
       void respond("deny");
     } else if (event.key === "Enter" && event.target === event.currentTarget) {
       event.preventDefault();
-      void respond("once");
+      if (!retryUnknown) void respond("once");
     }
   };
 
@@ -114,16 +116,19 @@ export function PermissionCard({
       ref={card}
       onKeyDown={onKeyDown}
       data-permission-card
+      data-mcp-retry-unknown={retryUnknown || undefined}
       icon={Icon}
-      danger={request.danger}
+      danger={request.danger || retryUnknown}
       heading={
-        shell
-          ? t(request.commandDanger ? "允许运行危险命令？" : "允许运行此命令？", locale)
-          : t("允许「{0}」？", locale, [
-              request.file
-                ? t(PERMISSION_FILE_OPERATIONS[request.file.operation], locale)
-                : (request.mcp?.tool ?? t(request.label, locale)),
-            ])
+        retryUnknown
+          ? t("重试「{0}」？", locale, [request.mcp?.tool ?? request.label])
+          : shell
+            ? t(request.commandDanger ? "允许运行危险命令？" : "允许运行此命令？", locale)
+            : t("允许「{0}」？", locale, [
+                request.file
+                  ? t(PERMISSION_FILE_OPERATIONS[request.file.operation], locale)
+                  : (request.mcp?.tool ?? t(request.label, locale)),
+              ])
       }
       description={
         <>
@@ -140,6 +145,7 @@ export function PermissionCard({
           {request.mcp && (
             <p data-permission-mcp-server>{t("MCP 服务 {0}", locale, [request.mcp.server])}</p>
           )}
+          {retryUnknown && <p>{t("上次调用的结果未知。再次调用可能重复执行。", locale)}</p>}
           {request.web && (
             <p>
               {t("目标域名", locale)}{" "}
@@ -186,7 +192,7 @@ export function PermissionCard({
             <SquareIcon data-icon="inline-start" />
             {t("停止", locale)}
           </Button>
-          {scope && (
+          {scope && !retryUnknown && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild disabled={responding}>
                 <IconButton label={t("更多授权选项", locale)}>
@@ -246,11 +252,14 @@ export function PermissionCard({
             type="button"
             size="sm"
             disabled={responding}
-            aria-keyshortcuts="Enter"
+            aria-keyshortcuts={retryUnknown ? undefined : "Enter"}
+            data-mcp-confirm-retry={retryUnknown || undefined}
             onClick={() => void respond("once")}
           >
-            {t("本次允许", locale)}
-            <CornerDownLeftIcon aria-hidden="true" className="size-3.5 opacity-70" />
+            {t(retryUnknown ? "重试一次" : "本次允许", locale)}
+            {!retryUnknown && (
+              <CornerDownLeftIcon aria-hidden="true" className="size-3.5 opacity-70" />
+            )}
           </Button>
         </>
       }

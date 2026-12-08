@@ -10,6 +10,10 @@
 
 ### 2026-12-09
 
+<a name="mcp-recovery-delivery"></a>
+
+- **MCP 连接恢复。** 实际 Linux Electron 中让回环服务收到请求后关闭连接，首轮复现 Chromium 重发同一 JSON-RPC 请求。修复后，服务端只收到工作树 A 的原调用、B 的独立调用和用户确认后的 A 重试。拒绝、重连探测和审批卡容器上的回车均无新增调用。核对重启后未知结果的作用域、认证与配置分类、登录和撤销、错误脱敏。本地格式、类型、Lint、Vitest（924 项通过、4 项按环境跳过）、Knip、构建、冒烟和开发挂载通过。HTTP 工具调用使用 Electron 解析的首选代理路由和已安装的系统信任证书，需要配置最终工具端点。[连接恢复规格](./spec/mcp-install-form.md#连接状态与恢复) · [桌面场景](../scripts/verify-windows-ui.mjs)
+
 <a name="project-models-delivery"></a>
 
 - **项目默认模型与跨供应商选模。** Linux Electron 在两个本地供应商端点和两个 Git 项目的关联工作树上核对真实请求。覆盖旧会话、全局和项目默认、会话显式覆盖、恢复默认、重启、模型删除及认证失败。项目默认值保存在本机项目设置，定时任务继续使用已保存的显式选择或全局默认。本地格式、类型、Lint、Vitest（911 项通过、4 项按环境跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[项目模型规格](./spec/project-models.md) · [桌面场景](../scripts/verify-windows-ui.mjs)

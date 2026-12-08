@@ -124,7 +124,7 @@ import type {
   PluginPackagePreview,
   PluginPackageSource,
 } from "./imports";
-import type { McpOAuthRef, McpServerInfo, McpServerInput } from "./mcp";
+import type { McpOAuthRef, McpProjectConnectionStatus, McpServerInfo, McpServerInput } from "./mcp";
 import type { PagePreviewReport } from "./page-preview";
 import type { ProjectConfigInfo, ProjectTrustDecision } from "./project-config";
 import type { ProjectRelocationPreview, ProjectRelocationResult } from "./project-relocation";
@@ -389,6 +389,12 @@ export interface PiApi {
   sessionPersona(id: string, persona: string | null): Promise<void>;
   sessionInstructionSources(composerId: string): Promise<SessionInstructionSources>;
   sessionProjectConfig(composerId: string): Promise<ProjectConfigInfo | null>;
+  reconnectProjectMcp(
+    composerId: string,
+    workingDirectory: string,
+    configRevision: string,
+    serverId: string,
+  ): Promise<McpProjectConnectionStatus>;
   sessionPreviewProjectExtension(
     composerId: string,
     extensionId: string,

@@ -585,12 +585,9 @@ export class AgentRun {
     // Tool arguments were generated from the preceding request's instructions.
     if (this.isWritableFileTool(toolCall.name) && this.hasNewInstructions(scopes))
       return { block: true, reason: PROJECT_INSTRUCTIONS_RETRY };
-    const result = await this.permissions.gate(
-      toolCall,
-      args,
-      this.mcpSession?.policyOf(toolCall.name),
-      environment,
-      () => this.describePermission(context),
+    const mcpPolicy = this.mcpSession?.policyOf(toolCall.name);
+    const result = await this.permissions.gate(toolCall, args, mcpPolicy, environment, () =>
+      this.describePermission(context),
     );
     if (!result?.block && !signal?.aborted) {
       const hook = await this.runHook(
@@ -609,6 +606,7 @@ export class AgentRun {
       if (action && !this.checkpoint.actions.includes(action)) {
         this.saveCheckpoint({ ...this.checkpoint, actions: [...this.checkpoint.actions, action] });
       }
+      if (mcpPolicy?.retryUnknown) this.mcpSession?.approveRetry?.(toolCall.name, toolCall.id);
       this.reportTool("tool_start", toolCall.id, toolCall.name, toolCall.arguments);
     }
     return result;
@@ -801,6 +799,12 @@ export class AgentRun {
         this.mcpSession = this.deps.mcp.openToolSession(
           directory,
           this.projectConfig ? projectMcpServers(this.projectConfig) : [],
+          sessionId,
+          {
+            has: (key) => store.getMeta(sessionId)?.unresolvedMcpCalls?.includes(key) ?? false,
+            mark: (key) => store.setMcpCallUnresolved(sessionId, key, true),
+            clear: (key) => store.setMcpCallUnresolved(sessionId, key, false),
+          },
         );
         externalTools = await this.mcpSession.tools(signal).catch((error: unknown) => {
           if (signal.aborted) return [];

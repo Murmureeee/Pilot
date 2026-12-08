@@ -216,6 +216,12 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionPersona]: [sessionId, null],
   [IPC.sessionInstructionSources]: [sessionId],
   [IPC.sessionProjectConfig]: [sessionId],
+  [IPC.sessionReconnectProjectMcp]: [
+    sessionId,
+    "E:/project",
+    "a".repeat(64),
+    "project:1234567890abcdef",
+  ],
   [IPC.sessionPreviewProjectExtension]: [sessionId, pluginId],
   [IPC.sessionInstallProjectExtension]: [sessionId, pluginId, pluginId],
   [IPC.sessionSetProjectTrust]: [sessionId, "E:/project", "a".repeat(64)],

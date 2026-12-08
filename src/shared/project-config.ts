@@ -1,7 +1,7 @@
 // @env all
 import type { AfterTurnVerification, ToolRule, VerificationKind } from "./contract";
 import type { GitPluginSource } from "./imports";
-import type { McpOAuthInfo, McpTransportConfig } from "./mcp";
+import type { McpOAuthInfo, McpProjectConnectionStatus, McpTransportConfig } from "./mcp";
 
 export const PROJECT_CONFIG_FILE = ".pilot/config.json";
 
@@ -63,4 +63,5 @@ export interface ProjectConfigInfo extends ProjectConfigSummary {
   hasSavedTrust: boolean;
   revision: string;
   mcpOAuth?: Record<string, McpOAuthInfo>;
+  mcpConnections?: Record<string, McpProjectConnectionStatus>;
 }

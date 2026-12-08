@@ -104,6 +104,7 @@ export class PermissionManager {
     if (toolName === STOP_BACKGROUND_TOOL_NAME) return { kind: "allow" };
     const mode = this.getApprovalMode();
     if (mode === "read-only") return { kind: "block" };
+    if (policy?.retryUnknown) return { kind: "ask" };
 
     const web = webTarget(toolName, args);
     if (web) {
@@ -216,7 +217,11 @@ export class PermissionManager {
       workingDirectory: web ? undefined : createToolPathResolver(environment.workingDirectory)("."),
       command,
       commandShell: command === undefined ? undefined : environment.commandShell,
-      mcp: policy && { server: policy.serverName, tool: policy.toolName },
+      mcp: policy && {
+        server: policy.serverName,
+        tool: policy.toolName,
+        ...(policy.retryUnknown && { retryUnknown: true }),
+      },
       web,
       rule,
       ...details,

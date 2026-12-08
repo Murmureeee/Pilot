@@ -433,16 +433,49 @@ export function registerAgentRoutes({
     const config = loadProjectConfig(directory);
     const info = projectConfigInfo(getSettings(), directory, config);
     if (info.trust !== "trusted") return info;
+    const servers = projectMcpServers(config);
+    const workingDirectory = host.getWorkingDirectory();
+    const statuses = workingDirectory ? mcp.projectStatus(workingDirectory, servers) : [];
+    const byId = new Map(statuses.map((status) => [status.id, status]));
     return {
       ...info,
+      mcpConnections: Object.fromEntries(
+        servers.flatMap(({ id, name }) => {
+          const status = byId.get(id);
+          return status ? [[name, status]] : [];
+        }),
+      ),
       mcpOAuth: Object.fromEntries(
-        projectMcpServers(config).flatMap((server) => {
+        servers.flatMap((server) => {
           const oauth = mcp.oauthInfo(server);
           return oauth ? [[server.name, oauth]] : [];
         }),
       ),
     };
   });
+  handle(
+    IPC.sessionReconnectProjectMcp,
+    async (_event, composerId, workingDirectory, revision, id) => {
+      exit.checkWorkAllowed();
+      const resolveServer = (): ReturnType<typeof projectMcpServers>[number] => {
+        host.checkComposerId(composerId);
+        host.checkWorkingDirectory(workingDirectory);
+        host.checkWorkspaceAvailable(workingDirectory);
+        const directory = host.getProjectDirectory();
+        if (!directory) throw new Error("项目已切换。请重新打开项目配置。");
+        const config = loadProjectConfig(directory);
+        const info = projectConfigInfo(getSettings(), directory, config);
+        if (info.trust !== "trusted" || info.revision !== revision)
+          throw new Error("项目配置已更改。请刷新并重新核对。");
+        const server = projectMcpServers(config).find((candidate) => candidate.id === id);
+        if (!server) throw new Error("项目配置已更改。请刷新并重新核对。");
+        return server;
+      };
+      const status = await mcp.reconnectProject(workingDirectory, resolveServer());
+      resolveServer();
+      return status;
+    },
+  );
   handle(IPC.sessionSetProjectTrust, (_event, composerId, directory, revision) => {
     exit.checkWorkAllowed();
     host.checkComposerId(composerId);
