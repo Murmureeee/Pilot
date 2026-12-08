@@ -318,7 +318,7 @@ export default function TerminalPanel({
         </div>
       )}
       {problem && (
-        <p role="alert" className="shrink-0 px-3 pb-2 text-xs break-words text-destructive">
+        <p role="alert" className="shrink-0 px-3 pb-2 text-xs wrap-break-word text-destructive">
           {problem}
         </p>
       )}

@@ -542,7 +542,7 @@ function WorkspaceFiles({
                     data-workspace-markdown-view
                   >
                     <FileCodeIcon data-icon="inline-start" aria-hidden="true" />
-                    <span className="@max-[32rem]:sr-only">
+                    <span className="@max-lg:sr-only">
                       {t(MARKDOWN_VIEW_LABELS[markdownView], locale)}
                     </span>
                     <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
@@ -580,7 +580,7 @@ function WorkspaceFiles({
                 }
               >
                 <ArrowUpRightIcon data-icon="inline-start" aria-hidden="true" />
-                <span className="@max-[32rem]:sr-only">{editorLabel}</span>
+                <span className="@max-lg:sr-only">{editorLabel}</span>
               </Button>
             )}
             <DropdownMenu>
