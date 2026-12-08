@@ -10,13 +10,17 @@
 
 ### 2026-12-08
 
+<a name="pilot-0230-release"></a>
+
+- **Pilot v0.23.0 正式发布。** 分支与提交比较 `1e3170c`、按需展开 `2bd0b83` 和发版准备 `e57dba6` 合入 `main`，标签指向 `2e14ad0`。Windows 与 Linux 打包和 Windows 两组桌面场景通过。已核对三项公开安装包的下载地址和大小，下载两份更新清单与 blockmap 并对照 SHA-256。Windows 公开 HTTPS 更新及两组桌面场景通过。Ubuntu 26.04.1 x86_64 实测从公开 v0.22.0 AppImage 升级，核对更新包 SHA-512 与 SHA-256、自动重启、草稿和主题恢复、Git 比较和上下文。首次完整下载遇到连接中断，重试后由应用完整下载并安装。[分支与提交 PR #28](https://github.com/Murmureeee/Pilot/pull/28) · [上下文与发版 PR #29](https://github.com/Murmureeee/Pilot/pull/29) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.23.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48068867052) · [公开更新复验](https://github.com/Murmureeee/Pilot/actions/runs/48071687366)
+
 <a name="git-context-delivery"></a>
 
 - **按需展开 Git 上下文。** 实时、分支和提交差异复用同一行组件。Linux Electron 复验从两端逐批展开和收起、原行号跳转、焦点留在区块内，以及同路径暂存与未暂存的版本隔离和原区块选择。Linux 八项对应检查通过，Vitest 896 项通过、4 项跳过。相同 262 行文件清单的三轮交替测量中位数，首屏为 751.0 → 519.1 毫秒，首份差异为 424.6 → 238.7 毫秒，切入暂存为 49.2 → 27.5 毫秒，回到未提交为 143.6 → 138.6 毫秒。候选版切入 5 文件分支、260 文件提交以及打开首份提交差异分别为 121.8、225.2、132.8 毫秒。基线受本机负载波动影响。打开差异只传区块和省略行数，正文按需读取，未调整既有实时清单刷新机制。[上下文规格](./spec/workbench-tabs.md#展开未改动的行) · [桌面场景](../scripts/verify-windows-ui.mjs)
 
 <a name="git-comparison-delivery"></a>
 
-- **只读分支与提交比较。** 复用变更与文件页的工具栏、文件列表、目录树和差异行。Ubuntu 26.04.1 x86_64、KDE Wayland 上的实际 Electron 场景复验了双工作树归属、远端跟踪分支与本地基准、根提交、第一父提交、无共同祖先、重命名、删除、二进制、同路径暂存与未暂存，以及索引字节与 Git 状态一致。用同一夹具核对简中亮色 1100 × 750 和 790 × 480、英文暗色 720 × 480（150%）的变更和文件页。Linux 格式化、类型、Lint、Vitest（893 项通过、4 项跳过）、Knip、构建、Electron 冒烟、开发挂载与单实例检查通过。Windows CI 与发版验收待执行。[工作台规格](./spec/workbench-tabs.md#分支与提交比较) · [Git 比较桌面场景](../scripts/verify-windows-ui.mjs)
+- **只读分支与提交比较。** 复用变更与文件页的工具栏、文件列表、目录树和差异行。Ubuntu 26.04.1 x86_64、KDE Wayland 上的实际 Electron 场景复验了双工作树归属、远端跟踪分支与本地基准、根提交、第一父提交、无共同祖先、重命名、删除、二进制、同路径暂存与未暂存，以及索引字节与 Git 状态一致。用同一夹具核对简中亮色 1100 × 750 和 790 × 480、英文暗色 720 × 480（150%）的变更和文件页。Linux 格式化、类型、Lint、Vitest（893 项通过、4 项跳过）、Knip、构建、Electron 冒烟、开发挂载与单实例检查通过。Windows 构建和两组桌面场景通过。[Windows 检查](https://github.com/Murmureeee/Pilot/actions/runs/48064286155)[工作台规格](./spec/workbench-tabs.md#分支与提交比较) · [Git 比较桌面场景](../scripts/verify-windows-ui.mjs)
 
 <a name="workbench-integration-2026-12-08"></a>
 

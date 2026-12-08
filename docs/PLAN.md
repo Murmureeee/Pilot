@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.22.0`，已通过公开更新复验。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.22.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0220-release)
+最近一次公开发行是 `v0.23.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.23.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0230-release)
 
 主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
 
@@ -13,15 +13,6 @@
 ## 后续版本
 
 以下为拟开发范围。每个小版本围绕一个用户能完成的流程，包含两到三个可独立验收的模块。模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
-
-### 0.23.0 Git 审查
-
-**P1，开发中。** 在同一「变更」页核对工作区改动、分支差异和指定提交。
-
-- [ ] **分支和提交比较。** 已接入只读比较范围和工作树工具栏，Linux 双工作树专项通过，待 Windows CI 复验。[比较规格](./spec/workbench-tabs.md#分支与提交比较) · [Linux 验收](./DEVELOPMENT_HISTORY.md#git-comparison-delivery)
-- [ ] **差异阅读。** 已实现按需展开及行号跳转，Linux 实际 Electron 与同一多文件夹具对照通过，待 Windows CI 复验。[上下文规格](./spec/workbench-tabs.md#展开未改动的行) · [实测记录](./DEVELOPMENT_HISTORY.md#git-context-delivery)
-- [ ] **操作与布局复核。** 用同一份 Git 夹具核对工具栏、文件树和差异区的密度、增删数、展开状态和键盘焦点。覆盖单文件、多组文件及已有的暂存、批注和 PR 检查入口。[审查面板设计](./DESIGN.md#变更与发布) · [Windows 桌面场景](../scripts/verify-windows-ui.mjs)
-- **整版验收。** 同一仓库准备两个分支和两个工作树，包含暂存与未暂存同时修改的路径、重命名、删除和二进制文件。对照 Git 核对各范围的文件与行号，验证只读比较前后的 Git 状态，并用亮暗主题、窄窗和 150% 缩放切换范围和文件。
 
 ### 0.24.0 任务恢复与证据
 
@@ -48,6 +39,13 @@
 - **整版验收。** 用两个项目、两个供应商和一个可中断的 MCP 端点，核对默认模型层级、重载、旧会话、模型移除及定时任务。分别模拟认证失败和传输中断，在两个工作树交替调用，核对重连后可用性、工具权限、敏感字段遮盖与调用次数。
 
 ## 最近发布
+
+### 0.23.0 Git 审查
+
+**已发布并通过公开更新复验。** [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0230-release)
+
+- **分支与提交比较。** 在「变更」中按共同祖先或指定提交查看只读差异，复验两个工作树、同路径暂存与未暂存、重命名、删除、二进制和索引字节一致性。[比较规格](./spec/workbench-tabs.md#分支与提交比较) · [专项验收](./DEVELOPMENT_HISTORY.md#git-comparison-delivery)
+- **上下文和布局。** 逐批展开未改动的行。复验共用工具栏、单行文件和目录树、原区块暂存与批注、PR 检查、长路径和焦点。覆盖亮暗主题、窄窗和 150% 缩放，并记录 262 行夹具耗时。[上下文规格](./spec/workbench-tabs.md#展开未改动的行) · [实测记录](./DEVELOPMENT_HISTORY.md#git-context-delivery)
 
 ### 0.22.0 备份与换机迁移
 
