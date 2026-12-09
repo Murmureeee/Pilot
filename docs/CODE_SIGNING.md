@@ -1,6 +1,6 @@
 # Code signing policy
 
-Pilot is applying to the SignPath Foundation for a code signing certificate for its Windows releases. After approval, Windows releases signed through the program will carry this attribution.
+Pilot currently distributes unsigned Windows installers. Production signing remains on the release roadmap. Releases signed through the SignPath Foundation program will carry this attribution if Pilot joins the program.
 
 > Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
