@@ -3,18 +3,49 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createReadStream } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+
 import { chromium } from "playwright-core";
 
-import { expectUpdateState as expectState, hash, openUpdate, verifyProjectShell, waitFor } from "./verify-posix-desktop.mjs";
+import {
+  expectUpdateState as expectState,
+  hash,
+  openUpdate,
+  verifyProjectShell,
+  waitFor,
+} from "./verify-posix-desktop.mjs";
 
 const baselineVersion = "0.0.1";
-const usePackageManager = process.argv.includes("--install-deb");
+const args = process.argv.slice(2);
+const verifyPublished = args[0] === "--public";
+const expectedVersion = verifyPublished ? args[1] : undefined;
+const usePackageManager = args[0] === "--install-deb";
+const stableVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
+assert.ok(
+  args.length === 0 ||
+    (usePackageManager && args.length === 1) ||
+    (verifyPublished && args.length === 2 && stableVersion.test(expectedVersion)),
+  "Usage: node scripts/verify-linux-update.mjs [--install-deb | --public MAJOR.MINOR.PATCH]",
+);
 if (usePackageManager) {
-  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted", "Use a disposable hosted runner for system installation");
+  assert.equal(
+    process.env.RUNNER_ENVIRONMENT,
+    "github-hosted",
+    "Use a disposable hosted runner for system installation",
+  );
 }
 const installedDeb = "/opt/Pilot/pilot";
 const fixtureScript = "scripts/linux-package-fixture.sh";
@@ -30,6 +61,8 @@ const tools = join(scratch, "tools");
 const project = join(scratch, "Pilot 项目");
 const openedLocation = join(scratch, "opened-location.txt");
 let feedDirectory = baseline;
+let appImageFallbackRequests = 0;
+let appImageDownloads = 0;
 const children = [];
 
 async function serveUpdate(request, response) {
@@ -39,11 +72,13 @@ async function serveUpdate(request, response) {
     response.writeHead(404).end();
     return;
   }
-  // Answer whole-file requests so this suite exercises checksum validation on both formats.
+  // GitHub can reject differential downloads with HTTP 501. Exercise the same full-file fallback.
   if (request.headers.range) {
-    response.writeHead(416).end();
+    if (name === appImageName(version)) appImageFallbackRequests++;
+    response.writeHead(name === appImageName(version) ? 501 : 416).end();
     return;
   }
+  if (name === appImageName(version) && request.method === "GET") appImageDownloads++;
   const file = join(feedDirectory, name);
   const { size } = await stat(file);
   response.writeHead(200, { "content-length": size });
@@ -76,6 +111,9 @@ async function connect(profile) {
 }
 
 async function launch(executable, profile, cache, directory) {
+  const env = { ...process.env };
+  delete env.GH_TOKEN;
+  delete env.GITHUB_TOKEN;
   const child = spawn(
     executable,
     [
@@ -89,7 +127,7 @@ async function launch(executable, profile, cache, directory) {
       detached: true,
       stdio: "inherit",
       env: {
-        ...process.env,
+        ...env,
         APPIMAGE_EXTRACT_AND_RUN: "1",
         GTK_USE_PORTAL: "0",
         PATH: tools + ":" + process.env.PATH,
@@ -117,6 +155,198 @@ function downloadPath(cache, name) {
   return join(cache, "pilot-updater", "pending", name);
 }
 
+function githubApi(path, ...args) {
+  return execFileSync("gh", ["api", path, ...args], { encoding: "utf8", timeout: 30_000 });
+}
+
+function compareVersions(left, right) {
+  const parts = (value) => value.split(".").map(Number);
+  const [major, minor, patch] = parts(left);
+  const [rightMajor, rightMinor, rightPatch] = parts(right);
+  return major - rightMajor || minor - rightMinor || patch - rightPatch;
+}
+
+function publicAsset(releaseInfo, name) {
+  const asset = releaseInfo.assets.find((file) => file.name === name);
+  assert.ok(asset, `${releaseInfo.tag_name} is missing ${name}`);
+  assert.match(asset.digest ?? "", /^sha256:[0-9a-f]{64}$/);
+  assert.ok(asset.size > 0, `${name} is empty`);
+  return asset;
+}
+
+async function verifyPublicAsset(path, asset) {
+  assert.equal((await stat(path)).size, asset.size, `Wrong size for ${asset.name}`);
+  const sha256 = await hash(path, "sha256", "hex");
+  assert.equal(`sha256:${sha256}`, asset.digest, `Wrong SHA-256 for ${asset.name}`);
+}
+
+async function downloadPublicFile(path, asset) {
+  execFileSync(
+    "curl",
+    [
+      "--fail",
+      "--silent",
+      "--show-error",
+      "--location",
+      "--proto",
+      "=https",
+      "--proto-redir",
+      "=https",
+      "--connect-timeout",
+      "15",
+      "--max-time",
+      "150",
+      "--retry",
+      "2",
+      "--retry-all-errors",
+      "--retry-max-time",
+      "150",
+      "--output",
+      path,
+      asset.browser_download_url,
+    ],
+    { stdio: ["ignore", "ignore", "inherit"], timeout: 310_000 },
+  );
+  await verifyPublicAsset(path, asset);
+}
+
+async function readPublicImage(releaseInfo, imageVersion) {
+  const name = appImageName(imageVersion);
+  const metadata = join(scratch, `v${imageVersion}-${manifest}`);
+  await downloadPublicFile(metadata, publicAsset(releaseInfo, manifest));
+  const contents = await readFile(metadata, "utf8");
+  assert.equal(
+    contents.match(/^version: ([^\r\n]+)$/m)?.[1],
+    imageVersion,
+    "Wrong public feed version",
+  );
+  assert.equal(contents.match(/^path: ([^\r\n]+)$/m)?.[1], name, "Wrong public AppImage path");
+  const sha512 = contents.match(/^sha512: ([A-Za-z0-9+/]{86}==)\r?$/m)?.[1];
+  assert.ok(sha512, "The Linux public manifest is missing a SHA-512 checksum");
+  return { name, sha512, asset: publicAsset(releaseInfo, name) };
+}
+
+async function verifyPublicImage(path, { sha512, asset }) {
+  await verifyPublicAsset(path, asset);
+  assert.equal(await hash(path), sha512, `Wrong SHA-512 for ${asset.name}`);
+}
+
+async function verifyPackagedVersion(page, profile, expected) {
+  const info = await page.evaluate(() => window.pi.getAppInfo());
+  assert.equal(info.isDev, false);
+  assert.equal(info.version, expected);
+  assert.equal(await realpath(info.settingsDir), await realpath(profile));
+}
+
+async function verifyPublicAppImage() {
+  const repository = process.env.GITHUB_REPOSITORY ?? "Murmureeee/Pilot";
+  const endpoint = `repos/${repository}/releases`;
+  const latest = JSON.parse(githubApi(`${endpoint}/latest`));
+  assert.equal(
+    latest.tag_name,
+    `v${expectedVersion}`,
+    "Expected this version to be the latest public release",
+  );
+  assert.equal(latest.draft, false);
+  assert.equal(latest.prerelease, false);
+  const tags = githubApi(
+    `${endpoint}?per_page=100`,
+    "--paginate",
+    "--jq",
+    ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+  )
+    .trim()
+    .split("\n");
+  const previousVersion = tags
+    .filter((tag) => tag.startsWith("v") && stableVersion.test(tag.slice(1)))
+    .map((tag) => tag.slice(1))
+    .filter((version) => compareVersions(version, expectedVersion) < 0)
+    .sort((left, right) => compareVersions(right, left))[0];
+  assert.ok(
+    previousVersion,
+    "No earlier stable Pilot release is available for upgrade verification",
+  );
+  console.log(
+    `Verifying the public AppImage upgrade from v${previousVersion} to v${expectedVersion}`,
+  );
+  const previous = JSON.parse(githubApi(`${endpoint}/tags/v${previousVersion}`));
+  const oldImage = await readPublicImage(previous, previousVersion);
+  const newImage = await readPublicImage(latest, expectedVersion);
+  const executable = join(scratch, oldImage.name);
+  await downloadPublicFile(executable, oldImage.asset);
+  assert.equal(await hash(executable), oldImage.sha512, "Wrong SHA-512 for previous AppImage");
+  await chmod(executable, 0o700);
+
+  const profile = join(scratch, "public-profile");
+  const cache = join(scratch, "public-cache");
+  const prompt = "Pilot public AppImage update fixture";
+  const draft = "Draft saved before the public AppImage update.";
+  const { browser, page } = await launch(executable, profile, cache);
+  try {
+    await verifyPackagedVersion(page, profile, previousVersion);
+    await page.evaluate(async (prompt) => {
+      await window.pi.settingsSave({
+        providers: [
+          { id: "public-update", kind: "faux", name: "Offline fixture", modelId: "faux-default" },
+        ],
+        activeProviderId: "public-update",
+        approvalMode: "read-only",
+      });
+      await window.pi.agentPrompt(prompt);
+    }, prompt);
+    const sessionId = await waitFor("the saved public update conversation", async () => {
+      const snapshot = await page.evaluate(() => window.pi.getSnapshot());
+      return (
+        snapshot.status === "idle" &&
+        snapshot.messages.some(({ role }) => role === "assistant") &&
+        snapshot.sessionId
+      );
+    });
+    const transcript = await page.evaluate((id) => window.pi.sessionCopy(id), sessionId);
+    assert.ok(transcript.includes(prompt));
+    await page.locator("[data-composer-editor]").fill(draft);
+    await waitFor("the saved draft before updating", async () =>
+      (await page.evaluate(() => window.pi.getSnapshot())).composerDraft.includes(draft),
+    );
+
+    const dialog = await openUpdate(page);
+    assert.equal((await expectState(page, "ready", 240_000)).version, expectedVersion);
+    await verifyPublicImage(downloadPath(cache, newImage.name), newImage);
+    await dialog.getByRole("button", { name: "更新并重启", exact: true }).click();
+    await waitFor("the previous AppImage to exit", () => !browser.isConnected());
+    const restarted = await connect(profile);
+    try {
+      await verifyPackagedVersion(restarted.page, profile, expectedVersion);
+      await verifyPublicImage(executable, newImage);
+      const restored = await restarted.page.evaluate((id) => window.pi.sessionLoad(id), sessionId);
+      assert.equal(restored.sessionId, sessionId);
+      assert.equal(
+        await restarted.page.evaluate((id) => window.pi.sessionCopy(id), sessionId),
+        transcript,
+      );
+      assert.ok(restored.composerDraft.includes(draft));
+      const editor = restarted.page.locator("[data-composer-editor]");
+      await editor.waitFor();
+      await waitFor(
+        "the restored draft in the composer",
+        async () => (await editor.textContent()) === draft,
+      );
+      await closeApp(restarted.page);
+      await waitFor("the updated public AppImage to exit", () => !restarted.browser.isConnected());
+    } finally {
+      await restarted.browser.close();
+    }
+    console.log(
+      `Public AppImage v${previousVersion} → v${expectedVersion} restored the saved conversation and draft`,
+    );
+    console.log(
+      `${newImage.name}: ${newImage.asset.size} bytes, ${newImage.asset.digest}, SHA-512 ${newImage.sha512}`,
+    );
+  } finally {
+    await browser.close();
+  }
+}
+
 async function verifyAppImage() {
   const old = join(baseline, appImageName(baselineVersion));
   const name = appImageName(version);
@@ -137,6 +367,8 @@ async function verifyAppImage() {
     const dialog = await openUpdate(page);
     const install = dialog.getByRole("button", { name: "更新并重启", exact: true });
     assert.equal((await expectState(page, "ready")).version, version);
+    assert.ok(appImageFallbackRequests > 0, "AppImage differential download must get HTTP 501");
+    assert.ok(appImageDownloads > 0, "AppImage full-file fallback must download the update");
     const downloaded = downloadPath(cache, name);
     assert.equal(await hash(downloaded), await hash(join(release, name)));
     await unlink(downloaded);
@@ -225,7 +457,9 @@ async function verifyDeb() {
     await assert.rejects(stat(installedDeb), { code: "ENOENT" });
     installDeb(join(release, debName(version)), version);
     await verifyInstalledDeb(profile, cache, draft);
-    console.log("Debian package manager installed, upgraded, purged and reinstalled Pilot with its draft intact");
+    console.log(
+      "Debian package manager installed, upgraded, purged and reinstalled Pilot with its draft intact",
+    );
     const { browser, page } = await launch(installedDeb, profile, cache, project);
     try {
       await verifyLinuxPicker(page);
@@ -244,7 +478,9 @@ async function verifyLinuxPicker(page) {
   assert.ok(selected, "The GTK picker must return a path when confirmed");
   assert.equal(await realpath(selected), await realpath(directory));
   assert.equal(await pickGtkDirectory(page, "cancel-directory"), null);
-  console.log("Verified the native GTK directory picker canceled and returned the confirmed directory");
+  console.log(
+    "Verified the native GTK directory picker canceled and returned the confirmed directory",
+  );
 }
 
 async function pickGtkDirectory(page, action, directory) {
@@ -293,8 +529,10 @@ async function verifyInstalledDeb(profile, cache, draft) {
 }
 
 async function closeFixture() {
-  feed.closeAllConnections();
-  await new Promise((closed) => feed.close(closed));
+  if (feed.listening) {
+    feed.closeAllConnections();
+    await new Promise((closed) => feed.close(closed));
+  }
   for (const child of children) {
     try {
       if (child.pid) process.kill(-child.pid, "SIGKILL");
@@ -316,7 +554,7 @@ async function closeFixture() {
   console.log("Removed the Linux test processes, package copies, and profiles");
 }
 
-try {
+async function verifyCandidate() {
   await mkdir(tools);
   await mkdir(project);
   await writeFile(join(project, "marker.txt"), "Pilot project fixture\n");
@@ -346,6 +584,11 @@ try {
   }
   await verifyAppImage();
   await verifyDeb();
+}
+
+try {
+  if (verifyPublished) await verifyPublicAppImage();
+  else await verifyCandidate();
 } finally {
   await closeFixture();
 }

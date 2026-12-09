@@ -38,7 +38,7 @@ on:
         type: boolean
         default: false
       verify_published_update:
-        description: Install and update from the public GitHub release
+        description: Verify Windows and Linux AppImage updates from the public GitHub release
         type: boolean
         default: false
       expected_version:
@@ -450,15 +450,18 @@ jobs:
       ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
       PILOT_UPDATE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &linux_checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &linux_node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26.13.0'
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &linux_pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: '11.21.0'
 
@@ -476,14 +479,17 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "artifact=Pilot-linux-x64-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
-      - name: Start both Linux packages in isolated profiles
+      - &linux_desktop_dependencies
+        name: Install Linux desktop test dependencies
         run: |
           if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null ||
             ! command -v dbus-run-session >/dev/null || ! command -v xdotool >/dev/null; then
             sudo apt-get update
             sudo apt-get install -y xvfb xauth dbus-x11 xdotool
           fi
-          bash scripts/verify-linux-package.sh
+
+      - name: Start both Linux packages in isolated profiles
+        run: bash scripts/verify-linux-package.sh
 
       - name: Verify Linux package updates
         run: dbus-run-session -- xvfb-run -a node scripts/verify-linux-update.mjs --install-deb
@@ -499,6 +505,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  linux-published-update:
+    name: Linux · Public AppImage Update
+    if: inputs.verify_published_update && !inputs.verify_installation && !inputs.prepare_release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *linux_checkout
+      - *linux_node
+      - *linux_pnpm
+      - name: Install locked test dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - *linux_desktop_dependencies
+      - name: Update the previous public AppImage over HTTPS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PILOT_EXPECTED_RELEASE_VERSION: ${{ inputs.expected_version }}
+        run: dbus-run-session -- xvfb-run -a node scripts/verify-linux-update.mjs --public "$PILOT_EXPECTED_RELEASE_VERSION"
 
   macos:
     name: macOS · Build & Tests

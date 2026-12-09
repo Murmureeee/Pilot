@@ -14,20 +14,24 @@ export async function waitFor(label, check, timeout = 25_000) {
   throw new Error("Timed out waiting for " + label);
 }
 
-export async function hash(path) {
-  const digest = createHash("sha512");
+export async function hash(path, algorithm = "sha512", encoding = "base64") {
+  const digest = createHash(algorithm);
   for await (const chunk of createReadStream(path)) digest.update(chunk);
-  return digest.digest("base64");
+  return digest.digest(encoding);
 }
 
-export async function expectUpdateState(page, expected) {
-  return waitFor("update state " + expected, async () => {
-    const status = await page.evaluate(() => window.pi.getUpdateStatus());
-    if (status.state === "error" && expected !== "error") {
-      throw new Error("Unexpected update error: " + JSON.stringify(status));
-    }
-    return status.state === expected && status;
-  });
+export async function expectUpdateState(page, expected, timeout) {
+  return waitFor(
+    "update state " + expected,
+    async () => {
+      const status = await page.evaluate(() => window.pi.getUpdateStatus());
+      if (status.state === "error" && expected !== "error") {
+        throw new Error("Unexpected update error: " + JSON.stringify(status));
+      }
+      return status.state === expected && status;
+    },
+    timeout,
+  );
 }
 
 export async function openUpdate(page) {
