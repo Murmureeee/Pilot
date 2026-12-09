@@ -176,7 +176,7 @@ function publicAsset(releaseInfo, name) {
 
 async function verifyPublicAsset(path, asset) {
   assert.equal((await stat(path)).size, asset.size, `Wrong size for ${asset.name}`);
-  const sha256 = execFileSync("sha256sum", [path], { encoding: "utf8" }).split(" ")[0];
+  const sha256 = await hash(path, "sha256", "hex");
   assert.equal(`sha256:${sha256}`, asset.digest, `Wrong SHA-256 for ${asset.name}`);
 }
 

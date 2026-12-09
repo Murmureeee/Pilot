@@ -14,10 +14,10 @@ export async function waitFor(label, check, timeout = 25_000) {
   throw new Error("Timed out waiting for " + label);
 }
 
-export async function hash(path) {
-  const digest = createHash("sha512");
+export async function hash(path, algorithm = "sha512", encoding = "base64") {
+  const digest = createHash(algorithm);
   for await (const chunk of createReadStream(path)) digest.update(chunk);
-  return digest.digest("base64");
+  return digest.digest(encoding);
 }
 
 export async function expectUpdateState(page, expected, timeout) {
