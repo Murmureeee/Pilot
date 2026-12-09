@@ -16,12 +16,12 @@
 
 ### 0.27.0 桌面日用与发行验收
 
-**P1，开发中。** 在 Linux 桌面检查应用留驻、唤起和休眠恢复。把公开升级纳入 CI，让用户从任务总览直接回到故障处理入口。
+**P1，准备发行。** Linux 桌面、公开升级 CI 和任务总览故障入口均已通过验收。Windows 按未签名安装包发行，正式签名移至发行待办。
 
 - [x] **Linux 公开升级 CI。** 已在 GitHub Actions 验证 v0.25.0 经 HTTPS 升级至 v0.26.0，原地替换和重启后保留会话及草稿。候选包通过 HTTP 501 回退全量下载及 Debian 包管理器验收。[发行流程](./FEATURE_WORKFLOW.md#分支与发版) · [验收记录](./DEVELOPMENT_HISTORY.md#linux-public-update-ci-delivery)
 - [x] **Linux 原生桌面。** KDE Wayland 已验证托盘留驻、系统快捷键注册与唤起、本机预览和繁中原生目录选择框。实体设备休眠跨到期点后，核对了错过记录、下次调度及去重。[实际验收](./DEVELOPMENT_HISTORY.md#linux-native-desktop-delivery)
 - [x] **任务总览故障入口。** 显示原会话、实际工作目录和故障类别。从模型或 MCP 故障打开对应设置，从结果未知的调用回到原确认卡。Linux 桌面已复验供应商跳转、两个工作树的配置归属、重启和明确重试。[任务总览规格](./spec/background-tasks.md#任务总览) · [验收记录](./DEVELOPMENT_HISTORY.md#task-recovery-delivery)
-- [ ] **Windows 正式签名。** 发布流程已接入发布者、签名与时间戳校验，临时证书的安装与 HTTPS 更新复验通过。取得受信任的证书及审批权限后，验证正式安装包、应用、卸载器和发布者，再从上一公开版升级。[验收记录](./DEVELOPMENT_HISTORY.md#windows-production-signing-preparation) · [签名待办](#发行待办)
+- [x] **Windows 签名验证准备。** 发布流程已接入发布者、签名与时间戳校验，临时证书的安装与 HTTPS 更新复验通过。[验收记录](./DEVELOPMENT_HISTORY.md#windows-production-signing-preparation) · [正式签名待办](#发行待办)
 
 ## 最近发布
 
@@ -146,7 +146,7 @@
 
 **P1，等待 Windows 生产签名证书。** 现有签名校验已用临时证书验收。凭据、设备和原生环境的复验随条件就绪推进。公开版本已复现的问题按影响评估补丁。[首轮跨平台验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
 
-- [ ] **Windows 正式签名。** SignPath Foundation 申请获批并取得证书后接入发布流程。核对正式安装包、应用和卸载器的签名及发布者，再从公开旧版验证升级。[签名政策](./CODE_SIGNING.md) · [签名验收脚本](../scripts/verify-windows-signing.mjs) · [构建与发布工作流](../.github/workflows/windows.yml)
+- [ ] **Windows 正式签名。** 当前缺少获批的签名服务或受信任的证书。条件就绪后接入发布流程，核对正式安装包、应用和卸载器的签名及发布者，再从公开旧版验证升级。[签名政策](./CODE_SIGNING.md) · [签名验收脚本](../scripts/verify-windows-signing.mjs) · [构建与发布工作流](../.github/workflows/windows.yml)
 
 Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac 上运行 `pnpm package:mac`。测试包验收失败时可先停用工作流的 `macos` 任务，继续发行 Windows 和 Linux。[打包入口](../scripts/package-mac.mjs) · [验收脚本](../scripts/verify-macos-package.mjs)
 
