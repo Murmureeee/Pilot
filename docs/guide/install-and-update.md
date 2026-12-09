@@ -29,6 +29,12 @@ sudo apt install ./pilot-版本号-linux-amd64.deb
 
 首次打开 Pilot 时，跟随配置向导选择演示模型或连接自己的模型服务。 [模型配置](./model-configuration.md)
 
+### Linux Wayland 全局快捷键
+
+从「设置 → 常规」开启「全局快捷键」。如果桌面弹出系统确认窗口，核对 `Ctrl+Shift+Space` 后完成绑定。组合键有冲突时，可在桌面环境的快捷键设置中检查 Pilot 的绑定。
+
+桌面门户使用 `dev.pilot.app.desktop` 识别 Pilot。Debian 包已提供桌面项。使用 AppImage 时，先用支持 AppImage 的桌面集成工具注册其内置桌面项，再从应用菜单启动。使用较旧 AppImage 注册过的用户可重新集成新版。如果任务栏之前固定的 Pilot 入口失效，从应用菜单重新固定。
+
 ## 在应用内更新
 
 1. 打开「应用菜单 → 检查更新…」。也可以在「设置 → 关于」的「软件更新」区域点「检查更新」，同页可查看当前版本。

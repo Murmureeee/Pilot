@@ -10,6 +10,11 @@
 
 ### 2026-12-09
 
+<a name="linux-native-desktop-delivery"></a>
+
+- **Linux 原生桌面。** AppImage 与 Debian 包使用 `dev.pilot.app.desktop` 标识，供 Wayland 门户识别。Ubuntu 26.04.1 x86_64、KDE Plasma 6.6.7 Wayland 上，Electron 实例通过 StatusNotifier 注册，在关闭窗口后留驻，从 Plasma 托盘重新打开。在系统对话框确认注册后，Plasma 记录 `Ctrl+Shift+Space`。通过 Plasma 的快捷键动作触发门户激活事件，隐藏的窗口恢复并聚焦输入区。本机预览核对跨源与重定向拦截、截图与错误加入草稿，以及两种语言、两种主题、三组窗口尺寸与缩放的 12 个组合。KDE 原生目录选择框显示繁中标题「選擇工具工作目錄」，系统取消返回空结果。Linux 格式、类型、Lint、Vitest（928 项通过、4 项按环境跳过）、Knip、构建、冒烟和开发挂载通过。测试桌面项、快捷键记录和独立配置已清理。[安装与更新](./guide/install-and-update.md#linux-wayland-全局快捷键) · [打包验收](../scripts/verify-linux-package.sh)
+- **实体设备休眠。** 同一 Electron 主进程在 10:41:37 进入深度休眠，10:57:49 收到恢复事件，跨过 10:43 的到期点。唤醒时与唤醒后 160 秒读到同一条「错过」记录，计划顺延至次日 10:43，未创建执行会话。前两轮的窗口调试连接和等待超时影响取证，第三轮直接核对主进程事件及落盘记录。模型端点的独立计数未保留。[实机复验步骤](./spec/background-tasks.md#定时任务与系统唤醒)
+
 <a name="windows-production-signing-preparation"></a>
 
 - **Windows 正式签名准备。** 发布准备和公开升级可要求正式签名，核对安装包、已安装的应用和卸载器的发布者及时间戳。Windows runner 用临时证书复验干净安装与 HTTPS 更新，签名验证通过，并拒绝无签名、发布者不符和缺少时间戳的夹具。测试证书已移除。正式签名待证书及审批权限就绪后复验。[签名政策](./CODE_SIGNING.md) · [PR #42](https://github.com/Murmureeee/Pilot/pull/42) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48210891123)

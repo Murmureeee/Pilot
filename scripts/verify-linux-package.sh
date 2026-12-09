@@ -2,6 +2,8 @@
 set -euo pipefail
 
 version=$(node -p "require('./package.json').version")
+desktop_name=$(node -p "require('./package.json').desktopName")
+desktop_id=${desktop_name%.desktop}
 appimage="$PWD/dist/pilot-$version-linux-x86_64.AppImage"
 deb="$PWD/dist/pilot-$version-linux-amd64.deb"
 
@@ -18,6 +20,11 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 export TMPDIR="$scratch"
 dpkg-deb -x "$deb" "$scratch/deb"
+
+# Wayland uses the filename and WM class to identify the app to the desktop.
+(cd "$scratch" && "$appimage" --appimage-extract "$desktop_name")
+grep -Fxq "StartupWMClass=$desktop_id" "$scratch/squashfs-root/$desktop_name"
+grep -Fxq "StartupWMClass=$desktop_id" "$scratch/deb/usr/share/applications/$desktop_name"
 
 smoke() {
   local platform="$1"
