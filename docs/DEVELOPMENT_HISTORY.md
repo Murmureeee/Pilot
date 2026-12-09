@@ -10,6 +10,11 @@
 
 ### 2026-12-09
 
+<a name="pilot-0270-release"></a>
+
+- **Pilot v0.27.0 正式发布。** 发行标签指向 `7e98efc`。Windows、Linux 打包和两组 Windows 桌面场景通过。首轮候选验收中，Windows 一项会话目标集成测试触及 5 秒超时，同提交重跑通过。核对六项资产的大小与 SHA-256，更新清单中的安装包 SHA-512 与发布资产一致。Windows 候选安装用公开 v0.26.0 安装包作为起点，升级后保留会话、设置和启用的技能。Windows 公开安装包未签名。[发版 PR #46](https://github.com/Murmureeee/Pilot/pull/46) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.27.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48229652489)
+- **公开更新复验。** Ubuntu 24.04 x64 runner 从公开 v0.26.0 AppImage 经 GitHub HTTPS 升级。差分请求收到 HTTP 501 后回退全量下载，核对 SHA-256 与 SHA-512，原地替换并重启后恢复原会话和草稿。Windows runner 核对公开清单、安装包和 blockmap，用 pi Desktop 0.1.0 兼容安装夹具验证 HTTPS 下载、安装、重启及会话、设置和技能恢复，两组 Windows 桌面场景均通过。[公开更新工作流](https://github.com/Murmureeee/Pilot/actions/runs/48232252179)
+
 <a name="linux-native-desktop-delivery"></a>
 
 - **Linux 原生桌面。** AppImage 与 Debian 包使用 `dev.pilot.app.desktop` 标识，供 Wayland 门户识别。Ubuntu 26.04.1 x86_64、KDE Plasma 6.6.7 Wayland 上，Electron 实例通过 StatusNotifier 注册，在关闭窗口后留驻，从 Plasma 托盘重新打开。在系统对话框确认注册后，Plasma 记录 `Ctrl+Shift+Space`。通过 Plasma 的快捷键动作触发门户激活事件，隐藏的窗口恢复并聚焦输入区。本机预览核对跨源与重定向拦截、截图与错误加入草稿，以及两种语言、两种主题、三组窗口尺寸与缩放的 12 个组合。KDE 原生目录选择框显示繁中标题「選擇工具工作目錄」，系统取消返回空结果。Linux 格式、类型、Lint、Vitest（928 项通过、4 项按环境跳过）、Knip、构建、冒烟和开发挂载通过。测试桌面项、快捷键记录和独立配置已清理。[安装与更新](./guide/install-and-update.md#linux-wayland-全局快捷键) · [打包验收](../scripts/verify-linux-package.sh)
