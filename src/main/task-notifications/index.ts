@@ -25,7 +25,12 @@ import { windowsToastOptions } from "./windows-toast";
 function approvalAction(
   event: Extract<UiAgentEvent, { type: "permission_request" | "project_trust_request" }>,
 ): ApprovalAction | undefined {
-  if (event.type !== "permission_request" || event.danger || (event.position?.total ?? 1) > 1)
+  if (
+    event.type !== "permission_request" ||
+    event.danger ||
+    event.mcp?.retryUnknown ||
+    (event.position?.total ?? 1) > 1
+  )
     return;
   const target = event.command ?? event.file?.path ?? event.web?.domain;
   // Parameter bodies and file contents belong in the approval card.

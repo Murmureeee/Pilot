@@ -124,6 +124,11 @@ export function pendingActionFocusSelector(
     return state.pendingQuestion?.requestId === target.id ? "[data-question-card]" : undefined;
   if (target.kind === "trust")
     return state.pendingProjectTrust ? "[data-project-trust-card]" : undefined;
+  if (
+    target.permissionRequestId &&
+    state.pendingPermissions[0]?.requestId !== target.permissionRequestId
+  )
+    return undefined;
   return state.pendingPermissions.length ? "[data-permission-card]" : undefined;
 }
 

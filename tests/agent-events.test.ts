@@ -28,6 +28,21 @@ function applyRunEvent(state: AgentUiState, event: AgentRunEvent): AgentUiState 
 }
 
 describe("agent-events adapter", () => {
+  it("keeps task recovery telemetry out of chat messages and usage", () => {
+    const current = initialRunUiState();
+    expect(
+      applyRunEvent(current, {
+        type: "task_mcp_failure",
+        recovery: {
+          kind: "mcp",
+          reason: "transport",
+          serverId: "fixture",
+          scope: "project",
+        },
+      }),
+    ).toBe(current);
+  });
+
   it("tracks question waits without showing a background chat's question", () => {
     const status = {
       type: "status",

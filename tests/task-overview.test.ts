@@ -87,3 +87,28 @@ it("deduplicates a settled run without merging its command result", () => {
     { exitCode: 7, target: { kind: "notification", id: "command" } },
   ]);
 });
+
+it("shows an MCP fault separately from the completion of its model run", () => {
+  const model = { kind: "model", reason: "credentials", providerId: "provider-b" } as const;
+  const mcp = {
+    kind: "mcp",
+    reason: "unknown",
+    scope: "project",
+    serverId: "project:fixture",
+    recoveryId: "a".repeat(64),
+  } as const;
+  const rows = taskRows(
+    [session],
+    [],
+    [
+      { ...result, recovery: model },
+      { ...result, id: "mcp-failure", updatedAt: 3, recovery: mcp },
+    ],
+    [],
+    [],
+  );
+  expect(rows).toMatchObject([
+    { sessionId: session.id, recovery: model, directory: result.workingDirectory },
+    { sessionId: session.id, recovery: mcp, directory: result.workingDirectory },
+  ]);
+});

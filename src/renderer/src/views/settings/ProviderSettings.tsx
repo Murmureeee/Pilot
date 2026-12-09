@@ -220,6 +220,7 @@ export function ProviderSettings({ settings }: { settings: PublicSettings }): JS
                     </label>
                     <div className="flex shrink-0 items-center gap-1">
                       <IconButton
+                        data-settings-target={"provider:" + provider.id}
                         size="icon"
                         label={editLabel}
                         disabled={busy}

@@ -257,6 +257,8 @@ function ProjectMcpControls({
 }): JSX.Element | null {
   const locale = useLocale();
   const currentDirectory = useAgentStore(selectWorkingDirectory);
+  const focusRequest = useAgentStore((state) => state.settingsFocus);
+  const focusRow = useRef<HTMLDivElement>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState<string>();
   const [returned, setReturned] = useState<{
@@ -275,6 +277,10 @@ function ProjectMcpControls({
     connection?.failure !== undefined &&
     connection.failure !== "authentication";
   const inScope = config.directory === currentDirectory;
+  const focusTarget = connection ? "mcp-project:" + connection.id : undefined;
+  useEffect(() => {
+    if (focusTarget && focusRequest?.target === focusTarget && inScope) focusRow.current?.focus();
+  }, [focusRequest, focusTarget, inScope]);
   if (!connection && !oauth) return null;
 
   async function reconnect(): Promise<void> {
@@ -298,7 +304,14 @@ function ProjectMcpControls({
   }
 
   return (
-    <div className="grid min-w-0 gap-1.5" data-project-mcp-connection={name}>
+    <div
+      ref={focusRow}
+      tabIndex={-1}
+      aria-label={name}
+      className="grid min-w-0 gap-1.5 focus-visible:ring-2 focus-visible:ring-ring"
+      data-project-mcp-connection={name}
+      data-settings-target={focusTarget}
+    >
       {connection && (
         <McpConnectionStatus
           status={connection.status}

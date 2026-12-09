@@ -162,6 +162,7 @@ export interface PendingActionTarget {
   kind: "approval" | "trust" | "question" | "plan";
   sessionId: string;
   id: string;
+  permissionRequestId?: string;
 }
 
 export type ComposerAction =

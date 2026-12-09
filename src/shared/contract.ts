@@ -13,6 +13,7 @@ import type {
 import type { SessionGoal } from "./goals";
 import type { ProjectTrustRequest } from "./project-config";
 import type { SessionImportOrigin } from "./session-import";
+import type { McpTaskRecovery } from "./task-notifications";
 
 export const IPC = {
   ping: "app:ping",
@@ -642,7 +643,7 @@ export interface PermissionRequest {
   commandShell?: CommandShell;
   position?: { index: number; total: number };
   file?: PermissionFilePreview;
-  mcp?: { server: string; tool: string; retryUnknown?: boolean };
+  mcp?: { server: string; tool: string; retryUnknown?: boolean; recoveryId?: string };
   web?: { domain: string; url: string; query?: string };
   rule?: ToolRule;
 }
@@ -676,7 +677,9 @@ export type AgentRunEvent =
       result?: Exclude<SessionRunResult, "interrupted">;
       interruptedRun?: InterruptedRun;
       failedRun?: FailedRun;
+      modelProviderId?: string;
     }
+  | { type: "task_mcp_failure"; recovery: McpTaskRecovery }
   | { type: "model_retry"; retry: ModelRetryProgress | null; resetReplyId?: string }
   | { type: "context_compacting"; compacting: boolean }
   | { type: "context_compacted"; compaction: ContextCompaction; contextTokens: number }

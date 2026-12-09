@@ -247,6 +247,72 @@ it("keeps distinct background command results with their original paths across r
   ).toHaveLength(2);
 });
 
+it("retains scoped recovery reasons and the actual run directory across restart", () => {
+  const file = historyFile();
+  const { controller, session } = fixture("en", [], { historyFile: file });
+  const workingDirectory = "/project/worktree-a";
+  session.workingDirectory = "/project";
+  controller.handleEvent({
+    type: "run_started",
+    run: { ...run, status: "streaming", workingDirectory },
+  });
+  const recovery = {
+    kind: "mcp",
+    reason: "unknown",
+    scope: "project",
+    serverId: "project:fixture",
+    recoveryId: "a".repeat(64),
+  } as const;
+  const event = { type: "task_mcp_failure", run, recovery } as const;
+  controller.handleEvent(event);
+  controller.handleEvent(event);
+  controller.handleEvent({
+    ...idle("failed"),
+    failedRun: {
+      ...run,
+      workingDirectory,
+      failure: { kind: "credentials", detail: "private request header" },
+    },
+    modelProviderId: "provider-b",
+  });
+
+  expect(readFileSync(file, "utf8")).not.toContain("private request header");
+  session.workingDirectory = "/project/worktree-b";
+  const archived = { ...session, archived: true };
+  const restarted = fixture("en", [], {
+    historyFile: file,
+    getSession: (id) => (id === run.sessionId ? archived : null),
+  });
+  const entries = restarted.controller.history();
+  expect(entries).toHaveLength(2);
+  expect(entries).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ ...run, workingDirectory, availability: "archived", recovery }),
+      expect.objectContaining({
+        ...run,
+        workingDirectory,
+        recovery: { kind: "model", reason: "credentials", providerId: "provider-b" },
+      }),
+    ]),
+  );
+  expect(restarted.respondPermission).not.toHaveBeenCalled();
+});
+
+it("opens an uncertain MCP call in the app without a desktop retry action", () => {
+  const { controller, openSession, respondPermission, view } = fixture("en");
+  view.visible = null;
+  controller.handleEvent({
+    ...request("retry"),
+    mcp: { server: "Fixture", tool: "record", retryUnknown: true },
+  });
+  const [notice] = native.items;
+  expect(notice.options.actions ?? []).toEqual([]);
+  notice.emit("action", { actionIndex: 0 });
+  notice.emit("click");
+  expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
+  expect(respondPermission).not.toHaveBeenCalled();
+});
+
 it("recovers unfinished requests, retains a saved plan through editing, and remembers handling", () => {
   const file = historyFile();
   const session: SessionMeta = {

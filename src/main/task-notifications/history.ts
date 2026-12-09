@@ -7,6 +7,7 @@ import type { RunRef, SessionMeta, UiAgentEvent } from "../../shared/contract";
 import type {
   BackgroundCommandResult,
   NotificationHistoryEntry,
+  TaskRecovery,
 } from "../../shared/task-notifications";
 import {
   formatVersion,
@@ -16,6 +17,33 @@ import {
 } from "../storage-format";
 import { HISTORY_FORMAT_VERSION, NOTIFICATION_TITLE_LIMIT } from "./constants";
 import type { TaskNotificationOptions } from "./types";
+
+const recoverySchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("model"),
+    reason: z.enum([
+      "network",
+      "rate-limit",
+      "server",
+      "credentials",
+      "quota",
+      "capability",
+      "context-limit",
+      "other",
+    ]),
+    providerId: z.string().min(1).optional(),
+  }),
+  z.object({
+    kind: z.literal("mcp"),
+    reason: z.enum(["transport", "authentication", "configuration", "unknown"]),
+    scope: z.enum(["global", "project"]),
+    serverId: z.string().min(1),
+    recoveryId: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+  }),
+]);
 
 const entrySchema = z
   .object({
@@ -45,6 +73,7 @@ const entrySchema = z
         exitCode: z.int().optional(),
       })
       .optional(),
+    recovery: recoverySchema.optional(),
   })
   .refine(
     ({ kind, command }) => (kind === "background-command") === Boolean(command),
@@ -132,6 +161,7 @@ export class TaskNotificationHistory {
     status: NotificationHistoryEntry["status"],
     id: string,
     command?: BackgroundCommandResult,
+    recovery?: TaskRecovery,
   ): boolean {
     if (this.entries.has(id)) return false;
     const session = this.options.getSession(run.sessionId);
@@ -157,6 +187,7 @@ export class TaskNotificationHistory {
       updatedAt: time,
       ...(workingDirectory !== undefined && { workingDirectory }),
       ...(command && { command }),
+      ...(recovery && { recovery }),
     });
     this.dirty = true;
     return true;
@@ -226,6 +257,24 @@ export class TaskNotificationHistory {
       case "question_request":
         this.add(event.run, "question", "pending", eventId(event.run, "question", event.requestId));
         break;
+      case "task_mcp_failure": {
+        const { recovery } = event;
+        const identity = JSON.stringify([
+          recovery.scope,
+          recovery.serverId,
+          recovery.recoveryId,
+          recovery.reason,
+        ]);
+        this.add(
+          event.run,
+          "failed",
+          "finished",
+          eventId(event.run, "mcp-failure", identity),
+          undefined,
+          recovery,
+        );
+        break;
+      }
       case "permission_resolved":
         this.resolve(eventId(event.run, "approval", event.requestId), false);
         break;
@@ -272,7 +321,22 @@ export class TaskNotificationHistory {
     const awaitingPlan =
       result === "success" && this.options.getSession(run.sessionId)?.planMode?.proposal;
     const kind = awaitingPlan ? "plan" : result;
-    this.add(run, kind, awaitingPlan ? "pending" : "finished", eventId(run, "completion"));
+    const recovery =
+      event.failedRun && result === "failed"
+        ? {
+            kind: "model" as const,
+            reason: event.failedRun.failure.kind,
+            providerId: event.modelProviderId,
+          }
+        : undefined;
+    this.add(
+      run,
+      kind,
+      awaitingPlan ? "pending" : "finished",
+      eventId(run, "completion"),
+      undefined,
+      recovery,
+    );
   }
 
   list(): NotificationHistoryEntry[] {

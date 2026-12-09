@@ -10,6 +10,7 @@ import type {
   GitChangesView,
   GitRollbackConflict,
   LogLevel,
+  ModelFailure,
   PermissionDecision,
   PermissionFilePreview,
   ProviderKind,
@@ -19,6 +20,7 @@ import type {
   VerificationStatus,
 } from "@shared/contract";
 import type { ExternalImportKind } from "@shared/imports";
+import type { McpConnectionFailure } from "@shared/mcp";
 
 import {
   HOOK_TRACE_TOOL,
@@ -47,6 +49,23 @@ export const STARTER_TASKS: readonly { label: string; prompt: string }[] = [
 ];
 export const HOME_RECENT_PROJECT_LIMIT = 5;
 export const FEEDBACK_TIMEOUT_MS = 4000;
+
+export const MODEL_FAILURE_LABELS: Record<ModelFailure["kind"], string> = {
+  network: "模型连接中断",
+  "rate-limit": "模型请求受限流",
+  server: "模型服务暂时不可用",
+  credentials: "模型凭据未通过验证",
+  quota: "模型服务额度不足",
+  capability: "模型不可用或不支持此请求",
+  "context-limit": "请求超出模型的上下文上限",
+  other: "模型请求失败",
+};
+
+export const MCP_FAILURE_LABELS: Record<McpConnectionFailure, string> = {
+  transport: "MCP 连接暂时不可用",
+  authentication: "MCP 身份验证失败",
+  configuration: "MCP 配置错误",
+};
 
 export const SESSION_STATUS_LABELS: Record<SessionRowStatus, string> = {
   approval: "等待审批",

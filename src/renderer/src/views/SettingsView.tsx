@@ -186,7 +186,13 @@ export function SettingsView(): JSX.Element {
             locale={locale}
             workingDirectory={workingDirectory}
             onDiscover={() => openMarketplace("mcp")}
-            focusId={managementTarget?.section === "mcp" ? managementTarget.id : undefined}
+            focusId={
+              focusRequest?.target?.startsWith("mcp-global:")
+                ? focusRequest.target.slice("mcp-global:".length)
+                : managementTarget?.section === "mcp"
+                  ? managementTarget.id
+                  : undefined
+            }
           />
         )}
       </div>

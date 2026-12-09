@@ -143,6 +143,7 @@ export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): Agent
   switch (event.type) {
     case "notification_history_changed":
     case "terminal_reveal":
+    case "task_mcp_failure":
     case "next_turn_queue":
     case "verification_updated":
     case "snapshot":
