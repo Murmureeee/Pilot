@@ -29,6 +29,10 @@ on:
         description: Verify Windows and Linux packages and prepare a GitHub release draft
         type: boolean
         default: false
+      require_windows_signing:
+        description: Require a timestamped Windows production signature in the release check
+        type: boolean
+        default: false
       include_macos_release:
         description: Include signed and notarized Apple Silicon assets when preparing a release
         type: boolean
@@ -82,6 +86,24 @@ jobs:
       - name: Validate installed notification verification
         if: inputs.verify_installed_notification && !inputs.verify_windows_candidate
         run: throw 'Run installed notification verification with Windows candidate verification.'
+
+      - name: Validate Windows production signing configuration
+        if: inputs.require_windows_signing
+        env:
+          PILOT_PREPARE_RELEASE: ${{ inputs.prepare_release }}
+          PILOT_VERIFY_PUBLISHED: ${{ inputs.verify_published_update }}
+          WIN_CSC_LINK: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && secrets.WIN_CSC_LINK || '' }}
+          PILOT_WINDOWS_PUBLISHER: ${{ vars.PILOT_WINDOWS_PUBLISHER }}
+        run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/main' -or ($env:PILOT_PREPARE_RELEASE -cne 'true' -and $env:PILOT_VERIFY_PUBLISHED -cne 'true')) {
+            throw 'Select production signing with release preparation or public update verification on main.'
+          }
+          if ([string]::IsNullOrWhiteSpace($env:PILOT_WINDOWS_PUBLISHER)) {
+            throw 'Configure PILOT_WINDOWS_PUBLISHER for the Windows production release.'
+          }
+          if ($env:PILOT_PREPARE_RELEASE -ceq 'true' -and [string]::IsNullOrWhiteSpace($env:WIN_CSC_LINK)) {
+            throw 'Configure WIN_CSC_LINK before preparing a signed Windows release.'
+          }
 
       - &windows_checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -256,6 +278,8 @@ jobs:
         env:
           PILOT_PUBLISHED_UPDATE_URL: ${{ env.PILOT_RELEASE_UPDATE_URL }}
           PILOT_EXPECTED_RELEASE_VERSION: ${{ inputs.expected_version }}
+          PILOT_WINDOWS_PUBLISHER: ${{ inputs.require_windows_signing && vars.PILOT_WINDOWS_PUBLISHER || '' }}
+          PILOT_REQUIRE_WINDOWS_TIMESTAMP: ${{ inputs.require_windows_signing && '1' || '' }}
         run: |
           $downloads = Join-Path $env:RUNNER_TEMP ('pilot-public-update-' + [guid]::NewGuid())
           New-Item -Path $downloads -ItemType Directory | Out-Null
@@ -305,6 +329,7 @@ jobs:
           WIN_CSC_LINK: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && secrets.WIN_CSC_LINK || '' }}
           WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && secrets.WIN_CSC_KEY_PASSWORD || '' }}
           PILOT_WINDOWS_PUBLISHER: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && vars.PILOT_WINDOWS_PUBLISHER || '' }}
+          PILOT_REQUIRE_WINDOWS_TIMESTAMP: ${{ inputs.require_windows_signing && '1' || '' }}
         run: |
           $version = $env:PILOT_CANDIDATE_VERSION
           if (!$version) { $version = (Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json).version }
@@ -326,6 +351,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PILOT_CANDIDATE_VERSION: ${{ steps.release_assets.outputs.version }}
           PILOT_VERIFY_INSTALLED_NOTIFICATION: ${{ inputs.verify_installed_notification }}
+          PILOT_WINDOWS_PUBLISHER: ${{ github.ref == 'refs/heads/main' && inputs.prepare_release && vars.PILOT_WINDOWS_PUBLISHER || '' }}
+          PILOT_REQUIRE_WINDOWS_TIMESTAMP: ${{ inputs.require_windows_signing && '1' || '' }}
         run: |
           $version = $env:PILOT_CANDIDATE_VERSION
           if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable Windows candidate version.' }
