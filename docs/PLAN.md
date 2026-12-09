@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.26.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.26.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0260-release)
+最近一次公开发行是 `v0.27.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.27.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0270-release)
 
 主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
 
@@ -14,16 +14,16 @@
 
 每个小版本围绕一个用户能完成的流程，模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
+## 最近发布
+
 ### 0.27.0 桌面日用与发行验收
 
-**P1，准备发行。** Linux 桌面、公开升级 CI 和任务总览故障入口均已通过验收。Windows 按未签名安装包发行，正式签名移至发行待办。
+**已发布并通过公开更新复验。** Windows 安装包未签名，正式签名留在发行待办。[发布记录](./DEVELOPMENT_HISTORY.md#pilot-0270-release)
 
 - [x] **Linux 公开升级 CI。** 已在 GitHub Actions 验证 v0.25.0 经 HTTPS 升级至 v0.26.0，原地替换和重启后保留会话及草稿。候选包通过 HTTP 501 回退全量下载及 Debian 包管理器验收。[发行流程](./FEATURE_WORKFLOW.md#分支与发版) · [验收记录](./DEVELOPMENT_HISTORY.md#linux-public-update-ci-delivery)
 - [x] **Linux 原生桌面。** KDE Wayland 已验证托盘留驻、系统快捷键注册与唤起、本机预览和繁中原生目录选择框。实体设备休眠跨到期点后，核对了错过记录、下次调度及去重。[实际验收](./DEVELOPMENT_HISTORY.md#linux-native-desktop-delivery)
 - [x] **任务总览故障入口。** 显示原会话、实际工作目录和故障类别。从模型或 MCP 故障打开对应设置，从结果未知的调用回到原确认卡。Linux 桌面已复验供应商跳转、两个工作树的配置归属、重启和明确重试。[任务总览规格](./spec/background-tasks.md#任务总览) · [验收记录](./DEVELOPMENT_HISTORY.md#task-recovery-delivery)
 - [x] **Windows 签名验证准备。** 发布流程已接入发布者、签名与时间戳校验，临时证书的安装与 HTTPS 更新复验通过。[验收记录](./DEVELOPMENT_HISTORY.md#windows-production-signing-preparation) · [正式签名待办](#发行待办)
-
-## 最近发布
 
 ### 0.26.0 项目模型与工具配置
 
