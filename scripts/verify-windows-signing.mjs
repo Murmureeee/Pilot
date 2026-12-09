@@ -24,7 +24,11 @@ export function readWindowsPublishers(directory) {
   return publishers;
 }
 
-export function verifyWindowsSignatures(files, publishers) {
+export function verifyWindowsSignatures(
+  files,
+  publishers,
+  { requireTimestamp = process.env.PILOT_REQUIRE_WINDOWS_TIMESTAMP === "1" } = {},
+) {
   assert.equal(process.platform, "win32");
   assert.ok(publishers.length > 0, "The signed build must pin a publisher in app-update.yml");
   const powershell = join(
@@ -44,6 +48,7 @@ export function verifyWindowsSignatures(files, publishers) {
         type = [string]$entry.SignatureType
         subject = $entry.SignerCertificate.Subject
         thumbprint = $entry.SignerCertificate.Thumbprint
+        timestamp = $entry.TimeStamperCertificate.Thumbprint
       }
     })
     ConvertTo-Json -InputObject $signatures -Compress
@@ -70,6 +75,7 @@ export function verifyWindowsSignatures(files, publishers) {
     assert.equal(signature.type, "Authenticode", `${name} must carry an embedded signature`);
     assert.ok(signature.thumbprint, `${name} must identify its signing certificate`);
     assert.equal(signature.thumbprint, signatures[0].thumbprint, `${name} has a different signer`);
+    if (requireTimestamp) assert.ok(signature.timestamp, `${name} must carry a timestamp`);
     const subject = parseDn(signature.subject);
     const matches = publishers.some((publisher) => {
       const expected = parseDn(publisher);

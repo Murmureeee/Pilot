@@ -63,6 +63,29 @@ function installedUninstaller(directory, executable) {
   return join(directory, `Uninstall ${basename(executable, ".exe")}.exe`);
 }
 
+function verifyInstalledSignatures(directory, executable) {
+  const publishers = readWindowsPublishers(directory);
+  const publisher = process.env.PILOT_WINDOWS_PUBLISHER?.trim();
+  if (publisher)
+    assert.ok(publishers.includes(publisher), "app-update.yml must use the configured publisher");
+  if (
+    publishers.length ||
+    process.env.WIN_CSC_LINK ||
+    process.env.PILOT_REQUIRE_WINDOWS_TIMESTAMP === "1"
+  ) {
+    verifyWindowsSignatures(
+      [
+        candidateInstaller,
+        join(directory, executable),
+        installedUninstaller(directory, executable),
+      ],
+      publishers,
+    );
+    console.log("Verified the installer, application and uninstaller signatures.");
+  }
+  return publishers;
+}
+
 async function uninstall(directory) {
   const exe = installedExecutable(directory);
   if (!exe) return;
@@ -457,6 +480,7 @@ async function verifyReleaseCandidate() {
     };
     runInstaller(resolve(candidateInstaller), root);
     verifyInstalledArchive();
+    verifyInstalledSignatures(pilotInstall, pilotExeName);
     await withApp(pilotInstall, async (evaluate) => {
       await verifyApp(evaluate, "Pilot", candidateVersion, smokeProfile);
       assert.deepEqual(await evaluate(async () => (await window.pi.getSnapshot()).sessions), []);
@@ -501,22 +525,19 @@ async function verifyLegacyInstallation() {
     assert.match(config, /^updaterCacheDirName: pilot-updater\r?$/m);
   }
   if (publishedFeed) verifyPublishedFeed(cleanInstall);
-  const publishers = readWindowsPublishers(cleanInstall);
-  if (publishers.length || process.env.WIN_CSC_LINK) {
-    verifyWindowsSignatures([
-      candidateInstaller,
-      join(cleanInstall, candidateExe),
-      installedUninstaller(cleanInstall, candidateExe),
-    ], publishers);
-    console.log("Verified the installer, application and uninstaller signatures.");
-    if (feed) {
-      assert.throws(() => verifyWindowsSignatures([legacyInstaller], publishers), /NotSigned/);
-      assert.throws(
-        () => verifyWindowsSignatures([candidateInstaller], ["CN=Unexpected test publisher"]),
-        /does not match the expected publisher/,
-      );
-      console.log("Signature checks rejected an unsigned installer and a different publisher.");
-    }
+  const publishers = verifyInstalledSignatures(cleanInstall, candidateExe);
+  if (publishers.length && feed) {
+    assert.throws(() => verifyWindowsSignatures([legacyInstaller], publishers), /NotSigned/);
+    assert.throws(
+      () => verifyWindowsSignatures([candidateInstaller], ["CN=Unexpected test publisher"]),
+      /does not match the expected publisher/,
+    );
+    console.log("Signature checks rejected an unsigned installer and a different publisher.");
+    assert.throws(
+      () => verifyWindowsSignatures([candidateInstaller], publishers, { requireTimestamp: true }),
+      /must carry a timestamp/,
+    );
+    console.log("Production signature checks rejected a signature without a timestamp.");
   }
   const expectedHash = createHash("sha256")
     .update(readFileSync(join(cleanInstall, archive)))
@@ -613,6 +634,7 @@ async function verifyLegacyInstallation() {
   await delay(1_000);
   if (!legacyCandidate) assert.equal(installedExecutable(legacyInstall), undefined);
   assert.equal(installedExecutable(upgradeInstall), candidateExe);
+  verifyInstalledSignatures(upgradeInstall, candidateExe);
   const storagePrefix = legacyCandidate ? "pi" : "pilot";
   const upgraded = await withApp(upgradeInstall, async (evaluate) => {
     await verifyRestoredProfile(evaluate, original, candidateVersion, cleanProfile, storagePrefix);
