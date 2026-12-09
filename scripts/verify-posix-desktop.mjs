@@ -20,14 +20,18 @@ export async function hash(path) {
   return digest.digest("base64");
 }
 
-export async function expectUpdateState(page, expected) {
-  return waitFor("update state " + expected, async () => {
-    const status = await page.evaluate(() => window.pi.getUpdateStatus());
-    if (status.state === "error" && expected !== "error") {
-      throw new Error("Unexpected update error: " + JSON.stringify(status));
-    }
-    return status.state === expected && status;
-  });
+export async function expectUpdateState(page, expected, timeout) {
+  return waitFor(
+    "update state " + expected,
+    async () => {
+      const status = await page.evaluate(() => window.pi.getUpdateStatus());
+      if (status.state === "error" && expected !== "error") {
+        throw new Error("Unexpected update error: " + JSON.stringify(status));
+      }
+      return status.state === expected && status;
+    },
+    timeout,
+  );
 }
 
 export async function openUpdate(page) {
