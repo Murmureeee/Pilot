@@ -10,6 +10,10 @@
 
 ### 2026-12-09
 
+<a name="windows-production-signing-preparation"></a>
+
+- **Windows 正式签名准备。** 发布准备和公开升级可要求正式签名，核对安装包、已安装的应用和卸载器的发布者及时间戳。Windows runner 用临时证书复验干净安装与 HTTPS 更新，签名验证通过，并拒绝无签名、发布者不符和缺少时间戳的夹具。测试证书已移除。正式签名待证书及审批权限就绪后复验。[签名政策](./CODE_SIGNING.md) · [PR #42](https://github.com/Murmureeee/Pilot/pull/42) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48210891123)
+
 <a name="task-recovery-delivery"></a>
 
 - **任务总览故障入口。** 保存故障类别、原会话和实际工作目录。Ubuntu 26.04.1 x86_64 的实际 Electron 复验了用键盘从认证失败进入原供应商设置、从另一个工作树回到原项目服务行，以及重启后回到仍匹配的未知结果确认卡。进入会话、聚焦卡片、按回车和取消均无新增调用，服务端依次收到工作树 A、B 和明确确认的 A 重试。英文桌面覆盖宽窗和 150% 窄窗暗色。格式、类型、Lint、Vitest（928 项通过、4 项按环境跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[任务总览规格](./spec/background-tasks.md#任务总览) · [桌面场景](../scripts/windows-ui/scenarios.mjs)
