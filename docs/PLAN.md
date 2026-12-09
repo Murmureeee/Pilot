@@ -18,7 +18,7 @@
 
 **P1，开发中。** 在 Linux 桌面检查应用留驻、唤起和休眠恢复。把公开升级纳入 CI，让用户从任务总览直接回到故障处理入口。
 
-- [ ] **Linux 公开升级 CI。** 从上一正式版 AppImage 经 GitHub HTTPS 更新到指定正式版本，核对清单、安装包摘要、自动重启和既有会话及草稿。用受控场景复验差分请求失败后转全量下载。[发行流程](./FEATURE_WORKFLOW.md#分支与发版)
+- [x] **Linux 公开升级 CI。** 已在 GitHub Actions 验证 v0.25.0 经 HTTPS 升级至 v0.26.0，原地替换和重启后保留会话及草稿。候选包通过 HTTP 501 回退全量下载及 Debian 包管理器验收。[发行流程](./FEATURE_WORKFLOW.md#分支与发版) · [验收记录](./DEVELOPMENT_HISTORY.md#linux-public-update-ci-delivery)
 - [ ] **Linux 原生桌面。** 在 KDE Wayland 实机复验托盘留驻、全局快捷键、本机预览和繁中原生对话框。让设备休眠跨过一次定时任务到期点，核对错过记录、下一次执行时间和去重。[平台待验](#平台待验)
 - [x] **任务总览故障入口。** 显示原会话、实际工作目录和故障类别。从模型或 MCP 故障打开对应设置，从结果未知的调用回到原确认卡。Linux 桌面已复验供应商跳转、两个工作树的配置归属、重启和明确重试。[任务总览规格](./spec/background-tasks.md#任务总览) · [验收记录](./DEVELOPMENT_HISTORY.md#task-recovery-delivery)
 - [ ] **Windows 正式签名。** 发布流程已接入发布者、签名与时间戳校验，临时证书的安装与 HTTPS 更新复验通过。取得受信任的证书及审批权限后，验证正式安装包、应用、卸载器和发布者，再从上一公开版升级。[验收记录](./DEVELOPMENT_HISTORY.md#windows-production-signing-preparation) · [签名待办](#发行待办)
