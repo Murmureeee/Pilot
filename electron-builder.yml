@@ -38,6 +38,7 @@ nsis:
 linux:
   icon: resources/icon.png
   category: Development
+  syncDesktopName: true
   artifactName: pilot-${version}-linux-${arch}.${ext}
   target:
     - AppImage

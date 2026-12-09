@@ -19,7 +19,7 @@
 **P1，开发中。** 在 Linux 桌面检查应用留驻、唤起和休眠恢复。把公开升级纳入 CI，让用户从任务总览直接回到故障处理入口。
 
 - [ ] **Linux 公开升级 CI。** 从上一正式版 AppImage 经 GitHub HTTPS 更新到指定正式版本，核对清单、安装包摘要、自动重启和既有会话及草稿。用受控场景复验差分请求失败后转全量下载。[发行流程](./FEATURE_WORKFLOW.md#分支与发版)
-- [ ] **Linux 原生桌面。** 在 KDE Wayland 实机复验托盘留驻、全局快捷键、本机预览和繁中原生对话框。让设备休眠跨过一次定时任务到期点，核对错过记录、下一次执行时间和去重。[平台待验](#平台待验)
+- [x] **Linux 原生桌面。** KDE Wayland 已验证托盘留驻、系统快捷键注册与唤起、本机预览和繁中原生目录选择框。实体设备休眠跨到期点后，核对了错过记录、下次调度及去重。[实际验收](./DEVELOPMENT_HISTORY.md#linux-native-desktop-delivery)
 - [x] **任务总览故障入口。** 显示原会话、实际工作目录和故障类别。从模型或 MCP 故障打开对应设置，从结果未知的调用回到原确认卡。Linux 桌面已复验供应商跳转、两个工作树的配置归属、重启和明确重试。[任务总览规格](./spec/background-tasks.md#任务总览) · [验收记录](./DEVELOPMENT_HISTORY.md#task-recovery-delivery)
 - [ ] **Windows 正式签名。** 发布流程已接入发布者、签名与时间戳校验，临时证书的安装与 HTTPS 更新复验通过。取得受信任的证书及审批权限后，验证正式安装包、应用、卸载器和发布者，再从上一公开版升级。[验收记录](./DEVELOPMENT_HISTORY.md#windows-production-signing-preparation) · [签名待办](#发行待办)
 
@@ -156,8 +156,8 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 
 **P2，Windows 与 WSL 首版已验收。** 平台复验按以下环境执行。[首版验收](./DEVELOPMENT_HISTORY.md#2026-11-27)
 
-- [ ] **原生 Linux 桌面复验。** 在原生 Linux 桌面核对托盘留驻、全局快捷键、本机预览和繁中原生对话框。macOS 对应场景随正式发行恢复。[既有验证记录](./DEVELOPMENT_HISTORY.md#2026-11-27) · [macOS 搁置事项](#搁置事项)
-- [ ] **系统休眠恢复实机复验。** 让 Pilot 在实体设备上保持运行，跨过一次任务到期时间后唤醒，核对补记错过、下一次调度和去重。既有覆盖使用受控时钟。[调度实现](../src/main/scheduled-tasks/index.ts) · [既有验证记录](./DEVELOPMENT_HISTORY.md#2026-11-27)
+- [x] **原生 Linux 桌面复验。** KDE Wayland 上已核对托盘留驻、本机预览和繁中原生目录选择框，并通过 Plasma 动作验证全局快捷键唤起窗口和聚焦输入区。[实际验收](./DEVELOPMENT_HISTORY.md#linux-native-desktop-delivery) · [macOS 搁置事项](#搁置事项)
+- [x] **系统休眠恢复实机复验。** 实体设备休眠跨过任务到期点后，核对唯一的错过记录和次日调度。[复验步骤](./spec/background-tasks.md#定时任务与系统唤醒) · [实际验收](./DEVELOPMENT_HISTORY.md#linux-native-desktop-delivery)
 
 ### 日用版桌面通知
 
