@@ -9,6 +9,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
+import { MODEL_FAILURE_LABELS } from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { Locale, ModelFailure, ModelRetryProgress } from "@shared/contract";
@@ -36,17 +37,6 @@ export function ModelRetryLabel({
   ]);
 }
 
-const reasons: Record<ModelFailure["kind"], string> = {
-  network: "模型连接中断",
-  "rate-limit": "模型请求受限流",
-  server: "模型服务暂时不可用",
-  credentials: "模型凭据未通过验证",
-  quota: "模型服务额度不足",
-  capability: "模型不可用或不支持此请求",
-  "context-limit": "请求超出模型的上下文上限",
-  other: "模型请求失败",
-};
-
 export function ModelFailureCard({
   failure,
   disabled,
@@ -64,7 +54,7 @@ export function ModelFailureCard({
   return (
     <Alert variant="destructive" data-model-failure={failure.kind}>
       <CircleAlertIcon aria-hidden="true" />
-      <AlertTitle>{t(reasons[failure.kind], locale)}</AlertTitle>
+      <AlertTitle>{t(MODEL_FAILURE_LABELS[failure.kind], locale)}</AlertTitle>
       <Collapsible className="col-start-2 flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1">
           {settings && (

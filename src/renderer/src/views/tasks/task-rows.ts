@@ -3,7 +3,12 @@ import type { ActiveRun, SessionMeta, VerificationRun } from "@shared/contract";
 import type { ScheduledTask } from "@shared/scheduled-tasks";
 import type { NotificationHistoryEntry } from "@shared/task-notifications";
 
-import { SESSION_STATUS_LABELS, VERIFICATION_LABELS } from "../../lib/constants";
+import {
+  MCP_FAILURE_LABELS,
+  MODEL_FAILURE_LABELS,
+  SESSION_STATUS_LABELS,
+  VERIFICATION_LABELS,
+} from "../../lib/constants";
 import { listPendingActions } from "../../lib/palette";
 import { sidebarProjectDirectory } from "../../lib/sidebar";
 import type { TaskOverviewRow, TaskState } from "./types";
@@ -83,17 +88,30 @@ export function taskRows(
       item.workingDirectory === undefined
         ? (session?.workingDirectory ?? null)
         : item.workingDirectory;
-    const id = item.command ? item.id : agentId(item.sessionId, item.runId);
+    const id =
+      item.command || item.recovery?.kind === "mcp" ? item.id : agentId(item.sessionId, item.runId);
     const previous = rows.get(id);
     if (revealedRuns.has(id) || (previous && previous.state !== state)) continue;
     revealedRuns.add(id);
+    const recovery = item.recovery;
+    const detail =
+      recovery?.kind === "model"
+        ? MODEL_FAILURE_LABELS[recovery.reason]
+        : recovery?.kind === "mcp"
+          ? recovery.reason === "unknown"
+            ? "上次 MCP 调用的结果未知。确认后才能重试。"
+            : MCP_FAILURE_LABELS[recovery.reason]
+          : item.command
+            ? "后台命令"
+            : undefined;
     rows.set(id, {
       id,
       sessionId: item.sessionId,
       runId: item.runId,
       title: session?.title ?? item.title,
-      detail: item.command ? "后台命令" : undefined,
+      detail,
       exitCode: item.command?.exitCode,
+      ...(item.recovery && { recovery: item.recovery }),
       directory:
         item.workingDirectory === undefined ? (previous?.directory ?? directory) : directory,
       project: session ? sidebarProjectDirectory(session) : directory,

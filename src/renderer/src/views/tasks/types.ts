@@ -1,7 +1,7 @@
 // @env browser
 import type { PendingActionTarget } from "@renderer/lib/types";
 import type { SessionRunResult } from "@shared/contract";
-import type { NotificationHistoryEntry } from "@shared/task-notifications";
+import type { NotificationHistoryEntry, TaskRecovery } from "@shared/task-notifications";
 
 export type TaskState = "pending" | "running" | SessionRunResult;
 
@@ -16,6 +16,7 @@ export interface TaskOverviewRow {
   exitCode?: number;
   state: TaskState;
   at: number;
+  recovery?: TaskRecovery;
   availability: NotificationHistoryEntry["availability"];
   target:
     | { kind: "agent"; pending?: PendingActionTarget }

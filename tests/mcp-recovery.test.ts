@@ -8,6 +8,7 @@ import { McpManager } from "../src/main/agent-host/mcp";
 import { createMcpToolHttpRequest } from "../src/main/agent-host/mcp/http";
 import type { McpUnknownCallStore } from "../src/main/agent-host/mcp/types";
 import type { McpServerConfig, Settings } from "../src/main/settings/types";
+import type { McpTaskRecovery } from "../src/shared/task-notifications";
 
 const transport = { type: "http", url: "http://localhost:41391/mcp" } as const;
 const config = {
@@ -91,13 +92,23 @@ it("does not redispatch uncertain results until the matching call is explicitly 
   });
   const manager = new McpManager(() => ({ ...empty, mcpServers: [config] }), "test", request);
   const signal = new AbortController().signal;
-  const first = manager.openToolSession("/worktree-a", [], "session-a", unknown);
+  const report = vi.fn<(recovery: McpTaskRecovery) => void>();
+  const first = manager.openToolSession("/worktree-a", [], "session-a", unknown, report);
   try {
     const [tool] = await first.tools(signal);
     await expect(tool.execute("first", { secret: "private argument" }, signal)).rejects.toThrow(
       "结果未知",
     );
     expect(first.policyOf(tool.name)?.retryUnknown).toBe(true);
+    const [recoveryId] = keys;
+    expect(report).toHaveBeenCalledExactlyOnceWith({
+      kind: "mcp",
+      reason: "unknown",
+      serverId: config.id,
+      scope: "global",
+      recoveryId,
+    });
+    expect(first.policyOf(tool.name)?.recoveryId).toBe(recoveryId);
     await expect(tool.execute("unauthorized", {}, signal)).rejects.toThrow("结果未知");
     expect(attempt).toBe(1);
     await first.close();
@@ -107,7 +118,9 @@ it("does not redispatch uncertain results until the matching call is explicitly 
     const [retry] = await second.tools(signal);
     const [independent] = await other.tools(signal);
     expect(second.policyOf(retry.name)?.retryUnknown).toBe(true);
+    expect(second.policyOf(retry.name)?.recoveryId).toBe(recoveryId);
     expect(other.policyOf(independent.name)?.retryUnknown).toBeUndefined();
+    expect(other.policyOf(independent.name)?.recoveryId).toBeUndefined();
     second.approveRetry?.(retry.name, "authorized");
     await expect(retry.execute("different-id", {}, signal)).rejects.toThrow("结果未知");
     await expect(retry.execute("authorized", {}, signal)).rejects.toThrow("MCP 工具执行失败。");

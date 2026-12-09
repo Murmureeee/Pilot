@@ -2538,6 +2538,7 @@ export const EN_MESSAGES: Record<string, string> = {
   "正在读取任务记录…": "Loading task activity…",
   没有匹配的任务: "No matching tasks",
   "无法打开任务。": "Could not open the task.",
+  "原工作目录已变更。": "The original working directory has changed.",
   "退出码 {0}": "Exit code {0}",
   后台命令: "Background command",
   目标: "Goals",

@@ -1686,6 +1686,7 @@ export class AgentHost {
       ...this.deps,
       ...options,
       agent,
+      modelProviderId: provider.id,
       auxiliaryModel,
       subtaskModel,
       sessionId,

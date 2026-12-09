@@ -44,6 +44,7 @@ export interface McpToolPolicy {
   toolName: string;
   requireConfirmation: boolean;
   retryUnknown?: boolean;
+  recoveryId?: string;
 }
 
 export interface McpUnknownCallStore {

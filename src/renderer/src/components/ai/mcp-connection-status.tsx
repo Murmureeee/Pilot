@@ -1,14 +1,9 @@
 // @env browser
 import type { JSX } from "react";
 
+import { MCP_FAILURE_LABELS } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { McpConnectionFailure } from "@shared/mcp";
-
-const FAILURE_LABELS: Record<McpConnectionFailure, string> = {
-  transport: "MCP 连接暂时不可用",
-  authentication: "MCP 身份验证失败",
-  configuration: "MCP 配置错误",
-};
 
 export function McpConnectionStatus({
   status,
@@ -23,7 +18,7 @@ export function McpConnectionStatus({
   const label =
     status === "error"
       ? failure
-        ? FAILURE_LABELS[failure]
+        ? MCP_FAILURE_LABELS[failure]
         : "MCP 连接失败"
       : status === "idle"
         ? "尚未连接 MCP 服务"

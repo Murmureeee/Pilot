@@ -517,6 +517,7 @@ export function McpSettings({
                   <ResourceRow
                     key={server.id}
                     data-managed-mcp={server.id}
+                    data-settings-target={"mcp-global:" + server.id}
                     ref={server.id === focusId ? managementRow : undefined}
                     tabIndex={server.id === focusId ? -1 : undefined}
                     aria-label={server.name}

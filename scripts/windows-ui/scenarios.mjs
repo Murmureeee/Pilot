@@ -6458,6 +6458,13 @@ export async function verifyRestoredScopedModels(page, models, [first, second]) 
     await page.locator('[data-model-failure="credentials"]').waitFor();
     assert.ok(models[1].rejectedRequests > 0);
     await waitForNextTurnIdle(page, first.id);
+    const overview = await openTaskOverview(page);
+    const failure = overview.locator(`[data-task-session="${first.id}"][data-task-recovery="credentials"]`);
+    assert.equal(await failure.getAttribute("data-task-directory"), first.workingDirectory);
+    await button(failure, "Open model settings").press("Enter");
+    await overview.waitFor({ state: "hidden" });
+    await page.locator('[data-settings-target="provider:fixture-b"]').and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Control+l");
   } finally {
     models[1].setAuthFailure(false);
   }
@@ -6950,6 +6957,13 @@ export async function verifyInterruptedMcpCall(page, window, model, fixture, pro
 
 export async function verifyRestoredMcpCall(page, window, model, fixture, project, first, capture) {
   await page.evaluate((id) => window.pi.sessionLoad(id), first.id);
+  const overview = await openTaskOverview(page);
+  const unknown = overview.locator(`[data-task-session="${first.id}"][data-task-recovery="unknown"]`);
+  assert.equal(await unknown.getAttribute("data-task-directory"), first.directory);
+  await unknown.getByRole("button").press("Enter");
+  await overview.waitFor({ state: "hidden" });
+  await page.locator("main").and(page.locator(":focus")).waitFor();
+  assert.deepEqual(fixture.seen.calls, ["worktree A"]);
   await openSettings(page, locales[1], "MCP servers");
   const row = page.locator(`[data-project-mcp-connection="${mcpRecoveryName}"]`);
   const status = (value) => row.locator(`[data-mcp-connection-status="${value}"]`);
@@ -6981,8 +6995,27 @@ export async function verifyRestoredMcpCall(page, window, model, fixture, projec
   await finishMcpRecoveryTurn(page, model, id, /Recorded worktree B/, "The second worktree ran independently.");
 
   await page.evaluate((id) => window.pi.sessionLoad(id), first.id);
-  await openSettings(page, locales[1], "MCP servers");
+  fixture.setHandshakeStatus(404);
+  try {
+    await send(page, "Record the unavailable project tool without a call.");
+    const response = await model.nextCompletion();
+    assert.ok(!response.input.tools.some(({ function: entry }) => entry.description === fixture.description));
+    response.write({ content: "The configured service is unavailable." });
+    response.finish();
+    await page.getByText("The configured service is unavailable.", { exact: true }).waitFor();
+    await waitForNextTurnIdle(page, first.id);
+  } finally {
+    fixture.setHandshakeStatus(undefined);
+  }
+  await page.evaluate((id) => window.pi.sessionLoad(id), id);
+  await openTaskOverview(page);
+  const failure = overview.locator(`[data-task-session="${first.id}"][data-task-recovery="configuration"]`);
+  assert.equal(await failure.getAttribute("data-task-directory"), first.directory);
+  await button(failure, "Open MCP server settings").press("Enter");
+  await overview.waitFor({ state: "hidden" });
   await row.locator('[data-mcp-connection-failure="configuration"]').waitFor();
+  await row.and(page.locator(":focus")).waitFor();
+  assert.equal((await page.evaluate(() => window.pi.getSnapshot())).sessionId, first.id);
   const beforeReconnect = fixture.seen.handshakes;
   await reconnect.press("Enter");
   await status("connected").waitFor();
@@ -6999,6 +7032,13 @@ export async function verifyRestoredMcpCall(page, window, model, fixture, projec
   await retry.getByText(first.directory, { exact: true }).waitFor();
   await assertFits(confirm);
   await capture?.("retry");
+  await page.evaluate((id) => window.pi.sessionLoad(id), id);
+  await openTaskOverview(page);
+  await unknown.getByRole("button").press("Enter");
+  await overview.waitFor({ state: "hidden" });
+  await retry.and(page.locator(":focus")).waitFor();
+  assert.equal((await page.evaluate(() => window.pi.getSnapshot())).sessionId, first.id);
+  assert.deepEqual(fixture.seen.calls, ["worktree A", "worktree B"]);
   await retry.press("Enter");
   await retry.and(page.locator(":focus")).waitFor();
   assert.deepEqual(fixture.seen.calls, ["worktree A", "worktree B"]);

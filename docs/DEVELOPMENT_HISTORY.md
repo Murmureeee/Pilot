@@ -10,6 +10,10 @@
 
 ### 2026-12-09
 
+<a name="task-recovery-delivery"></a>
+
+- **任务总览故障入口。** 保存故障类别、原会话和实际工作目录。Ubuntu 26.04.1 x86_64 的实际 Electron 复验了用键盘从认证失败进入原供应商设置、从另一个工作树回到原项目服务行，以及重启后回到仍匹配的未知结果确认卡。进入会话、聚焦卡片、按回车和取消均无新增调用，服务端依次收到工作树 A、B 和明确确认的 A 重试。英文桌面覆盖宽窗和 150% 窄窗暗色。格式、类型、Lint、Vitest（928 项通过、4 项按环境跳过）、Knip、构建、Electron 冒烟和开发挂载通过。[任务总览规格](./spec/background-tasks.md#任务总览) · [桌面场景](../scripts/windows-ui/scenarios.mjs)
+
 <a name="pilot-0260-release"></a>
 
 - **Pilot v0.26.0 正式发布。** 项目模型 `6bf3b14`、MCP 恢复 `29851ce` 及发版准备 `d25d6a9` 已合入。发行标签指向 `bf46192`。Windows 与 Linux 打包和两组 Windows 桌面场景通过。核对公开标签和三个安装包的下载地址与大小，下载两份更新清单及 Windows blockmap 并校验 SHA-256。Windows 公开 HTTPS 更新及两组桌面复验通过。Ubuntu 26.04.1 x86_64 从公开 v0.25.0 AppImage 原地升级，差分请求收到 HTTP 501 后自动下载全量包，校验 SHA-512 和 SHA-256。重启保留旧会话、草稿和暗色主题，复验模型路由和 MCP 重连、断线后的确认重试。首次更新后的夹具等待供应商设置刷新超时，修正等待条件后从 v0.25.0 完整重跑通过。[项目模型 PR #37](https://github.com/Murmureeee/Pilot/pull/37) · [MCP 与发版 PR #38](https://github.com/Murmureeee/Pilot/pull/38) · [正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.26.0) · [发版验收](https://github.com/Murmureeee/Pilot/actions/runs/48179505333) · [Windows 公开复验](https://github.com/Murmureeee/Pilot/actions/runs/48181757890)

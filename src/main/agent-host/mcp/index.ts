@@ -21,6 +21,7 @@ import { McpOAuthAuthorizationRequiredError } from "@earendil-works/pi-mcp/oauth
 
 import type { Locale } from "@shared/contract";
 import type { McpOAuthInfo, McpProjectConnectionStatus, McpServerInfo } from "@shared/mcp";
+import type { McpTaskRecovery } from "@shared/task-notifications";
 
 import { APP_NAME, APP_PACKAGE_NAME } from "../../../shared/constants";
 import { resolveImportedMcp } from "../../external-import/mcp";
@@ -449,6 +450,7 @@ export class McpManager {
     projectServers: readonly McpServerConfig[],
     sessionId?: string,
     savedUnknownCalls?: McpUnknownCallStore,
+    reportFailure?: (recovery: McpTaskRecovery) => void,
   ): McpToolSession {
     const configs = [...(this.getSettings().mcpServers ?? []), ...projectServers].filter(
       (config) => config.enabled && !this.pausedPluginServers.has(config.id),
@@ -485,6 +487,19 @@ export class McpManager {
     };
     const visible = new Map<string, { config: McpServerConfig; tool: McpTool; key: string }>();
     const approvals = new Map<string, string>();
+    const report = (
+      config: McpServerConfig,
+      reason: McpTaskRecovery["reason"],
+      recoveryId?: string,
+    ): void => {
+      reportFailure?.({
+        kind: "mcp",
+        reason,
+        scope: config.project ? "project" : "global",
+        serverId: config.id,
+        recoveryId,
+      });
+    };
     return {
       tools: async (signal) => {
         signal.throwIfAborted();
@@ -502,7 +517,9 @@ export class McpManager {
         const tools: AgentTool[] = [];
         for (const config of configs) {
           const connection = connections.get(config.id);
-          if (!connection || connection.client.connectionState !== "connected") continue;
+          if (!connection) continue;
+          if (connection.failure) report(config, connection.failure.kind);
+          if (connection.client.connectionState !== "connected") continue;
           for (const tool of connection.tools) {
             const key = createHash("sha256")
               .update(
@@ -520,7 +537,10 @@ export class McpManager {
               execute: async (callId, args, callSignal) => {
                 const approved = approvals.get(tool.name) === callId;
                 if (approved) approvals.delete(tool.name);
-                if (unknown.has(key) && !approved) throw new Error(MCP_UNKNOWN_RESULT);
+                if (unknown.has(key) && !approved) {
+                  report(config, "unknown", key);
+                  throw new Error(MCP_UNKNOWN_RESULT);
+                }
                 return this.call(
                   config,
                   workingDirectory,
@@ -530,6 +550,7 @@ export class McpManager {
                   unknown,
                   key,
                   approved,
+                  (reason) => report(config, reason, reason === "unknown" ? key : undefined),
                   callSignal,
                 );
               },
@@ -540,14 +561,14 @@ export class McpManager {
       },
       policyOf: (name) => {
         const entry = visible.get(name);
-        if (entry)
-          return {
-            label: entry.tool.label,
-            serverName: entry.config.name,
-            toolName: entry.tool.remoteName,
-            requireConfirmation: entry.config.policy === "confirm",
-            retryUnknown: unknown.has(entry.key) || undefined,
-          };
+        if (!entry) return;
+        return {
+          label: entry.tool.label,
+          serverName: entry.config.name,
+          toolName: entry.tool.remoteName,
+          requireConfirmation: entry.config.policy === "confirm",
+          ...(unknown.has(entry.key) && { retryUnknown: true, recoveryId: entry.key }),
+        };
       },
       approveRetry: (name, callId) => {
         const entry = visible.get(name);
@@ -572,11 +593,15 @@ export class McpManager {
     unknown: McpUnknownCallStore,
     key: string,
     approved: boolean,
+    reportFailure: (reason: McpTaskRecovery["reason"]) => void,
     signal?: AbortSignal,
   ): Promise<AgentToolResult> {
     signal?.throwIfAborted();
     let connection = connections.get(config.id);
-    if (!connection) throw new Error("MCP 连接已断开。");
+    if (!connection) {
+      reportFailure("transport");
+      throw new Error("MCP 连接已断开。");
+    }
     if (connection.failure || connection.client.connectionState === "closed") {
       this.disconnect(connections, config.id);
       connection = this.createConnection(config, workingDirectory, connection.signature);
@@ -584,19 +609,27 @@ export class McpManager {
     }
     await connection.ready;
     signal?.throwIfAborted();
-    if (connection.failure) throw new Error(connection.failure.message);
+    if (connection.failure) {
+      reportFailure(connection.failure.kind);
+      throw new Error(connection.failure.message);
+    }
     if (
       connections.get(config.id) !== connection ||
       connection.client.connectionState !== "connected"
-    )
+    ) {
+      reportFailure("transport");
       throw new Error("MCP 连接已断开。");
+    }
     const currentTool = connection.tools.find(({ remoteName }) => remoteName === tool.remoteName);
     if (!currentTool || JSON.stringify(currentTool.parameters) !== JSON.stringify(tool.parameters))
       throw new Error("MCP 工具定义已变更。请开始新一轮后重试。");
     if (connection.pendingCall) throw new Error("MCP 服务仍在处理另一条调用。");
 
     const unresolvedBeforeDispatch = unknown.has(key);
-    if (unresolvedBeforeDispatch && !approved) throw new Error(MCP_UNKNOWN_RESULT);
+    if (unresolvedBeforeDispatch && !approved) {
+      reportFailure("unknown");
+      throw new Error(MCP_UNKNOWN_RESULT);
+    }
     const sequence = ++this.projectObservationSequence;
     const receipt: McpCallReceipt = { mark: () => unknown.mark(key) };
     const clearReceipt = (): void => {
@@ -622,14 +655,20 @@ export class McpManager {
         }
         if (auth && receipt.id !== undefined && !unresolvedBeforeDispatch) clearReceipt();
         if (signal?.aborted && !auth) {
-          if (receipt.id !== undefined) throw new Error(MCP_UNKNOWN_RESULT);
+          if (receipt.id !== undefined) {
+            reportFailure("unknown");
+            throw new Error(MCP_UNKNOWN_RESULT);
+          }
           signal.throwIfAborted();
         }
         connection.failure = mcpFailure(error, this.loginRequired(connection, error));
         this.observeProject(config, workingDirectory, connection, sequence);
-        throw new Error(
-          receipt.id !== undefined && !auth ? MCP_UNKNOWN_RESULT : connection.failure.message,
-        );
+        if (receipt.id !== undefined && !auth) {
+          reportFailure("unknown");
+          throw new Error(MCP_UNKNOWN_RESULT);
+        }
+        reportFailure(connection.failure.kind);
+        throw new Error(connection.failure.message);
       }
       /* oxlint-enable eslint/preserve-caught-error */
       this.observeProject(config, workingDirectory, connection, sequence);

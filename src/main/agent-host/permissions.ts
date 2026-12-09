@@ -221,6 +221,7 @@ export class PermissionManager {
         server: policy.serverName,
         tool: policy.toolName,
         ...(policy.retryUnknown && { retryUnknown: true }),
+        ...(policy.recoveryId && { recoveryId: policy.recoveryId }),
       },
       web,
       rule,

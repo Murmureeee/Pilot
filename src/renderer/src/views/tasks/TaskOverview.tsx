@@ -163,7 +163,7 @@ function TaskActivity({
   onSelect,
 }: {
   directory?: string;
-  onSelect(row: TaskOverviewRow): void;
+  onSelect(row: TaskOverviewRow, settings?: true): void;
 }): JSX.Element {
   const locale = useLocale();
   const sessions = useAgentStore((state) => state.sessions);
@@ -310,6 +310,7 @@ function TaskActivity({
             data-task-source={row.target.kind}
             data-task-directory={row.directory ?? ""}
             data-task-exit-code={row.exitCode}
+            data-task-recovery={row.recovery?.reason}
           >
             <Button
               variant="ghost"
@@ -341,6 +342,23 @@ function TaskActivity({
                 <ArrowUpRightIcon aria-hidden="true" />
               </span>
             </Button>
+            {row.recovery &&
+              row.recovery.reason !== "unknown" &&
+              row.availability !== "deleted" && (
+                <div className="flex flex-wrap px-2 pb-2">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    data-task-recovery-settings
+                    onClick={() => onSelect(row, true)}
+                  >
+                    {t(
+                      row.recovery.kind === "model" ? "打开模型设置" : "打开 MCP 服务设置",
+                      locale,
+                    )}
+                  </Button>
+                </div>
+              )}
           </li>
         ))}
       </ul>
@@ -363,7 +381,7 @@ export function TaskOverview({
   onOpenChange(open: boolean): void;
   opener: RefObject<HTMLButtonElement | null>;
   project: string | null;
-  onSelect(row: TaskOverviewRow): Promise<void>;
+  onSelect(row: TaskOverviewRow, settings?: true): Promise<void>;
   onOpenSession(sessionId: string): Promise<void>;
   onOpenGoal(sessionId: string, id: string): Promise<void>;
   onOpenWorkers(sessionId: string): Promise<void>;
@@ -374,13 +392,13 @@ export function TaskOverview({
   const [tab, setTab] = useState<"activity" | "schedule" | "goals" | "workers">("activity");
   const [historyRunId, setHistoryRunId] = useState<string>();
   const closeAction = useRef<() => void | Promise<void>>(undefined);
-  const select = (row: TaskOverviewRow): void => {
+  const select = (row: TaskOverviewRow, settings?: true): void => {
     if (row.target.kind === "schedule") {
       setHistoryRunId(row.target.runId);
       setTab("schedule");
       return;
     }
-    closeAction.current = () => onSelect(row);
+    closeAction.current = () => onSelect(row, settings);
     onOpenChange(false);
   };
   const close = (): void => {

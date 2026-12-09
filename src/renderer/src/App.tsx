@@ -303,13 +303,57 @@ export default function App(): JSX.Element {
     }
   };
 
-  const openTaskRow = async ({ sessionId: id, target }: TaskOverviewRow): Promise<void> => {
+  const openTaskRow = async (
+    { sessionId: id, target, recovery, directory }: TaskOverviewRow,
+    settings?: true,
+  ): Promise<void> => {
+    const store = useAgentStore.getState();
+    if (settings && recovery?.kind === "model") {
+      store.openSettings("providers", recovery.providerId && "provider:" + recovery.providerId);
+      return;
+    }
+    if (recovery?.kind === "mcp" && id && (settings || recovery.reason === "unknown")) {
+      if (settings && recovery.scope === "global") {
+        store.openSettings("mcp", "mcp-global:" + recovery.serverId);
+        return;
+      }
+      if (!(await loadWorkerContext(id))) return;
+      const current = useAgentStore.getState();
+      if (selectWorkingDirectory(current) !== directory) {
+        document.querySelector<HTMLElement>("main")?.focus();
+        showFeedbackError("无法打开任务。", "原工作目录已变更。");
+        return;
+      }
+      if (settings) {
+        current.openSettings("mcp", "mcp-project:" + recovery.serverId);
+      } else {
+        const request = current.pendingPermissions[0];
+        const run = selectCurrentRun(current);
+        if (
+          run &&
+          recovery.recoveryId &&
+          request?.mcp?.retryUnknown &&
+          request.mcp.recoveryId === recovery.recoveryId
+        ) {
+          editComposer({
+            pending: {
+              kind: "approval",
+              sessionId: id,
+              id: run.runId,
+              permissionRequestId: request.requestId,
+            },
+          });
+          return;
+        }
+        document.querySelector<HTMLElement>("main")?.focus();
+      }
+      return;
+    }
     if (target.kind === "notification") {
       await window.pi.revealTaskNotification(target.id);
       return;
     }
     if (!id || target.kind === "schedule") return;
-    const store = useAgentStore.getState();
     const pending = target.kind === "agent" ? target.pending : undefined;
     if (
       pending &&

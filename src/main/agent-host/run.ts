@@ -805,6 +805,7 @@ export class AgentRun {
             mark: (key) => store.setMcpCallUnresolved(sessionId, key, true),
             clear: (key) => store.setMcpCallUnresolved(sessionId, key, false),
           },
+          (recovery) => this.send({ type: "task_mcp_failure", recovery }),
         );
         externalTools = await this.mcpSession.tools(signal).catch((error: unknown) => {
           if (signal.aborted) return [];
@@ -969,6 +970,7 @@ export class AgentRun {
         result: this.result,
         interruptedRun: interruptedRunOf(sessionId, checkpoint),
         failedRun: failedRunOf(sessionId, checkpoint),
+        modelProviderId: this.result === "failed" ? this.deps.modelProviderId : undefined,
       });
     }
   }

@@ -1283,6 +1283,7 @@ it("keeps the original run and draft separate when switching to an overlapping f
           mark: expect.any(Function),
           clear: expect.any(Function),
         }),
+        expect.any(Function),
       ),
     );
     expect(host.openProject(next)).toMatchObject({

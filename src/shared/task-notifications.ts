@@ -1,4 +1,19 @@
 // @env all
+import type { ModelFailure } from "./contract";
+import type { McpConnectionFailure } from "./mcp";
+
+export interface McpTaskRecovery {
+  kind: "mcp";
+  reason: McpConnectionFailure | "unknown";
+  scope: "global" | "project";
+  serverId: string;
+  recoveryId?: string;
+}
+
+export type TaskRecovery =
+  | { kind: "model"; reason: ModelFailure["kind"]; providerId?: string }
+  | McpTaskRecovery;
+
 export interface BackgroundCommandResult {
   terminalId: string;
   workingDirectory: string;
@@ -25,4 +40,5 @@ export interface NotificationHistoryEntry {
   availability: "active" | "archived" | "deleted";
   workingDirectory?: string | null;
   command?: BackgroundCommandResult;
+  recovery?: TaskRecovery;
 }

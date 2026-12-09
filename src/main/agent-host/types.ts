@@ -151,6 +151,7 @@ export interface AgentRunOptions extends Pick<
   | "webRequests"
 > {
   agent: Agent;
+  modelProviderId?: string;
   auxiliaryModel?: TextModelRequest;
   subtaskModel?: SubtaskModelResolution;
   sessionId: string;
