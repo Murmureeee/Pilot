@@ -4,9 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.27.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.27.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0270-release)
-
-主分支已合入工作台布局与 Windows 开发端口修复，以及 Tailwind 类名整理。[工作台与端口修复 #26](https://github.com/Murmureeee/Pilot/pull/26) · [Tailwind 类名整理 #25](https://github.com/Murmureeee/Pilot/pull/25) · [合并验收](./DEVELOPMENT_HISTORY.md#workbench-integration-2026-12-08)
+最近一次公开发行是 `v0.28.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.28.0) · [发布验收记录](./DEVELOPMENT_HISTORY.md#pilot-0280-release)
 
 [后续版本](#后续版本) · [最近发布](#最近发布) · [既有里程碑](#开发顺序) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [首个日用版验收](#首个日用版验收) · [已完成里程碑](#已完成里程碑)
 
@@ -15,6 +13,10 @@
 每个小版本围绕一个用户能完成的流程，模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
 ## 最近发布
+
+### 0.28.0 会话与工作台改进
+
+对话显示、目标与单轮计划、发送与请求处理、新标签页入口已发布。Windows 安装包未签名，签名进度见发行待办。[功能验收](#11-会话与工作台改进) · [发布记录](./DEVELOPMENT_HISTORY.md#pilot-0280-release) · [发行待办](#发行待办)
 
 ### 0.27.0 桌面日用与发行验收
 
@@ -121,7 +123,7 @@
 
 ### 11. 会话与工作台改进
 
-**P1。** 会话流与工作台按下列顺序验收。大文件分段读取、项目文件树和回合验证证据已交付。[开发完成记录](./DEVELOPMENT_HISTORY.md#2026-12-04)
+**P1，已交付。** 前四项随 `v0.28.0` 发布。大文件分段读取、项目文件树和回合验证证据的验收见开发记录。[本版发行](#0280-会话与工作台改进) · [既有验收](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
 - [x] **对话显示。** 从常规设置全局选择标准、思考或详细。已复验当前和历史回合的正文、工具细节及验证与文件证据，以及重启恢复和返回会话的草稿、阅读位置与焦点。[对话显示规格](./spec/conversation-display.md) · [实际验收](./DEVELOPMENT_HISTORY.md#conversation-display-delivery)
 - [x] **目标与单轮计划。** 输入坞顶部显示当前目标，完成后从可匹配的原回合、页头或任务总览回看。已复验计划原位更新、目标暂停、重启恢复和跨回合证据。[规格](./spec/plan-acceptance.md#跨回合目标) · [实际验收](./DEVELOPMENT_HISTORY.md#goal-and-turn-plan-delivery)

@@ -10,6 +10,11 @@
 
 ### 2026-12-11
 
+<a name="pilot-0280-release"></a>
+
+- **Pilot v0.28.0 正式发布。** 标签指向 `df9b76e`，包含 PR #48 至 #51 的四项改进。发布前修正模型路由测试的焦点等待，以及隐藏浮层阻止 `Ctrl+L` 从设置返回输入坞的问题。Windows 八步验证、两组桌面场景和 Windows、Linux 打包通过。Windows 从公开 v0.27.0 安装包升级到候选版，保留会话、设置和已启用技能。已核对六项发布文件的 SHA-256，安装包的 SHA-512 与两份更新清单一致。Windows x64 安装包未签名。[正式发布](https://github.com/Murmureeee/Pilot/releases/tag/v0.28.0) · [发布验收](https://github.com/Murmureeee/Pilot/actions/runs/48767223668)
+- **公开更新复验。** Linux runner 从公开 v0.27.0 AppImage 经 GitHub HTTPS 升级。差分请求收到 HTTP 501 后回退全量下载，校验 SHA-256 和 SHA-512。原地替换并重启后恢复原会话和草稿。Windows runner 用 pi Desktop 0.1.0 兼容安装夹具验证公开 HTTPS 下载、安装、重启和会话、设置及已启用技能的恢复。两组 Windows 桌面场景再次通过。[公开更新工作流](https://github.com/Murmureeee/Pilot/actions/runs/48769176964)
+
 <a name="new-tab-launcher-delivery"></a>
 
 - **新标签页入口。** 四个入口按「文件、变更、子智能体、终端」排列，复用审查面板的 Button、Tabs 和共用页签定义。Windows 1100 × 750 与 720 × 480 验收覆盖简体中文、英文和亮暗主题。另用 720 × 480、150% 缩放复验两列顺序、Enter 打开四个页签及焦点归属。Linux Electron 在隔离显示中核对单排和两列的 Tab 顺序及四个入口。Linux 格式、类型、Lint、Vitest（934 项通过，4 项跳过）、Knip 和构建通过。Windows 验证流水线和完整桌面场景通过。[规格](./spec/workbench-tabs.md#新标签页) · [PR #51](https://github.com/Murmureeee/Pilot/pull/51) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48752304884/attempts/2)
