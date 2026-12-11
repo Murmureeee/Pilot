@@ -16,10 +16,17 @@ import { VERIFICATION_LABELS, VERIFICATION_STATUS_LABELS } from "@renderer/lib/c
 import { formatDuration } from "@renderer/lib/duration";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { replyInProgress, replySegments, stepCounts } from "@renderer/lib/reply-segments";
+import { shellCommandFailure } from "@renderer/lib/tool-trace";
 import type { ReplyEntry, VerificationIndicator } from "@renderer/lib/types";
 import { showSavedBackgroundCommand, showVerificationRun } from "@renderer/stores/review";
 import { TURN_HOOK_TRACE_TOOL } from "@shared/constants";
-import type { TerminalRecord, TranscriptLocation, UiMessage, WebSource } from "@shared/contract";
+import type {
+  ConversationDisplayMode,
+  TerminalRecord,
+  TranscriptLocation,
+  UiMessage,
+  WebSource,
+} from "@shared/contract";
 import { transcriptPartKey } from "@shared/transcript-search";
 
 import { FileChangesCard } from "./file-changes-card";
@@ -44,6 +51,7 @@ export const AssistantReply = memo(function AssistantReply({
   busy,
   hasActiveRun,
   hasLaterMessages,
+  display,
   findLocation,
   verificationByTask,
   backgroundByRun,
@@ -58,12 +66,14 @@ export const AssistantReply = memo(function AssistantReply({
   busy: boolean;
   hasActiveRun: boolean;
   hasLaterMessages: boolean;
+  display: ConversationDisplayMode;
   findLocation?: TranscriptLocation;
   verificationByTask: ReadonlyMap<string, VerificationIndicator>;
   backgroundByRun: ReadonlyMap<string, readonly TerminalRecord[]>;
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
+  const detailed = display === "detailed";
   const target = findLocation && transcriptPartKey(findLocation.messageId, findLocation.partIndex);
   const replyId = messages[0].id;
   const entries: ReplyEntry[] = messages.flatMap((message) =>
@@ -78,10 +88,11 @@ export const AssistantReply = memo(function AssistantReply({
   const plan = plans.find(({ location }) => location === target) ?? plans.at(-1);
   const tools = entries.flatMap(({ part }) => (part.type === "tool" ? [part] : []));
   const changes = tools.flatMap(({ fileChange }) => (fileChange ? [fileChange] : []));
-  const verifications = messages.flatMap(({ taskId }) => {
+  const verifications = new Map<string, VerificationIndicator>();
+  for (const { taskId } of messages) {
     const run = taskId && verificationByTask.get(taskId);
-    return run ? [run] : [];
-  });
+    if (run) verifications.set(run.runId, run);
+  }
   const runIds = new Set(messages.flatMap(({ timing }) => (timing ? [timing.runId] : [])));
   const backgroundResults = [...runIds].flatMap((runId) => backgroundByRun.get(runId) ?? []);
   const turnHooks = entries.filter(
@@ -93,7 +104,7 @@ export const AssistantReply = memo(function AssistantReply({
   const segments = replySegments(entries);
   // 最后一组步骤之后的正文是这个回合的回答，复制和来源汇总都以它为准。
   const answer = segments
-    .slice(segments.findLastIndex(({ kind }) => kind === "steps") + 1)
+    .slice(segments.findLastIndex(({ kind }) => kind !== "text") + 1)
     .flatMap((segment) =>
       segment.kind === "text" && segment.entry.part.type === "text"
         ? [segment.entry.part.text]
@@ -120,18 +131,14 @@ export const AssistantReply = memo(function AssistantReply({
         : t("已处理 {0} 步", locale, [tools.length]);
   }
   const step = ({ key, location, part }: ReplyEntry): JSX.Element | null =>
-    part.type === "thinking" || part.type === "tool" ? (
+    part.type === "tool" ? (
       <div key={key} data-transcript-part={location}>
-        {part.type === "thinking" ? (
-          <ThinkingBlock part={part} reveal={location === target} />
-        ) : (
-          <ToolTrace
-            part={part}
-            replyId={replyId}
-            onRetrySubtask={onRetrySubtask}
-            searchField={location === target ? findLocation?.field : undefined}
-          />
-        )}
+        <ToolTrace
+          part={part}
+          replyId={replyId}
+          onRetrySubtask={onRetrySubtask}
+          searchField={location === target ? findLocation?.field : undefined}
+        />
       </div>
     ) : null;
 
@@ -153,12 +160,32 @@ export const AssistantReply = memo(function AssistantReply({
             </div>
           );
         }
+        if (segment.kind === "thinking") {
+          const { key, location, part } = segment.entry;
+          const showContent = display !== "standard";
+          const reveal = location === target;
+          if (part.type !== "thinking" || (!showContent && !reveal && !part.streaming)) return null;
+          return (
+            <Trace key={key} data-transcript-part={location}>
+              <ThinkingBlock part={part} showContent={showContent} reveal={reveal} />
+            </Trace>
+          );
+        }
         const parts = segment.entries.map(({ part }) => part);
         const calls = parts.flatMap((part) => (part.type === "tool" ? [part] : []));
-        const failures = calls.filter(
-          ({ state, subtask }) =>
-            state === "error" && subtask?.status !== "stopped" && subtask?.status !== "interrupted",
-        );
+        let failed = 0;
+        let interrupted = 0;
+        for (const part of calls) {
+          const status = part.subtask?.status;
+          const shellFailure = shellCommandFailure(part);
+          if (
+            status === "stopped" ||
+            status === "interrupted" ||
+            (shellFailure && "stopped" in shellFailure)
+          )
+            interrupted++;
+          else if (part.state === "error") failed++;
+        }
         const needsSubtaskReview = calls.some(
           ({ subtask }) =>
             subtask?.status === "error" ||
@@ -172,9 +199,10 @@ export const AssistantReply = memo(function AssistantReply({
             {calls.length > 1 ? (
               <StepGroup
                 counts={stepCounts(parts)}
-                failed={failures.length}
-                // 后面还没有正文时，这组步骤就是当前进度或最终结果，保持展开。
-                autoOpen={index === segments.length - 1 || needsSubtaskReview}
+                failed={failed}
+                interrupted={interrupted}
+                detailed={detailed}
+                autoOpen={(live && index === segments.length - 1) || needsSubtaskReview}
                 reveal={segment.entries.some(({ location }) => location === target)}
               >
                 {steps}
@@ -190,6 +218,7 @@ export const AssistantReply = memo(function AssistantReply({
           <StepGroup
             counts={stepCounts(turnHooks.map(({ part }) => part))}
             failed={failedTurnHooks}
+            detailed={detailed}
             autoOpen={live || failedTurnHooks > 0}
             reveal={turnHooks.some(({ location }) => location === target)}
           >
@@ -220,24 +249,9 @@ export const AssistantReply = memo(function AssistantReply({
           </TraceCollapsible>
         </Trace>
       )}
-      {changes.length > 0 && (
-        <FileChangesCard changes={changes} sessionId={sessionId} replyId={replyId} busy={busy} />
-      )}
-      {composerId &&
-        tools.map(
-          ({ callId, memory }) =>
-            memory && (
-              <MemorySuggestion
-                key={callId}
-                composerId={composerId}
-                projectDirectory={projectDirectory}
-                proposal={memory}
-              />
-            ),
-        )}
-      {composerId && (verifications.length > 0 || backgroundResults.length > 0) && (
+      {composerId && (verifications.size > 0 || backgroundResults.length > 0) && (
         <div className="flex min-w-0 flex-wrap gap-1">
-          {verifications.map(({ runId, kind, status }) => (
+          {[...verifications.values()].map(({ runId, kind, status }) => (
             <Button
               key={runId}
               size="xs"
@@ -282,6 +296,21 @@ export const AssistantReply = memo(function AssistantReply({
           ))}
         </div>
       )}
+      {changes.length > 0 && (
+        <FileChangesCard changes={changes} sessionId={sessionId} replyId={replyId} busy={busy} />
+      )}
+      {composerId &&
+        tools.map(
+          ({ callId, memory }) =>
+            memory && (
+              <MemorySuggestion
+                key={callId}
+                composerId={composerId}
+                projectDirectory={projectDirectory}
+                proposal={memory}
+              />
+            ),
+        )}
       {summary && (
         <p data-reply-summary className="text-xs text-muted-foreground">
           {summary}

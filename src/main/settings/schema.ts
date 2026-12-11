@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import {
+  CONVERSATION_DISPLAY_MODES,
   EXECUTION_APPROVAL_MODES,
   LOG_LEVELS,
   HOOK_COMMAND_LIMIT,
@@ -224,6 +225,7 @@ const storedSettings = z.looseObject({
     )
     .optional(),
   approvalMode: z.enum(EXECUTION_APPROVAL_MODES).optional(),
+  conversationDisplay: z.enum(CONVERSATION_DISPLAY_MODES).optional().catch(undefined),
   thinkingLevel: z.enum(THINKING_LEVELS).optional().catch(undefined),
   thinkingLevels: z
     .unknown()

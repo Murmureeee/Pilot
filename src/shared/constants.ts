@@ -13,6 +13,7 @@ export const IMAGE_ATTACHMENT_LIMIT = 4;
 export const IMAGE_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGE_ATTACHMENT_NAME_LIMIT = 255;
 export const EXECUTION_APPROVAL_MODES = ["standard", "read-only", "full-access"] as const;
+export const CONVERSATION_DISPLAY_MODES = ["standard", "thinking", "detailed"] as const;
 export const PLAN_PROPOSAL_MAX_LENGTH = 12_000;
 export const PLAN_CRITERIA_LIMIT = 12;
 export const PLAN_CRITERION_TITLE_LIMIT = 500;

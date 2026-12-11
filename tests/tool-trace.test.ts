@@ -1,7 +1,11 @@
 // @env browser
 import { describe, expect, it } from "vitest";
 
-import { parseToolFailure, stackDisplayPath } from "../src/renderer/src/lib/tool-trace";
+import {
+  parseToolFailure,
+  shellCommandFailure,
+  stackDisplayPath,
+} from "../src/renderer/src/lib/tool-trace";
 
 describe("tool failure trace", () => {
   it("extracts project and framework frames from an actual shell error format", () => {
@@ -59,6 +63,33 @@ describe("tool failure trace", () => {
       message: "用户拒绝了本次工具调用",
       frames: [],
     });
+  });
+
+  it("reads the recorded foreground command status without mistaking output for a stop", () => {
+    const failedCommand = { toolName: "bash", state: "error" } as const;
+    expect(
+      shellCommandFailure({ ...failedCommand, error: "命令被用户中止\n输出:\nPartial output" }),
+    ).toEqual({ stopped: true });
+    expect(
+      shellCommandFailure({
+        ...failedCommand,
+        output: "命令被用户中止，未能确认命令进程树已结束\r\n输出:\r\nPartial output",
+      }),
+    ).toEqual({ stopped: true });
+    expect(
+      shellCommandFailure({
+        ...failedCommand,
+        output: "命令失败（exit 7）\n输出:\n命令被用户中止",
+      }),
+    ).toEqual({ exitCode: 7 });
+    expect(shellCommandFailure({ ...failedCommand, output: "命令被用户中止" })).toBeUndefined();
+    expect(
+      shellCommandFailure({
+        ...failedCommand,
+        toolName: "read_file",
+        output: "命令被用户中止\n输出:\nRead output",
+      }),
+    ).toBeUndefined();
   });
 
   it("uses workspace-relative labels for contained Windows and Linux paths", () => {

@@ -37,6 +37,9 @@ export function AppRail({
   onMarketplaceShortcutChange,
   tasksTrigger,
   onOpenTasks,
+  settingsTrigger,
+  onOpenSettings,
+  onOpenChat,
 }: {
   collapsed: boolean;
   onExpand(): void;
@@ -44,6 +47,9 @@ export function AppRail({
   onMarketplaceShortcutChange(visible: boolean): void;
   tasksTrigger: RefObject<HTMLButtonElement | null>;
   onOpenTasks(): void;
+  settingsTrigger: RefObject<HTMLButtonElement | null>;
+  onOpenSettings(opener: HTMLElement): void;
+  onOpenChat(): void;
 }): JSX.Element {
   const locale = useLocale();
   const view = useAgentStore((s) => s.view);
@@ -87,7 +93,7 @@ export function AppRail({
         <IconButton
           size="icon-lg"
           className={RAIL_CONTROL}
-          onClick={() => setView("chat")}
+          onClick={onOpenChat}
           aria-current={view === "chat" ? "page" : undefined}
           label={t("聊天", locale)}
         >
@@ -172,11 +178,12 @@ export function AppRail({
         <div className="flex flex-col items-center gap-1">
           <UpdateRailButton locale={locale} />
           <IconButton
+            ref={settingsTrigger}
             variant="ghost"
             size="icon-lg"
             className={RAIL_CONTROL}
-            onClick={() => {
-              setView("settings");
+            onClick={(event) => {
+              onOpenSettings(event.currentTarget);
               if (collapsed) onExpand();
             }}
             aria-current={

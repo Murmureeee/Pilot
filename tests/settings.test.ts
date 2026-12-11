@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { SETTINGS_FORMAT_VERSION } from "../src/main/constants";
+import { SETTINGS_FILE_NAME, SETTINGS_FORMAT_VERSION } from "../src/main/constants";
 import {
   loadSettings,
   prepareSettingsChange,
@@ -16,6 +16,7 @@ import {
 } from "../src/main/settings";
 import { updateActiveModel } from "../src/main/settings/models";
 import type { Settings } from "../src/main/settings/types";
+import { CONVERSATION_DISPLAY_MODES } from "../src/shared/constants";
 import type { ExternalEditor, SettingsInput } from "../src/shared/contract";
 import { effectiveModelCapabilities } from "../src/shared/model-capabilities";
 import { modelCatalogInput } from "../src/shared/providers";
@@ -26,6 +27,45 @@ vi.mock("node:fs", { spy: true });
 async function mergeSettingsInput(current: Settings, input: SettingsInput): Promise<Settings> {
   return (await prepareSettingsInput(input))(current);
 }
+
+it("defaults to standard conversation display and persists each selection across restarts", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-conversation-display-"));
+  const defaults = loadSettings(profile.path);
+  expect(toPublicSettings(defaults).conversationDisplay).toBe("standard");
+  saveSettings(profile.path, defaults);
+  expect(toPublicSettings(loadSettings(profile.path)).conversationDisplay).toBe("standard");
+
+  for (const conversationDisplay of CONVERSATION_DISPLAY_MODES) {
+    const select = await prepareSettingsChange({
+      kind: "preferences",
+      values: { conversationDisplay },
+    });
+    saveSettings(profile.path, select(loadSettings(profile.path)));
+    expect(toPublicSettings(loadSettings(profile.path)).conversationDisplay).toBe(
+      conversationDisplay,
+    );
+  }
+
+  const preferences = await prepareSettingsChange({
+    kind: "preferences",
+    values: { persona: "test" },
+  });
+  saveSettings(profile.path, preferences(loadSettings(profile.path)));
+  const saved = loadSettings(profile.path);
+  expect(toPublicSettings(saved).conversationDisplay).toBe("detailed");
+  fs.writeFileSync(
+    join(profile.path, SETTINGS_FILE_NAME),
+    JSON.stringify({
+      ...saved,
+      conversationDisplay: "invalid",
+      formatVersion: SETTINGS_FORMAT_VERSION,
+    }),
+  );
+  const recovered = toPublicSettings(loadSettings(profile.path));
+  expect(recovered.conversationDisplay).toBe("standard");
+  expect(recovered.persona).toBe("test");
+  expect(recovered.recovery).toBeUndefined();
+});
 
 it("persists project model IDs through settings edits without exposing credentials", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-project-model-settings-"));

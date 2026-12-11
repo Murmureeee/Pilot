@@ -6,7 +6,7 @@ import { toolInput } from "../../../shared/tool-input";
 import { STEP_KINDS } from "./constants";
 import type { ReplyEntry, ReplySegment, StepCount, StepKind } from "./types";
 
-/** 按时间顺序把回合切成正文和步骤组，相邻的思考与工具步骤归入同一组。 */
+/** 思考保留在原位置，因此切换显示方式时，工具组的边界和标识保持一致。 */
 export function replySegments(entries: readonly ReplyEntry[]): ReplySegment[] {
   const segments: ReplySegment[] = [];
   for (const entry of entries) {
@@ -16,10 +16,12 @@ export function replySegments(entries: readonly ReplyEntry[]): ReplySegment[] {
       if (part.text.trim()) segments.push({ kind: "text", entry });
       continue;
     }
+    if (part.type === "thinking") {
+      segments.push({ kind: "thinking", entry });
+      continue;
+    }
     // 回合结束的钩子在最终回答之后才运行，由回合末尾单独展示。
-    const step =
-      part.type === "thinking" || (part.type === "tool" && part.toolName !== TURN_HOOK_TRACE_TOOL);
-    if (!step) continue;
+    if (part.type !== "tool" || part.toolName === TURN_HOOK_TRACE_TOOL) continue;
     const last = segments.at(-1);
     if (last?.kind === "steps") last.entries.push(entry);
     else segments.push({ kind: "steps", entries: [entry] });

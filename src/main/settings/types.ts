@@ -3,6 +3,7 @@ import type {
   AfterTurnVerification,
   ApprovalMode,
   CommandShell,
+  ConversationDisplayMode,
   ExternalEditor,
   LogLevel,
   ProjectHooks,
@@ -61,6 +62,7 @@ export interface Settings {
   approvalMode?: ApprovalMode;
   thinkingLevel?: ThinkingLevel;
   thinkingLevels?: ThinkingLevel[];
+  conversationDisplay?: ConversationDisplayMode;
   workingDirectory?: string;
   commandShell?: CommandShell;
   externalEditor?: ExternalEditor;

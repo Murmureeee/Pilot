@@ -21,6 +21,7 @@ export function SidebarPanel({
   onCollapse,
   collapsed,
   feedback,
+  onReturnToChat,
 }: {
   width: number;
   overlay: boolean;
@@ -31,10 +32,10 @@ export function SidebarPanel({
   onCollapse(): void;
   collapsed: boolean;
   feedback: ReactNode;
+  onReturnToChat(): void;
 }): JSX.Element {
   const locale = useLocale();
   const view = useAgentStore((s) => s.view);
-  const setView = useAgentStore((s) => s.setView);
   const inChat = view === "chat";
   const backLabel = t("返回对话", locale);
 
@@ -94,7 +95,7 @@ export function SidebarPanel({
         {!inChat && (
           <IconButton
             className="rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent"
-            onClick={() => setView("chat")}
+            onClick={onReturnToChat}
             label={backLabel}
           >
             <ArrowLeftIcon strokeWidth={1.7} aria-hidden="true" />

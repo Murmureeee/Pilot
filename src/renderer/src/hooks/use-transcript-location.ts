@@ -1,6 +1,7 @@
 // @env browser
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
+import { useAgentStore } from "@renderer/stores/agent";
 import type { TranscriptLocation } from "@shared/contract";
 import { literalMatches, transcriptPartKey } from "@shared/transcript-search";
 
@@ -46,6 +47,8 @@ export function useTranscriptLocation(
   query: string,
   location?: TranscriptLocation,
 ): void {
+  const request = useAgentStore((state) => state.chatFind);
+  const lastCentered = useRef<{ request: typeof request; match: string } | null>(null);
   const key = location && transcriptPartKey(location.messageId, location.partIndex);
   const field = location?.field;
   const occurrence = location?.occurrence ?? 0;
@@ -53,15 +56,26 @@ export function useTranscriptLocation(
     const content = contentRef.current;
     const viewport = viewportRef.current;
     const term = query.trim();
-    if (!key || !content || !viewport || !term) return;
+    if (!key || !term) {
+      lastCentered.current = null;
+      return;
+    }
+    if (!content || !viewport) return;
     const element = content.querySelector<HTMLElement>(
       `[data-transcript-part="${CSS.escape(key)}"]`,
     );
     if (!element) return;
     element.dataset.chatFindCurrent = "";
+    const match = JSON.stringify([key, field, occurrence, term]);
+    // When the chat becomes visible again, reapply its highlight without moving the reading anchor.
+    const shouldCenter =
+      lastCentered.current?.request !== request || lastCentered.current.match !== match;
     let selectionFrame = 0;
     const frame = requestAnimationFrame(() => {
-      center(viewport, element.getBoundingClientRect());
+      if (shouldCenter) {
+        center(viewport, element.getBoundingClientRect());
+        lastCentered.current = { request, match };
+      }
       selectionFrame = requestAnimationFrame(() => {
         const fields = element.querySelectorAll<HTMLElement>(`[data-transcript-field="${field}"]`);
         const targets = fields.length ? [...fields] : [element];
@@ -70,6 +84,7 @@ export function useTranscriptLocation(
           .find(Boolean);
         if (!range) return;
         CSS.highlights?.set("pilot-chat-find", new Highlight(range));
+        if (!shouldCenter) return;
         for (
           let parent = range.startContainer.parentElement;
           parent && parent !== viewport;
@@ -90,5 +105,5 @@ export function useTranscriptLocation(
       CSS.highlights?.delete("pilot-chat-find");
       delete element.dataset.chatFindCurrent;
     };
-  }, [viewportRef, contentRef, key, field, occurrence, query]);
+  }, [viewportRef, contentRef, key, field, occurrence, query, request]);
 }

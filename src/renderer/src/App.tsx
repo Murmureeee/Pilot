@@ -1,6 +1,16 @@
 // @env browser
 import { cn } from "cn";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import {
+  Activity,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+} from "react";
 
 import { BackupRestoreResult } from "@renderer/components/ai/backup-restore-result";
 import { ChatHeader } from "@renderer/components/ai/chat-header";
@@ -129,6 +139,8 @@ export default function App(): JSX.Element {
   const [templateRequest, setTemplateRequest] = useState<PromptTemplateRequest | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   const tasksTrigger = useRef<HTMLButtonElement>(null);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const settingsOpener = useRef<HTMLElement | null>(null);
   const workerOpener = useRef<HTMLButtonElement>(null);
   const [workerContext, setWorkerContext] = useState<string>();
   const [workerCreate, setWorkerCreate] = useState<string>();
@@ -535,6 +547,17 @@ export default function App(): JSX.Element {
     return () => window.removeEventListener("resize", resize);
   }, []);
 
+  useEffect(
+    () =>
+      useAgentStore.subscribe((state, previous) => {
+        if (state.view === previous.view) return;
+        if (state.view === "chat") settingsOpener.current = null;
+        else if (!settingsOpener.current && document.activeElement instanceof HTMLElement)
+          settingsOpener.current = document.activeElement;
+      }),
+    [],
+  );
+
   useEffect(() => {
     let current = true;
     void window.pi
@@ -699,6 +722,33 @@ export default function App(): JSX.Element {
   ]);
 
   const title = sessions.find((s) => s.id === sessionId)?.title ?? t("新会话", locale);
+  const showSettings = (opener: HTMLElement | null): void => {
+    const store = useAgentStore.getState();
+    if (store.view === "chat") settingsOpener.current = opener;
+    store.setView("settings");
+  };
+
+  const showChat = (): void => {
+    const store = useAgentStore.getState();
+    const opener = settingsOpener.current;
+    store.setView("chat");
+    if (store.view !== "settings") return;
+    // Activity reconnects the chat's focus effects as it becomes visible.
+    requestAnimationFrame(() => {
+      const current = useAgentStore.getState();
+      if (current.view !== "chat" || current.composerId !== store.composerId) return;
+      if (
+        opener &&
+        opener !== document.body &&
+        opener.getClientRects().length &&
+        !opener.closest("[inert]")
+      ) {
+        opener.focus({ preventScroll: true });
+        if (document.activeElement === opener) return;
+      }
+      settingsTrigger.current?.focus({ preventScroll: true });
+    });
+  };
 
   return (
     <div className="grid h-screen grid-cols-[max-content_minmax(0,1fr)] grid-rows-[var(--app-titlebar-height)_minmax(0,1fr)] overflow-hidden bg-window-frame text-foreground">
@@ -710,6 +760,7 @@ export default function App(): JSX.Element {
           canReview={view === "chat" && canReview}
           composerShortcuts={enabledComposerShortcuts}
           onComposerShortcut={runComposerShortcut}
+          onOpenSettings={showSettings}
         />
       </div>
       <div className="app-drag" aria-hidden="true" />
@@ -722,6 +773,9 @@ export default function App(): JSX.Element {
           onMarketplaceShortcutChange={changeMarketplaceShortcut}
           tasksTrigger={tasksTrigger}
           onOpenTasks={() => setTasksOpen(true)}
+          settingsTrigger={settingsTrigger}
+          onOpenSettings={showSettings}
+          onOpenChat={showChat}
         />
         <ProjectDropTarget>
           {compactSidebar && (
@@ -760,6 +814,7 @@ export default function App(): JSX.Element {
               }}
               collapsed={sidebarCollapsed}
               feedback={sidebarOverlay && <FeedbackBar />}
+              onReturnToChat={showChat}
             />
           </div>
           <div className="relative flex min-h-0 min-w-0 flex-1">
@@ -768,36 +823,35 @@ export default function App(): JSX.Element {
               tabIndex={-1}
               className="flex min-h-0 min-w-0 flex-1 flex-col"
             >
-              {view === "chat" ? (
-                <>
-                  <ChatHeader
-                    title={title}
-                    composerId={composerId}
-                    workingDirectory={workingDirectory}
-                    projectDirectory={projectDirectory}
-                    reviewOpen={reviewOpen}
-                    canReview={canReview}
-                    onOpenGoal={(id, opener) => {
-                      if (sessionId) setGoalTarget({ sessionId, id, opener });
-                    }}
-                    onOpenWorkers={(opener) => {
-                      if (!sessionId) return;
-                      workerOpener.current = opener;
-                      setWorkerContext(sessionId);
-                    }}
-                  />
-                  {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
-                  <ChatView
-                    verificationByTask={verificationByTask}
-                    onRetrySubtask={retrySubtask}
-                    workingDirectory={workingDirectory}
-                    projectDirectory={projectDirectory}
-                    shortcutRef={composerShortcuts}
-                    showStopHint={showHint}
-                    commands={commands}
-                  />
-                </>
-              ) : (
+              <Activity mode={view === "chat" ? "visible" : "hidden"}>
+                <ChatHeader
+                  title={title}
+                  composerId={composerId}
+                  workingDirectory={workingDirectory}
+                  projectDirectory={projectDirectory}
+                  reviewOpen={reviewOpen}
+                  canReview={canReview}
+                  onOpenGoal={(id, opener) => {
+                    if (sessionId) setGoalTarget({ sessionId, id, opener });
+                  }}
+                  onOpenWorkers={(opener) => {
+                    if (!sessionId) return;
+                    workerOpener.current = opener;
+                    setWorkerContext(sessionId);
+                  }}
+                />
+                {!sidebarOverlay && !reviewOverlay && <FeedbackBar />}
+                <ChatView
+                  verificationByTask={verificationByTask}
+                  onRetrySubtask={retrySubtask}
+                  workingDirectory={workingDirectory}
+                  projectDirectory={projectDirectory}
+                  shortcutRef={composerShortcuts}
+                  showStopHint={showHint}
+                  commands={commands}
+                />
+              </Activity>
+              {view === "settings" && (
                 <>
                   {!sidebarOverlay && <FeedbackBar />}
                   <SettingsView />

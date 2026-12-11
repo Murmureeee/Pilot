@@ -3,6 +3,7 @@ import type {
   ApprovalMode,
   CommandDanger,
   CommandShell,
+  ConversationDisplayMode,
   DiagnosticEventName,
   DiagnosticSource,
   ExternalEditor,
@@ -165,6 +166,7 @@ export const SETTINGS_SEARCH_TARGETS: Partial<
   Record<SettingsSection, Record<string, readonly string[]>>
 > = {
   general: {
+    对话显示: ["显示模式", "思考过程"],
     可用思考强度: [],
     发送方式: ["Enter"],
     桌面通知: ["系统通知", "任务栏提醒"],
@@ -233,6 +235,12 @@ export const SETTINGS_SEARCH_TARGETS: Partial<
 export const SEND_KEY_LABELS: Record<SendKey, string> = {
   enter: "Enter 发送，Shift+Enter 换行",
   "mod-enter": "Ctrl+Enter 发送，Enter 换行",
+};
+
+export const CONVERSATION_DISPLAY_LABELS: Record<ConversationDisplayMode, string> = {
+  standard: "标准",
+  thinking: "思考",
+  detailed: "详细",
 };
 
 export const REVIEW_SHORTCUTS = {
@@ -658,3 +666,4 @@ export const COMMON_BARE_HOSTNAME =
   /^(?:[a-z0-9-]+\.)+(?:com|net|org|edu|gov|io|dev|app|test|cn|uk)$/i;
 export const CHAT_HISTORY_EAGER_ROW_LIMIT = 200;
 export const CHAT_HISTORY_INITIAL_ROWS = 60;
+export const CHAT_SETTINGS_RESTORE_MS = 300;
