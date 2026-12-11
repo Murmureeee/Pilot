@@ -647,14 +647,18 @@ async function selectAppearance(page, current, locale, theme, focusTarget = "[da
   if (locale !== current) {
     await page.locator("#settings-language").click();
     await page.getByRole("option", { name: locale.name, exact: true }).click();
+    await page.getByRole("listbox").waitFor({ state: "hidden" });
   }
   await page.waitForFunction((lang) => document.documentElement.lang === lang, locale.lang);
-  await button(page.getByRole("group", { name: locale.theme }), locale[theme]).click();
+  const themeButton = button(page.getByRole("group", { name: locale.theme }), locale[theme]);
+  await themeButton.click();
   await page.waitForFunction(
     (dark) => document.documentElement.classList.contains("dark") === dark,
     theme === "dark",
   );
-  await page.keyboard.press("Control+l");
+  await page.waitForFunction(() =>
+    !document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-state="open"]'));
+  await themeButton.press("Control+l");
   await page.waitForFunction((target) => document.activeElement?.matches(target), focusTarget);
 }
 
@@ -6887,14 +6891,18 @@ export async function verifyScopedModels(page, window, models, [first, second]) 
   await expectScopedModel(page, models, 0, first, "global", "Legacy worktree uses global provider A");
   const actions = button(page, "More actions");
   await actions.press("Enter");
-  await page.getByRole("menuitem", { name: "Project configuration…", exact: true }).press("Enter");
+  const projectConfiguration = page.getByRole("menuitem", { name: "Project configuration…", exact: true });
+  await projectConfiguration.click();
+  await projectConfiguration.waitFor({ state: "hidden" });
   const config = page.getByRole("dialog", { name: "Project configuration", exact: true });
   const defaultModel = config.locator("[data-project-default-model]");
   await defaultModel.press("Enter");
-  await page.getByRole("option", { name: /Fixture model B/ }).press("Enter");
+  await page.getByRole("option", { name: /Fixture model B/ }).click();
+  await page.getByRole("listbox").waitFor({ state: "hidden" });
   await defaultModel.filter({ hasText: "Fixture model B" }).waitFor();
-  await button(config, "Close").press("Enter");
+  await button(config, "Close").click();
   await config.waitFor({ state: "hidden" });
+  await actions.and(page.locator(":focus")).waitFor();
   await expectScopedModel(page, models, 1, first, "project", "Project default routes to provider B");
   await openScopedModelChat(page, second);
   await expectScopedModel(page, models, 0, second, "global", "Other project keeps global provider A");
