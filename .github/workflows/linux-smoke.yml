@@ -110,7 +110,7 @@ jobs:
             --mount "type=bind,source=$(command -v node),target=/usr/local/bin/node,readonly" \
             --workdir /project --env RUNNER_ENVIRONMENT \
             fedora:44 bash -ec '
-              dnf -y --setopt=install_weak_deps=False install xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+              dnf -y --setopt=install_weak_deps=False install libatomic xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
               dbus-run-session -- xvfb-run -a node scripts/verify-linux-update.mjs --install-rpm /baseline
             '
 
