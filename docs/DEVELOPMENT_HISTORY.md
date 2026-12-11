@@ -10,6 +10,10 @@
 
 ### 2026-12-11
 
+<a name="new-tab-launcher-delivery"></a>
+
+- **新标签页入口。** 四个入口按「文件、变更、子智能体、终端」排列，复用审查面板的 Button、Tabs 和共用页签定义。Windows 1100 × 750 与 720 × 480 验收覆盖简体中文、英文和亮暗主题。另用 720 × 480、150% 缩放复验两列顺序、Enter 打开四个页签及焦点归属。Linux Electron 在隔离显示中核对单排和两列的 Tab 顺序及四个入口。Linux 格式、类型、Lint、Vitest（934 项通过，4 项跳过）、Knip 和构建通过。Windows 验证流水线和完整桌面场景通过。[规格](./spec/workbench-tabs.md#新标签页) · [PR #51](https://github.com/Murmureeee/Pilot/pull/51) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48752304884/attempts/2)
+
 <a name="send-scroll-requests-delivery"></a>
 
 - **发送、滚动与待处理请求。** 首条消息被接收后立即显示。项目信任、工具审批、提问和计划审阅在原回合显示等待及结果，处理入口仍在输入坞。复用 MessageScroller、Trace、ToolTrace 和请求卡。Windows 与 Linux Electron 使用同一会话复验 1100 × 750、720 × 480 和窄窗 150% 缩放，覆盖简体中文亮色、英文暗色、键盘上翻与回到底部、待处理定位、回答校验、差异查看与返回、计划确认与放弃，以及重启恢复。Linux 另复验停止审批和提问后的文字草稿、图片及编辑器焦点。Linux 格式、类型、Lint、Vitest（934 项通过，4 项跳过）、Knip、构建、冒烟和 dev 挂载通过。Windows 验证流水线和完整桌面场景通过。[规格](./spec/conversation-display.md#发送滚动与待处理请求) · [PR #50](https://github.com/Murmureeee/Pilot/pull/50) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48733409063/attempts/2)
