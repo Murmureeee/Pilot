@@ -1918,22 +1918,26 @@ async function verifyReviewLayout(page, locale, overlay, zoomed = false) {
   }
 
   const entries = review.locator('[data-review-open]:visible');
-  assert.deepEqual(await entries.evaluateAll((elements) => elements.map((node) => node.dataset.reviewOpen)), [
-    "files", "subagents", "changes", "terminal",
-  ]);
-  for (const [value, name] of [
+  const launchers = [
     ["files", files],
-    ["subagents", locale.subagents],
     ["changes", changes],
+    ["subagents", locale.subagents],
     ["terminal", terminal],
-  ]) {
+  ];
+  const launcherOrder = launchers.map(([value]) => value);
+  for (const [value, name] of launchers) {
     await assertFits(button(review, name).and(review.locator(`[data-review-open="${value}"]`)));
   }
   const [searchBounds, entryBounds] = await Promise.all([
     search.evaluate((node) =>
       (node.closest('[data-slot="input-group"]') ?? node).getBoundingClientRect().toJSON()),
-    entries.evaluateAll((elements) => elements.map((node) => node.getBoundingClientRect().toJSON())),
+    entries.evaluateAll((elements) => elements.map((node) => ({
+      ...node.getBoundingClientRect().toJSON(),
+      value: node.dataset.reviewOpen,
+    }))),
   ]);
+  const visualOrder = entryBounds.toSorted((a, b) => a.y - b.y || a.x - b.x);
+  assert.deepEqual(visualOrder.map(({ value }) => value), launcherOrder);
   const topRow = entryBounds.filter((bounds) => bounds.y === entryBounds[0].y);
   assert.ok(Math.abs(searchBounds.x - topRow[0].x) <= 1, "Search and launcher entries should start on the same line");
   assert.ok(Math.abs(searchBounds.x + searchBounds.width - topRow.at(-1).right) <= 1,
@@ -1953,13 +1957,17 @@ async function verifyReviewLayout(page, locale, overlay, zoomed = false) {
   await page.getByRole("menuitem", { name: validation, exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await more.and(page.locator(":focus")).waitFor();
+  for (const value of launcherOrder) {
+    await page.keyboard.press("Tab");
+    await review.locator(`[data-review-open="${value}"]:focus`).waitFor();
+  }
   await review.locator('[data-review-open="files"]').press("Enter");
   const filesTab = selected.and(review.getByRole("tab", { name: files, exact: true }));
   await filesTab.and(page.locator(":focus")).waitFor();
   await assertFits(filesTab);
 
   if (zoomed) {
-    for (const value of ["changes", "subagents", "terminal", "verification"]) {
+    for (const value of [...launcherOrder.slice(1), "verification"]) {
       await newTab.press("Enter");
       await launcherTab.waitFor();
       if (value === "verification") await more.press("Enter");
