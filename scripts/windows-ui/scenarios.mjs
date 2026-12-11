@@ -690,7 +690,8 @@ export async function verifyConversationDisplay(page, window, { sessionId }) {
   await changeConversationDisplay(page, "标准", "详细");
 }
 
-export async function verifyRestoredConversationDisplay(page, { legacyId }) {
+export async function verifyRestoredConversationDisplay(page, window, { legacyId }) {
+  await resize(page, window, wide);
   await page.locator(`[data-session-id="${legacyId}"]`).click();
   const viewport = page.locator(conversationDisplayViewport);
   await viewport.getByText(conversationDisplayLegacyAnswer, { exact: true }).waitFor();

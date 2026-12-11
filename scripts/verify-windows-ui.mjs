@@ -467,9 +467,9 @@ async function runConversationDisplayScenes() {
       verifyConversationDisplay(page, window, fixture),
     );
   });
-  await withApp(displayProfile, async (page) => {
+  await withApp(displayProfile, async (page, window) => {
     await runScene("Restore conversation display after restart and apply it to older conversations", () =>
-      verifyRestoredConversationDisplay(page, fixture),
+      verifyRestoredConversationDisplay(page, window, fixture),
     );
   });
 }
