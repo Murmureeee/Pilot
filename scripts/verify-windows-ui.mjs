@@ -664,8 +664,8 @@ async function runDesktopScenes(shard) {
   // Preserve the full suite order while keeping every shared profile on one runner.
   if (shard !== "core") await runInitialIntegrationScenes();
   if (shard !== "integrations") {
-    await runCoreDesktopScenes();
     await runConversationDisplayScenes();
+    await runCoreDesktopScenes();
   }
   if (shard !== "core") await runRemainingIntegrationScenes();
 }

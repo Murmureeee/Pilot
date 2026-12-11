@@ -2770,7 +2770,8 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
   fixed.write({ content: "The fixture file is fixed." });
   fixed.finish();
   await page.getByText("The fixture file is fixed.", { exact: true }).waitFor();
-  await page.keyboard.press("Control+Shift+t");
+  const passedCheck = page.locator("[data-reply-verification-run]").filter({ hasText: "Passed" });
+  await passedCheck.press("Enter");
   await details.locator('[data-verification-status="success"]').waitFor();
   await details.locator("[data-verification-output]").waitFor({ state: "hidden" });
   await resize(page, window, wide);
