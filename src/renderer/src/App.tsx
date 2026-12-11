@@ -36,6 +36,7 @@ import {
 import { WorkerWorktreeDialog } from "@renderer/components/ai/worker-worktree-dialog";
 import { WorkspaceReferencePanel } from "@renderer/components/ai/workspace-reference-panel";
 import { useGitReview } from "@renderer/hooks/use-git-review";
+import { useGoalEvidence } from "@renderer/hooks/use-goal-evidence";
 import { useStopShortcut } from "@renderer/hooks/use-stop-shortcut";
 import { useVerificationRuns } from "@renderer/hooks/use-verification-runs";
 import {
@@ -154,10 +155,14 @@ export default function App(): JSX.Element {
     id: string;
     opener: HTMLElement | null;
   }>();
+  const goals = sessions.find(({ id }) => id === sessionId)?.goals;
+  const currentGoal = goals?.find(({ status }) => status === "active" || status === "paused");
   const goal =
     goalTarget?.sessionId === sessionId
-      ? sessions.find(({ id }) => id === sessionId)?.goals?.find(({ id }) => id === goalTarget?.id)
+      ? goals?.find(({ id }) => id === goalTarget?.id)
       : undefined;
+  const currentGoalEvidence = useGoalEvidence(view === "chat" ? currentGoal : undefined);
+  const otherGoalEvidence = useGoalEvidence(goal?.id === currentGoal?.id ? undefined : goal);
   const goalBusy = useAgentStore((state) =>
     state.activeRuns.some((run) => run.sessionId === state.sessionId),
   );
@@ -722,6 +727,10 @@ export default function App(): JSX.Element {
   ]);
 
   const title = sessions.find((s) => s.id === sessionId)?.title ?? t("新会话", locale);
+  const openGoal = (id: string, opener: HTMLButtonElement): void => {
+    if (sessionId) setGoalTarget({ sessionId, id, opener });
+  };
+
   const showSettings = (opener: HTMLElement | null): void => {
     const store = useAgentStore.getState();
     if (store.view === "chat") settingsOpener.current = opener;
@@ -831,9 +840,7 @@ export default function App(): JSX.Element {
                   projectDirectory={projectDirectory}
                   reviewOpen={reviewOpen}
                   canReview={canReview}
-                  onOpenGoal={(id, opener) => {
-                    if (sessionId) setGoalTarget({ sessionId, id, opener });
-                  }}
+                  onOpenGoal={openGoal}
                   onOpenWorkers={(opener) => {
                     if (!sessionId) return;
                     workerOpener.current = opener;
@@ -844,6 +851,10 @@ export default function App(): JSX.Element {
                 <ChatView
                   verificationByTask={verificationByTask}
                   onRetrySubtask={retrySubtask}
+                  goals={goals}
+                  currentGoal={currentGoal}
+                  goalEvidence={currentGoalEvidence.evidence}
+                  onOpenGoal={openGoal}
                   workingDirectory={workingDirectory}
                   projectDirectory={projectDirectory}
                   shortcutRef={composerShortcuts}
@@ -1024,7 +1035,20 @@ export default function App(): JSX.Element {
           key={goal.id}
           goal={goal}
           busy={goalBusy}
-          opener={goalTarget.opener}
+          evidenceState={goal.id === currentGoal?.id ? currentGoalEvidence : otherGoalEvidence}
+          getOpener={() => {
+            const store = useAgentStore.getState();
+            if (store.view !== "chat" || store.sessionId !== goalTarget.sessionId) return undefined;
+            const header = document.querySelector<HTMLElement>("main [data-goal-trigger]");
+            return (
+              [goalTarget.opener, header].find(
+                (element) =>
+                  element?.isConnected &&
+                  element.getClientRects().length > 0 &&
+                  !element.closest("[inert]"),
+              ) ?? undefined
+            );
+          }}
           onClose={() => setGoalTarget(undefined)}
         />
       )}

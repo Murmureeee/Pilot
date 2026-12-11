@@ -29,6 +29,20 @@ import type {
   WorkspaceReferencePreview,
   WorkspaceReferenceRequest,
 } from "@shared/contract";
+import type { GoalRoundEvidence, SessionGoal, SessionGoalEvidence } from "@shared/goals";
+
+export interface GoalEvidenceState {
+  evidence: SessionGoalEvidence | undefined;
+  loading: boolean;
+  error: string | undefined;
+  retry(): void;
+}
+
+export interface GoalCriterionEvidence {
+  manual: SessionGoal["reviews"][number] | undefined;
+  checks: GoalRoundEvidence[];
+  latestVerification: VerificationRun | undefined;
+}
 
 export type SidebarSort = "updated" | "manual";
 export type SidebarSectionId = "pinned" | "projects" | "recent";
@@ -326,6 +340,7 @@ export interface ReplyEntry {
 export type ReplySegment =
   | { kind: "text"; entry: ReplyEntry }
   | { kind: "thinking"; entry: ReplyEntry }
+  | { kind: "plan"; entry: ReplyEntry }
   | { kind: "steps"; entries: ReplyEntry[] };
 
 export interface ChatReadingPosition {

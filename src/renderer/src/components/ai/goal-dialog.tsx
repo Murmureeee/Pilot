@@ -1,5 +1,5 @@
 // @env browser
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 
 import { Badge } from "@renderer/components/ui/badge";
 import { Button } from "@renderer/components/ui/button";
@@ -12,40 +12,39 @@ import {
   DialogTitle,
 } from "@renderer/components/ui/dialog";
 import { Textarea } from "@renderer/components/ui/textarea";
-import { VERIFICATION_LABELS, VERIFICATION_STATUS_LABELS } from "@renderer/lib/constants";
+import {
+  GOAL_STATUS_LABELS,
+  VERIFICATION_LABELS,
+  VERIFICATION_STATUS_LABELS,
+} from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
+import { goalCheckedCount, goalCriterionEvidence } from "@renderer/lib/goal-evidence";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
+import type { GoalEvidenceState } from "@renderer/lib/types";
 import { showVerificationRun } from "@renderer/stores/review";
-import type { GoalRoundEvidence, SessionGoal, SessionGoalEvidence } from "@shared/goals";
+import type { GoalRoundEvidence, SessionGoal } from "@shared/goals";
 
 import { PlanAcceptanceDiff } from "./plan-acceptance";
 import { Response } from "./response";
 
-const labels = {
-  active: "进行中",
-  paused: "已暂停",
-  completed: "已确认完成",
-} as const;
-
 export function GoalDialog({
   goal,
   busy,
-  opener,
+  evidenceState,
+  getOpener,
   onClose,
 }: {
   goal: SessionGoal;
   busy: boolean;
-  opener: HTMLElement | null;
+  evidenceState: GoalEvidenceState;
+  getOpener(): HTMLElement | undefined;
   onClose(): void;
 }): JSX.Element {
   const locale = useLocale();
   const { id, sessionId, status } = goal;
+  const { evidence, loading, error: fetchError, retry } = evidenceState;
   const [open, setOpen] = useState(true);
-  const [result, setResult] = useState<{ evidence: SessionGoalEvidence; requestKey: string }>();
-  const [fetchError, setFetchError] = useState<string>();
   const [operationError, setOperationError] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
-  const requestKey = `${goal.updatedAt}:${attempt}`;
   const waiting = useRef(false);
   const [pending, setPending] = useState(false);
   const [instruction, setInstruction] = useState("");
@@ -59,41 +58,8 @@ export function GoalDialog({
   }>();
   const afterClose = useRef<() => void>(undefined);
   const completed = status === "completed";
-
-  useEffect(() => {
-    let request = 0;
-    const statuses = new Map<string, string>();
-    const refresh = (generation: number): void => {
-      void window.pi.sessionGoalEvidence(sessionId, id).then(
-        (evidence) => {
-          if (generation !== request) return;
-          setResult({ evidence, requestKey });
-          setFetchError(undefined);
-        },
-        (cause: unknown) => {
-          if (generation === request)
-            setFetchError(cause instanceof Error ? cause.message : String(cause));
-        },
-      );
-    };
-    refresh(++request);
-    const unsub = window.pi.onAgentEvent((event) => {
-      if (
-        (event.type === "run_started" || (event.type === "status" && event.status === "idle")) &&
-        event.run.sessionId === sessionId
-      )
-        refresh(++request);
-      if (event.type !== "verification_updated" || event.result.sessionId !== sessionId) return;
-      const { runId, status: state } = event.result;
-      if (statuses.get(runId) === state) return;
-      statuses.set(runId, state);
-      refresh(++request);
-    });
-    return () => {
-      request++;
-      unsub();
-    };
-  }, [sessionId, id, requestKey]);
+  const rounds = evidence?.rounds ?? [];
+  const checked = goalCheckedCount(goal, evidence);
 
   const run = async (action: () => Promise<void>, done?: () => void): Promise<void> => {
     if (waiting.current) return;
@@ -111,11 +77,12 @@ export function GoalDialog({
     }
   };
   const selectVerification = (runId: string): void => {
-    const target = opener ?? document.querySelector<HTMLElement>("main");
-    if (target) afterClose.current = () => showVerificationRun(sessionId, runId, target);
+    afterClose.current = () => {
+      const target = getOpener() ?? document.querySelector<HTMLElement>("main");
+      if (target) showVerificationRun(sessionId, runId, target);
+    };
     setOpen(false);
   };
-  const rounds = result?.evidence.rounds ?? [];
 
   return (
     <Dialog
@@ -135,12 +102,17 @@ export function GoalDialog({
         layout="scrollable"
         className="gap-3 sm:max-w-2xl"
         closeLabel={t("关闭", locale)}
-        finalFocus={() => (opener?.isConnected ? opener : undefined)}
+        finalFocus={getOpener}
       >
         <DialogHeader>
           <DialogTitle>{t("目标与验收", locale)}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">{t(labels[status], locale)}</Badge>
+            <Badge variant="outline">{t(GOAL_STATUS_LABELS[status], locale)}</Badge>
+            {checked !== undefined && (
+              <span className="tabular-nums">
+                {t("{0}/{1} 已核对", locale, [checked, goal.criteria.length])}
+              </span>
+            )}
             <span className="wrap-anywhere">
               {goal.workingDirectory ?? t("未关联项目", locale)}
             </span>
@@ -148,25 +120,24 @@ export function GoalDialog({
         </DialogHeader>
         <div className="grid min-h-0 gap-4 overflow-y-auto p-0.5">
           <Response content={goal.markdown} workingDirectory={goal.workingDirectory} />
-          {result?.requestKey !== requestKey && !fetchError && (
+          {loading && (
             <output className="text-muted-foreground">{t("正在读取验收证据…", locale)}</output>
           )}
           {fetchError && (
             <div className="flex flex-wrap gap-2" role="alert">
               <p className="text-destructive">{localizeError(fetchError, locale)}</p>
-              <Button size="xs" variant="outline" onClick={() => setAttempt((value) => value + 1)}>
+              <Button size="xs" variant="outline" onClick={retry}>
                 {t("重试", locale)}
               </Button>
             </div>
           )}
           <section aria-label={t("验收条件", locale)} className="divide-y rounded-md border px-3">
             {goal.criteria.map(({ title, path }, index) => {
-              const manual = goal.reviews.find((item) => item.criterionIndex === index);
-              const checks = rounds.filter(
-                (round) => round.rows[index]?.verification || round.rows[index]?.hasDiff,
+              const { manual, checks, latestVerification } = goalCriterionEvidence(
+                goal,
+                rounds,
+                index,
               );
-              const latestVerification = checks.find((round) => round.rows[index]?.verification)
-                ?.rows[index]?.verification;
               const label = manual
                 ? "已人工核对"
                 : latestVerification

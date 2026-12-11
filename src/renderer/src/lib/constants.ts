@@ -20,6 +20,7 @@ import type {
   VerificationKind,
   VerificationStatus,
 } from "@shared/contract";
+import type { SessionGoalStatus } from "@shared/goals";
 import type { ExternalImportKind } from "@shared/imports";
 import type { McpConnectionFailure } from "@shared/mcp";
 
@@ -589,6 +590,11 @@ export const VERIFICATION_STATUS_LABELS: Record<VerificationStatus, string> = {
   failed: "失败",
   stopped: "已停止",
   interrupted: "已中断",
+};
+export const GOAL_STATUS_LABELS: Record<SessionGoalStatus, string> = {
+  active: "进行中",
+  paused: "已暂停",
+  completed: "已确认完成",
 };
 export const SUBAGENTS_RECENT_LIMIT = 10;
 export const SUBTASK_STATUS_LABELS: Record<SubtaskTrace["status"], string> = {

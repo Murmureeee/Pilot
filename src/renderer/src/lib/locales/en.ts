@@ -2551,6 +2551,8 @@ export const EN_MESSAGES: Record<string, string> = {
   后台命令: "Background command",
   目标: "Goals",
   目标与验收: "Goal and acceptance",
+  工作目标: "Work goal",
+  "{0}/{1} 已核对": "{0}/{1} reviewed",
   已确认完成: "Confirmed complete",
   没有匹配的目标: "No matching goals",
   已人工核对: "Manually reviewed",
