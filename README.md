@@ -36,6 +36,11 @@
 | Windows x64 | `pilot-<版本号>-x64-setup.exe` | 运行安装程序。新版下载后可在应用内选择「更新并重启」。 |
 | Linux x64 · AppImage | `pilot-<版本号>-linux-x86_64.AppImage` | 授予执行权限后运行。新版下载后可在应用内选择「更新并重启」。 |
 | Linux x64 · Debian / Ubuntu | `pilot-<版本号>-linux-amd64.deb` | 用系统包管理器安装。应用可下载新版并打开下载位置。 |
+| Linux x64 · Fedora | `pilot-<版本号>-linux-x86_64.rpm` | 用 DNF 安装。应用可下载新版并打开下载位置。 |
+| Linux ARM64 · AppImage | `pilot-<版本号>-linux-arm64.AppImage` | 授予执行权限后运行。新版下载后可在应用内选择「更新并重启」。 |
+| Linux ARM64 · Debian / Ubuntu | `pilot-<版本号>-linux-arm64.deb` | 用 APT 安装。应用可下载新版并打开下载位置。 |
+
+`x86_64` 和 `amd64` 都表示 64 位 x86，适用于 Intel 和 AMD 电脑。Fedora RPM 和 Linux ARM64 安装包将随下一正式版提供。
 
 从 **应用菜单 → 检查更新…** 可手动检查更新。Linux v0.5.0 及更早版本可从 Releases 手动安装一次新版。 [安装与更新步骤](./docs/guide/install-and-update.md) · [发行签名政策](./docs/CODE_SIGNING.md)
 

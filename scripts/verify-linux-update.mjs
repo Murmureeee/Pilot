@@ -32,13 +32,16 @@ const baselineVersion = "0.0.1";
 const args = process.argv.slice(2);
 const verifyPublished = args[0] === "--public";
 const expectedVersion = verifyPublished ? args[1] : undefined;
-const usePackageManager = args[0] === "--install-deb";
+const verifyRpm = args[0] === "--install-rpm";
+const installDeb = args[0] === "--install-deb";
+const usePackageManager = verifyRpm || installDeb;
 const stableVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 assert.ok(
   args.length === 0 ||
-    (usePackageManager && args.length === 1) ||
+    (installDeb && args.length === 1) ||
+    (verifyRpm && args.length === 2) ||
     (verifyPublished && args.length === 2 && stableVersion.test(expectedVersion)),
-  "Usage: node scripts/verify-linux-update.mjs [--install-deb | --public MAJOR.MINOR.PATCH]",
+  "Usage: node scripts/verify-linux-update.mjs [--install-deb | --install-rpm BASELINE_DIRECTORY | --public MAJOR.MINOR.PATCH]",
 );
 if (usePackageManager) {
   assert.equal(
@@ -47,16 +50,29 @@ if (usePackageManager) {
     "Use a disposable hosted runner for system installation",
   );
 }
-const installedDeb = "/opt/Pilot/pilot";
+assert.ok(
+  process.platform === "linux" && ["x64", "arm64"].includes(process.arch),
+  "Use a native Linux x64 or ARM64 runner",
+);
+if (verifyRpm) assert.equal(process.arch, "x64", "The Fedora RPM fixture requires x64");
+const arm64 = process.arch === "arm64";
+const installedExecutable = "/opt/Pilot/pilot";
 const fixtureScript = "scripts/linux-package-fixture.sh";
+const packageType = verifyRpm ? "rpm" : "deb";
+const packageLabel = verifyRpm ? "Fedora RPM" : "Debian";
+const packageCommands = verifyRpm
+  ? { absent: "rpm-check-absent", install: "rpm-install", remove: "rpm-remove" }
+  : { absent: "check-absent", install: "install", remove: "purge" };
 let installedFixture = false;
 const { version } = JSON.parse(await readFile("package.json", "utf8"));
-const appImageName = (value) => "pilot-" + value + "-linux-x86_64.AppImage";
-const debName = (value) => "pilot-" + value + "-linux-amd64.deb";
-const manifest = "latest-linux.yml";
+const appImageName = (value) => `pilot-${value}-linux-${arm64 ? "arm64" : "x86_64"}.AppImage`;
+const debName = (value) => `pilot-${value}-linux-${arm64 ? "arm64" : "amd64"}.deb`;
+const rpmName = (value) => `pilot-${value}-linux-x86_64.rpm`;
+const packageName = verifyRpm ? rpmName : debName;
+const manifest = arm64 ? "latest-linux-arm64.yml" : "latest-linux.yml";
 const release = resolve("dist");
 const scratch = await mkdtemp(join(tmpdir(), "pilot-linux-update-"));
-const baseline = join(scratch, "baseline");
+const baseline = verifyRpm ? resolve(args[1]) : join(scratch, "baseline");
 const tools = join(scratch, "tools");
 const project = join(scratch, "Pilot 项目");
 const openedLocation = join(scratch, "opened-location.txt");
@@ -68,7 +84,7 @@ const children = [];
 async function serveUpdate(request, response) {
   const path = new URL(request.url, "http://127.0.0.1").pathname;
   const name = basename(path);
-  if (![manifest, appImageName(version), debName(version)].includes(name)) {
+  if (![manifest, appImageName(version), packageName(version)].includes(name)) {
     response.writeHead(404).end();
     return;
   }
@@ -210,19 +226,29 @@ async function downloadPublicFile(path, asset) {
   await verifyPublicAsset(path, asset);
 }
 
-async function readPublicImage(releaseInfo, imageVersion) {
-  const name = appImageName(imageVersion);
+function manifestFiles(contents, expected) {
+  assert.equal(
+    contents.match(/^version: ([^\r\n]+)\r?$/m)?.[1],
+    expected,
+    `Wrong version in ${manifest}`,
+  );
+  return new Map(
+    [...contents.matchAll(/^  - url: (\S+)\r?\n    sha512: ([A-Za-z0-9+/]{86}==)\r?$/gm)].map(
+      ([, name, digest]) => [name, digest],
+    ),
+  );
+}
+
+async function readPublicFiles(releaseInfo, imageVersion) {
   const metadata = join(scratch, `v${imageVersion}-${manifest}`);
   await downloadPublicFile(metadata, publicAsset(releaseInfo, manifest));
-  const contents = await readFile(metadata, "utf8");
-  assert.equal(
-    contents.match(/^version: ([^\r\n]+)$/m)?.[1],
-    imageVersion,
-    "Wrong public feed version",
-  );
-  assert.equal(contents.match(/^path: ([^\r\n]+)$/m)?.[1], name, "Wrong public AppImage path");
-  const sha512 = contents.match(/^sha512: ([A-Za-z0-9+/]{86}==)\r?$/m)?.[1];
-  assert.ok(sha512, "The Linux public manifest is missing a SHA-512 checksum");
+  return manifestFiles(await readFile(metadata, "utf8"), imageVersion);
+}
+
+function publicImage(releaseInfo, imageVersion, files) {
+  const name = appImageName(imageVersion);
+  const sha512 = files.get(name);
+  assert.ok(sha512, `Missing ${name} in ${manifest}`);
   return { name, sha512, asset: publicAsset(releaseInfo, name) };
 }
 
@@ -249,29 +275,50 @@ async function verifyPublicAppImage() {
   );
   assert.equal(latest.draft, false);
   assert.equal(latest.prerelease, false);
-  const tags = githubApi(
+  const lastReleases = githubApi(
     `${endpoint}?per_page=100`,
     "--paginate",
     "--jq",
-    ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+    '.[] | select(.draft == false and .prerelease == false) | {tag_name, assets: [.assets[].name]} | @json',
   )
     .trim()
     .split("\n");
-  const previousVersion = tags
-    .filter((tag) => tag.startsWith("v") && stableVersion.test(tag.slice(1)))
-    .map((tag) => tag.slice(1))
-    .filter((version) => compareVersions(version, expectedVersion) < 0)
-    .sort((left, right) => compareVersions(right, left))[0];
+  const previous = lastReleases
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter(({ tag_name }) => tag_name.startsWith("v"))
+    .map(({ tag_name, assets }) => ({ version: tag_name.slice(1), assets }))
+    .filter(
+      ({ version, assets }) =>
+        stableVersion.test(version) &&
+        compareVersions(version, expectedVersion) < 0 &&
+        assets.includes(appImageName(version)) &&
+        assets.includes(manifest),
+    )
+    .sort((left, right) => compareVersions(right.version, left.version))[0];
+  const newFiles = await readPublicFiles(latest, expectedVersion);
+  const newImage = publicImage(latest, expectedVersion, newFiles);
+  const nativePackages = [debName(expectedVersion)];
+  if (!arm64) nativePackages.push(rpmName(expectedVersion));
+  for (const name of nativePackages) {
+    assert.ok(newFiles.has(name), `Missing ${name} in ${manifest}`);
+    publicAsset(latest, name);
+  }
+  if (arm64 && !previous) {
+    await verifyFirstPublicImage(newImage);
+    return;
+  }
   assert.ok(
-    previousVersion,
+    previous,
     "No earlier stable Pilot release is available for upgrade verification",
   );
+  const previousVersion = previous.version;
   console.log(
     `Verifying the public AppImage upgrade from v${previousVersion} to v${expectedVersion}`,
   );
-  const previous = JSON.parse(githubApi(`${endpoint}/tags/v${previousVersion}`));
-  const oldImage = await readPublicImage(previous, previousVersion);
-  const newImage = await readPublicImage(latest, expectedVersion);
+  const previousRelease = JSON.parse(githubApi(`${endpoint}/tags/v${previousVersion}`));
+  const previousFiles = await readPublicFiles(previousRelease, previousVersion);
+  const oldImage = publicImage(previousRelease, previousVersion, previousFiles);
   const executable = join(scratch, oldImage.name);
   await downloadPublicFile(executable, oldImage.asset);
   assert.equal(await hash(executable), oldImage.sha512, "Wrong SHA-512 for previous AppImage");
@@ -347,6 +394,27 @@ async function verifyPublicAppImage() {
   }
 }
 
+async function verifyFirstPublicImage(image) {
+  const executable = join(scratch, image.name);
+  const profile = join(scratch, "public-profile");
+  await downloadPublicFile(executable, image.asset);
+  await verifyPublicImage(executable, image);
+  await chmod(executable, 0o700);
+  const { browser, page } = await launch(executable, profile, join(scratch, "public-cache"));
+  try {
+    await verifyPackagedVersion(page, profile, expectedVersion);
+    await openUpdate(page);
+    await expectState(page, "current");
+    await closeApp(page);
+    await waitFor("the first public ARM64 AppImage to exit", () => !browser.isConnected());
+    console.log(
+      `First public ARM64 AppImage v${expectedVersion} launched and checked the public update feed`,
+    );
+  } finally {
+    await browser.close();
+  }
+}
+
 async function verifyAppImage() {
   const old = join(baseline, appImageName(baselineVersion));
   const name = appImageName(version);
@@ -402,38 +470,42 @@ async function verifyAppImage() {
   }
 }
 
-async function verifyDeb() {
+async function verifySystemPackage() {
   feedDirectory = baseline;
-  const unpacked = join(scratch, "deb");
-  const originalPackage = join(baseline, debName(baselineVersion));
-  const executable = usePackageManager ? installedDeb : join(unpacked, "opt/Pilot/pilot");
+  const unpacked = join(scratch, "package");
+  const originalPackage = join(baseline, packageName(baselineVersion));
+  const executable = usePackageManager ? installedExecutable : join(unpacked, "opt/Pilot/pilot");
   if (usePackageManager) {
-    execFileSync("bash", [fixtureScript, "check-absent"], { stdio: "inherit" });
+    packageManager(packageCommands.absent);
     installedFixture = true;
-    installDeb(originalPackage, baselineVersion);
+    packageManager(packageCommands.install, originalPackage, baselineVersion);
+    if (verifyRpm) {
+      const desktop = await readFile("/usr/share/applications/dev.pilot.app.desktop", "utf8");
+      assert.match(desktop, /^StartupWMClass=dev\.pilot\.app$/m);
+    }
   } else {
     execFileSync("bash", [fixtureScript, "unpack", originalPackage, unpacked]);
   }
   assert.equal(
     (await readFile(join(dirname(executable), "resources/package-type"), "utf8")).trim(),
-    "deb",
+    packageType,
   );
-  const profile = join(scratch, "deb-profile");
-  const cache = join(scratch, "deb-cache");
-  const draft = "Debian draft saved before upgrading.";
+  const profile = join(scratch, "package-profile");
+  const cache = join(scratch, "package-cache");
+  const draft = `${packageLabel} draft saved before upgrading.`;
   const { browser, page } = await launch(executable, profile, cache, project);
-  const received = downloadPath(cache, debName(version));
+  const received = downloadPath(cache, packageName(version));
   try {
     await expectState(page, "current");
     await verifyProjectShell(page, project);
     await page.locator("[data-composer-editor]").fill(draft);
-    await waitFor("the saved Debian draft", async () =>
+    await waitFor("the saved draft", async () =>
       (await page.evaluate(() => window.pi.getSnapshot())).composerDraft.includes(draft),
     );
     feedDirectory = release;
     const dialog = await openUpdate(page);
     assert.equal((await expectState(page, "package-ready")).version, version);
-    assert.equal(await hash(received), await hash(join(release, debName(version))));
+    assert.equal(await hash(received), await hash(join(release, packageName(version))));
     await dialog.getByText(/请用系统包管理器安装/).waitFor();
     await dialog.getByRole("button", { name: "打开下载位置", exact: true }).press("Enter");
     const opened = await waitFor("the file manager to receive the update location", () =>
@@ -443,24 +515,28 @@ async function verifyDeb() {
     assert.equal(resolve(cwd, path), dirname(received));
     await expectState(page, "package-ready");
     await closeApp(page);
-    await waitFor("the Debian application to exit", () => !browser.isConnected());
+    await waitFor("the installed application to exit", () => !browser.isConnected());
     console.log(
-      "Debian update checked, downloaded the verified .deb, and showed the package manager handoff",
+      `${packageLabel} update downloaded the verified .${packageType} and showed the package manager handoff`,
     );
   } finally {
     await browser.close();
   }
   if (usePackageManager) {
-    installDeb(received, version);
-    await verifyInstalledDeb(profile, cache, draft);
-    purgeDeb();
-    await assert.rejects(stat(installedDeb), { code: "ENOENT" });
-    installDeb(join(release, debName(version)), version);
-    await verifyInstalledDeb(profile, cache, draft);
+    packageManager(packageCommands.install, received, version);
+    await verifyInstalledPackage(profile, cache, draft);
+    packageManager(packageCommands.remove);
+    installedFixture = false;
+    packageManager(packageCommands.absent);
+    installedFixture = true;
+    packageManager(packageCommands.install, join(release, packageName(version)), version);
+    await verifyInstalledPackage(profile, cache, draft);
     console.log(
-      "Debian package manager installed, upgraded, purged and reinstalled Pilot with its draft intact",
+      `${packageLabel} package manager installed, upgraded, removed and reinstalled Pilot with its draft intact`,
     );
-    const { browser, page } = await launch(installedDeb, profile, cache, project);
+  }
+  if (usePackageManager && !verifyRpm) {
+    const { browser, page } = await launch(installedExecutable, profile, cache, project);
     try {
       await verifyLinuxPicker(page);
       await closeApp(page);
@@ -504,25 +580,19 @@ async function pickGtkDirectory(page, action, directory) {
   return picked.path;
 }
 
-function installDeb(file, expectedVersion) {
-  execFileSync("bash", [fixtureScript, "install", file, expectedVersion], {
-    stdio: "inherit",
-  });
+function packageManager(command, ...args) {
+  execFileSync("bash", [fixtureScript, command, ...args], { stdio: "inherit" });
 }
 
-function purgeDeb() {
-  execFileSync("bash", [fixtureScript, "purge"], { stdio: "inherit" });
-}
-
-async function verifyInstalledDeb(profile, cache, draft) {
-  const { browser, page } = await launch(installedDeb, profile, cache, project);
+async function verifyInstalledPackage(profile, cache, draft) {
+  const { browser, page } = await launch(installedExecutable, profile, cache, project);
   try {
     assert.equal((await page.evaluate(() => window.pi.getAppInfo())).version, version);
-    await waitFor("the restored Debian draft", async () =>
+    await waitFor("the restored draft", async () =>
       (await page.evaluate(() => window.pi.getSnapshot())).composerDraft.includes(draft),
     );
     await closeApp(page);
-    await waitFor("the installed Debian application to exit", () => !browser.isConnected());
+    await waitFor("the installed application to exit", () => !browser.isConnected());
   } finally {
     await browser.close();
   }
@@ -544,8 +614,8 @@ async function closeFixture() {
   }
   try {
     if (installedFixture) {
-      purgeDeb();
-      execFileSync("bash", [fixtureScript, "check-absent"]);
+      packageManager(packageCommands.remove);
+      packageManager(packageCommands.absent);
     }
   } finally {
     await rm(scratch, { recursive: true, force: true });
@@ -563,27 +633,36 @@ async function verifyCandidate() {
     '#!/bin/sh\nprintf "%s\\n%s\\n" "$(pwd -P)" "$1" > "$PILOT_TEST_OPENED_LOCATION"\n',
     { mode: 0o700 },
   );
-  feed.listen(0, "127.0.0.1");
+  // The RPM fixture is built on the host and points to this port in the Fedora container.
+  feed.listen(verifyRpm ? 7937 : 0, "127.0.0.1");
   await once(feed, "listening");
-  execFileSync(
-    process.execPath,
-    [
-      "scripts/package-linux.mjs",
-      "-c.directories.output=" + baseline,
-      "-c.extraMetadata.version=" + baselineVersion,
-      "-c.deb.compression=gz",
-    ],
-    {
-      stdio: "inherit",
-      env: { ...process.env, PILOT_UPDATE_URL: "http://127.0.0.1:" + feed.address().port + "/" },
-    },
-  );
-  const publicManifest = await readFile(join(release, manifest), "utf8");
-  for (const name of [appImageName(version), debName(version)]) {
-    assert.ok(publicManifest.includes("- url: " + name), "Missing Linux update asset " + name);
+  if (!verifyRpm) {
+    execFileSync(
+      process.execPath,
+      [
+        "scripts/package-linux.mjs",
+        "--linux",
+        "AppImage",
+        "deb",
+        "-c.directories.output=" + baseline,
+        "-c.extraMetadata.version=" + baselineVersion,
+        "-c.deb.compression=gz",
+      ],
+      {
+        stdio: "inherit",
+        env: { ...process.env, PILOT_UPDATE_URL: "http://127.0.0.1:" + feed.address().port + "/" },
+      },
+    );
   }
-  await verifyAppImage();
-  await verifyDeb();
+  const files = manifestFiles(await readFile(join(release, manifest), "utf8"), version);
+  const expected = [appImageName(version), debName(version)];
+  if (!arm64) expected.push(rpmName(version));
+  assert.deepEqual([...files.keys()].sort(), expected.sort(), `Wrong packages in ${manifest}`);
+  for (const [name, digest] of files) {
+    assert.equal(await hash(join(release, name)), digest, `Wrong SHA-512 for ${name}`);
+  }
+  if (!verifyRpm) await verifyAppImage();
+  await verifySystemPackage();
 }
 
 try {

@@ -36,6 +36,11 @@ Pick the package for your platform under **Assets**. [Download the latest releas
 | Windows x64 | `pilot-<version>-x64-setup.exe` | Run the installer. After downloading an update, choose **Update and restart** in Pilot. |
 | Linux x64 · AppImage | `pilot-<version>-linux-x86_64.AppImage` | Make the file executable and run it. After downloading an update, choose **Update and restart** in Pilot. |
 | Linux x64 · Debian / Ubuntu | `pilot-<version>-linux-amd64.deb` | Install with your system package manager. Pilot can download the next package and open its location. |
+| Linux x64 · Fedora | `pilot-<version>-linux-x86_64.rpm` | Install with DNF. Pilot can download the next package and open its location. |
+| Linux ARM64 · AppImage | `pilot-<version>-linux-arm64.AppImage` | Make the file executable and run it. After downloading an update, choose **Update and restart** in Pilot. |
+| Linux ARM64 · Debian / Ubuntu | `pilot-<version>-linux-arm64.deb` | Install with APT. Pilot can download the next package and open its location. |
+
+`x86_64` and `amd64` both refer to 64-bit x86 for Intel and AMD PCs. The Fedora RPM and Linux ARM64 packages are scheduled for the next stable release.
 
 Use **App menu → Check for updates…** to check manually. On Linux v0.5.0 or earlier, install a newer package from Releases once. [Code signing policy](./CODE_SIGNING.md)
 

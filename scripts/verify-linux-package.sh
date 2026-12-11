@@ -4,8 +4,13 @@ set -euo pipefail
 version=$(node -p "require('./package.json').version")
 desktop_name=$(node -p "require('./package.json').desktopName")
 desktop_id=${desktop_name%.desktop}
-appimage="$PWD/dist/pilot-$version-linux-x86_64.AppImage"
-deb="$PWD/dist/pilot-$version-linux-amd64.deb"
+case "$(uname -m)" in
+  x86_64) image_arch=x86_64; deb_arch=amd64 ;;
+  aarch64) image_arch=arm64; deb_arch=arm64 ;;
+  *) echo 'Expected a Linux x86_64 or ARM64 host' >&2; exit 1 ;;
+esac
+appimage="$PWD/dist/pilot-$version-linux-$image_arch.AppImage"
+deb="$PWD/dist/pilot-$version-linux-$deb_arch.deb"
 
 test -s "$appimage"
 test -x "$appimage"
@@ -14,7 +19,7 @@ test "$(dpkg-deb -f "$deb" Package)" = pilot
 test "$(dpkg-deb -f "$deb" Conflicts)" = pi-desktop
 test "$(dpkg-deb -f "$deb" Replaces)" = pi-desktop
 test "$(dpkg-deb -f "$deb" Version)" = "$version"
-test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+test "$(dpkg-deb -f "$deb" Architecture)" = "$deb_arch"
 
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT

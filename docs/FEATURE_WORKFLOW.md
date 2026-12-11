@@ -28,7 +28,8 @@
 - 长期保留 `main`。从最新 `origin/main` 为可独立验收的功能或修复创建短期 `codex/` 分支。需要并行开发或隔离验收时，按需使用独立工作树。路线图和规格随相应改动归入主线。
 - 同一功能的开发批次可以在一个分支上分别提交和推送。例如，0.11.0 的下一轮发送可以在 `codex/0.11.0-next-turn-queue` 上分批推进。能独立验收和合并的改动各自开 PR，检查通过后纳入 `main`。[工程操作规范](../AGENTS.md#模块交付与提交)
 - 发版时在 `main` 确定发行提交，更新版本号和中文更新记录，在 Actions 的「Pilot · Desktop CI & Release」中运行 `prepare_release`。检查发布草稿与安装包，公开发布后运行 `verify_published_update` 并填写 `expected_version`（如 `0.15.0`），核对公开清单确实指向本次版本后再复验升级。两项发布检查均在独立 Windows runner 上并行执行核心和集成桌面场景。版本标签用于查回发布提交。[发布工作流](../.github/workflows/windows.yml) · [中文更新记录](../CHANGELOG.md)
-- Linux 发布准备通过回环源验证 AppImage 安装、差分请求收到 HTTP 501 后转全量下载，以及 Debian 包管理器交接。公开更新复验从上一正式版 AppImage 走 GitHub HTTPS，核对公开清单、下载包与替换后的文件摘要、重启版本和原会话及草稿。Linux 本机可用独立桌面会话执行 `node scripts/verify-linux-update.mjs --public <版本号>`。[Linux 升级验收脚本](../scripts/verify-linux-update.mjs)
+- Linux 在原生 x64 和 ARM64 runner 上验证 AppImage 安装、差分请求收到 HTTP 501 后转全量下载，以及 `.deb` 的 APT 安装和更新。x64 runner 另用 Fedora 44 容器验证 `.rpm` 的 DNF 安装、更新和卸载。发布草稿收集两种架构的产物，按架构核对 `latest-linux.yml` 与 `latest-linux-arm64.yml` 的版本、文件列表和摘要。[Linux 发行规格](./spec/linux-packages.md) · [构建和候选验收](../.github/workflows/linux-smoke.yml)
+- 公开更新复验使用 GitHub HTTPS，从同架构的上一正式版 AppImage 升级。核对下载与替换后的文件摘要、重启版本、原会话及草稿。首个公开 ARM64 版本复验新包启动和更新源检查。Linux 本机可用独立桌面会话执行 `node scripts/verify-linux-update.mjs --public <版本号>`。[Linux 升级验收脚本](../scripts/verify-linux-update.mjs)
 - 合并后确认提交已进入 `main`，检查工作树的未提交内容，再移除已用完的工作树和已合并的本地、远端分支。需要保留未合并的独立历史时，先确认归档标签可用。
 
 ## 交付

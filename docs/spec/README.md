@@ -10,6 +10,7 @@
 | 已确认的验收条件、执行任务和验证证据 | [计划验收](./plan-acceptance.md) |
 | 对话显示设置、步骤细节与回合结果 | [对话显示](./conversation-display.md) |
 | 通知历史与后台任务 | [后台任务管理](./background-tasks.md) |
+| Linux 架构、系统安装包和更新清单 | [Linux 安装包与更新](./linux-packages.md) |
 | MCP Registry 字段、安装预览和凭据边界 | [MCP 市场安装表单](./mcp-install-form.md) |
 | 侧栏分组、置顶、最近范围和新聊天归属 | [侧栏整理与新聊天](./sidebar-chat-organization.md) |
 | 外部对话导入、预览与去重 | [导入旧会话](./session-migration.md#导入旧会话) |
