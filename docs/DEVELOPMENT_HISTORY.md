@@ -8,6 +8,12 @@
 
 ## 近期交付
 
+### 2026-12-11
+
+<a name="conversation-display-delivery"></a>
+
+- **对话显示。** 从「设置 → 常规 → 对话」全局选择标准、思考或详细。标准的完成回合收起工具组，保留失败和中断提示。验证结果和文件改动在原回复下打开。复用常规设置行、Select、MessageScroller、Trace 和 ToolTrace。窗口切回对话时，保持历史阅读位置或底部跟随。Windows 1100 × 750 和 720 × 480 复验简体中文设置搜索、键盘切档、草稿、手动开合、查找和重启打开旧会话，另在英文窄窗从各轮回复打开各自的验证结果并返回焦点。Linux Electron 复验 150% 窄窗待审批卡、流式完成、命令退出码与中断、验证输出和文件差异，截图使用简体中文亮色。Linux 本地格式、类型、Lint、Vitest（931 项通过，4 项跳过）、Knip、构建、冒烟和 dev 挂载通过。Windows 冒烟、dev 挂载、核心和集成桌面场景通过，Linux 打包冒烟通过。独立测试配置已清理。[对话显示规格](./spec/conversation-display.md) · [PR #48](https://github.com/Murmureeee/Pilot/pull/48) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48709632667) · [Linux 打包验收](https://github.com/Murmureeee/Pilot/actions/runs/48709632634)
+
 ### 2026-12-09
 
 <a name="pilot-0270-release"></a>

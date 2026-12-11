@@ -26,4 +26,4 @@
 
 ## 实现与记录
 
-复用常规设置的选择器及搜索、回复分段、步骤组、思考块和工具轨迹。实际验收通过后在开发记录登记环境与对应结果。[常规设置](../../src/renderer/src/views/settings/GeneralSettings.tsx) · [回复渲染](../../src/renderer/src/components/ai/assistant-reply.tsx) · [开发完成记录](../DEVELOPMENT_HISTORY.md)
+复用常规设置的选择器及搜索、回复分段、步骤组、思考块和工具轨迹。桌面场景通过「设置工作台」和 Windows 核心分组执行，实际环境与结果见开发记录。[常规设置](../../src/renderer/src/views/settings/GeneralSettings.tsx) · [回复渲染](../../src/renderer/src/components/ai/assistant-reply.tsx) · [实际验收](../DEVELOPMENT_HISTORY.md#conversation-display-delivery)
