@@ -591,12 +591,36 @@ async function moveToConversationPart(page, text) {
   return key;
 }
 
-async function waitForConversationPart(page, key) {
-  await page.waitForFunction(({ selector, key }) => {
+async function waitForConversationPart(page, key, offset = -3) {
+  await page.waitForFunction(({ selector, key, offset }) => {
     const scroller = document.querySelector(selector);
     const element = scroller?.querySelector(`[data-transcript-part="${CSS.escape(key)}"]`);
-    return element && Math.abs(element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 3) <= 3;
-  }, { selector: conversationDisplayViewport, key });
+    return element && Math.abs(element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset) <= 3;
+  }, { selector: conversationDisplayViewport, key, offset });
+}
+
+async function scrollUpFromConversationEnd(page, viewport) {
+  await viewport.press("PageUp");
+  await page.waitForFunction((selector) => {
+    const scroller = document.querySelector(selector);
+    return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > scroller.clientHeight / 2;
+  }, conversationDisplayViewport);
+  const anchor = await viewport.evaluate(async (scroller) => {
+    let stable = 0;
+    for (let frame = 0; frame < 30 && stable < 3; frame++) {
+      const top = scroller.scrollTop;
+      await new Promise(requestAnimationFrame);
+      stable = top === scroller.scrollTop ? stable + 1 : 0;
+    }
+    const { top, bottom } = scroller.getBoundingClientRect();
+    for (const part of scroller.querySelectorAll("[data-transcript-part]")) {
+      const rect = part.getBoundingClientRect();
+      if (rect.height > 0 && rect.bottom > top && rect.top < bottom)
+        return { key: part.dataset.transcriptPart, offset: rect.top - top };
+    }
+  });
+  assert.ok(anchor, "Scrolling up must leave a visible transcript anchor");
+  return anchor;
 }
 
 export async function verifyConversationDisplay(page, window, { sessionId }) {
@@ -680,13 +704,13 @@ export async function verifyConversationDisplay(page, window, { sessionId }) {
   await find.fill(conversationDisplayLatest);
   await latest.locator('xpath=ancestor::*[@data-chat-find-current]').waitFor();
   await page.waitForFunction(() => CSS.highlights?.has("pilot-chat-find"));
-  const narrowPart = await moveToConversationPart(page, conversationDisplayAnswer);
+  const narrowPart = await scrollUpFromConversationEnd(page, viewport);
   await changeConversationDisplay(page, "详细", "标准");
   assert.equal(await find.inputValue(), conversationDisplayLatest);
   await trigger.and(page.locator('[aria-expanded="true"]')).waitFor();
   await commandOutput.waitFor();
   await waitForConversationLayout(page);
-  await waitForConversationPart(page, narrowPart);
+  await waitForConversationPart(page, narrowPart.key, narrowPart.offset);
   await changeConversationDisplay(page, "标准", "详细");
 }
 
