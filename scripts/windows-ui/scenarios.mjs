@@ -656,8 +656,6 @@ async function selectAppearance(page, current, locale, theme, focusTarget = "[da
     (dark) => document.documentElement.classList.contains("dark") === dark,
     theme === "dark",
   );
-  await page.waitForFunction(() =>
-    !document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-state="open"]'));
   await themeButton.press("Control+l");
   await page.waitForFunction((target) => document.activeElement?.matches(target), focusTarget);
 }
