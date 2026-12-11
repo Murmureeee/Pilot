@@ -126,7 +126,7 @@
 - [x] **对话显示。** 从常规设置全局选择标准、思考或详细。已复验当前和历史回合的正文、工具细节及验证与文件证据，以及重启恢复和返回会话的草稿、阅读位置与焦点。[对话显示规格](./spec/conversation-display.md) · [实际验收](./DEVELOPMENT_HISTORY.md#conversation-display-delivery)
 - [x] **目标与单轮计划。** 输入坞顶部显示当前目标，完成后从可匹配的原回合、页头或任务总览回看。已复验计划原位更新、目标暂停、重启恢复和跨回合证据。[规格](./spec/plan-acceptance.md#跨回合目标) · [实际验收](./DEVELOPMENT_HISTORY.md#goal-and-turn-plan-delivery)
 - [x] **发送、滚动与待处理请求。** 首条消息被接收后立即显示在对话中。已用同一会话复验流式跟随、上翻保位、请求原位摘要、输入坞草稿和焦点，以及窄窗的证据入口与重启恢复。[发送与请求规格](./spec/conversation-display.md#发送滚动与待处理请求) · [实际验收](./DEVELOPMENT_HISTORY.md#send-scroll-requests-delivery)
-- [ ] **新标签页入口。** 调整启动页为「文件、变更、子智能体、终端」，核对视觉顺序、Tab 顺序和各页签的导航。[标签页工作台](./spec/workbench-tabs.md#布局与操作)
+- [x] **新标签页入口。** 启动页依次显示「文件、变更、子智能体、终端」。已复验单排和两列的视觉顺序、Tab 顺序及打开页签后的焦点。[标签页工作台](./spec/workbench-tabs.md#新标签页) · [实际验收](./DEVELOPMENT_HISTORY.md#new-tab-launcher-delivery)
 
 - [x] **0.10.0 主目标 · 标签页工作台。** Windows 用同一项目的两个工作树复验跨页引用、草稿、批注与提交的归属。Debian 12 x64 在 Xvfb 和 Openbox 下复验亮暗主题、宽窄布局、键盘交互和子智能体历史。[布局与验收](./spec/workbench-tabs.md) · [版本验收记录](./DEVELOPMENT_HISTORY.md#workbench-tabs-acceptance)
 - [x] **侧栏整理与新聊天。** 支持侧栏置顶项目、分组与排序，并从项目行或「最近」建立归属清楚的新聊天。[开发计划与规格](./spec/sidebar-chat-organization.md) · [交付记录](./DEVELOPMENT_HISTORY.md#sidebar-chat-organization-delivery)
