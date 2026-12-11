@@ -167,7 +167,7 @@ export interface AgentRunOptions extends Pick<
   planRevision?: PlanRevision;
   approvedPlanMode?: ApprovalMode;
   goalId?: string;
-  settingsOnStart?: SessionSettings;
+  settingsOnStart?: SessionRunSettings;
   onStarted: () => void;
   onSessionUpdated: () => void;
   onFinished: (completedTask?: VerificationTask) => void;
@@ -175,11 +175,13 @@ export interface AgentRunOptions extends Pick<
 
 type CompactionRequest = { mode: "manual"; focus: string } | { mode: "retry" };
 
+export type SessionRunSettings = SessionSettings & Pick<SessionMeta, "planReviewResults">;
+
 export interface SessionRunSettlement {
   task?: VerificationTask;
   result: Exclude<SessionRunResult, "interrupted">;
   messageRange?: Pick<SavedMessageTask, "startIndex" | "workingDirectory" | "workspace">;
-  settings?: SessionSettings;
+  settings?: SessionRunSettings;
 }
 
 type MessageTaskWorkspace =
@@ -470,6 +472,7 @@ export type ReferencedUserMessage = UserMessage & {
   pilotImageNames?: string[];
   pilotPlanning?: true;
   pilotNextTurnId?: string;
+  pilotTaskId?: string;
   pilotConfirmedPlan?: ConfirmedPlan;
 };
 

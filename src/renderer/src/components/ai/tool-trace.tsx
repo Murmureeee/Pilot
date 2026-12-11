@@ -25,12 +25,12 @@ import {
   TraceLine,
   TraceTitle,
 } from "@renderer/components/ui/trace";
-import { PERMISSION_DECISIONS } from "@renderer/lib/constants";
+import { PERMISSION_ATTENTION_TEXT, PERMISSION_DECISIONS } from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
 import { parseToolFailure, shellCommandFailure, stackDisplayPath } from "@renderer/lib/tool-trace";
-import type { ToolFailure } from "@renderer/lib/types";
+import type { ReplyRequestStatus, ToolFailure } from "@renderer/lib/types";
 import { selectCurrentRun, selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { showFileChanges } from "@renderer/stores/review";
 import {
@@ -346,11 +346,13 @@ function ChangeLink({
 
 export function ToolTrace({
   part,
+  request,
   searchField,
   replyId,
   onRetrySubtask,
 }: {
   part: Extract<UiPart, { type: "tool" }>;
+  request?: ReplyRequestStatus;
   searchField?: TranscriptLocation["field"];
   replyId?: string;
   onRetrySubtask?(question: string): void;
@@ -386,8 +388,9 @@ export function ToolTrace({
   const stopped = part.subtask?.status === "stopped" || (shellFailure && "stopped" in shellFailure);
   const interrupted = part.subtask?.status === "interrupted";
   const timedOut = part.subtask?.status === "timed_out";
-  const title =
-    stopped || interrupted
+  const title = request?.waiting
+    ? target
+    : stopped || interrupted
       ? t(stopped ? "已停止 {0}" : "已中断 {0}", locale, [target])
       : timedOut
         ? t("超时 {0}", locale, [target])
@@ -407,7 +410,11 @@ export function ToolTrace({
     : PlugIcon;
   const line = (
     <TraceLine
-      status={stopped || interrupted || part.state === "success" ? undefined : part.state}
+      status={
+        request?.waiting || stopped || interrupted || part.state === "success"
+          ? undefined
+          : part.state
+      }
       data-tool-state={part.state}
       data-subtask-status={part.subtask?.status}
     >
@@ -418,8 +425,19 @@ export function ToolTrace({
           <ToolIcon />
         )}
       </TraceIcon>
-      <TraceTitle title={title} data-transcript-field="input">
-        {title}
+      {request && (
+        <TraceDescription
+          className={request.waiting ? PERMISSION_ATTENTION_TEXT : "text-muted-foreground"}
+          data-reply-request
+        >
+          {t(request.label, locale)}
+        </TraceDescription>
+      )}
+      <TraceTitle
+        title={request?.detail ?? title}
+        data-transcript-field={request?.detail && !request.waiting ? "output" : "input"}
+      >
+        {request?.detail ?? title}
       </TraceTitle>
       {exitCode !== undefined && (
         <TraceDescription>{t("退出码 {0}", locale, [exitCode])}</TraceDescription>

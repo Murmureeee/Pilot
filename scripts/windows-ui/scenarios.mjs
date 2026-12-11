@@ -316,6 +316,199 @@ export async function verifyStreamingReply(page, model) {
   await waitForIdle(page);
 }
 
+const sendScrollPrompt = "Check and update one fixture note.";
+const sendScrollDraft = "Keep this draft across the approval and question.";
+const planReviewDraft = "Keep this draft across plan review.";
+const sendScrollAnswer = "Use the shorter note.";
+
+export async function verifySendScrollRequests(page, window, model, project) {
+  await resize(page, window, wide);
+  await page.evaluate(async ({ baseUrl, modelId }) => {
+    await window.pi.settingsSave({
+      providers: [{ id: "chat-request-fixture", kind: "openai-compatible", name: "Chat request fixture",
+        baseUrl, modelId, models: [{ id: modelId, name: "Fixture model" }] }],
+      activeProviderId: "chat-request-fixture",
+    });
+    await window.pi.settingsSetNotificationsEnabled(false);
+    localStorage.setItem("pilot-locale", "zh-CN");
+    localStorage.setItem("pilot-theme", "light");
+  }, { baseUrl: model.baseUrl, modelId: model.modelId });
+  await page.reload();
+  await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
+
+  const viewport = page.locator(conversationDisplayViewport);
+  const status = (label) =>
+    viewport.getByText(label, { exact: true }).and(page.locator("[data-reply-request]"));
+  const focus = page.locator(":focus");
+  const trust = page.locator("[data-project-trust-card]");
+  await editor(page).waitFor();
+  assert.equal(await page.locator("[data-session-id]").count(), 0);
+  await send(page, sendScrollPrompt);
+  await trust.and(focus).waitFor();
+  await viewport.getByText(sendScrollPrompt, { exact: true }).waitFor();
+  await status("等待项目信任").waitFor();
+  const sessionId = await page.locator('[data-session-id][aria-current="page"]').getAttribute("data-session-id");
+  await button(trust, "信任项目配置").press("Enter");
+  const completion = await model.nextCompletion();
+  await status("项目配置已信任").waitFor();
+  assert.equal(await viewport.getByText(sendScrollPrompt, { exact: true }).count(), 1);
+  assert.equal(completion.input.messages.at(-1).content, sendScrollPrompt);
+  await editor(page).and(focus).waitFor();
+  await editor(page).fill(sendScrollDraft);
+
+  const bottom = () => page.waitForFunction((selector) => {
+    const scroller = document.querySelector(selector);
+    return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 3;
+  }, conversationDisplayViewport);
+  const first = Array.from({ length: 30 }, (_, i) => "Fixture paragraph " + (i + 1) + ".").join("\n\n");
+  completion.write({ content: first });
+  await viewport.getByText("Fixture paragraph 30.", { exact: true }).waitFor();
+  await bottom();
+  await resize(page, window, narrow);
+  await bottom();
+  await waitForConversationLayout(page);
+  await viewport.and(page.locator(":not([data-autoscrolling])")).waitFor();
+  await viewport.press("PageUp");
+  const jump = button(page, "回到最新消息").and(page.locator('[data-active="true"]'));
+  await jump.waitFor();
+  const offset = await viewport.evaluate((element) => new Promise((resolve) => {
+    let previous = element.scrollTop;
+    let settledFrames = 0;
+    const sample = () => {
+      const current = element.scrollTop;
+      settledFrames = current === previous ? settledFrames + 1 : 0;
+      previous = current;
+      if (settledFrames === 4) resolve(current);
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  assert.ok(offset > 0, "Keep a reading position between the beginning and the end");
+  const keepReadingPosition = () => page.waitForFunction(([selector, position]) =>
+    Math.abs(document.querySelector(selector).scrollTop - position) <= 3,
+  [conversationDisplayViewport, offset]);
+  completion.write({ content: "\n\nNew text below the reading position." });
+  await viewport.getByText("New text below the reading position.", { exact: true }).waitFor();
+  await keepReadingPosition();
+  sendTool(completion, "chat-request-write", "write_file", { path: "chat-request.txt", content: "Checked note.\n" });
+  const approval = page.locator("[data-permission-card]");
+  await approval.waitFor();
+  await status("等待审批").waitFor();
+  await keepReadingPosition();
+
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "搜索", exact: true });
+  await button(palette, "待处理").click();
+  await palette.locator('[data-pending-action="approval"][aria-selected="true"]').waitFor();
+  await palette.getByRole("textbox", { name: "搜索" }).press("Enter");
+  await approval.and(focus).waitFor();
+  await assertFits(button(approval, "本次允许"));
+  await approval.press("Enter");
+  await keepReadingPosition();
+  await status("本次已允许").waitFor();
+  await editor(page).and(focus).waitFor();
+  assert.equal(await editor(page).innerText(), sendScrollDraft);
+  const questionTurn = await model.nextCompletion();
+  assert.equal(readFileSync(join(project, "chat-request.txt"), "utf8"), "Checked note.\n");
+  await jump.press("Enter");
+  await bottom();
+  questionTurn.write({ content: "\n\nI need your preference before finishing the fixture." });
+  await viewport.getByText("I need your preference before finishing the fixture.", { exact: true }).waitFor();
+  await bottom();
+  sendTool(questionTurn, "chat-request-question", "ask_question", {
+    question: "Which note should be used?",
+    options: [sendScrollAnswer, "Keep the longer note."],
+  });
+  const question = page.locator("[data-question-card]");
+  await question.waitFor();
+  await status("等待回答").waitFor();
+  await bottom();
+  await resize(page, window, narrow, 1.5);
+  await assertFits(button(question, "回答"));
+  await button(question, "回答").press("Enter");
+  await question.getByText("请选择一项或输入自定义答案。", { exact: true }).waitFor();
+  await question.getByRole("radio", { name: sendScrollAnswer, exact: true }).and(focus).press("Space");
+  await button(question, "回答").press("Enter");
+  await status("已回答").waitFor();
+  await status("已回答").locator("..").getByText(sendScrollAnswer, { exact: true }).waitFor();
+  const finished = await model.nextCompletion();
+  finished.write({ content: "The approved note is ready." });
+  finished.finish();
+  await waitForIdle(page);
+  await editor(page).and(focus).waitFor();
+  assert.equal(await editor(page).innerText(), sendScrollDraft);
+  await bottom();
+
+  const changes = viewport.locator("[data-file-changes]");
+  await changes.locator("[data-slot=trace-collapsible-trigger]").press("Enter");
+  const evidence = changes.locator("[data-review-file]");
+  await assertFits(evidence);
+  await evidence.press("Enter");
+  const tab = page.getByRole("tab", { name: /^变更/, selected: true });
+  await tab.and(focus).waitFor();
+  await page.locator("[data-file-diff]").getByText("Checked note.", { exact: true }).waitFor();
+  await tab.press("Escape");
+  await evidence.and(focus).waitFor();
+  assert.equal(await editor(page).innerText(), sendScrollDraft);
+
+  await resize(page, window, narrow);
+  await selectAppearance(page, locales[0], locales[1], "dark");
+  const plan = page.locator("[data-plan-review]");
+  for (const confirm of [true, false]) {
+    await editor(page).fill("/plan");
+    await page.getByRole("option", { name: /^Plan mode/ }).waitFor();
+    await editor(page).press("Enter");
+    await send(page, confirm ? "Plan a small fixture check." : "Plan an optional follow-up.");
+    const proposal = await model.nextCompletion();
+    await editor(page).fill(planReviewDraft);
+    sendTool(proposal, "chat-plan-proposal-" + confirm, "propose_plan", {
+      markdown: confirm ? "Check the contents of the approved note." : "Review the optional follow-up.",
+    });
+    const ready = await model.nextCompletion();
+    ready.write({ content: "The fixture plan is ready for review." });
+    ready.finish();
+    await plan.and(focus).waitFor();
+    await status("Plan awaiting confirmation").waitFor();
+    await assertFits(button(plan, locales[1].executePlan));
+    await button(plan, confirm ? locales[1].executePlan : locales[1].discardPlan).press("Enter");
+    if (confirm) {
+      const execution = await model.nextCompletion();
+      execution.write({ content: "Checked the fixture note." });
+      execution.finish();
+      await viewport.getByText("Checked the fixture note.", { exact: true }).waitFor();
+      await button(page, "Send").waitFor();
+    }
+    await status(confirm ? "Plan confirmed" : "Plan discarded").waitFor();
+    await editor(page).and(focus).waitFor();
+    assert.equal(await editor(page).innerText(), planReviewDraft);
+  }
+  return sessionId;
+}
+
+export async function verifyRestoredSendScrollRequests(page, sessionId) {
+  const title = sendScrollPrompt.slice(0, 24);
+  await editor(page).waitFor();
+  await button(page, "Search").press("Enter");
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
+  const search = palette.getByRole("textbox", { name: "Search" });
+  await search.fill(title);
+  await palette.getByRole("option", { name: new RegExp(title), selected: true }).waitFor();
+  await search.press("Enter");
+  await palette.waitFor({ state: "hidden" });
+  await page.locator('[data-session-id="' + sessionId + '"][aria-current="page"]')
+    .waitFor({ state: "attached" });
+  const viewport = page.locator(conversationDisplayViewport);
+  for (const label of ["Project configuration trusted", "Allowed once", "Answered", "Plan confirmed", "Plan discarded"]) {
+    const outcome = viewport.locator("[data-reply-request]").filter({ hasText: label });
+    await outcome.scrollIntoViewIfNeeded();
+    await outcome.waitFor();
+  }
+  assert.equal(await viewport.getByText(sendScrollPrompt, { exact: true }).count(), 1);
+  await editor(page).waitFor();
+  assert.equal(await editor(page).innerText(), planReviewDraft);
+  assert.equal(await page.locator("[data-composer-request]").count(), 0);
+}
+
 export async function verifyUnsentDraft(page) {
   const composer = editor(page);
   await composer.fill(streamPrompt);
@@ -3123,10 +3316,13 @@ export async function verifyWebTools(page, window, app, model) {
   await assertFits(section);
   assert.equal(await section.getAttribute("href"), sectionUrl);
   await section.press("Enter");
-  const activity = page.locator("[data-reply-activity]").last();
-  await activity.locator("> [data-slot=trace-collapsible] > [data-slot=trace-collapsible-trigger]").press("Enter");
-  await button(activity, new RegExp("^Search the web " + searchQuery)).press("Enter");
-  const source = activity.getByRole("link", { name: "Pilot web fixture source", exact: true });
+  const searchStep = button(
+    page.locator(conversationDisplayViewport),
+    new RegExp("^Allowed once Search the web " + searchQuery),
+  );
+  await searchStep.press("Enter");
+  const source = page.locator("[data-tool-sources]")
+    .getByRole("link", { name: "Pilot web fixture source", exact: true });
   await assertFits(source);
   assert.equal(await source.getAttribute("href"), firstUrl);
   await source.press("Enter");

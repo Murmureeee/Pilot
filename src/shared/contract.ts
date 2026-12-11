@@ -12,7 +12,7 @@ import type {
   THINKING_LEVELS,
 } from "./constants";
 import type { SessionGoal } from "./goals";
-import type { ProjectTrustRequest } from "./project-config";
+import type { ProjectTrustRequest, ProjectTrustResult } from "./project-config";
 import type { SessionImportOrigin } from "./session-import";
 import type { McpTaskRecovery } from "./task-notifications";
 
@@ -529,6 +529,7 @@ export interface UiMessage {
   streaming?: boolean;
   timing?: AssistantTiming;
   taskId?: string;
+  projectTrustTaskId?: string;
   confirmedPlan?: ConfirmedPlan;
 }
 
@@ -745,7 +746,7 @@ export type UiAgentEvent =
 export type PermissionDecision = "once" | "session" | "global" | "deny";
 
 export interface ToolApproval {
-  decision: PermissionDecision;
+  decision: PermissionDecision | "interrupted";
   rule?: ToolRule;
 }
 
@@ -796,11 +797,14 @@ export interface PlanMode {
 
 export interface PlanProposal {
   id: string;
+  reviewKey?: string;
   markdown: string;
   workingDirectory: string | null;
   criteria?: PlanCriterion[];
   revision?: PlanRevision;
 }
+
+export type PlanReviewResult = "confirmed" | "discarded" | "revised" | "goal";
 
 export interface PlanRevision {
   fromProposalId: string;
@@ -856,6 +860,8 @@ export type NewSessionTarget = { directory: string } | { standalone: true };
 
 export interface SessionMeta extends SessionSettings {
   goals?: SessionGoal[];
+  planReviewResults?: Record<string, PlanReviewResult>;
+  projectTrustResults?: Record<string, ProjectTrustResult>;
   unresolvedMcpCalls?: string[];
   importedFrom?: SessionImportOrigin;
   relocatedFrom?: string[];

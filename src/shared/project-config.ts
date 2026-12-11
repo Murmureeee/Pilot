@@ -50,10 +50,12 @@ export interface ProjectConfigSummary {
 export interface ProjectTrustRequest extends ProjectConfigSummary {
   type: "project_trust_request";
   requestId: string;
+  taskId?: string;
   trust: "untrusted" | "changed";
 }
 
 export type ProjectTrustDecision = "trust" | "skip";
+export type ProjectTrustResult = "waiting" | "trusted" | "skipped";
 
 export type ProjectTrustState = "not-needed" | "trusted" | "changed" | "untrusted";
 

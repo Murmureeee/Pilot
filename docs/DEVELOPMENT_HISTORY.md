@@ -10,6 +10,10 @@
 
 ### 2026-12-11
 
+<a name="send-scroll-requests-delivery"></a>
+
+- **发送、滚动与待处理请求。** 首条消息被接收后立即显示。项目信任、工具审批、提问和计划审阅在原回合显示等待及结果，处理入口仍在输入坞。复用 MessageScroller、Trace、ToolTrace 和请求卡。Windows 与 Linux Electron 使用同一会话复验 1100 × 750、720 × 480 和窄窗 150% 缩放，覆盖简体中文亮色、英文暗色、键盘上翻与回到底部、待处理定位、回答校验、差异查看与返回、计划确认与放弃，以及重启恢复。Linux 另复验停止审批和提问后的文字草稿、图片及编辑器焦点。Linux 格式、类型、Lint、Vitest（934 项通过，4 项跳过）、Knip、构建、冒烟和 dev 挂载通过。Windows 验证流水线和完整桌面场景通过。[规格](./spec/conversation-display.md#发送滚动与待处理请求) · [PR #50](https://github.com/Murmureeee/Pilot/pull/50) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48733409063/attempts/2)
+
 <a name="goal-and-turn-plan-delivery"></a>
 
 - **目标与单轮计划。** 输入坞顶部显示当前目标和核对数，已完成目标可从匹配的原提案回看。单轮计划从首次生成的位置持续更新。复用 Button、Dialog、Trace 和已有目标证据。Windows 1100 × 750 与 720 × 480 验收覆盖简体中文暗色、英文亮色、键盘开合、暂停、跨回合证据、审批、草稿、重启及原入口焦点。Linux Electron 另复验 150% 暗色窄窗的空格打开与 Esc 返回，以及查找命中原计划。Linux 本地格式、类型、Lint、Vitest（934 项通过，4 项跳过）、Knip、构建与冒烟通过。Windows 构建、冒烟、dev 挂载和完整桌面场景通过。[规格](./spec/plan-acceptance.md) · [PR #49](https://github.com/Murmureeee/Pilot/pull/49) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48720485625)

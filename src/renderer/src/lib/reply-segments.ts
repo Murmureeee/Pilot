@@ -22,6 +22,10 @@ export function replySegments(entries: readonly ReplyEntry[]): ReplySegment[] {
     }
     // 回合结束的钩子在最终回答之后才运行，由回合末尾单独展示。
     if (part.type !== "tool" || part.toolName === TURN_HOOK_TRACE_TOOL) continue;
+    if (entry.request) {
+      segments.push({ kind: "request", entry });
+      continue;
+    }
     const last = segments.at(-1);
     if (last?.kind === "steps") last.entries.push(entry);
     else segments.push({ kind: "steps", entries: [entry] });

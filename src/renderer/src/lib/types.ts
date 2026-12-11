@@ -335,12 +335,20 @@ export interface ReplyEntry {
   location: string;
   part: UiPart;
   streaming: boolean;
+  request?: ReplyRequestStatus;
+}
+
+export interface ReplyRequestStatus {
+  label: string;
+  waiting?: boolean;
+  detail?: string;
 }
 
 export type ReplySegment =
   | { kind: "text"; entry: ReplyEntry }
   | { kind: "thinking"; entry: ReplyEntry }
   | { kind: "plan"; entry: ReplyEntry }
+  | { kind: "request"; entry: ReplyEntry }
   | { kind: "steps"; entries: ReplyEntry[] };
 
 export interface ChatReadingPosition {

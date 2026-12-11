@@ -106,11 +106,13 @@ import {
   verifyRestoredAuxiliaryModels,
   verifyRestoredBackgroundCommandResults,
   verifyRestoredConversationDisplay,
+  verifyRestoredSendScrollRequests,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
   verifyRestoredProjectRelocation,
   verifySearchAndExport,
+  verifySendScrollRequests,
   verifySettingLocations,
   verifySettings,
   verifyScopedModels,
@@ -474,6 +476,26 @@ async function runConversationDisplayScenes() {
   });
 }
 
+async function runSendScrollRequestScenes() {
+  const requestProject = join(scratch, "chat-request-project");
+  const requestProfile = join(scratch, "chat-request-profile");
+  mkdirSync(join(requestProject, ".pilot"), { recursive: true });
+  writeFileSync(join(requestProject, ".pilot", "config.json"), JSON.stringify({
+    permissions: { allow: [{ tool: "write_file", path: "drafts" }] },
+  }));
+  let sessionId;
+  await withApp(requestProfile, (page, window) =>
+    runScene("Send, follow the stream and respond to requests in one chat", async () => {
+      sessionId = await verifySendScrollRequests(page, window, model, requestProject);
+    }), requestProject,
+  );
+  await withApp(requestProfile, (page) =>
+    runScene("Restore the chat with its request outcomes and draft", () =>
+      verifyRestoredSendScrollRequests(page, sessionId),
+    ),
+  );
+}
+
 async function runInstalledPluginScenes() {
   await withApp(pluginProfile, async (page) => {
     await runScene("Use a plugin through the Agent and verify the package update through the preload bridge", () =>
@@ -665,6 +687,7 @@ async function runDesktopScenes(shard) {
   if (shard !== "core") await runInitialIntegrationScenes();
   if (shard !== "integrations") {
     await runConversationDisplayScenes();
+    await runSendScrollRequestScenes();
     await runCoreDesktopScenes();
   }
   if (shard !== "core") await runRemainingIntegrationScenes();
@@ -1321,6 +1344,7 @@ try {
     await runSubtaskControlScene();
   } else if (process.argv.includes("--pending-actions")) {
     model = await startModelFixture();
+    await runSendScrollRequestScenes();
     await runParallelSessionScene();
   } else await runDesktopScenes();
 } catch (error) {

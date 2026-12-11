@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { ArrowDownIcon, RotateCcwIcon } from "lucide-react";
+import { ArrowDownIcon, RotateCcwIcon, ShieldAlertIcon } from "lucide-react";
 import {
   Activity,
   useEffect,
@@ -51,6 +51,7 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "@renderer/components/ui/message-scroller";
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@renderer/components/ui/trace";
 import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
 import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
@@ -60,6 +61,8 @@ import {
   CHAT_HISTORY_INITIAL_ROWS,
   CHAT_SCROLL_EDGE_THRESHOLD,
   CHAT_SETTINGS_RESTORE_MS,
+  PERMISSION_ATTENTION_TEXT,
+  PROJECT_TRUST_RESULTS,
 } from "@renderer/lib/constants";
 import { completedGoalOrigins } from "@renderer/lib/goal-origins";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -70,6 +73,7 @@ import type {
   WorkbenchCommand,
 } from "@renderer/lib/types";
 import {
+  selectActiveSession,
   selectCurrentRun,
   selectPlanReview,
   selectWorkspaceRun,
@@ -211,10 +215,12 @@ export function ChatView({
   const composerId = useAgentStore((s) => s.composerId);
   const backgroundByRun = useBackgroundCommandResults(sessionId);
   const busy = useAgentStore((s) => s.status !== "idle");
+  const session = useAgentStore(selectActiveSession);
   const permission = useAgentStore((s) => s.pendingPermissions[0]);
   const projectTrust = useAgentStore((s) => s.pendingProjectTrust);
   const planReview = useAgentStore(selectPlanReview);
   const question = useAgentStore((s) => s.pendingQuestion);
+  const proposal = session?.planMode?.proposal;
   const dockBlocked = Boolean(permission || projectTrust || planReview || question);
   const activeRun = useAgentStore(selectCurrentRun);
   const workspaceBusy = useAgentStore((state) => selectWorkspaceRun(state) !== null);
@@ -348,8 +354,10 @@ export function ChatView({
             <MessageScroller className="min-h-0 flex-1">
               <MessageScrollerViewport
                 ref={viewportRef}
+                aria-label={t("对话消息", locale)}
                 className={cn(
                   "scrollbar-thin [scrollbar-color:var(--border)_transparent] scrollbar-gutter-both",
+                  "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   !deferredCount && "[overflow-anchor:none]",
                 )}
               >
@@ -374,6 +382,16 @@ export function ChatView({
                     }
                     const isUser = row.role === "user";
                     const live = row === liveRow;
+                    const trustResult =
+                      isUser && row.message.projectTrustTaskId
+                        ? session?.projectTrustResults?.[row.message.projectTrustTaskId]
+                        : undefined;
+                    const trustWaiting =
+                      isUser &&
+                      Boolean(
+                        projectTrust?.taskId &&
+                        projectTrust.taskId === row.message.projectTrustTaskId,
+                      );
                     if (
                       !isUser &&
                       !live &&
@@ -477,6 +495,27 @@ export function ChatView({
                                     plan={row.message.confirmedPlan}
                                   />
                                 ) : null}
+                                {(trustWaiting || trustResult) && (
+                                  <Trace className="ms-auto w-fit max-w-full">
+                                    <TraceLine
+                                      className={
+                                        trustWaiting ? PERMISSION_ATTENTION_TEXT : undefined
+                                      }
+                                    >
+                                      <TraceIcon>
+                                        <ShieldAlertIcon />
+                                      </TraceIcon>
+                                      <TraceTitle data-reply-request>
+                                        {t(
+                                          trustWaiting
+                                            ? "等待项目信任"
+                                            : PROJECT_TRUST_RESULTS[trustResult ?? "waiting"],
+                                          locale,
+                                        )}
+                                      </TraceTitle>
+                                    </TraceLine>
+                                  </Trace>
+                                )}
                                 {composerId && (
                                   <MessageActions
                                     composerId={composerId}
@@ -502,6 +541,11 @@ export function ChatView({
                                 hasLaterMessages={row !== lastRow}
                                 display={settings?.conversationDisplay ?? "standard"}
                                 findLocation={findLocation}
+                                pendingToolRequest={
+                                  live ? (permission ?? question ?? undefined) : undefined
+                                }
+                                planReviewKey={proposal?.reviewKey ?? proposal?.id}
+                                planReviewResults={session?.planReviewResults}
                               />
                             )}
                             {goalOrigins.get(row.id)?.map((goal) => (

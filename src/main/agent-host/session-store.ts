@@ -31,6 +31,7 @@ import {
 import { visibleMessageText } from "../../shared/mentions";
 import { insertCompactionMarker } from "../../shared/message-events";
 import { applyPlanUpdate } from "../../shared/plan";
+import type { ProjectTrustResult } from "../../shared/project-config";
 import type { SessionImportOrigin } from "../../shared/session-import";
 import { findTranscript, transcriptSegments } from "../../shared/transcript-search";
 import { isWebTool, webSources } from "../../shared/web";
@@ -104,6 +105,7 @@ import type {
   SavedMessageTask,
   SessionIndex,
   SessionRecord,
+  SessionRunSettings,
   SessionRunSettlement,
   TimedAssistantMessage,
   TranscriptWriteState,
@@ -230,12 +232,15 @@ export function toUiMessages(
         Number.isFinite(timing.endedAt) &&
         timing.endedAt >= timing.startedAt;
       const taskId = taskEnds.get(index);
+      const projectTrustTaskId =
+        message.role === "user" ? (message as ReferencedUserMessage).pilotTaskId : undefined;
       const confirmedPlan = confirmedPlanOf(message, sessionId);
       uiMessages.push({
         id: prefix + "-" + uiMessages.length,
         role: message.role,
         parts,
         ...(taskId && { taskId }),
+        ...(typeof projectTrustTaskId === "string" && { projectTrustTaskId }),
         ...(confirmedPlan && { confirmedPlan }),
         ...(validTiming && {
           timing: { runId: timing.runId, startedAt: timing.startedAt, endedAt: timing.endedAt },
@@ -277,7 +282,10 @@ export function toUiMessages(
       if (message.toolName === RUN_SUBTASK_TOOL_NAME) part.subtask = readSubtaskTrace(details);
       if (typeof message.durationMs === "number") part.durationMs = message.durationMs;
       const { pilotApproval } = message as ApprovedToolResult;
-      if (pilotApproval && ["once", "deny", "session", "global"].includes(pilotApproval.decision)) {
+      if (
+        pilotApproval &&
+        ["once", "deny", "session", "global", "interrupted"].includes(pilotApproval.decision)
+      ) {
         const rule = toolRuleSchema.safeParse(pilotApproval.rule);
         part.approval = {
           decision: pilotApproval.decision,
@@ -1099,7 +1107,7 @@ export class SessionStore {
     return meta;
   }
 
-  updateSettings(id: string, changes: SessionSettings): void {
+  updateSettings(id: string, changes: SessionRunSettings): void {
     this.writeIndex({
       ...this.index,
       sessions: this.index.sessions.map((meta) =>
@@ -1118,9 +1126,18 @@ export class SessionStore {
     this.updateMeta(id, { unresolvedMcpCalls: calls.size ? [...calls] : undefined });
   }
 
-  updateGoals(id: string, goals: NonNullable<SessionMeta["goals"]>, clearPlan = false): void {
-    if (!this.updateMeta(id, { goals, ...(clearPlan && { planMode: undefined }) }))
+  recordProjectTrust(id: string, taskId: string, result: ProjectTrustResult): void {
+    const projectTrustResults = this.getMeta(id)?.projectTrustResults;
+    if (!this.updateMeta(id, { projectTrustResults: { ...projectTrustResults, [taskId]: result } }))
       throw new Error("找不到该会话。");
+  }
+
+  updateGoals(
+    id: string,
+    goals: NonNullable<SessionMeta["goals"]>,
+    plan?: SessionRunSettings,
+  ): void {
+    if (!this.updateMeta(id, { goals, ...plan })) throw new Error("找不到该会话。");
   }
 
   bindProject(id: string, workingDirectory: string): void {
@@ -1518,7 +1535,7 @@ export class SessionStore {
     id: string,
     messages: AgentMessage[],
     checkpoint: RunCheckpoint,
-    settings?: SessionSettings,
+    settings?: SessionRunSettings,
   ): void {
     this.checkIndexFormat();
     const state = this.transcriptWriteState(id);

@@ -870,7 +870,13 @@ export class AgentHost {
           reviews: [],
         },
       ],
-      true,
+      {
+        planMode: undefined,
+        planReviewResults: {
+          ...session.planReviewResults,
+          [proposal.reviewKey ?? proposalId]: "goal",
+        },
+      },
     );
     this.sendSessions();
   }
@@ -1115,6 +1121,8 @@ export class AgentHost {
     const proposal = planMode?.proposal;
     if (!planMode || proposal?.id !== proposalId || this.runs.has(id) || store.checkpoint(id))
       throw new Error("计划已更新，请重新打开会话。");
+    const reviewKey = proposal.reviewKey ?? proposal.id;
+    const planReviewResults = store.getMeta(id)?.planReviewResults;
     if (decision.type === "save") {
       const markdown = decision.markdown.trim();
       if (!markdown || markdown.length > PLAN_PROPOSAL_MAX_LENGTH)
@@ -1127,14 +1135,17 @@ export class AgentHost {
         planMode: {
           ...planMode,
           revisionError: undefined,
-          proposal: { ...proposal, id: randomUUID(), markdown, criteria },
+          proposal: { ...proposal, id: randomUUID(), reviewKey, markdown, criteria },
         },
       });
       this.sendSessions();
       return;
     }
     if (decision.type === "discard") {
-      store.updateSettings(id, { planMode: undefined });
+      store.updateSettings(id, {
+        planMode: undefined,
+        planReviewResults: { ...planReviewResults, [reviewKey]: "discarded" },
+      });
       this.sendSessions();
       return;
     }
@@ -1204,7 +1215,10 @@ export class AgentHost {
       },
       planning: false,
       approvedPlanMode: planMode.executionMode,
-      settingsOnStart: { planMode: undefined },
+      settingsOnStart: {
+        planMode: undefined,
+        planReviewResults: { ...planReviewResults, [reviewKey]: "confirmed" },
+      },
     });
   }
 
