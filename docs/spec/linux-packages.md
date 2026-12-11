@@ -25,4 +25,4 @@
 
 ## 实现与记录
 
-[打包入口](../../scripts/package-linux.mjs) · [Linux 工作流](../../.github/workflows/linux-smoke.yml) · [桌面升级脚本](../../scripts/verify-linux-update.mjs) · [发布草稿校验](../../scripts/draft-release.ps1)
+[打包入口](../../scripts/package-linux.mjs) · [Linux 工作流](../../.github/workflows/linux-smoke.yml) · [桌面升级脚本](../../scripts/verify-linux-update.mjs) · [发布草稿校验](../../scripts/draft-release.ps1) · [候选验收记录](../DEVELOPMENT_HISTORY.md#linux-package-coverage-delivery)
