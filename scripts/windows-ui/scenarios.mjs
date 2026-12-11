@@ -561,13 +561,14 @@ function visibleConversationSteps(activity) {
 }
 
 async function waitForConversationLayout(page) {
-  await waitForReviewTransition(page.locator(".workbench-sidebar-slot"));
-  const viewport = page.locator(conversationDisplayViewport);
-  await viewport.evaluate(async (scroller) => {
-    const animations = scroller.getAnimations({ subtree: true })
-      .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
-    await Promise.allSettled(animations.map((animation) => animation.finished));
-  });
+  await page.waitForFunction((selector) => {
+    const scroller = document.querySelector(selector);
+    if (!scroller) return false;
+    const sidebar = document.querySelector(".workbench-sidebar-slot");
+    return [...scroller.getAnimations({ subtree: true }), ...(sidebar?.getAnimations() ?? [])]
+      .every((animation) => animation.playState !== "running" ||
+        !Number.isFinite(animation.effect?.getComputedTiming().endTime));
+  }, conversationDisplayViewport);
 }
 
 async function moveToConversationPart(page, text) {
@@ -629,6 +630,9 @@ export async function verifyConversationDisplay(page, window, { sessionId }) {
   await button(activity, steps[1]).press("Enter");
   await commandOutput.waitFor();
 
+  // Use the viewport's scroll key to leave bottom following before choosing the reading anchor.
+  await viewport.press("Home");
+  await page.waitForFunction((selector) => document.querySelector(selector)?.scrollTop <= 1, conversationDisplayViewport);
   const answerPart = await moveToConversationPart(page, conversationDisplayAnswer);
   await changeConversationDisplay(page, "标准", "思考");
   await session.and(page.locator('[aria-current="page"]')).waitFor();
@@ -659,6 +663,7 @@ export async function verifyConversationDisplay(page, window, { sessionId }) {
   const find = page.locator("[data-chat-find-input]");
   await find.fill(conversationDisplayLatest);
   await latest.locator('xpath=ancestor::*[@data-chat-find-current]').waitFor();
+  await page.waitForFunction(() => CSS.highlights?.has("pilot-chat-find"));
   const narrowPart = await moveToConversationPart(page, conversationDisplayAnswer);
   await changeConversationDisplay(page, "详细", "标准");
   assert.equal(await find.inputValue(), conversationDisplayLatest);
