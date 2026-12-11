@@ -2748,7 +2748,7 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
   await details.locator('[data-verification-status="failed"]').waitFor();
   assert.equal(await details.locator("[data-verification-exit-code]").innerText(), "7");
   await details.locator("[data-verification-output]").getByText(afterTurnFailure).waitFor();
-  await page.keyboard.press("Control+l");
+  await page.keyboard.press("Escape");
   await completedCheck.and(page.locator(":focus")).waitFor();
   await completedCheck.press("Enter");
   const failed = await page.evaluate((id) => window.pi.sessionVerification(id), draft.composerId);
