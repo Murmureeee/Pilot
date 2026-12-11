@@ -96,10 +96,9 @@ export const AssistantReply = memo(function AssistantReply({
   ): ReplyRequestStatus | undefined => {
     if (part.type !== "tool") return undefined;
     if (part.callId === pendingToolRequest?.callId)
-      return {
-        waiting: true,
-        label: pendingToolRequest.type === "question_request" ? "等待回答" : "等待审批",
-      };
+      return pendingToolRequest.type === "question_request"
+        ? { waiting: true, label: "等待回答", detail: pendingToolRequest.question }
+        : { waiting: true, label: "等待审批" };
     if (part.approval) return { label: PERMISSION_DECISIONS[part.approval.decision] };
     if (part.toolName === ASK_QUESTION_TOOL_NAME) {
       if (part.output === "用户已跳过问题。") return { label: "提问已跳过" };

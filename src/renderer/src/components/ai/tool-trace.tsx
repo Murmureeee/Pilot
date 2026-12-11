@@ -388,8 +388,9 @@ export function ToolTrace({
   const stopped = part.subtask?.status === "stopped" || (shellFailure && "stopped" in shellFailure);
   const interrupted = part.subtask?.status === "interrupted";
   const timedOut = part.subtask?.status === "timed_out";
-  const title =
-    stopped || interrupted
+  const title = request?.waiting
+    ? target
+    : stopped || interrupted
       ? t(stopped ? "已停止 {0}" : "已中断 {0}", locale, [target])
       : timedOut
         ? t("超时 {0}", locale, [target])
@@ -434,7 +435,7 @@ export function ToolTrace({
       )}
       <TraceTitle
         title={request?.detail ?? title}
-        data-transcript-field={request?.detail ? "output" : "input"}
+        data-transcript-field={request?.detail && !request.waiting ? "output" : "input"}
       >
         {request?.detail ?? title}
       </TraceTitle>
