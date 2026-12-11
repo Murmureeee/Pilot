@@ -16,6 +16,7 @@ import {
   prepareTerminalExit,
   seedBackupProfile,
   seedBackupMigrationProfile,
+  seedConversationDisplay,
   seedDiagnosticProfile,
   seedPlanAcceptanceHistory,
   seedProjectRelocation,
@@ -39,6 +40,7 @@ import {
   verifyBackupMigrationRestored,
   verifySelectiveBackupMigration,
   verifyCommandsAndTemplates,
+  verifyConversationDisplay,
   verifyComposerSuggestions,
   verifyCredentialMigration,
   verifyDiagnostics,
@@ -103,6 +105,7 @@ import {
   verifyRestoredPinnedFile,
   verifyRestoredAuxiliaryModels,
   verifyRestoredBackgroundCommandResults,
+  verifyRestoredConversationDisplay,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
@@ -450,9 +453,25 @@ async function runSettingsWorkbenchScenes() {
       verifySettingLocations(page, window),
     );
   }, project);
+  await runConversationDisplayScenes();
   await runAuxiliaryModelScenes();
   await runScheduledTaskScenes();
   await runInstalledPluginScenes();
+}
+
+async function runConversationDisplayScenes() {
+  const displayProfile = join(scratch, "conversation-display-profile");
+  const fixture = seedConversationDisplay(displayProfile);
+  await withApp(displayProfile, async (page, window) => {
+    await runScene("Switch conversation display by keyboard and retain the conversation position", () =>
+      verifyConversationDisplay(page, window, fixture),
+    );
+  });
+  await withApp(displayProfile, async (page, window) => {
+    await runScene("Restore conversation display after restart and apply it to older conversations", () =>
+      verifyRestoredConversationDisplay(page, window, fixture),
+    );
+  });
 }
 
 async function runInstalledPluginScenes() {
@@ -644,7 +663,10 @@ async function runDesktopScenes(shard) {
   model = await startModelFixture();
   // Preserve the full suite order while keeping every shared profile on one runner.
   if (shard !== "core") await runInitialIntegrationScenes();
-  if (shard !== "integrations") await runCoreDesktopScenes();
+  if (shard !== "integrations") {
+    await runConversationDisplayScenes();
+    await runCoreDesktopScenes();
+  }
   if (shard !== "core") await runRemainingIntegrationScenes();
 }
 

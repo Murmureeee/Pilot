@@ -1,6 +1,6 @@
 // @env browser
 import { ListTreeIcon } from "lucide-react";
-import { useState, type JSX, type ReactNode } from "react";
+import { Activity, useState, type JSX, type ReactNode } from "react";
 
 import {
   Trace,
@@ -20,12 +20,16 @@ import type { StepCount } from "@renderer/lib/types";
 export function StepGroup({
   counts,
   failed,
+  interrupted = 0,
+  detailed,
   autoOpen,
   reveal,
   children,
 }: {
   counts: readonly StepCount[];
   failed: number;
+  interrupted?: number;
+  detailed: boolean;
   autoOpen: boolean;
   reveal: boolean;
   children: ReactNode;
@@ -33,12 +37,15 @@ export function StepGroup({
   const locale = useLocale();
   // 用户手动开合过就以用户为准，否则跟随回合进度自动收起。
   const [open, setOpen] = useState<boolean | null>(null);
+  const [hasShownDetails, setHasShownDetails] = useState(detailed);
+  if (detailed && !hasShownDetails) setHasShownDetails(true);
+  const expanded = detailed || reveal || (open ?? autoOpen);
   const title = counts
     .map(({ kind, count }) => t(STEP_COUNT_LABELS[kind][count === 1 ? 0 : 1], locale, [count]))
     .join(" · ");
   return (
-    <TraceCollapsible open={reveal || (open ?? autoOpen)} onOpenChange={setOpen}>
-      <TraceCollapsibleTrigger>
+    <TraceCollapsible open={expanded} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger className={detailed ? "hidden" : undefined}>
         <TraceLine>
           <TraceIcon>
             <ListTreeIcon />
@@ -49,10 +56,18 @@ export function StepGroup({
               {t("{0} 步失败", locale, [failed])}
             </TraceDescription>
           )}
+          {interrupted > 0 && (
+            <TraceDescription>{t("{0} 步中断", locale, [interrupted])}</TraceDescription>
+          )}
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <Trace>{children}</Trace>
+      <TraceCollapsibleContent
+        keepMounted={hasShownDetails}
+        className={detailed ? "m-0 border-l-0 p-0" : undefined}
+      >
+        <Activity mode={hasShownDetails && !expanded ? "hidden" : "visible"}>
+          <Trace>{children}</Trace>
+        </Activity>
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );

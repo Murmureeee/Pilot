@@ -29,7 +29,7 @@ import { PERMISSION_DECISIONS } from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
 import { displayProviderName, localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { describeToolScope } from "@renderer/lib/tool-rules";
-import { parseToolFailure, stackDisplayPath } from "@renderer/lib/tool-trace";
+import { parseToolFailure, shellCommandFailure, stackDisplayPath } from "@renderer/lib/tool-trace";
 import type { ToolFailure } from "@renderer/lib/types";
 import { selectCurrentRun, selectWorkingDirectory, useAgentStore } from "@renderer/stores/agent";
 import { showFileChanges } from "@renderer/stores/review";
@@ -375,13 +375,15 @@ export function ToolTrace({
     [failureText],
   );
   const shell = part.toolName === "bash";
+  const shellFailure = shellCommandFailure(part);
+  const exitCode = shellFailure && "exitCode" in shellFailure ? shellFailure.exitCode : undefined;
   const hook = part.toolName === HOOK_TRACE_TOOL || part.toolName === TURN_HOOK_TRACE_TOOL;
   const subtask = part.toolName === RUN_SUBTASK_TOOL_NAME;
   const action = [t(part.label, locale), part.subtask?.question ?? input.preview]
     .filter(Boolean)
     .join(" ");
   const target = shell && input.preview ? input.preview : action;
-  const stopped = part.subtask?.status === "stopped";
+  const stopped = part.subtask?.status === "stopped" || (shellFailure && "stopped" in shellFailure);
   const interrupted = part.subtask?.status === "interrupted";
   const timedOut = part.subtask?.status === "timed_out";
   const title =
@@ -390,7 +392,9 @@ export function ToolTrace({
       : timedOut
         ? t("超时 {0}", locale, [target])
         : failure
-          ? t("失败 {0}", locale, [subtask || hook ? target : t(failure.summary, locale)])
+          ? t("失败 {0}", locale, [
+              subtask || hook || exitCode !== undefined ? target : t(failure.summary, locale),
+            ])
           : part.state === "pending"
             ? t("等待执行 {0}", locale, [target])
             : part.state === "running"
@@ -417,6 +421,9 @@ export function ToolTrace({
       <TraceTitle title={title} data-transcript-field="input">
         {title}
       </TraceTitle>
+      {exitCode !== undefined && (
+        <TraceDescription>{t("退出码 {0}", locale, [exitCode])}</TraceDescription>
+      )}
       {/* 不到一秒的步骤不标耗时，一排零点几秒只是噪音。 */}
       {part.durationMs !== undefined &&
         (hook || (part.state === "success" && part.durationMs >= 1000)) && (
@@ -445,13 +452,9 @@ export function ToolTrace({
 
   const showArguments =
     input.details && (failure || input.details !== input.preview || input.details.includes("\n"));
-  // 命令运行时跟着输出展开，成功后收起；失败始终展开。用户手动开合过就以用户为准。
+  // Shell output can be long, including while running or after a failure.
   const autoOpen = Boolean(
-    failure ||
-    timedOut ||
-    interrupted ||
-    part.subtask?.status === "running" ||
-    (shell && output && part.state === "running"),
+    (!shell && failure) || timedOut || interrupted || part.subtask?.status === "running",
   );
   return (
     <TraceCollapsible open={Boolean(searchField) || (open ?? autoOpen)} onOpenChange={setOpen}>

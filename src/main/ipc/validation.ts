@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   QUESTION_RESPONSE_MAX_LENGTH,
+  CONVERSATION_DISPLAY_MODES,
   CONVERSATION_QUERY_LENGTH,
   EXECUTION_APPROVAL_MODES,
   GIT_BRANCH_NAME_LIMIT,
@@ -202,6 +203,7 @@ const settings = z.strictObject({
   approvalMode: executionApprovalMode.optional(),
   thinkingLevel: z.enum(THINKING_LEVELS).optional(),
   thinkingLevels: z.array(z.enum(THINKING_LEVELS)).min(1).optional(),
+  conversationDisplay: z.enum(CONVERSATION_DISPLAY_MODES).optional(),
   workingDirectory: z.string().nullable().optional(),
   commandShell: z.enum(["powershell", "bash"]).optional(),
   persona: z.string().optional(),

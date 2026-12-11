@@ -325,7 +325,18 @@ export interface ReplyEntry {
 
 export type ReplySegment =
   | { kind: "text"; entry: ReplyEntry }
+  | { kind: "thinking"; entry: ReplyEntry }
   | { kind: "steps"; entries: ReplyEntry[] };
+
+export interface ChatReadingPosition {
+  workingDirectory: string | null;
+  atEnd: boolean;
+  messageId?: string;
+  partKey?: string;
+  rowOffset: number;
+  partOffset: number;
+  scrollTop: number;
+}
 
 export type StepKind =
   | "read"

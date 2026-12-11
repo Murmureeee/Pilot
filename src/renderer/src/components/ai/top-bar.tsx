@@ -77,6 +77,7 @@ export function TopBar({
   canReview,
   composerShortcuts,
   onComposerShortcut,
+  onOpenSettings,
 }: {
   collapsed: boolean;
   onToggleSidebar(): void;
@@ -84,6 +85,7 @@ export function TopBar({
   canReview: boolean;
   composerShortcuts: Record<ComposerShortcut, boolean>;
   onComposerShortcut(shortcut: ComposerShortcut): void;
+  onOpenSettings(opener: HTMLElement | null): void;
 }): JSX.Element {
   const locale = useLocale();
   const overrides = useKeybindingStore((state) => state.overrides);
@@ -301,7 +303,7 @@ export function TopBar({
               <Item
                 label={t("设置", locale)}
                 shortcut={shortcut("settings")}
-                onRun={() => setView("settings")}
+                onRun={() => onOpenSettings(menuTrigger.current)}
               />
               <Item
                 label={t("检查更新…", locale)}

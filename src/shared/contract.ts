@@ -1,6 +1,7 @@
 // @env all
 // 双进程共用契约：通道名与数据类型。此文件只允许类型与常量，不得引入运行时依赖。
 import type {
+  CONVERSATION_DISPLAY_MODES,
   EXECUTION_APPROVAL_MODES,
   HOOK_PHASES,
   IMAGE_ATTACHMENT_MIME_TYPES,
@@ -1386,6 +1387,8 @@ export type ExternalEditor =
   | { kind: "jetbrains"; command: string }
   | { kind: "custom"; command: string; args: string[] };
 
+export type ConversationDisplayMode = (typeof CONVERSATION_DISPLAY_MODES)[number];
+
 export interface PublicSettings {
   providers: PublicProvider[];
   activeProviderId: string;
@@ -1396,6 +1399,7 @@ export interface PublicSettings {
   approvalMode: ApprovalMode;
   thinkingLevel: ThinkingLevel;
   thinkingLevels: ThinkingLevel[];
+  conversationDisplay: ConversationDisplayMode;
   workingDirectory: string | null;
   commandShell: CommandShell;
   externalEditor: ExternalEditor;
@@ -1425,6 +1429,7 @@ export interface SettingsInput {
   approvalMode?: ApprovalMode;
   thinkingLevel?: ThinkingLevel;
   thinkingLevels?: ThinkingLevel[];
+  conversationDisplay?: ConversationDisplayMode;
   /** null 恢复主目录；缺省保留原设置 */
   workingDirectory?: string | null;
   commandShell?: CommandShell;

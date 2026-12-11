@@ -18,9 +18,11 @@ import { Response } from "./response";
 
 export function ThinkingBlock({
   part,
+  showContent,
   reveal = false,
 }: {
   part: Extract<UiPart, { type: "thinking" }>;
+  showContent: boolean;
   reveal?: boolean;
 }): JSX.Element {
   const locale = useLocale();
@@ -44,10 +46,10 @@ export function ThinkingBlock({
       <TraceTitle>{label}</TraceTitle>
     </TraceLine>
   );
-  if (!part.text) return line;
+  if (!part.text || (!showContent && !reveal)) return line;
 
   return (
-    <TraceCollapsible open={reveal || (open ?? streaming)} onOpenChange={setOpen}>
+    <TraceCollapsible open={reveal || (open ?? showContent)} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <div

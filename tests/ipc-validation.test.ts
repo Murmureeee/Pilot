@@ -813,6 +813,16 @@ describe("IPC argument validation", () => {
     }
   });
 
+  it("validates conversation display updates inside the preferences form", () => {
+    const input = { kind: "preferences", values: { conversationDisplay: "thinking" } };
+    expect(parseIpcArgs(IPC.settingsSave, [input])).toEqual([input]);
+    expect(() =>
+      parseIpcArgs(IPC.settingsSave, [
+        { kind: "preferences", values: { conversationDisplay: "invalid" } },
+      ]),
+    ).toThrow(/^Invalid IPC arguments for settings:save at 0\.values\.conversationDisplay$/);
+  });
+
   it("validates scoped provider edits and rejects unauthorized settings fields", () => {
     const edit = { kind: "save-provider", provider: draft, makeDefault: true };
     expect(parseIpcArgs(IPC.settingsSave, [edit])).toEqual([edit]);

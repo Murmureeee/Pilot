@@ -1,4 +1,6 @@
 // @env browser
+import type { UiPart } from "@shared/contract";
+
 import type { ToolFailure, ToolStackFrame } from "./types";
 import { workspaceLinkFromHref } from "./workspace-links";
 
@@ -48,6 +50,18 @@ export function parseToolFailure(output: string): ToolFailure {
     message: message.join("\n").trim() || first,
     frames,
   };
+}
+
+export function shellCommandFailure(
+  part: Pick<Extract<UiPart, { type: "tool" }>, "toolName" | "state" | "error" | "output">,
+): { stopped: true } | { exitCode: number } | undefined {
+  if (part.toolName !== "bash" || part.state !== "error") return;
+  const [reason, outputLabel] = (part.error ?? part.output ?? "").split(/\r?\n/, 2);
+  if (outputLabel !== "输出:") return;
+  if (reason === "命令被用户中止" || reason === "命令被用户中止，未能确认命令进程树已结束")
+    return { stopped: true };
+  const exit = /^命令失败（exit (-?\d+)）$/.exec(reason);
+  if (exit) return { exitCode: Number(exit[1]) };
 }
 
 export function stackDisplayPath(path: string, workspace: string | undefined): string {

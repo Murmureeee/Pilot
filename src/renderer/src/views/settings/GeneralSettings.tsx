@@ -21,15 +21,19 @@ import {
   SelectValue,
 } from "@renderer/components/ui/select";
 import { Switch } from "@renderer/components/ui/switch";
-import { COMMAND_SHELL_LABELS, SEND_KEY_LABELS } from "@renderer/lib/constants";
+import {
+  COMMAND_SHELL_LABELS,
+  CONVERSATION_DISPLAY_LABELS,
+  SEND_KEY_LABELS,
+} from "@renderer/lib/constants";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { loadSendKey, saveSendKey } from "@renderer/lib/preferences";
 import { levelLabel } from "@renderer/lib/thinking-level";
 import type { SendKey } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
-import { THINKING_LEVELS } from "@shared/constants";
-import type { CommandShell, PublicSettings } from "@shared/contract";
+import { CONVERSATION_DISPLAY_MODES, THINKING_LEVELS } from "@shared/constants";
+import type { CommandShell, ConversationDisplayMode, PublicSettings } from "@shared/contract";
 
 import { DesktopBackgroundSettings } from "./DesktopBackgroundSettings";
 import { ExternalEditorSettings } from "./ExternalEditorSettings";
@@ -254,12 +258,46 @@ export function GeneralSettings({
   isWindows: boolean;
 }): JSX.Element {
   const locale = useLocale();
+  const saveSettings = useAgentStore((state) => state.saveSettings);
   const [sendKey, setSendKey] = useState<SendKey>(loadSendKey);
+  const displayLabel = t(CONVERSATION_DISPLAY_LABELS[settings.conversationDisplay], locale);
+
+  const selectDisplay = (conversationDisplay: ConversationDisplayMode | null): void => {
+    if (!conversationDisplay) return;
+    void saveSettings({ kind: "preferences", values: { conversationDisplay } }).catch((cause) =>
+      showFeedbackError("无法保存对话显示。", cause),
+    );
+  };
 
   return (
     <div className="grid grid-cols-1 gap-9">
       <SettingsGroup id="settings-conversation" title={t("对话", locale)}>
         <div className="settings-list min-w-0">
+          <SettingsItem
+            label={t("对话显示", locale)}
+            htmlFor="settings-conversation-display"
+            description={t("选择对话中显示的思考与工具步骤。", locale)}
+          >
+            <Select value={settings.conversationDisplay} onValueChange={selectDisplay}>
+              <SelectTrigger
+                id="settings-conversation-display"
+                data-settings-target="对话显示"
+                className="max-w-full"
+                title={displayLabel}
+              >
+                <SelectValue>{displayLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end" alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {CONVERSATION_DISPLAY_MODES.map((mode) => (
+                    <SelectItem key={mode} value={mode}>
+                      {t(CONVERSATION_DISPLAY_LABELS[mode], locale)}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </SettingsItem>
           <SettingsItem
             label={t("发送方式", locale)}
             htmlFor="settings-send-key"

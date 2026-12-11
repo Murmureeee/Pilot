@@ -33,7 +33,7 @@ function entries(parts: UiPart[], streaming = false): ReplyEntry[] {
 }
 
 describe("reply segments", () => {
-  it("keeps every text in order and groups the steps between them", () => {
+  it("keeps commentary and thinking in order and groups adjacent tool steps", () => {
     const parts: UiPart[] = [
       { type: "text", text: "先看一下配置。" },
       { type: "thinking", text: "需要读两个文件" },
@@ -49,11 +49,11 @@ describe("reply segments", () => {
     const segments = replySegments(entries(parts));
     expect(
       segments.map((segment) =>
-        segment.kind === "text"
-          ? segment.entry.location
-          : segment.entries.map(({ location }) => location),
+        segment.kind === "steps"
+          ? segment.entries.map(({ location }) => location)
+          : segment.entry.location,
       ),
-    ).toEqual(["m:0", ["m:1", "m:2", "m:4"], "m:6", ["m:7"], "m:9"]);
+    ).toEqual(["m:0", "m:1", ["m:2", "m:4"], "m:6", ["m:7"], "m:9"]);
   });
 
   it("counts steps by kind in first-seen order and merges repeated files", () => {
