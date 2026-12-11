@@ -645,10 +645,19 @@ export async function verifyConversationDisplay(page, window, { sessionId }) {
 
   await resize(page, window, narrow);
   await page.locator('[data-slot="message-scroller-button"][data-direction="end"]').press("Enter");
-  const waitForBottom = () => page.waitForFunction((selector) => {
-    const scroller = document.querySelector(selector);
-    return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 3;
-  }, conversationDisplayViewport);
+  await waitForConversationLayout(page);
+  const waitForBottom = async () => {
+    try {
+      await page.waitForFunction((selector) => {
+        const scroller = document.querySelector(selector);
+        return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 3;
+      }, conversationDisplayViewport);
+    } catch (error) {
+      const remaining = await viewport.evaluate((scroller) =>
+        scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+      throw new Error(`Conversation viewport remained ${remaining}px from the bottom`, { cause: error });
+    }
+  };
   await waitForBottom();
   await changeConversationDisplay(page, "思考", "详细");
   await waitForBottom();

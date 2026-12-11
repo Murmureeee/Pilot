@@ -58,6 +58,7 @@ import { chatRows } from "@renderer/lib/chat-rows";
 import {
   CHAT_HISTORY_EAGER_ROW_LIMIT,
   CHAT_HISTORY_INITIAL_ROWS,
+  CHAT_SCROLL_EDGE_THRESHOLD,
   CHAT_SETTINGS_RESTORE_MS,
 } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -98,50 +99,51 @@ function ChatSettingsScroll({
     position.current = null;
     let stopRestoring: (() => void) | undefined;
     if (saved?.workingDirectory === workingDirectory) {
-      if (saved.atEnd) scrollToEnd();
-      else {
-        const row = saved.messageId
-          ? content.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(saved.messageId)}"]`)
-          : null;
-        const restoreOffset = (): void => {
-          const part = saved.partKey
-            ? row?.querySelector<HTMLElement>(
-                `[data-transcript-part="${CSS.escape(saved.partKey)}"]`,
-              )
-            : null;
-          const partRect = part?.getBoundingClientRect();
-          const rowRect = row?.getBoundingClientRect();
-          const top = viewport.getBoundingClientRect().top;
-          let adjustment = saved.scrollTop - viewport.scrollTop;
-          if (partRect?.height) adjustment = partRect.top - top - saved.partOffset;
-          else if (rowRect?.height)
-            adjustment = rowRect.top - top - Math.max(saved.rowOffset, 1 - rowRect.height);
-          if (Math.abs(adjustment) > 0.5) viewport.scrollTop += adjustment;
-        };
-        // Leave the scroller's following mode before restoring the reading offset.
-        scrollToStart();
-        restoreOffset();
-        // Activity reconnects open traces while the sidebar can be changing the viewport width.
-        const resize = new ResizeObserver(restoreOffset);
-        resize.observe(viewport);
-        resize.observe(content);
-        const events = new AbortController();
-        stopRestoring = () => {
-          resize.disconnect();
-          events.abort();
-          window.clearTimeout(timer);
-        };
-        const timer = window.setTimeout(stopRestoring, CHAT_SETTINGS_RESTORE_MS);
-        for (const event of ["pointerdown", "wheel", "keydown"]) {
-          viewport.addEventListener(event, stopRestoring, { signal: events.signal });
+      const row = saved.messageId
+        ? content.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(saved.messageId)}"]`)
+        : null;
+      const restoreOffset = (): void => {
+        if (saved.atEnd) {
+          scrollToEnd();
+          return;
         }
+        const part = saved.partKey
+          ? row?.querySelector<HTMLElement>(`[data-transcript-part="${CSS.escape(saved.partKey)}"]`)
+          : null;
+        const partRect = part?.getBoundingClientRect();
+        const rowRect = row?.getBoundingClientRect();
+        const top = viewport.getBoundingClientRect().top;
+        let adjustment = saved.scrollTop - viewport.scrollTop;
+        if (partRect?.height) adjustment = partRect.top - top - saved.partOffset;
+        else if (rowRect?.height)
+          adjustment = rowRect.top - top - Math.max(saved.rowOffset, 1 - rowRect.height);
+        if (Math.abs(adjustment) > 0.5) viewport.scrollTop += adjustment;
+      };
+      // Leave bottom following before restoring a historical reading offset.
+      if (!saved.atEnd) scrollToStart();
+      restoreOffset();
+      // Activity reconnects open traces while the sidebar can change the viewport width.
+      const resize = new ResizeObserver(restoreOffset);
+      resize.observe(viewport);
+      resize.observe(content);
+      const events = new AbortController();
+      stopRestoring = () => {
+        resize.disconnect();
+        events.abort();
+        window.clearTimeout(timer);
+      };
+      const timer = window.setTimeout(stopRestoring, CHAT_SETTINGS_RESTORE_MS);
+      for (const event of ["pointerdown", "wheel", "keydown"]) {
+        viewport.addEventListener(event, stopRestoring, { signal: events.signal });
       }
     }
 
     const unsubscribe = useAgentStore.subscribe((state, previous) => {
       if (state.view !== "settings" || previous.view !== "chat") return;
       const { top, bottom } = viewport.getBoundingClientRect();
-      const atEnd = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1;
+      const atEnd =
+        viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <=
+        CHAT_SCROLL_EDGE_THRESHOLD;
       // Save a visible transcript part so height changes above it do not shift the reading position.
       const row = atEnd
         ? undefined
@@ -332,7 +334,11 @@ export function ChatView({
             viewportRef={viewportRef}
             contentRef={contentRef}
           />
-          <MessageScrollerProvider key={sessionId ?? "draft"} autoScroll={!find}>
+          <MessageScrollerProvider
+            key={sessionId ?? "draft"}
+            autoScroll={!find}
+            scrollEdgeThreshold={CHAT_SCROLL_EDGE_THRESHOLD}
+          >
             <MessageScroller className="min-h-0 flex-1">
               <MessageScrollerViewport
                 ref={viewportRef}
