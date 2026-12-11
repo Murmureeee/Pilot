@@ -13,14 +13,25 @@ $repo = $env:GITHUB_REPOSITORY
 $releaseNotes += "`n`n## Code signing policy`n`n[Code signing policy]($env:GITHUB_SERVER_URL/$repo/blob/main/docs/CODE_SIGNING.md)"
 $directory = Join-Path $env:RUNNER_TEMP 'pilot-release'
 $installer = "pilot-${version}-x64-setup.exe"
+$linuxAssets = @{
+  'latest-linux.yml' = @(
+    "pilot-${version}-linux-x86_64.AppImage"
+    "pilot-${version}-linux-amd64.deb"
+    "pilot-${version}-linux-x86_64.rpm"
+  )
+  'latest-linux-arm64.yml' = @(
+    "pilot-${version}-linux-arm64.AppImage"
+    "pilot-${version}-linux-arm64.deb"
+  )
+}
 $files = @(
   $installer
   "$installer.blockmap"
   'latest.yml'
-  'latest-linux.yml'
-  "pilot-${version}-linux-x86_64.AppImage"
-  "pilot-${version}-linux-amd64.deb"
 )
+foreach ($entry in $linuxAssets.GetEnumerator()) {
+  $files += @($entry.Key) + $entry.Value
+}
 if ($env:PILOT_RELEASE_INCLUDE_MACOS -eq 'true') {
   $macArchive = "pilot-${version}-mac-arm64.zip"
   $files += @("pilot-${version}-mac-arm64.dmg", $macArchive, "$macArchive.blockmap", 'latest-mac.yml')
@@ -44,15 +55,22 @@ if ($manifest -notmatch ('(?m)^version: ' + [regex]::Escape($version) + '\s*$') 
     $manifest -notmatch ('(?m)^sha512: ' + [regex]::Escape($base64) + '\s*$')) {
   throw 'The update manifest does not match the version and checksum of the installer.'
 }
-$linuxManifest = Get-Content -Raw -LiteralPath $expected['latest-linux.yml'].Path
-if ($linuxManifest -notmatch ('(?m)^version: ' + [regex]::Escape($version) + '\s*$')) {
-  throw 'The Linux update manifest does not match the release version.'
-}
-foreach ($file in @("pilot-${version}-linux-x86_64.AppImage", "pilot-${version}-linux-amd64.deb")) {
-  $sha512 = (Get-FileHash -Algorithm SHA512 -LiteralPath $expected[$file].Path).Hash
-  $digest = [Convert]::ToBase64String([Convert]::FromHexString($sha512))
-  $entry = '(?m)^\s*- url: ' + [regex]::Escape($file) + '\r?\n[ \t]+sha512: ' + [regex]::Escape($digest) + '\s*$'
-  if ($linuxManifest -notmatch $entry) { throw "The Linux update manifest is missing the checksum for $file." }
+foreach ($manifestName in $linuxAssets.Keys) {
+  $linuxManifest = Get-Content -Raw -LiteralPath $expected[$manifestName].Path
+  if ($linuxManifest -notmatch ('(?m)^version: ' + [regex]::Escape($version) + '\s*$')) {
+    throw "The manifest $manifestName does not match the release version."
+  }
+  $manifestFiles = @([regex]::Matches($linuxManifest, '(?m)^  - url: (\S+)\r?$') | ForEach-Object { $_.Groups[1].Value })
+  $expectedFiles = $linuxAssets[$manifestName]
+  if ($manifestFiles.Count -ne $expectedFiles.Count -or (Compare-Object $manifestFiles $expectedFiles -CaseSensitive)) {
+    throw "The manifest $manifestName has an unexpected file list."
+  }
+  foreach ($file in $expectedFiles) {
+    $sha512 = (Get-FileHash -Algorithm SHA512 -LiteralPath $expected[$file].Path).Hash
+    $digest = [Convert]::ToBase64String([Convert]::FromHexString($sha512))
+    $pattern = '(?m)^  - url: ' + [regex]::Escape($file) + '\r?\n    sha512: ' + [regex]::Escape($digest) + '\s*$'
+    if ($linuxManifest -cnotmatch $pattern) { throw "The manifest $manifestName is missing the checksum for $file." }
+  }
 }
 if ($macArchive) {
   $macManifest = Get-Content -Raw -LiteralPath $expected['latest-mac.yml'].Path

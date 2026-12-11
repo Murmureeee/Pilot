@@ -4,7 +4,13 @@ import { chmod, copyFile, mkdtemp, realpath, rename, rmdir, stat, unlink } from 
 import { dirname, isAbsolute, join } from "node:path";
 
 import { app, autoUpdater as nativeUpdater, shell } from "electron";
-import { AppImageUpdater, DebUpdater, autoUpdater, type AppUpdater } from "electron-updater";
+import {
+  AppImageUpdater,
+  DebUpdater,
+  RpmUpdater,
+  autoUpdater,
+  type AppUpdater,
+} from "electron-updater";
 
 import type { UpdateStatus } from "@shared/contract";
 
@@ -78,10 +84,12 @@ export class DesktopUpdater {
 
     const image = process.platform === "linux" ? process.env.APPIMAGE : undefined;
     this.appImagePath = image && isAbsolute(image) ? image : undefined;
-    // Both Linux targets share build resources. The launched AppImage identifies itself via APPIMAGE.
+    // The launched AppImage identifies itself via APPIMAGE even if its resources name a system package.
     const updater = this.appImagePath ? new AppImageUpdater() : autoUpdater;
-    const deb = process.platform === "linux" && updater instanceof DebUpdater;
-    if (process.platform === "linux" && !this.appImagePath && !deb) {
+    const systemPackage =
+      process.platform === "linux" &&
+      (updater instanceof DebUpdater || updater instanceof RpmUpdater);
+    if (process.platform === "linux" && !this.appImagePath && !systemPackage) {
       log.write("debug", "updater", "unavailable");
       return;
     }
@@ -106,7 +114,7 @@ export class DesktopUpdater {
     });
     updater.on("update-downloaded", (info) => {
       this.downloadedFile = info.downloadedFile;
-      this.setStatus({ state: deb ? "package-ready" : "ready", version: info.version });
+      this.setStatus({ state: systemPackage ? "package-ready" : "ready", version: info.version });
     });
     updater.on("error", (error) => {
       // Checks and downloads report errors through their promises. Installation uses this event.

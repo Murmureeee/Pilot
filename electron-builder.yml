@@ -40,10 +40,25 @@ linux:
   category: Development
   syncDesktopName: true
   artifactName: pilot-${version}-linux-${arch}.${ext}
+  maintainer: Pilot <49786674+Murmureeee@users.noreply.github.com>
   target:
     - AppImage
     - deb
 deb:
-  maintainer: Pilot <49786674+Murmureeee@users.noreply.github.com>
   # apt replaces the legacy package because both packages own the same app files.
   fpm: [--conflicts, pi-desktop, --replaces, pi-desktop]
+rpm:
+  depends:
+    - alsa-lib
+    - at-spi2-core
+    - cups-libs
+    - gtk3
+    - libdrm
+    - libnotify
+    - libsecret
+    - libuuid
+    - libXScrnSaver
+    - libXtst
+    - mesa-libgbm
+    - nss
+    - xdg-utils

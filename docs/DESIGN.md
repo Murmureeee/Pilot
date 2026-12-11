@@ -78,7 +78,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 - 使用同一数据目录再次启动 Pilot 时，应用会把已有主窗口带到前台。如果窗口已最小化，会先还原。独立数据目录可以各自打开窗口。[主进程入口](../src/main/index.ts)
 - 重启后恢复该数据目录的窗口位置、大小和最大化状态。最大化时同时记住还原后的窗口位置和大小。显示器工作区变化后，按可用区域调整窗口。原位置的标题栏无法操作时，将窗口移到主屏中央。[窗口状态](../src/main/window-state.ts)
 - 有 Agent 任务、验证命令或终端进程在运行时，关闭窗口、退出和更新重启都会显示原生确认框，默认选中「取消」。确认后等待进程停止并保存任务和验证状态，再关闭、退出或启动安装。重开会话后可继续被中断的 Agent 任务。[退出流程](../src/main/desktop-exit.ts)
-- 「检查更新…」与「设置 → 关于」共用软件更新状态。Windows、macOS 和 AppImage 下载完新版后提供「更新并重启」，AppImage 保留原有文件路径。macOS 在重启安装前校验新版应用的签名。Debian 安装包下载完成后提供「打开下载位置」，用户用系统包管理器安装，再重新打开 Pilot。侧栏的更新入口可返回安装包提示。[软件更新界面](../src/renderer/src/components/ai/update-panel.tsx)
+- 「检查更新…」与「设置 → 关于」共用软件更新状态。Windows、macOS 和 AppImage 下载完新版后提供「更新并重启」，AppImage 保留原有文件路径。macOS 在重启安装前校验新版应用的签名。`.deb` 和 `.rpm` 下载完成后提供「打开下载位置」，用户用系统包管理器安装，再重新打开 Pilot。侧栏的更新入口可返回安装包提示。[软件更新界面](../src/renderer/src/components/ai/update-panel.tsx) · [Linux 发行规格](./spec/linux-packages.md)
 - 已配置更新源的安装版启动后会检查更新，运行期间每四小时再检查。自动下载关闭时，发现新版本会在导航栏显示更新入口，打开后可查看版本并选择「下载更新」。检查和下载期间按钮显示进度状态，操作完成后焦点保留在对应按钮上。[更新实现](../src/main/updater.ts)
 - 签名的 Windows 安装版记录更新发布者。下载的安装包通过 Authenticode 和发布者校验后才可重启安装，校验失败沿用更新错误反馈。[签名验收](../scripts/verify-windows-signing.mjs)
 
@@ -409,7 +409,7 @@ Pilot 是面向长时间开发任务的桌面工作区。冷蓝灰窗框连接�
 
 - **可用思考强度。** 在「常规 → 对话」选择聊天面板显示的全局档位。菜单可多选并保留至少一档，保存后与当前模型支持的档位共同决定实际可选项。[常规设置](../src/renderer/src/views/settings/GeneralSettings.tsx)
 - **后台运行。** 「常规」中的「关闭窗口时留在托盘」和「全局快捷键」默认关闭。开启托盘后，关闭窗口会隐藏它，当前任务继续执行。托盘菜单可以重新打开或退出，退出仍走运行中确认。快捷键唤起窗口后回到对话并聚焦输入区，等待审批或计划审阅时聚焦对应卡片。创建托盘图标或提交快捷键注册请求失败时，显示原因和处理方式。[后台设置](../src/renderer/src/views/settings/DesktopBackgroundSettings.tsx)
-- Linux Wayland 通过桌面门户绑定全局快捷键。系统要求确认时，在系统对话框完成绑定。AppImage 通过桌面集成工具注册 `dev.pilot.app.desktop`，Debian 包安装时注册同名桌面项。[安装与更新](./guide/install-and-update.md#linux-wayland-全局快捷键)
+- Linux Wayland 通过桌面门户绑定全局快捷键。系统要求确认时，在系统对话框完成绑定。AppImage 通过桌面集成工具注册 `dev.pilot.app.desktop`，`.deb` 和 `.rpm` 安装时注册同名桌面项。[安装与更新](./guide/install-and-update.md#linux-wayland-全局快捷键)
 - **用量统计。** 「设置 → 用量统计」显示已保存会话的 token 和记录的美元费用，可按本地日期、项目或模型分组。工作树归入原项目，分叉复制的请求只统计一次。已归档会话也计入。旧压缩记录没有模型时归入「未知模型」。刷新使用同一按钮，无法读取会话时显示提醒和下一步。[用量统计](../src/renderer/src/views/settings/UsageSettings.tsx)
 - **项目钩子。** 「常规 → 项目钩子」从当前项目进入对话框。对话框显示目录和 Shell。调用前、调用后及回合结束各可保存一条命令，留空停用。命令随该项目的后续执行回合生效，可读取环境变量 `PILOT_HOOK_EVENT` 和 `PILOT_HOOK_TOOL`。调用前钩子在权限门放行后执行，失败会拦截该工具。停止任务会停止运行中的钩子，单条命令上限 30 秒。回合结束钩子随成功执行回合运行。只读与计划模式跳过钩子。更改 Shell 后需要重新核对并保存。关闭对话框后焦点回到「配置钩子…」。[钩子设置](../src/renderer/src/views/settings/ProjectHookSettings.tsx)
 - **外部编辑器。** 默认使用 VS Code，亦可选择 Cursor、JetBrains 或自定义命令。JetBrains 和自定义命令填写可执行文件的绝对路径或 PATH 中的程序名，Windows 使用可直接启动的 `.exe`。自定义命令每行填写一个参数，至少一个参数包含 `{file}`，可用 `{line}` 传入定位行号。无定位行时 `{line}` 取 1。保存后立即用于文件和差异跳转，应用重启后继续使用。[外部编辑器设置](../src/renderer/src/views/settings/ExternalEditorSettings.tsx)

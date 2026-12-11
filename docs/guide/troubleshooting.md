@@ -7,10 +7,11 @@
 | 症状 | 处理步骤 |
 | --- | --- |
 | Windows 安装时出现 SmartScreen 或发布者提示 | 先核对文件是否来自 Pilot 官方发布页，确认文件名与系统架构匹配。若组织设备拦截安装，请联系设备管理员。 [下载最新正式版](https://github.com/Murmureeee/Pilot/releases/latest) · [发行签名政策](../CODE_SIGNING.md) |
-| 双击 AppImage 没有反应 | 先按安装步骤授予执行权限，再从终端运行查看错误。如果提示缺少 FUSE，按发行版安装对应的 FUSE 2 兼容库，或在 Debian / Ubuntu 使用 `.deb`。 [安装步骤](./install-and-update.md#下载安装) · [AppImage 官方 FUSE 指南](https://docs.appimage.org/user-guide/troubleshooting/fuse.html) |
+| 双击 AppImage 没有反应 | 先按安装步骤授予执行权限，再从终端运行查看错误。如果提示缺少 FUSE，按发行版安装对应的 FUSE 2 兼容库。也可在 Debian / Ubuntu 使用 `.deb`，在 Fedora x86_64 使用 `.rpm`。 [安装步骤](./install-and-update.md#下载安装) · [AppImage 官方 FUSE 指南](https://docs.appimage.org/user-guide/troubleshooting/fuse.html) |
 | 检查更新或下载失败 | 确认这台电脑能打开 GitHub Releases，再从「设置 → 关于」重试。Linux v0.5.0 及更早版本可先手动升级一次。 [手动更新](./install-and-update.md#手动更新) |
 | AppImage 下载完成后更新失败 | 确认当前 AppImage 所在目录可写。可以退出 Pilot，把 AppImage 移到自己可写的目录，再打开并重试。 |
-| `.deb` 显示已下载，版本号未变化 | 点「打开下载位置」，退出 Pilot，再通过系统软件包管理器安装下载的 `.deb`。 |
+| `.deb` 或 `.rpm` 显示已下载，版本号未变化 | 点「打开下载位置」，退出 Pilot，再用 APT 或 DNF 安装对应的下载包。 |
+| Linux 报安装包架构不匹配 | 用 `uname -m` 查询机器架构，回到发布页选择对应的文件。 [按架构选择](./install-and-update.md#下载安装) |
 
 ## 模型与对话
 

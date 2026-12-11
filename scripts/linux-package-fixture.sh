@@ -44,6 +44,28 @@ case "$1" in
         ;;
     esac
     ;;
+  rpm-check-absent|rpm-install|rpm-remove)
+    test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+    test -f /run/.containerenv || test -f /.dockerenv
+    grep -Fxq 'ID=fedora' /etc/os-release
+    case "$1" in
+      rpm-check-absent)
+        if rpm -q pilot >/dev/null 2>&1; then
+          echo 'The Fedora container must start without a Pilot package' >&2
+          exit 1
+        fi
+        test ! -e /opt/Pilot/pilot
+        ;;
+      rpm-install)
+        test "$(rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}' "$2")" = "pilot $3 x86_64"
+        dnf -y --setopt=install_weak_deps=False install "$2"
+        test "$(rpm -q --queryformat '%{NAME} %{VERSION} %{ARCH}' pilot)" = "pilot $3 x86_64"
+        ;;
+      rpm-remove)
+        dnf -y remove pilot
+        ;;
+    esac
+    ;;
   *)
     exit 2
     ;;

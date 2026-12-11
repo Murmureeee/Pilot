@@ -37,4 +37,4 @@ flowchart LR
 ## 验证与平台
 
 - Windows 开发使用 `pnpm verify:windows` 依序执行格式化、类型、lint、测试、未用代码检查、构建、Electron 冒烟和开发挂载。用 `pnpm verify:windows:ui` 复验界面操作，按工作台、设置、Git 和其他相关场景选择范围。PR 检查在两个 Windows 桌面场景分组运行。[工程规范](../AGENTS.md#验证流水线代码改动后按序全绿缺一不可才能宣布完成) · [Windows 启动验证](../scripts/verify-windows.mjs) · [桌面场景](../scripts/verify-windows-ui.mjs)
-- 公开发行覆盖 Windows x64 的 NSIS 安装包，以及 Linux x64 的 AppImage 和 Debian 包。Apple Silicon 有独立的 DMG 与 ZIP 打包和候选验收，正式发行按路线图的签名、公证和实机验收条件推进。[安装与更新](./guide/install-and-update.md) · [打包配置](../electron-builder.yml) · [发行与待验](./PLAN.md#发行待办) · [签名政策](./CODE_SIGNING.md)
+- Windows x64 使用 NSIS。Linux 打包覆盖 x64 与 ARM64 的 AppImage 和 Debian 包，以及 Fedora x86_64 的 RPM。Apple Silicon 有独立的 DMG 与 ZIP 打包和候选验收，正式发行按路线图的签名、公证和实机验收条件推进。[安装与更新](./guide/install-and-update.md) · [Linux 发行规格](./spec/linux-packages.md) · [发行与待验](./PLAN.md#发行待办) · [签名政策](./CODE_SIGNING.md)

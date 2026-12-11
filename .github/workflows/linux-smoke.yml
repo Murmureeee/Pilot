@@ -14,29 +14,44 @@ on:
       - 'resources/**'
       - 'scripts/package-linux.mjs'
       - 'scripts/package-update-feed.mjs'
+      - 'scripts/linux-package-fixture.sh'
       - 'scripts/restore-electron.mjs'
       - 'scripts/verify-linux-package.sh'
+      - 'scripts/verify-linux-update.mjs'
+      - 'scripts/verify-posix-desktop.mjs'
       - 'src/main/**'
       - 'src/preload/**'
       - 'src/shared/**'
   pull_request:
     branches: [main]
     paths: *linux_paths
+  workflow_call:
+    inputs:
+      stage_packages:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-packaged-smoke-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: linux-packages-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   linux-smoke:
-    name: Linux · Package Smoke
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: Linux · Packages (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
     env:
       ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+      PILOT_UPDATE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/latest/download/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,13 +68,63 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build Linux AppImage and Debian packages
+      - name: Test on Linux
+        run: pnpm exec vitest --run
+
+      - name: Install Linux packaging and desktop test dependencies
+        env:
+          PILOT_LINUX_ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(node -p 'process.arch')" = "$PILOT_LINUX_ARCH"
+          packages=()
+          if ! command -v xvfb-run || ! command -v xauth || ! command -v dbus-run-session || ! command -v xdotool; then
+            packages+=(xvfb xauth dbus-x11 xdotool)
+          fi
+          if [ "$PILOT_LINUX_ARCH" = x64 ] && ! command -v rpmbuild; then
+            packages+=(rpm)
+          fi
+          if [ "${#packages[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y "${packages[@]}"
+          fi
+
+      - name: Build packages for the runner architecture
         run: pnpm package:linux
 
       - name: Smoke test the packaged applications under Xvfb
+        run: bash scripts/verify-linux-package.sh
+
+      - name: Verify AppImage and Debian updates
+        run: dbus-run-session -- xvfb-run -a node scripts/verify-linux-update.mjs --install-deb
+
+      - name: Verify RPM installation and updates on Fedora 44
+        if: matrix.arch == 'x64'
         run: |
-          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y xvfb xauth
-          fi
-          bash scripts/verify-linux-package.sh
+          baseline=$(mktemp -d "$RUNNER_TEMP/pilot-rpm-baseline-XXXXXX")
+          trap 'rm -rf -- "$baseline"' EXIT
+          PILOT_UPDATE_URL=http://127.0.0.1:7937/ node scripts/package-linux.mjs --linux rpm \
+            "-c.directories.output=$baseline" -c.extraMetadata.version=0.0.1
+          docker run --rm --shm-size=512m \
+            --mount "type=bind,source=$PWD,target=/project,readonly" \
+            --mount "type=bind,source=$baseline,target=/baseline,readonly" \
+            --mount "type=bind,source=$(command -v node),target=/usr/local/bin/node,readonly" \
+            --workdir /project --env RUNNER_ENVIRONMENT \
+            fedora:44 bash -ec '
+              dnf -y --setopt=install_weak_deps=False install libatomic xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+              dbus-run-session -- xvfb-run -a node scripts/verify-linux-update.mjs --install-rpm /baseline
+            '
+
+      - name: Stage verified Linux packages
+        if: inputs.stage_packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-linux-${{ matrix.arch }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/latest-linux*.yml
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+          compression-level: 0
