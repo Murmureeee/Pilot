@@ -3316,10 +3316,13 @@ export async function verifyWebTools(page, window, app, model) {
   await assertFits(section);
   assert.equal(await section.getAttribute("href"), sectionUrl);
   await section.press("Enter");
-  const activity = page.locator("[data-reply-activity]").last();
-  await activity.locator("> [data-slot=trace-collapsible] > [data-slot=trace-collapsible-trigger]").press("Enter");
-  await button(activity, new RegExp("^Search the web " + searchQuery)).press("Enter");
-  const source = activity.getByRole("link", { name: "Pilot web fixture source", exact: true });
+  const searchStep = button(
+    page.locator(conversationDisplayViewport),
+    new RegExp("^Allowed once Search the web " + searchQuery),
+  );
+  await searchStep.press("Enter");
+  const source = page.locator("[data-tool-sources]")
+    .getByRole("link", { name: "Pilot web fixture source", exact: true });
   await assertFits(source);
   assert.equal(await source.getAttribute("href"), firstUrl);
   await source.press("Enter");
