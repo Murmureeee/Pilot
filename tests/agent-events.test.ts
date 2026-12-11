@@ -78,6 +78,7 @@ describe("agent-events adapter", () => {
     const request = {
       type: "project_trust_request",
       requestId: "request",
+      taskId: "original-task",
       trust: "untrusted",
       directory: "E:/a",
       files: [".mcp.json"],

@@ -29,7 +29,6 @@ import type {
   QuestionRequest,
   QuestionResponse,
   ScopedProjectInstructionSource,
-  SessionSettings,
   SkillMeta,
   ToolRule,
   Snapshot,
@@ -217,6 +216,20 @@ export class AgentRun {
       ...(this.planning ? { planning: true } : {}),
       modelCapabilities: capabilitiesFromModel(agent.state.model),
     };
+    if (
+      initialMessage &&
+      !(
+        previous &&
+        agent.state.messages
+          .slice(previous.startIndex)
+          .some(
+            (message) =>
+              message.role === "user" &&
+              (message as ReferencedUserMessage).pilotTaskId === task.taskId,
+          )
+      )
+    )
+      initialMessage.pilotTaskId = task.taskId;
     this.checkpoint = {
       type: "pilot_run_checkpoint",
       runId,
@@ -253,6 +266,7 @@ export class AgentRun {
       this.hookCommands = hooks.commands;
     this.permissions = new PermissionManager(
       (request) => {
+        this.recordApproval(request.callId, { decision: "interrupted" });
         this.sendStatus("waiting_approval");
         this.send(request);
       },
@@ -357,12 +371,14 @@ export class AgentRun {
       rule: decision === "session" || decision === "global" ? request.rule : undefined,
     };
     if (decision === "deny") this.previewedFiles.delete(callId);
-    this.saveCheckpoint({
-      ...this.checkpoint,
-      approvals: [...(this.checkpoint.approvals ?? []), { callId, approval }],
-    });
+    this.recordApproval(callId, approval);
     this.send({ type: "permission_resolved", requestId, callId, approval });
     if (!this.permissions.hasPending()) this.sendStatus("streaming");
+  }
+
+  private recordApproval(callId: string, approval: ToolApproval): void {
+    const approvals = this.checkpoint.approvals?.filter((entry) => entry.callId !== callId) ?? [];
+    this.saveCheckpoint({ ...this.checkpoint, approvals: [...approvals, { callId, approval }] });
   }
 
   respondQuestion(requestId: string, response: QuestionResponse): void {
@@ -444,14 +460,22 @@ export class AgentRun {
     const pending = this.projectTrust;
     if (!pending || pending.request.requestId !== requestId || this.preparation.signal.aborted)
       return;
+    const { store } = this.deps;
+    const { sessionId, runId } = this.state;
+    const taskId = this.checkpoint.task?.taskId ?? runId;
     if (decision === "skip") {
+      store.recordProjectTrust(sessionId, taskId, "skipped");
+      this.deps.onSessionUpdated();
       this.finishProjectTrust();
       return;
     }
     const current = loadProjectConfig(pending.config.directory);
     // A decision applies to the configuration the user saw.
-    if (current.fingerprint === pending.config.fingerprint)
+    if (current.fingerprint === pending.config.fingerprint) {
       this.deps.saveSettings(trustProject(this.deps.getSettings(), current));
+      store.recordProjectTrust(sessionId, taskId, "trusted");
+      this.deps.onSessionUpdated();
+    }
     this.finishProjectTrust(current);
   }
 
@@ -472,6 +496,8 @@ export class AgentRun {
     const shell = this.deps.environment.commandShell;
     let config: ProjectConfig | undefined = loadProjectConfig(directory);
     let changed = false;
+    const { sessionId, runId } = this.state;
+    const taskId = this.checkpoint.task?.taskId ?? runId;
     while (config && !signal.aborted) {
       const trust = projectTrustState(this.deps.getSettings(), config);
       if (trust === "not-needed") break;
@@ -485,11 +511,14 @@ export class AgentRun {
         ...summarizeProjectConfig(config, shell),
         type: "project_trust_request",
         requestId: randomUUID(),
+        taskId,
         trust: changed ? "changed" : trust,
       };
+      this.deps.store.recordProjectTrust(sessionId, taskId, "waiting");
       this.projectTrust = { request, config, resolve: decision.resolve };
       this.sendStatus("waiting_approval");
       this.send(request);
+      this.deps.onSessionUpdated();
       config = await decision.promise;
       changed = true;
     }
@@ -765,6 +794,7 @@ export class AgentRun {
       this.deps.onStarted();
       this.deps.broadcast({ type: "run_started", run: this.state });
       this.deps.onSessionUpdated();
+      if (initialMessage) this.publishUserMessage(initialMessage);
       const compaction = this.deps.compaction;
       if (compaction) {
         const pending = store.checkpoint(sessionId)?.pending.length ?? 0;
@@ -1243,6 +1273,20 @@ export class AgentRun {
     }
   }
 
+  private publishUserMessage(message: ReferencedUserMessage): void {
+    const { pilotConfirmedPlan: confirmedPlan, pilotTaskId: projectTrustTaskId } = message;
+    this.send({
+      type: "user_message",
+      message: {
+        id: "s-" + this.deps.view.nextId++,
+        role: "user",
+        parts: messageParts(message),
+        ...(projectTrustTaskId && { projectTrustTaskId }),
+        ...(confirmedPlan?.sessionId === this.state.sessionId && { confirmedPlan }),
+      },
+    });
+  }
+
   private onAgentEvent(event: AgentEvent): void {
     if (event.type === "turn_start") {
       this.turnStartedAt = Date.now();
@@ -1258,17 +1302,9 @@ export class AgentRun {
     if (event.type === "message_start") {
       const message = event.message;
       if (message.role === "user") {
-        if (message !== this.deps.initialMessage) this.projectScopes.includeMessage(message);
-        const confirmedPlan = (message as ReferencedUserMessage).pilotConfirmedPlan;
-        this.send({
-          type: "user_message",
-          message: {
-            id: "s-" + this.deps.view.nextId++,
-            role: "user",
-            parts: messageParts(message),
-            ...(confirmedPlan?.sessionId === this.state.sessionId && { confirmedPlan }),
-          },
-        });
+        if (message === this.deps.initialMessage) return;
+        this.projectScopes.includeMessage(message);
+        this.publishUserMessage(message);
       } else if (message.role === "assistant") {
         this.thinkingStarts.clear();
         this.thinkingDurations = {};
@@ -1585,9 +1621,10 @@ export class AgentRun {
     }
   }
 
-  private proposedPlan(messages: AgentMessage[]): SessionSettings | undefined {
+  private proposedPlan(messages: AgentMessage[]): SessionRunSettlement["settings"] {
     const { runId, sessionId, workingDirectory } = this.state;
-    const planMode = this.deps.store.getMeta(sessionId)?.planMode;
+    const session = this.deps.store.getMeta(sessionId);
+    const planMode = session?.planMode;
     if (!planMode) return undefined;
     const revision = this.checkpoint.planRevision;
     if (revision && planMode.proposal?.id !== revision.fromProposalId) return undefined;
@@ -1599,13 +1636,27 @@ export class AgentRun {
         message.toolName === PROPOSE_PLAN_TOOL_NAME &&
         !message.isError,
     );
-    const content = proposal?.role === "toolResult" && readPlanProposal(proposal.details);
+    if (proposal?.role !== "toolResult") return undefined;
+    const content = readPlanProposal(proposal.details);
     if (!content) return undefined;
+    const previous = planMode.proposal;
     return {
+      ...(previous && {
+        planReviewResults: {
+          ...session.planReviewResults,
+          [previous.reviewKey ?? previous.id]: "revised",
+        },
+      }),
       planMode: {
         ...planMode,
         revisionError: undefined,
-        proposal: { id: runId, ...content, workingDirectory, revision },
+        proposal: {
+          id: runId,
+          reviewKey: runId + "/" + proposal.toolCallId,
+          ...content,
+          workingDirectory,
+          revision,
+        },
       },
     };
   }

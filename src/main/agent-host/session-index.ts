@@ -63,6 +63,7 @@ const sessionSettings = z.object({
       proposal: z
         .object({
           id: z.uuid(),
+          reviewKey: z.string().optional().catch(undefined),
           markdown: z.string().trim().min(1).max(PLAN_PROPOSAL_MAX_LENGTH),
           workingDirectory: z.string().nullable(),
           criteria: planCriteriaSchema.optional().catch(undefined),
@@ -106,6 +107,14 @@ const sessionMeta = z.looseObject({
         return goal.success ? [goal.data] : [];
       }),
     )
+    .optional()
+    .catch(undefined),
+  planReviewResults: z
+    .record(z.string(), z.enum(["confirmed", "discarded", "revised", "goal"]))
+    .optional()
+    .catch(undefined),
+  projectTrustResults: z
+    .record(z.uuid(), z.enum(["waiting", "trusted", "skipped"]))
     .optional()
     .catch(undefined),
   lastRunResult: z.enum(SESSION_RUN_RESULTS).optional().catch(undefined),

@@ -12,17 +12,19 @@ import type {
   GitRollbackConflict,
   LogLevel,
   ModelFailure,
-  PermissionDecision,
   PermissionFilePreview,
+  PlanReviewResult,
   ProviderKind,
   SubtaskTrace,
   ThemeSetting,
+  ToolApproval,
   VerificationKind,
   VerificationStatus,
 } from "@shared/contract";
 import type { SessionGoalStatus } from "@shared/goals";
 import type { ExternalImportKind } from "@shared/imports";
 import type { McpConnectionFailure } from "@shared/mcp";
+import type { ProjectTrustResult } from "@shared/project-config";
 
 import {
   HOOK_TRACE_TOOL,
@@ -394,11 +396,25 @@ export const PERMISSION_FILE_OPERATIONS: Record<PermissionFilePreview["operation
   write: "写入文件",
 };
 
-export const PERMISSION_DECISIONS: Record<PermissionDecision, string> = {
+export const PERMISSION_DECISIONS: Record<ToolApproval["decision"], string> = {
   once: "本次已允许",
   session: "已为本会话允许",
   global: "已保存为总是允许",
   deny: "已拒绝",
+  interrupted: "审批已中断",
+};
+
+export const PLAN_REVIEW_RESULTS: Record<PlanReviewResult, string> = {
+  confirmed: "计划已确认",
+  discarded: "计划已放弃",
+  revised: "计划已修订",
+  goal: "计划已保存为目标",
+};
+
+export const PROJECT_TRUST_RESULTS: Record<ProjectTrustResult, string> = {
+  waiting: "项目信任已中断",
+  trusted: "项目配置已信任",
+  skipped: "本次未加载项目配置",
 };
 
 export const THEME_LABELS: Record<ThemeSetting, string> = {

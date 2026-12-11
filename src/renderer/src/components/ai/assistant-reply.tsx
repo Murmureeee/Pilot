@@ -12,16 +12,24 @@ import {
   TraceLine,
   TraceTitle,
 } from "@renderer/components/ui/trace";
-import { VERIFICATION_LABELS, VERIFICATION_STATUS_LABELS } from "@renderer/lib/constants";
+import {
+  PERMISSION_DECISIONS,
+  PLAN_REVIEW_RESULTS,
+  VERIFICATION_LABELS,
+  VERIFICATION_STATUS_LABELS,
+} from "@renderer/lib/constants";
 import { formatDuration } from "@renderer/lib/duration";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { replyInProgress, replySegments, stepCounts } from "@renderer/lib/reply-segments";
 import { shellCommandFailure } from "@renderer/lib/tool-trace";
-import type { ReplyEntry, VerificationIndicator } from "@renderer/lib/types";
+import type { ReplyEntry, ReplyRequestStatus, VerificationIndicator } from "@renderer/lib/types";
 import { showSavedBackgroundCommand, showVerificationRun } from "@renderer/stores/review";
-import { TURN_HOOK_TRACE_TOOL } from "@shared/constants";
+import { ASK_QUESTION_TOOL_NAME, TURN_HOOK_TRACE_TOOL } from "@shared/constants";
 import type {
   ConversationDisplayMode,
+  PermissionRequest,
+  QuestionRequest,
+  SessionMeta,
   TerminalRecord,
   TranscriptLocation,
   UiMessage,
@@ -56,6 +64,9 @@ export const AssistantReply = memo(function AssistantReply({
   verificationByTask,
   backgroundByRun,
   onRetrySubtask,
+  pendingToolRequest,
+  planReviewKey,
+  planReviewResults,
 }: {
   messages: UiMessage[];
   sessionId: string | null;
@@ -71,17 +82,47 @@ export const AssistantReply = memo(function AssistantReply({
   verificationByTask: ReadonlyMap<string, VerificationIndicator>;
   backgroundByRun: ReadonlyMap<string, readonly TerminalRecord[]>;
   onRetrySubtask?(question: string): void;
+  pendingToolRequest?: PermissionRequest | QuestionRequest;
+  planReviewKey?: string;
+  planReviewResults?: SessionMeta["planReviewResults"];
 }): JSX.Element {
   const locale = useLocale();
   const detailed = display === "detailed";
   const target = findLocation && transcriptPartKey(findLocation.messageId, findLocation.partIndex);
   const replyId = messages[0].id;
+  const requestStatus = (
+    message: UiMessage,
+    part: UiMessage["parts"][number],
+  ): ReplyRequestStatus | undefined => {
+    if (part.type !== "tool") return undefined;
+    if (part.callId === pendingToolRequest?.callId)
+      return {
+        waiting: true,
+        label: pendingToolRequest.type === "question_request" ? "等待回答" : "等待审批",
+      };
+    if (part.approval) return { label: PERMISSION_DECISIONS[part.approval.decision] };
+    if (part.toolName === ASK_QUESTION_TOOL_NAME) {
+      if (part.output === "用户已跳过问题。") return { label: "提问已跳过" };
+      if (part.output === "提问已中断。") return { label: "提问已中断" };
+      if (part.state === "success") return { label: "已回答", detail: part.output };
+    }
+    if (part.toolName === "propose_plan" && part.state === "success" && message.timing) {
+      const runId = message.timing.runId;
+      const key = runId + "/" + part.callId;
+      if (planReviewKey === key || planReviewKey === runId)
+        return { waiting: true, label: "等待确认计划" };
+      const result = planReviewResults?.[key] ?? planReviewResults?.[runId];
+      if (result) return { label: PLAN_REVIEW_RESULTS[result] };
+    }
+    return undefined;
+  };
   const entries: ReplyEntry[] = messages.flatMap((message) =>
     message.parts.map((part, index) => ({
       key: message.id + "/" + (part.type === "tool" ? part.callId : index),
       location: transcriptPartKey(message.id, index),
       part,
       streaming: message.streaming === true && index === message.parts.length - 1,
+      request: requestStatus(message, part),
     })),
   );
   const tools = entries.flatMap(({ part }) => (part.type === "tool" ? [part] : []));
@@ -103,7 +144,11 @@ export const AssistantReply = memo(function AssistantReply({
   const lastActivityIndex = segments.findLastIndex(({ kind }) => kind !== "plan");
   // 最后一组步骤之后的正文是这个回合的回答，复制和来源汇总都以它为准。
   const answer = segments
-    .slice(segments.findLastIndex(({ kind }) => kind === "steps" || kind === "thinking") + 1)
+    .slice(
+      segments.findLastIndex(
+        ({ kind }) => kind === "steps" || kind === "request" || kind === "thinking",
+      ) + 1,
+    )
     .flatMap((segment) =>
       segment.kind === "text" && segment.entry.part.type === "text"
         ? [segment.entry.part.text]
@@ -129,11 +174,12 @@ export const AssistantReply = memo(function AssistantReply({
           ])
         : t("已处理 {0} 步", locale, [tools.length]);
   }
-  const step = ({ key, location, part }: ReplyEntry): JSX.Element | null =>
+  const step = ({ key, location, part, request }: ReplyEntry): JSX.Element | null =>
     part.type === "tool" ? (
       <div key={key} data-transcript-part={location}>
         <ToolTrace
           part={part}
+          request={request}
           replyId={replyId}
           onRetrySubtask={onRetrySubtask}
           searchField={location === target ? findLocation?.field : undefined}
@@ -144,6 +190,9 @@ export const AssistantReply = memo(function AssistantReply({
   return (
     <>
       {segments.map((segment, index) => {
+        if (segment.kind === "request") {
+          return <Trace key={segment.entry.key}>{step(segment.entry)}</Trace>;
+        }
         if (segment.kind === "plan") {
           const { key, location, part } = segment.entry;
           return part.type === "plan" ? (
