@@ -573,12 +573,19 @@ async function waitForConversationLayout(page) {
 
 async function moveToConversationPart(page, text) {
   const viewport = page.locator(conversationDisplayViewport);
-  await waitForConversationLayout(page);
   const part = viewport.locator("[data-transcript-part]").filter({ has: page.getByText(text, { exact: true }) });
+  await part.scrollIntoViewIfNeeded();
+  await waitForConversationLayout(page);
   const key = await part.getAttribute("data-transcript-part");
-  await viewport.evaluate((scroller, key) => {
+  await viewport.evaluate(async (scroller, key) => {
     const element = scroller.querySelector(`[data-transcript-part="${CSS.escape(key)}"]`);
-    scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 3;
+    // Offscreen message rows can replace their intrinsic heights as they enter the viewport.
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const adjustment = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 3;
+      if (Math.abs(adjustment) <= 1) break;
+      scroller.scrollTop += adjustment;
+      await new Promise(requestAnimationFrame);
+    }
   }, key);
   await waitForConversationPart(page, key);
   return key;
