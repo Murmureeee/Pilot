@@ -487,7 +487,14 @@ export async function verifySendScrollRequests(page, window, model, project) {
 
 export async function verifyRestoredSendScrollRequests(page, sessionId) {
   const title = sendScrollPrompt.slice(0, 24);
-  await choosePalette(page, title, new RegExp(title));
+  await editor(page).waitFor();
+  await button(page, "Search").press("Enter");
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
+  const search = palette.getByRole("textbox", { name: "Search" });
+  await search.fill(title);
+  await palette.getByRole("option", { name: new RegExp(title), selected: true }).waitFor();
+  await search.press("Enter");
+  await palette.waitFor({ state: "hidden" });
   await page.locator('[data-session-id="' + sessionId + '"][aria-current="page"]')
     .waitFor({ state: "attached" });
   const viewport = page.locator(conversationDisplayViewport);
