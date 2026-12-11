@@ -17,6 +17,7 @@ import { AssistantReply } from "@renderer/components/ai/assistant-reply";
 import { ChatFindBar } from "@renderer/components/ai/chat-find-bar";
 import { CompactionMarker } from "@renderer/components/ai/compaction-marker";
 import { Composer } from "@renderer/components/ai/composer";
+import { GoalHistoryButton, GoalSummary } from "@renderer/components/ai/goal-summary";
 import { HomeStart } from "@renderer/components/ai/home-start";
 import { ImageAttachments } from "@renderer/components/ai/image-attachments";
 import { MessageActions } from "@renderer/components/ai/message-actions";
@@ -26,7 +27,6 @@ import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
 import { PermissionCard } from "@renderer/components/ai/permission-card";
 import { PlanAcceptance } from "@renderer/components/ai/plan-acceptance";
-import { PlanBar } from "@renderer/components/ai/plan-card";
 import { PlanReviewCard } from "@renderer/components/ai/plan-review-card";
 import { ProjectTrustCard } from "@renderer/components/ai/project-trust-card";
 import { QuestionCard } from "@renderer/components/ai/question-card";
@@ -61,6 +61,7 @@ import {
   CHAT_SCROLL_EDGE_THRESHOLD,
   CHAT_SETTINGS_RESTORE_MS,
 } from "@renderer/lib/constants";
+import { completedGoalOrigins } from "@renderer/lib/goal-origins";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   ChatReadingPosition,
@@ -74,7 +75,7 @@ import {
   selectWorkspaceRun,
   useAgentStore,
 } from "@renderer/stores/agent";
-import type { UiPart } from "@shared/contract";
+import type { SessionGoal, SessionGoalEvidence } from "@shared/goals";
 import { visibleMessageText } from "@shared/mentions";
 import { isLocalOpenAiProvider } from "@shared/providers";
 import { findTranscript, transcriptPartKey, transcriptSegments } from "@shared/transcript-search";
@@ -183,6 +184,10 @@ export function ChatView({
   commands,
   verificationByTask,
   onRetrySubtask,
+  goals,
+  currentGoal,
+  goalEvidence,
+  onOpenGoal,
 }: {
   workingDirectory: string | null;
   projectDirectory: string | null;
@@ -191,6 +196,10 @@ export function ChatView({
   commands: readonly WorkbenchCommand[];
   verificationByTask: ReadonlyMap<string, VerificationIndicator>;
   onRetrySubtask(question: string): void;
+  goals?: readonly SessionGoal[];
+  currentGoal?: SessionGoal;
+  goalEvidence?: SessionGoalEvidence;
+  onOpenGoal(id: string, opener: HTMLButtonElement): void;
 }): JSX.Element {
   const locale = useLocale();
   const messages = useAgentStore((s) => s.messages);
@@ -220,6 +229,10 @@ export function ChatView({
     settings?.recovery?.status === "upgrade" || (sessionStorageUpgrade && !sessionId);
   const setView = useAgentStore((s) => s.setView);
   const rows = useMemo(() => chatRows(messages), [messages]);
+  const goalOrigins = useMemo(
+    () => completedGoalOrigins(rows, goals, sessionId, workingDirectory),
+    [rows, goals, sessionId, workingDirectory],
+  );
   const term = find?.query ?? "";
   const searching = Boolean(term.trim());
   const segments = useMemo(
@@ -241,7 +254,7 @@ export function ChatView({
   const match = matches[matchIndex];
   const isEmpty = rows.length === 0 && !projectTrust;
   // run_started 先于新的用户消息到达。这段间隙里上一回合仍是最后一行，但它已经结束，
-  // 不能当作进行中，否则收起的轨迹会闪开、旧计划会跳到输入坞上。可继续的中断回合除外。
+  // 不能当作进行中，否则收起的轨迹会闪开。可继续的中断回合除外。
   const lastRow = rows.findLast(({ role }) => role !== "compaction");
   const idleRowKey =
     lastRow && interruptedRun?.sessionId !== sessionId ? sessionId + "/" + lastRow.id : null;
@@ -249,13 +262,6 @@ export function ChatView({
   if (!busy && finishedRowKey !== idleRowKey) setFinishedRowKey(idleRowKey);
   const liveRow =
     busy && lastRow && sessionId + "/" + lastRow.id !== finishedRowKey ? lastRow : undefined;
-  const livePlan = useMemo(() => {
-    if (liveRow?.role !== "assistant") return undefined;
-    return messages
-      .slice(messages.findLastIndex(({ role }) => role === "user") + 1)
-      .flatMap((message) => message.parts)
-      .findLast((part): part is Extract<UiPart, { type: "plan" }> => part.type === "plan");
-  }, [liveRow, messages]);
   const needsSetup =
     isEmpty &&
     settings !== null &&
@@ -498,6 +504,9 @@ export function ChatView({
                                 findLocation={findLocation}
                               />
                             )}
+                            {goalOrigins.get(row.id)?.map((goal) => (
+                              <GoalHistoryButton key={goal.id} goal={goal} onOpen={onOpenGoal} />
+                            ))}
                           </MessageContent>
                         </Message>
                       </MessageScrollerItem>
@@ -536,6 +545,9 @@ export function ChatView({
           isEmpty ? "my-auto gap-6 pt-7 pb-[clamp(1.5rem,12vh,6rem)]" : "gap-2 pt-1.5 pb-4",
         )}
       >
+        {currentGoal && (
+          <GoalSummary goal={currentGoal} evidence={goalEvidence} onOpen={onOpenGoal} />
+        )}
         {isEmpty && !composerUnavailable && (
           <h1 className="text-center text-[clamp(1.375rem,2.5vw,1.75rem)] leading-tight font-semibold tracking-tight text-balance">
             {t("我们要做什么？", locale)}
@@ -619,7 +631,6 @@ export function ChatView({
             }}
           />
         )}
-        {livePlan && <PlanBar steps={livePlan.steps} />}
         {sessionId && !composerUnavailable && (
           <NextTurnQueue
             key={sessionId}

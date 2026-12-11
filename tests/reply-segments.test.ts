@@ -33,27 +33,30 @@ function entries(parts: UiPart[], streaming = false): ReplyEntry[] {
 }
 
 describe("reply segments", () => {
-  it("keeps commentary and thinking in order and groups adjacent tool steps", () => {
+  it("keeps commentary, thinking and the plan in order and groups adjacent tools", () => {
     const parts: UiPart[] = [
       { type: "text", text: "先看一下配置。" },
       { type: "thinking", text: "需要读两个文件" },
       tool("read_file", { path: "a.ts" }),
       { type: "text", text: "\n" },
       tool("read_file", { path: "b.ts" }),
-      { type: "plan", steps: [] },
+      { type: "plan", steps: [{ title: "核对后更新配置", status: "in_progress" }] },
+      tool("read_file", { path: "c.ts" }),
       { type: "text", text: "问题在 b.ts。" },
       tool("edit_file", { path: "b.ts" }),
       tool(TURN_HOOK_TRACE_TOOL),
       { type: "text", text: "已修复。" },
     ];
-    const segments = replySegments(entries(parts));
+    const reply = entries(parts);
+    const segments = replySegments(reply);
+    expect(segments[3]).toEqual({ kind: "plan", entry: reply[5] });
     expect(
       segments.map((segment) =>
         segment.kind === "steps"
           ? segment.entries.map(({ location }) => location)
           : segment.entry.location,
       ),
-    ).toEqual(["m:0", "m:1", ["m:2", "m:4"], "m:6", ["m:7"], "m:9"]);
+    ).toEqual(["m:0", "m:1", ["m:2", "m:4"], "m:5", ["m:6"], "m:7", ["m:8"], "m:10"]);
   });
 
   it("counts steps by kind in first-seen order and merges repeated files", () => {

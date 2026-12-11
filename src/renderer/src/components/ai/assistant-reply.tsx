@@ -84,8 +84,6 @@ export const AssistantReply = memo(function AssistantReply({
       streaming: message.streaming === true && index === message.parts.length - 1,
     })),
   );
-  const plans = entries.filter(({ part }) => part.type === "plan");
-  const plan = plans.find(({ location }) => location === target) ?? plans.at(-1);
   const tools = entries.flatMap(({ part }) => (part.type === "tool" ? [part] : []));
   const changes = tools.flatMap(({ fileChange }) => (fileChange ? [fileChange] : []));
   const verifications = new Map<string, VerificationIndicator>();
@@ -102,9 +100,10 @@ export const AssistantReply = memo(function AssistantReply({
     ({ part }) => part.type === "tool" && part.state === "error",
   ).length;
   const segments = replySegments(entries);
+  const lastActivityIndex = segments.findLastIndex(({ kind }) => kind !== "plan");
   // 最后一组步骤之后的正文是这个回合的回答，复制和来源汇总都以它为准。
   const answer = segments
-    .slice(segments.findLastIndex(({ kind }) => kind !== "text") + 1)
+    .slice(segments.findLastIndex(({ kind }) => kind === "steps" || kind === "thinking") + 1)
     .flatMap((segment) =>
       segment.kind === "text" && segment.entry.part.type === "text"
         ? [segment.entry.part.text]
@@ -145,6 +144,17 @@ export const AssistantReply = memo(function AssistantReply({
   return (
     <>
       {segments.map((segment, index) => {
+        if (segment.kind === "plan") {
+          const { key, location, part } = segment.entry;
+          return part.type === "plan" ? (
+            <PlanCard
+              key={key}
+              location={location}
+              steps={part.steps}
+              reveal={location === target}
+            />
+          ) : null;
+        }
         if (segment.kind === "text") {
           const { key, location, part, streaming } = segment.entry;
           if (part.type !== "text") return null;
@@ -202,7 +212,7 @@ export const AssistantReply = memo(function AssistantReply({
                 failed={failed}
                 interrupted={interrupted}
                 detailed={detailed}
-                autoOpen={(live && index === segments.length - 1) || needsSubtaskReview}
+                autoOpen={(live && index === lastActivityIndex) || needsSubtaskReview}
                 reveal={segment.entries.some(({ location }) => location === target)}
               >
                 {steps}
@@ -225,12 +235,6 @@ export const AssistantReply = memo(function AssistantReply({
             {turnHooks.map(step)}
           </StepGroup>
         </Trace>
-      )}
-      {/* 运行期间计划钉在输入坞上方，回合结束后才回到轨迹里。 */}
-      {plan?.part.type === "plan" && (!live || plan.location === target) && (
-        <div data-transcript-part={plan.location}>
-          <PlanCard steps={plan.part.steps} reveal={plan.location === target} />
-        </div>
       )}
       {sources.size > 0 && (
         <Trace data-reply-sources>

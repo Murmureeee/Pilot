@@ -10043,8 +10043,14 @@ export async function verifyPlanAcceptance(page, window, model, project) {
 }
 
 const goalRevision = "Keep the automated checks and require a review of the saved fixture diff.";
+const goalRevisionReply = "The replacement plan is ready for review.";
+const revisedGoal = "Update the fixture and review its saved diff after verification.";
 const goalPathCriterion = "Review the saved goal fixture diff";
 const goalManualReview = "Confirmed the saved fixture diff against the goal.";
+const goalDraft = "Keep this draft while the goal runs.";
+const goalPlanIntroduction = "I will plan the first goal round.";
+const goalPlanProgress = "The plan is ready for the fixture write.";
+const goalPlanSteps = ["Inspect the goal fixture", "Write the goal evidence"];
 
 function goalRound(dialog, taskId, status) {
   return dialog.locator(`[data-goal-round="${taskId}"][data-goal-round-status="${status}"]`);
@@ -10054,11 +10060,49 @@ function goalCriterionEvidence(dialog, index, taskId) {
   return dialog.locator(`[data-goal-criterion="${index}"] [data-goal-evidence-round="${taskId}"]`);
 }
 
-async function openGoal(page) {
+async function openGoal(page, trigger = page.locator("[data-goal-trigger]")) {
   const dialog = page.locator("[data-goal-detail]");
-  await page.locator("[data-goal-trigger]").press("Enter");
+  await trigger.press("Enter");
   await dialog.waitFor();
   return dialog;
+}
+
+function goalDock(page, goalId) {
+  return page.locator(`[data-goal-dock="${goalId}"]`);
+}
+
+async function expectGoalDock(dock, status, checked, label = status === "paused" ? "Paused" : "In progress") {
+  await dock.and(dock.page().locator(`[data-goal-status="${status}"]`)).waitFor();
+  await dock.getByText(label, { exact: true }).waitFor();
+  await dock.getByText(revisedGoal, { exact: true }).waitFor();
+  await dock.locator("[data-goal-checked]").filter({ hasText: new RegExp(`^${checked}/3 (?:reviewed|已核对)$`) }).waitFor();
+}
+
+async function goalTurnPlanPosition(plan) {
+  return plan.evaluate((element) => {
+    const part = element.closest("[data-transcript-part]");
+    const row = part.closest("[data-message-id]");
+    const parts = Array.from(row.querySelectorAll("[data-transcript-part]"));
+    const index = parts.indexOf(part);
+    return {
+      location: part.getAttribute("data-transcript-part"),
+      before: parts[index - 1]?.textContent,
+      after: parts[index + 1]?.textContent,
+    };
+  });
+}
+
+async function expectCompletedGoalTurnPlan(page) {
+  const plan = page.locator('main [data-slot="message-scroller-viewport"] [data-turn-plan]');
+  const trigger = button(plan, /^Task plan/);
+  await trigger.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await trigger.getByText("2 of 2 done", { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-turn-plan]").count(), 1);
+  assert.equal(await page.locator("[data-plan-bar]").count(), 0);
+  const position = await goalTurnPlanPosition(plan);
+  assert.equal(position.before, goalPlanIntroduction);
+  assert.equal(position.after, goalPlanProgress);
+  return position.location;
 }
 
 async function startGoalRound(page, dialog, sessionId, project) {
@@ -10105,11 +10149,11 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   assert.ok(revision.input.tools.some(({ function: tool }) => tool.name === "propose_plan"));
   assert.ok(!revision.input.tools.some(({ function: tool }) => tool.name === "write_file"));
   sendTool(revision, "goal-revision-proposal", "propose_plan", {
-    markdown: "Update the fixture and review its saved diff after verification.",
+    markdown: revisedGoal,
     criteria: [...acceptanceCriteria.slice(0, 2), { title: goalPathCriterion, path: acceptanceFile }],
   });
   const replacement = await model.nextCompletion();
-  replacement.write({ content: "The replacement plan is ready for review." });
+  replacement.write({ content: goalRevisionReply });
   replacement.finish();
   const changes = card.locator("[data-plan-revision-changes]");
   await changes.getByText(goalPathCriterion, { exact: true }).waitFor();
@@ -10126,18 +10170,61 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   const goalId = await dialog.getAttribute("data-goal-detail");
   assert.equal(await dialog.getAttribute("data-goal-status"), "active");
   assert.equal(await dialog.locator("[data-goal-round]").count(), 0);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  const dock = goalDock(page, goalId);
+  await resize(page, window, narrow);
+  await selectAppearance(page, locales[1], locales[0], "dark");
+  await expectGoalDock(dock, "active", 0, "进行中");
+  await assertFits(dock);
+  await selectAppearance(page, locales[0], locales[1], "light");
+  await expectGoalDock(dock, "active", 0);
+  await editor(page).fill(goalDraft);
+  dialog = await openGoal(page, dock);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await dock.and(page.locator(":focus")).waitFor();
+  dialog = await openGoal(page, dock);
   await startGoalRound(page, dialog, sessionId, project);
   const first = await model.nextCompletion();
   assert.match(first.input.messages.at(-1).content, /User-confirmed goal/);
-  sendTool(first, "goal-first-round-file", "write_file", { path: acceptanceFile, content: "Goal evidence\n" });
-  await button(page.locator("[data-permission-card]"), "Allow once").press("Enter");
+  first.write({ content: goalPlanIntroduction });
+  sendTool(first, "goal-first-round-plan", "update_plan", {
+    steps: goalPlanSteps.map((title, index) => ({ title, status: index === 0 ? "in_progress" : "pending" })),
+  });
+  const planned = await model.nextCompletion();
+  const plan = page.locator('main [data-slot="message-scroller-viewport"] [data-turn-plan]');
+  const planTrigger = button(plan, /^Task plan/);
+  await planTrigger.and(page.locator('[aria-expanded="true"]')).waitFor();
+  await planTrigger.getByText("0 of 2 done", { exact: true }).waitFor();
+  await plan.getByRole("listitem").filter({ hasText: goalPlanSteps[0] }).getByText("In progress", { exact: true }).waitFor();
+  await plan.getByRole("listitem").filter({ hasText: goalPlanSteps[1] }).getByText("Pending", { exact: true }).waitFor();
+  const planLocation = (await goalTurnPlanPosition(plan)).location;
+  planned.write({ content: goalPlanProgress });
+  sendTool(planned, "goal-first-round-file", "write_file", { path: acceptanceFile, content: "Goal evidence\n" });
+  const approval = page.locator("[data-permission-card]");
+  await approval.waitFor();
+  await expectGoalDock(dock, "active", 0);
+  const dockBounds = await dock.boundingBox();
+  const approvalBounds = await approval.boundingBox();
+  assert.ok(dockBounds.y + dockBounds.height <= approvalBounds.y, "The goal dock stays above approval");
+  await assertFits(button(approval, "Allow once"));
+  await button(approval, "Allow once").press("Enter");
+  const written = await model.nextCompletion();
+  sendTool(written, "goal-first-round-plan-complete", "update_plan", {
+    steps: goalPlanSteps.map((title) => ({ title, status: "completed" })),
+  });
   const firstResult = await model.nextCompletion();
+  assert.equal(await expectCompletedGoalTurnPlan(page), planLocation);
   firstResult.write({ content: "The first goal round saved the fixture." });
   firstResult.finish();
   await button(page, "Send").waitFor();
+  assert.equal(await editor(page).innerText(), goalDraft);
+  assert.equal(await expectCompletedGoalTurnPlan(page), planLocation);
   assert.equal(readFileSync(join(project, acceptanceFile), "utf8"), "Goal evidence\n");
 
-  dialog = await openGoal(page);
+  await resize(page, window, wide);
+  dialog = await openGoal(page, dock);
   const firstRound = dialog.locator('[data-goal-round-status="success"]');
   await firstRound.waitFor();
   const firstTaskId = await firstRound.getAttribute("data-goal-round");
@@ -10158,7 +10245,13 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   const paused = dialog.and(page.locator('[data-goal-status="paused"]'));
   await paused.waitFor();
   assert.equal(await dialog.locator("[data-goal-continue]").count(), 0);
+  await expectGoalDock(dock, "paused", 1);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await dock.and(page.locator(":focus")).waitFor();
+  await openGoal(page, dock);
   await button(paused, "Resume goal").and(page.locator(":enabled")).click();
+  await expectGoalDock(dock, "active", 1);
   await startGoalRound(page, dialog, sessionId, project);
   const second = await model.nextCompletion();
   assert.match(second.input.messages.at(-1).content, /User-confirmed goal/);
@@ -10181,17 +10274,21 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await resize(page, window, wide);
   await page.keyboard.press("Control+n");
+  await page.locator("[data-goal-dock]").waitFor({ state: "hidden" });
   const overview = await openTaskOverview(page);
   await button(overview, "Goals").press("Enter");
   await overview.locator(`[data-overview-goal="${goalId}"][data-goal-status="active"]`).press("Enter");
   const dialog = page.locator(`[data-goal-detail="${goalId}"]`);
   await dialog.waitFor();
   assert.equal((await page.evaluate(() => window.pi.getSnapshot())).sessionId, sessionId);
+  const dock = goalDock(page, goalId);
+  await expectGoalDock(dock, "active", 1);
   await goalRound(dialog, firstTaskId, "success").waitFor();
   await goalRound(dialog, secondTaskId, "interrupted").waitFor();
   await goalCriterionEvidence(dialog, 1, firstTaskId).getByRole("button", { name: /Failed/ }).waitFor();
   assert.equal(await goalCriterionEvidence(dialog, 1, secondTaskId).count(), 0);
   await startGoalRound(page, dialog, sessionId, project);
+  await expectCompletedGoalTurnPlan(page);
   const resumed = await model.nextCompletion();
   resumed.write({ content: "The interrupted goal round is now complete." });
   resumed.finish();
@@ -10208,7 +10305,8 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   const secondCheck = await typecheckGoalRound(page, { sessionId, goalId, taskId: secondTaskId, project },
     "Write-Output 'Second goal round type check passed'", "success");
 
-  await openGoal(page);
+  await expectGoalDock(dock, "active", 2);
+  await openGoal(page, dock);
   await goalRound(dialog, secondTaskId, "success").waitFor();
   assert.equal(await dialog.locator("[data-goal-round]").count(), 2);
   const passed = goalCriterionEvidence(dialog, 1, secondTaskId).getByRole("button", { name: /Passed/ });
@@ -10220,7 +10318,7 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   await verification.locator("[data-verification-output]").getByText(/Second goal round type check passed/).waitFor();
   await page.locator("#review-trigger").press("Enter");
 
-  await openGoal(page);
+  await openGoal(page, dock);
   const manual = dialog.locator('[data-goal-criterion="2"]');
   await button(manual, "Manually review").press("Enter");
   const note = manual.getByRole("textbox", { name: "Manual review note", exact: true });
@@ -10228,16 +10326,37 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   await button(manual, "Save").press("Enter");
   await note.waitFor({ state: "hidden" });
   await manual.getByRole("paragraph").and(manual.getByText(goalManualReview, { exact: true })).waitFor();
+  await expectGoalDock(dock, "active", 3);
   await button(dialog, "End goal").press("Enter");
   assert.equal(await dialog.getAttribute("data-goal-status"), "active");
   await dialog.locator("[data-goal-confirm-complete]").press("Enter");
   await page.locator(`[data-goal-detail="${goalId}"][data-goal-status="completed"]`).waitFor();
   assert.equal(await dialog.locator("[data-goal-continue]").count(), 0);
+  await dock.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
+  const header = page.locator("[data-goal-trigger]");
+  await header.and(page.locator(":focus")).waitFor();
+  const proposalRow = page.locator("[data-message-id]")
+    .filter({ has: page.getByText(goalRevisionReply, { exact: true }) });
+  const origin = proposalRow.locator(`[data-goal-origin="${goalId}"][data-goal-status="completed"]`);
+  await origin.getByText(revisedGoal, { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-goal-origin]").count(), 1);
+  await openGoal(page, origin);
+  await dialog.and(page.locator('[data-goal-status="completed"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await origin.and(page.locator(":focus")).waitFor();
+  await openGoal(page, header);
+  await dialog.and(page.locator('[data-goal-status="completed"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await header.and(page.locator(":focus")).waitFor();
   const completed = await openTaskOverview(page);
   await button(completed, "Goals").press("Enter");
-  await completed.locator(`[data-overview-goal="${goalId}"][data-goal-status="completed"]`).waitFor();
+  await completed.locator(`[data-overview-goal="${goalId}"][data-goal-status="completed"]`).press("Enter");
+  await dialog.and(page.locator('[data-goal-status="completed"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("[data-task-overview-trigger]").and(page.locator(":focus")).waitFor();
 }
 
 export function seedPlanAcceptanceHistory(profile, sessionId) {

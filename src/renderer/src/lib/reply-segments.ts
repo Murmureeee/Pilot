@@ -16,8 +16,8 @@ export function replySegments(entries: readonly ReplyEntry[]): ReplySegment[] {
       if (part.text.trim()) segments.push({ kind: "text", entry });
       continue;
     }
-    if (part.type === "thinking") {
-      segments.push({ kind: "thinking", entry });
+    if (part.type === "thinking" || part.type === "plan") {
+      segments.push({ kind: part.type, entry });
       continue;
     }
     // 回合结束的钩子在最终回答之后才运行，由回合末尾单独展示。

@@ -371,12 +371,12 @@ async function runGoalAcceptanceScene() {
   const { profile, project } = acceptanceWorkspace("goal-acceptance");
   let goal;
   await withApp(profile, async (page, window, app) => {
-    await runScene("Revise a proposal, save its goal, and verify the first execution round", async () => {
+    await runScene("Revise and save a goal, then verify its dock, acceptance, and chronological turn plan", async () => {
       goal = await verifyGoalAcceptance(page, window, app, model, project);
     });
   }, project);
   await withApp(profile, async (page, window) => {
-    await runScene("Resume the original goal round and confirm completion after reviewing its evidence", () =>
+    await runScene("Restore the turn plan, resume the goal, and reopen its completion from the original reply", () =>
       verifyRestoredGoalAcceptance(page, window, model, project, goal),
     );
   }, project);

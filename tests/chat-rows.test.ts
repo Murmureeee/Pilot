@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { chatRows } from "../src/renderer/src/lib/chat-rows";
+import { completedGoalOrigins } from "../src/renderer/src/lib/goal-origins";
 import type { UiMessage } from "../src/shared/contract";
+import type { SessionGoal } from "../src/shared/goals";
 import { applyMessageEvent } from "../src/shared/message-events";
 
 function textMessage(id: string, role: UiMessage["role"]): UiMessage {
@@ -52,5 +54,57 @@ describe("chatRows", () => {
     ]);
     expect(compacted[0]).toMatchObject({ messages: [first] });
     expect(compacted[2]).toMatchObject({ messages: [replacement] });
+  });
+});
+
+describe("completed goal origins", () => {
+  it("uses the successful source proposal or the first scoped confirmation", () => {
+    const goal: SessionGoal = {
+      id: "goal",
+      sessionId: "session",
+      proposalId: "proposal",
+      workingDirectory: "/project",
+      markdown: "Improve the workspace",
+      criteria: [],
+      status: "completed",
+      executionMode: "standard",
+      createdAt: 0,
+      updatedAt: 1,
+      reviews: [],
+    };
+    const proposal: UiMessage = {
+      id: "proposal-reply",
+      role: "assistant",
+      timing: { runId: goal.proposalId, startedAt: 0, endedAt: 1 },
+      parts: [
+        { type: "tool", callId: "call", toolName: "propose_plan", label: "Plan", state: "success" },
+      ],
+    };
+    const confirmation: UiMessage = {
+      ...textMessage("confirmation", "user"),
+      confirmedPlan: {
+        proposalId: goal.proposalId,
+        sessionId: goal.sessionId,
+        taskId: "task",
+        workingDirectory: goal.workingDirectory,
+        criteria: [],
+      },
+    };
+    const otherDirectory: UiMessage = {
+      ...confirmation,
+      id: "other-directory",
+      confirmedPlan: { ...confirmation.confirmedPlan!, workingDirectory: "/other" },
+    };
+    const history = [otherDirectory, confirmation, { ...confirmation, id: "follow-up" }];
+
+    expect([
+      ...completedGoalOrigins(chatRows([proposal, ...history]), [goal], "session", "/project"),
+    ]).toEqual([[proposal.id, [goal]]]);
+    expect([...completedGoalOrigins(chatRows(history), [goal], "session", "/project")]).toEqual([
+      [confirmation.id, [goal]],
+    ]);
+    expect(completedGoalOrigins(chatRows(history), [goal], "other-session", "/project").size).toBe(
+      0,
+    );
   });
 });
