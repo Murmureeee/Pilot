@@ -83,6 +83,7 @@ export function ModelFailureCard({
         </div>
         <CollapsibleContent className="min-w-0">
           <pre
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The preformatted error can overflow in either direction and must scroll by keyboard.
             tabIndex={0}
             aria-label={t("错误详情", locale)}
             className="max-h-28 overflow-auto overscroll-contain rounded-md bg-muted/60 p-2 text-xs leading-5 wrap-anywhere whitespace-pre-wrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"

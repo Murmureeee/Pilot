@@ -21,6 +21,7 @@ import {
 } from "../../shared/constants";
 import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
+import type { InvokeArgs, IpcChannel } from "../../shared/ipc/types";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
 import {
   SETTINGS_MIGRATION_CATEGORIES,
@@ -48,7 +49,6 @@ import {
   WORKSPACE_SEARCH_PAGE_SIZE,
   WORKSPACE_SEARCH_SCAN_LIMIT,
 } from "../workspace/constants";
-import type { IpcChannel } from "./types";
 
 const none = z.tuple([]);
 const id = z.string().min(1);
@@ -83,6 +83,7 @@ const questionAnswer = z.discriminatedUnion("kind", [
 ]);
 const sessionFlag = z.tuple([z.uuid(), z.boolean()]);
 const sessionChange = z.tuple([z.uuid(), z.uuid()]);
+const sessionImage = z.tuple([z.uuid(), z.string().regex(/^[a-f0-9]{64}$/)]);
 const terminalSize = z.strictObject({
   columns: z.number().int().min(2).max(1000),
   rows: z.number().int().min(1).max(500),
@@ -253,6 +254,8 @@ const inputs = {
   [IPC.appInfo]: none,
   [IPC.appOpenPath]: z.tuple([z.enum(["settings", "sessions", "skills", "logs"])]),
   [IPC.appDiagnosticEvents]: none,
+  [IPC.appStorageUsage]: none,
+  [IPC.appClearHttpCache]: z.tuple([z.uuid()]),
   [IPC.appExportDiagnostics]: locale,
   [IPC.appExportBackup]: z.tuple([backupWorkbenchScopes.optional()]),
   [IPC.appPreviewBackup]: z.tuple([backupWorkbenchScopes.optional()]),
@@ -288,6 +291,7 @@ const inputs = {
     ]),
   ]),
   [IPC.agentGetSnapshot]: none,
+  [IPC.agentSyncSnapshot]: none,
   [IPC.appTaskNotificationHistory]: none,
   [IPC.appRevealTaskNotification]: z.tuple([z.string().regex(/^[a-f0-9]{64}$/)]),
   [IPC.agentPrompt]: z.tuple([
@@ -527,6 +531,8 @@ const inputs = {
     z.enum(SUPPORTED_LOCALES),
   ]),
   [IPC.sessionLoad]: z.tuple([z.uuid(), z.boolean().optional()]),
+  [IPC.sessionReadImage]: sessionImage,
+  [IPC.sessionReadThumbnail]: sessionImage,
   [IPC.sessionRename]: z.tuple([z.uuid(), nonBlank]),
   [IPC.sessionDelete]: session,
   [IPC.sessionPin]: sessionFlag,
@@ -707,7 +713,7 @@ const inputs = {
     ]),
   ]),
   [IPC.toolProjectTrustRespond]: z.tuple([runRef, z.uuid(), z.enum(["trust", "skip"])]),
-} satisfies Record<IpcChannel, z.ZodType<unknown[]>>;
+} satisfies { [C in IpcChannel]: z.ZodType<InvokeArgs[C]> };
 
 export function parseIpcArgs<C extends IpcChannel>(
   channel: C,

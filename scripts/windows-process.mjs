@@ -4,6 +4,15 @@ import { join } from "node:path";
 
 export function stopProcessTree(child) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === "linux") {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+      child.kill("SIGKILL");
+    }
+    return;
+  }
 
   const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
   const stopped = spawnSync(taskkill, ["/pid", String(child.pid), "/t", "/f"], {

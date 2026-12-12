@@ -3,7 +3,8 @@ import { ipcMain, type WebContents } from "electron";
 
 import { DEFAULT_LOCALE } from "../../shared/constants";
 import type { Locale } from "../../shared/contract";
-import type { InvokeHandler, IpcChannel, RendererContext, RendererEvents } from "./types";
+import type { IpcChannel } from "../../shared/ipc/types";
+import type { InvokeHandler, RendererContext, RendererEvents } from "./types";
 import { parseIpcArgs } from "./validation";
 
 const renderers = new Map<WebContents, RendererContext>();

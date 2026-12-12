@@ -1,5 +1,5 @@
 // @env browser
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -32,6 +32,17 @@ export function GitComparisonDialog({
   const locale = useLocale();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  function moveOption(event: KeyboardEvent<HTMLButtonElement>): void {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const buttons = Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>("[data-git-comparison-option]") ?? [],
+    );
+    const current = buttons.indexOf(event.currentTarget);
+    if (current < 0) return;
+    event.preventDefault();
+    const next = current + (event.key === "ArrowDown" ? 1 : -1);
+    (next < 0 ? input.current : buttons[next])?.focus();
+  }
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ options?: GitComparisonOptions; error?: string }>();
@@ -49,6 +60,7 @@ export function GitComparisonDialog({
     return () => {
       disposed = true;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A project change or explicit retry invalidates choices, even for the same composer.
   }, [composerId, workingDirectory, attempt]);
 
   const search = query.trim().toLowerCase();
@@ -111,23 +123,7 @@ export function GitComparisonDialog({
             }}
           />
         </DialogHeader>
-        <div
-          ref={list}
-          className="min-h-0 scrollbar-thin space-y-1 overflow-y-auto"
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            const buttons = Array.from(
-              event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                "[data-git-comparison-option]",
-              ),
-            );
-            const current = buttons.findIndex((button) => button === event.target);
-            if (current < 0) return;
-            event.preventDefault();
-            const next = current + (event.key === "ArrowDown" ? 1 : -1);
-            (next < 0 ? input.current : buttons[next])?.focus();
-          }}
-        >
+        <div ref={list} className="min-h-0 scrollbar-thin space-y-1 overflow-y-auto">
           {result?.error ? (
             <div className="space-y-2">
               <p role="alert" className="text-sm text-destructive">
@@ -146,16 +142,14 @@ export function GitComparisonDialog({
               </Button>
             </div>
           ) : !result?.options ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("加载中…", locale)}
-            </p>
+            <output className="block text-sm text-muted-foreground">{t("加载中…", locale)}</output>
           ) : !hasResults ? (
-            <p role="status" className="text-sm text-muted-foreground">
+            <output className="block text-sm text-muted-foreground">
               {t(
                 search ? "没有匹配的比较对象" : isBranch ? "暂无可比较的分支" : "暂无提交",
                 locale,
               )}
-            </p>
+            </output>
           ) : isBranch ? (
             (["local", "remote"] as const).map((source) => {
               const items = branches?.filter((branch) => branch.kind === source);
@@ -176,6 +170,7 @@ export function GitComparisonDialog({
                           size="sm"
                           className="w-full min-w-0 justify-start"
                           data-git-comparison-option
+                          onKeyDown={moveOption}
                           title={name}
                           onClick={() => onCompare({ kind: "branch", ref })}
                         >
@@ -196,6 +191,7 @@ export function GitComparisonDialog({
                     size="sm"
                     className="w-full min-w-0 justify-start"
                     data-git-comparison-option
+                    onKeyDown={moveOption}
                     title={id + " " + subject}
                     onClick={() => onCompare({ kind: "commit", id })}
                   >
@@ -211,6 +207,7 @@ export function GitComparisonDialog({
                     size="sm"
                     className="w-full min-w-0 justify-start"
                     data-git-comparison-option
+                    onKeyDown={moveOption}
                     title={exactId}
                     onClick={() => onCompare({ kind: "commit", id: exactId })}
                   >

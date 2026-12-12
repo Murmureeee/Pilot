@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveComposerCommand } from "../src/renderer/src/features/composer/commands";
 import {
   composerEditingShortcut,
   composerEnterAction,
@@ -12,6 +13,34 @@ import type { PromptMention } from "../src/shared/contract";
 import { draftFromMessageParts, promptFromDraft, trimPrompt } from "../src/shared/mentions";
 
 describe("composer shortcuts", () => {
+  it("recognizes whole-draft aliases and preserves compact arguments even when disabled", () => {
+    const plan = { id: "plan", slash: "plan", slashAliases: ["proposal"] };
+    const compact = { id: "compact", slash: "compact" };
+    const commands = [plan, compact];
+    const draft = (text: string): ReturnType<typeof promptFromDraft> => promptFromDraft([text]);
+    expect(resolveComposerCommand(commands, draft(" ／ＰＲＯＰＯＳＡＬ "), 0).standalone).toBe(
+      plan,
+    );
+    const focused = draft("/COMPACT Keep Folders\nABC");
+    expect(resolveComposerCommand(commands, focused, 0)).toEqual({
+      standalone: compact,
+      focus: "Keep Folders\nABC",
+      shouldRunCommand: true,
+    });
+    expect(resolveComposerCommand([plan], focused, 0)).toEqual({
+      standalone: undefined,
+      focus: "Keep Folders\nABC",
+      shouldRunCommand: true,
+    });
+    expect(resolveComposerCommand(commands, focused, 1).shouldRunCommand).toBe(false);
+    const referenced = promptFromDraft([
+      "/compact ",
+      { type: "skill", id: "test", label: "Test", meta: { description: "Check" } },
+    ]);
+    expect(resolveComposerCommand(commands, referenced, 0).shouldRunCommand).toBe(false);
+    expect(resolveComposerCommand(commands, draft("Please /plan"), 0).shouldRunCommand).toBe(false);
+  });
+
   it("opens quick memory for a single leading hash with an instruction", () => {
     expect(quickMemoryText(promptFromDraft([" # Use pnpm.  "]))).toBe("Use pnpm.");
     for (const text of ["#", "#  ", "## Markdown", "Issue #42"]) {

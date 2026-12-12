@@ -287,7 +287,8 @@ async function saveAcceptanceProfile(evaluate, profile, prefix) {
 async function verifyRestoredProfile(evaluate, saved, version, profile, prefix) {
   await verifyApp(evaluate, "Pilot", version, profile);
   const restored = await evaluate(async (id, storagePrefix) => {
-    const snapshot = await window.pi.sessionLoad(id);
+    await window.pi.sessionLoad(id);
+    const snapshot = await window.pi.getSnapshot();
     return {
       snapshot,
       transcript: await window.pi.sessionCopy(id),

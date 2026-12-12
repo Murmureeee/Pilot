@@ -1,6 +1,7 @@
 // @env browser
 import { create } from "zustand";
 
+import { gitReviewCache } from "@renderer/features/git/review-cache";
 import { REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import type {
@@ -110,7 +111,10 @@ function restoreScope(composerId: string, directory: string | null): ReviewTabSe
       restored: true,
     });
     if (scrollTop !== undefined) state.fileScrollPositions.set(tab, scrollTop);
-    if (markdown) markdownFiles.set(tab, markdown);
+    if (markdown) {
+      markdownFiles.set(tab, markdown.view);
+      state.fileScrollPositions.set(`markdown:${tab}`, markdown.scrollTop);
+    }
   }
   const tabs = [...files.keys()];
   const selected = saved.selectedPath ? fileTabId(saved.selectedPath) : tabs[0];
@@ -139,12 +143,16 @@ function persistScope(state: ReviewStore): void {
       reference.workingDirectory !== workingDirectory
     )
       return [];
+    const view = state.markdownFiles.get(tab);
     return [
       {
         path: reference.path,
         line: readingLines.get(reference) ?? reference.line,
         scrollTop: state.fileScrollPositions.get(tab),
-        markdown: state.markdownFiles.get(tab),
+        markdown: view && {
+          view,
+          scrollTop: state.fileScrollPositions.get(`markdown:${tab}`) ?? 0,
+        },
       },
     ];
   });
@@ -190,10 +198,9 @@ function withOpenReference(state: ReviewTabSet, load: WorkspaceReferenceLoad): R
   }
   const id = fileTabId(reference.path);
   if (!state.tabs.includes(id)) state.fileScrollPositions.delete(id);
-  const markdown = state.markdownFiles.get(id);
   const markdownFiles =
-    reference.line && markdown?.view === "preview"
-      ? new Map(state.markdownFiles).set(id, { ...markdown, view: "source" })
+    reference.line && state.markdownFiles.get(id) === "preview"
+      ? new Map(state.markdownFiles).set(id, "source")
       : state.markdownFiles;
   return {
     ...state,
@@ -296,12 +303,8 @@ export const useReviewStore = create<ReviewStore>((set) => ({
   setMarkdownView: (tab, view) =>
     set((state) => {
       if (!state.fileReferences.has(tab)) return state;
-      const reading = state.markdownFiles.get(tab);
       return {
-        markdownFiles: new Map(state.markdownFiles).set(tab, {
-          view,
-          scrollTop: reading?.scrollTop ?? 0,
-        }),
+        markdownFiles: new Map(state.markdownFiles).set(tab, view),
       };
     }),
   closeTabs: (tab, mode = "single") =>
@@ -342,6 +345,7 @@ export const useReviewStore = create<ReviewStore>((set) => ({
         if (isFileReviewTab(closed)) {
           files.delete(closed);
           markdownFiles.delete(closed);
+          state.fileScrollPositions.delete(`markdown:${closed}`);
         }
         state.fileScrollPositions.delete(closed);
       }
@@ -377,7 +381,9 @@ useReviewStore.subscribe((state, previous) => {
 });
 
 useAgentStore.subscribe((state, previous) => {
-  if (!state.settings || state.sessions === previous.sessions) return;
+  if (state.sessions === previous.sessions) return;
+  gitReviewCache.pruneDeleted(previous.sessions, state.sessions);
+  if (!state.settings) return;
   const review = useReviewStore.getState();
   if (review.composerId) {
     const before = previous.sessions.find(({ id }) => id === review.composerId);

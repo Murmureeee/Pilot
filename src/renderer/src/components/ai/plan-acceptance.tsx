@@ -28,6 +28,7 @@ import { showVerificationRun } from "@renderer/stores/review";
 import type { ConfirmedPlan, FileDiff, PlanAcceptanceEvidence } from "@shared/contract";
 
 import { DiffLines } from "./file-diff-preview";
+import { ReadingRegion } from "./reading-region";
 
 const TASK_LABELS: Record<PlanAcceptanceEvidence["taskStatus"], string> = {
   running: "运行中…",
@@ -73,7 +74,7 @@ export function PlanAcceptanceDiff({
   const [diff, setDiff] = useState<FileDiff | null>();
   const [error, setError] = useState<string>();
   const [retry, setRetry] = useState(0);
-  const content = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +92,7 @@ export function PlanAcceptanceDiff({
     return () => {
       active = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must re-read the same saved diff.
   }, [sessionId, taskId, goalId, index, retry]);
 
   return (
@@ -112,12 +114,10 @@ export function PlanAcceptanceDiff({
           <DialogTitle>{t("保存的差异", locale)}</DialogTitle>
           <DialogDescription className="font-mono wrap-anywhere">{path}</DialogDescription>
         </DialogHeader>
-        <div
+        <ReadingRegion
           ref={content}
-          role="region"
           aria-label={t("逐行差异", locale)}
-          tabIndex={0}
-          className="min-h-0 min-w-0 overflow-auto rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="min-h-0 min-w-0 overflow-auto rounded-md border"
         >
           {error ? (
             <p role="alert" className="p-2 text-sm wrap-anywhere text-destructive">
@@ -126,11 +126,11 @@ export function PlanAcceptanceDiff({
           ) : diff ? (
             <DiffLines diff={diff} path={path} />
           ) : (
-            <p role="status" className="p-2 text-sm text-muted-foreground">
+            <output className="block p-2 text-sm text-muted-foreground">
               {t(diff === null ? "此文件没有可用的差异预览。" : "正在读取保存的差异…", locale)}
-            </p>
+            </output>
           )}
-        </div>
+        </ReadingRegion>
         <DialogFooter>
           {error && (
             <Button
@@ -204,6 +204,7 @@ export function PlanAcceptance({ plan }: { plan: ConfirmedPlan }): JSX.Element {
       newest++;
       unsubscribe();
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry refreshes evidence for the current task even when the dialog remains open.
   }, [open, plan.sessionId, plan.taskId, retry]);
 
   return (
@@ -219,9 +220,9 @@ export function PlanAcceptance({ plan }: { plan: ConfirmedPlan }): JSX.Element {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="grid gap-2">
           {evidence && (
-            <p role="status" className="text-xs" data-plan-task-status={evidence.taskStatus}>
+            <output className="block text-xs" data-plan-task-status={evidence.taskStatus}>
               {t("任务状态", locale)} · {t(TASK_LABELS[evidence.taskStatus], locale)}
-            </p>
+            </output>
           )}
           {error ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -233,13 +234,9 @@ export function PlanAcceptance({ plan }: { plan: ConfirmedPlan }): JSX.Element {
               </Button>
             </div>
           ) : (
-            !evidence && (
-              <p role="status" className="text-xs">
-                {t("正在读取验收证据…", locale)}
-              </p>
-            )
+            !evidence && <output className="block text-xs">{t("正在读取验收证据…", locale)}</output>
           )}
-          <ol role="list" className="grid min-w-0 divide-y rounded-md border px-2">
+          <ol className="grid min-w-0 divide-y rounded-md border px-2">
             {plan.criteria.map(({ title, verification, path }, index) => {
               const item = evidence?.rows[index];
               const check = item?.verification;

@@ -2,6 +2,7 @@
 import { ArrowLeftIcon, ChevronRightIcon, GitForkIcon, PlusIcon } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -67,7 +68,7 @@ function WorktreeRemainder({
       </p>
       <p className="font-mono text-xs wrap-anywhere text-muted-foreground">{worktree.directory}</p>
       {unavailable ? (
-        <p role="status">{t("工作树当前无法访问。请从原项目检查目录。", locale)}</p>
+        <output className="block">{t("工作树当前无法访问。请从原项目检查目录。", locale)}</output>
       ) : (
         <>
           <p>{t("{0} 项提交尚未合并到基准分支。", locale, [commits])}</p>
@@ -217,10 +218,11 @@ export function GitWorktreeDialog({
     }
   };
 
+  const openFromMenu = useEffectEvent(() => changeOpen(true));
   useEffect(() => {
     if (!menuActivation || pending || openedFromMenu.current === menuActivation) return;
     openedFromMenu.current = menuActivation;
-    changeOpen(true);
+    openFromMenu();
   }, [menuActivation, pending]);
 
   useLayoutEffect(() => {
@@ -395,9 +397,9 @@ export function GitWorktreeDialog({
             className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-0.5"
           >
             {pending && (
-              <p role="status" className="text-xs text-muted-foreground">
+              <output className="block text-xs text-muted-foreground">
                 {t("正在处理工作树…", locale)}
-              </p>
+              </output>
             )}
             {error && (
               <div className="grid gap-2">
@@ -425,9 +427,9 @@ export function GitWorktreeDialog({
               <>
                 <WorktreeRemainder report={review} />
                 {confirmationBlock && (
-                  <p role="status" className="text-sm wrap-anywhere text-muted-foreground">
+                  <output className="block text-sm wrap-anywhere text-muted-foreground">
                     {t(confirmationBlock, locale)}
-                  </p>
+                  </output>
                 )}
               </>
             )}
@@ -526,9 +528,9 @@ export function GitWorktreeDialog({
                   ))}
                 </ul>
               ) : (
-                <p role="status" className="py-3 text-sm text-muted-foreground">
+                <output className="block py-3 text-sm text-muted-foreground">
                   {t("暂无工作树", locale)}
-                </p>
+                </output>
               ))}
           </div>
           <DialogFooter className="flex-row flex-wrap justify-end">
@@ -642,6 +644,7 @@ export function WorktreeArchiveDialog({ sessionId }: { sessionId: string }): JSX
     return () => {
       active = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Rechecking the archive must read current worktree state for the same session.
   }, [sessionId, request]);
   const confirm = async (): Promise<void> => {
     setBusy(true);
@@ -688,9 +691,7 @@ export function WorktreeArchiveDialog({ sessionId }: { sessionId: string }): JSX
           ) : report ? (
             <WorktreeRemainder report={report} />
           ) : (
-            <p role="status" className="text-xs text-muted-foreground">
-              {t("加载中…", locale)}
-            </p>
+            <output className="block text-xs text-muted-foreground">{t("加载中…", locale)}</output>
           )}
         </div>
         <DialogFooter className="flex-row flex-wrap justify-end">

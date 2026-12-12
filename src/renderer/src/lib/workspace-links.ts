@@ -24,7 +24,7 @@ function parseWorkspaceLink(url: string): WorkspaceLink | undefined {
   } catch {
     return undefined;
   }
-  if (!path || /[\u0000-\u001f\u007f]/.test(path) || path.startsWith("//")) return undefined;
+  if (!path || /\p{Cc}/u.test(path) || path.startsWith("//")) return undefined;
   const drivePath = /^[a-z]:\//i.test(path);
   if (!drivePath && /^[a-z][a-z\d+.-]*:/i.test(path)) return undefined;
   const fileName = referenceName(path);
@@ -58,7 +58,7 @@ function inferredWorkspaceLink(value: string, directory: string): WorkspaceLink 
   if (reference?.kind !== "file") return undefined;
   const { path } = reference;
   if (
-    !/^(?:[a-z]:)?[\/\p{L}\p{M}\p{N}_.+~% -]+$/iu.test(path) ||
+    !/^(?:[a-z]:)?[/\p{L}\p{M}\p{N}_.+~% -]+$/iu.test(path) ||
     !/\.[a-z][a-z\d_-]*$/i.test(referenceName(path)) ||
     path.split("/").includes("..") ||
     COMMON_BARE_HOSTNAME.test(path)

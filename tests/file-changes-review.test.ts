@@ -96,15 +96,19 @@ describe("file changes navigation", () => {
     const reply = { sessionId: "first-chat", replyId: "same-reply-id" };
     open({ ...reply, changeId: "file" });
     const viewer = useFileChangesStore.getState().review!.viewer;
-    viewer.scrollTop = 420;
-    viewer.treeScrollTop = 80;
-    viewer.filter = "README";
-    viewer.wideTreeOpen = false;
-    viewer.narrowTreeOpen = true;
+    const original = viewer.getState();
+    viewer.setState({
+      scrollTop: 420,
+      treeScrollTop: 80,
+      filter: "README",
+      wideTreeOpen: false,
+      narrowTreeOpen: true,
+    });
+    expect(original.scrollTop).toBe(0);
     close();
 
     open({ sessionId: "second-chat", replyId: reply.replyId });
-    expect(useFileChangesStore.getState().review?.viewer).toEqual({
+    expect(useFileChangesStore.getState().review?.viewer.getState()).toEqual({
       scrollTop: 0,
       treeScrollTop: 0,
       filter: "",
@@ -116,13 +120,13 @@ describe("file changes navigation", () => {
     expect(useFileChangesStore.getState().review).toMatchObject({
       expanded: ["file"],
       selectedId: "file",
-      viewer: {
-        scrollTop: 420,
-        treeScrollTop: 80,
-        filter: "README",
-        wideTreeOpen: false,
-        narrowTreeOpen: true,
-      },
+    });
+    expect(useFileChangesStore.getState().review?.viewer.getState()).toEqual({
+      scrollTop: 420,
+      treeScrollTop: 80,
+      filter: "README",
+      wideTreeOpen: false,
+      narrowTreeOpen: true,
     });
   });
 

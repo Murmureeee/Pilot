@@ -116,11 +116,11 @@ export function ExternalImportResult({
   const summary = importSummary(report, locale);
   return (
     <div className="grid gap-1.5 text-xs text-muted-foreground">
-      <p role="status">
+      <output className="block">
         {summary ? t("已导入 {0}。", locale, [summary]) : t("本次没有新增项目。", locale)}
         {(report.skills > 0 || report.servers > 0) && t(" 新增的技能和 MCP 服务默认停用。", locale)}
         {report.existing > 0 && t("跳过 {0} 个已导入项目。", locale, [report.existing])}
-      </p>
+      </output>
       <ImportIssues issues={report.issues} locale={locale} />
     </div>
   );
@@ -172,6 +172,7 @@ export function ExternalImportDialog({
     return () => {
       live = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Rescan must re-read external files even when the project and source did not change.
   }, [open, kind, project, scanNumber]);
 
   const chooseProject = async (): Promise<void> => {
@@ -283,9 +284,9 @@ export function ExternalImportDialog({
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain rounded-xl border bg-muted/20 p-2">
           {scanning && (
-            <p role="status" className="px-2.5 py-4 text-xs text-muted-foreground">
+            <output className="block px-2.5 py-4 text-xs text-muted-foreground">
               {t("正在扫描可导入的项目…", locale)}
-            </p>
+            </output>
           )}
           {preview && !hasItems && (
             <p className="px-2.5 py-4 text-sm text-muted-foreground">
@@ -393,9 +394,9 @@ export function ExternalImportDialog({
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="status" className="text-xs text-muted-foreground">
+            <output className="block text-xs text-muted-foreground">
               {t("已选 {0}/{1} 项", locale, [chosenCount, available.length])}
-            </p>
+            </output>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" disabled={locked} onClick={() => setOpen(false)}>
                 {t("取消", locale)}

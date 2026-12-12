@@ -438,6 +438,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  release-performance:
+    name: Pre-release engineering trends
+    if: github.ref == 'refs/heads/main' && inputs.prepare_release
+    uses: ./.github/workflows/trends.yml
+
   linux:
     name: Linux · Build & Tests
     if: inputs.build_test_packages || inputs.prepare_release

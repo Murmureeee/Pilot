@@ -3,11 +3,13 @@ import { cn } from "cn";
 import { ArrowDownIcon, RotateCcwIcon, ShieldAlertIcon } from "lucide-react";
 import {
   Activity,
+  Profiler,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type JSX,
   type Ref,
   type RefObject,
@@ -22,7 +24,6 @@ import { GoalHistoryButton, GoalSummary } from "@renderer/components/ai/goal-sum
 import { HomeStart } from "@renderer/components/ai/home-start";
 import { ImageAttachments } from "@renderer/components/ai/image-attachments";
 import { MessageActions } from "@renderer/components/ai/message-actions";
-import { MessageJump } from "@renderer/components/ai/message-jump";
 import { ModelFailureCard } from "@renderer/components/ai/model-feedback";
 import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
@@ -53,10 +54,14 @@ import {
   useMessageScroller,
 } from "@renderer/components/ui/message-scroller";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@renderer/components/ui/trace";
+import { chatRows } from "@renderer/features/chat/chat-rows";
+import { ChatTimeline } from "@renderer/features/chat/chat-timeline";
+import { completedGoalOrigins } from "@renderer/features/chat/goal-origins";
+import { MessageJump } from "@renderer/features/chat/message-jump";
+import { createMatchSelector } from "@renderer/features/chat/search-matches";
+import { useDeferredChatHistory } from "@renderer/features/chat/use-deferred-chat-history";
+import { useTranscriptLocation } from "@renderer/features/chat/use-transcript-location";
 import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
-import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
-import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
-import { chatRows } from "@renderer/lib/chat-rows";
 import {
   CHAT_HISTORY_EAGER_ROW_LIMIT,
   CHAT_HISTORY_INITIAL_ROWS,
@@ -65,7 +70,6 @@ import {
   PERMISSION_ATTENTION_TEXT,
   PROJECT_TRUST_RESULTS,
 } from "@renderer/lib/constants";
-import { completedGoalOrigins } from "@renderer/lib/goal-origins";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   ChatReadingPosition,
@@ -80,21 +84,27 @@ import {
   selectWorkspaceRun,
   useAgentStore,
 } from "@renderer/stores/agent";
+import type { TranscriptLocation } from "@shared/contract";
 import type { SessionGoal, SessionGoalEvidence } from "@shared/goals";
 import { visibleMessageText } from "@shared/mentions";
 import { isLocalOpenAiProvider } from "@shared/providers";
-import { findTranscript, transcriptPartKey, transcriptSegments } from "@shared/transcript-search";
+import { transcriptPartKey, transcriptSegments } from "@shared/transcript-search";
 
-function ChatSettingsScroll({
+function ChatReadingPositionEffects({
+  term,
+  location,
   viewportRef,
   contentRef,
   workingDirectory,
 }: {
+  term: string;
+  location?: TranscriptLocation;
   viewportRef: RefObject<HTMLDivElement | null>;
   contentRef: RefObject<HTMLDivElement | null>;
   workingDirectory: string | null;
 }): null {
   const { scrollToEnd, scrollToStart } = useMessageScroller();
+  useTranscriptLocation(viewportRef, contentRef, term, location);
   const position = useRef<ChatReadingPosition | null>(null);
 
   useLayoutEffect(() => {
@@ -153,7 +163,7 @@ function ChatSettingsScroll({
       // Save a visible transcript part so height changes above it do not shift the reading position.
       const row = atEnd
         ? undefined
-        : Array.from(content.querySelectorAll<HTMLElement>(":scope > [data-message-id]")).find(
+        : Array.from(content.querySelectorAll<HTMLElement>("[data-message-id]")).find(
             (element) => element.getBoundingClientRect().bottom > top,
           );
       const part =
@@ -181,7 +191,7 @@ function ChatSettingsScroll({
   return null;
 }
 
-export function ChatView({
+function ChatContent({
   workingDirectory,
   projectDirectory,
   shortcutRef,
@@ -207,12 +217,14 @@ export function ChatView({
   onOpenGoal(id: string, opener: HTMLButtonElement): void;
 }): JSX.Element {
   const locale = useLocale();
-  const messages = useAgentStore((s) => s.messages);
   const sessionId = useAgentStore((s) => s.sessionId);
   const find = useAgentStore((state) =>
     state.chatFind?.sessionId === state.sessionId ? state.chatFind : null,
   );
   const setFind = useAgentStore((state) => state.setChatFind);
+  const term = find?.query ?? "";
+  const searching = Boolean(term.trim());
+  const messages = useAgentStore((state) => state.streamingLayout ?? state.messages);
   const composerId = useAgentStore((s) => s.composerId);
   const backgroundByRun = useBackgroundCommandResults(sessionId);
   const busy = useAgentStore((s) => s.status !== "idle");
@@ -240,13 +252,16 @@ export function ChatView({
     () => completedGoalOrigins(rows, goals, sessionId, workingDirectory),
     [rows, goals, sessionId, workingDirectory],
   );
-  const term = find?.query ?? "";
-  const searching = Boolean(term.trim());
-  const segments = useMemo(
-    () => (searching ? transcriptSegments(messages) : []),
+  // Only the final message can change while the event reducer keeps the same layout.
+  const historySegments = useMemo(
+    () => (searching ? transcriptSegments(messages.slice(0, -1)) : []),
     [messages, searching],
   );
-  const matches = useMemo(() => [...findTranscript(segments, term)], [segments, term]);
+  const selectMatches = useMemo(
+    () => createMatchSelector(historySegments, term),
+    [historySegments, term],
+  );
+  const matches = useAgentStore((state) => selectMatches(state.messages.at(-1)));
   const requested = find?.location;
   const matchIndex = Math.max(
     0,
@@ -259,6 +274,13 @@ export function ChatView({
     ),
   );
   const match = matches[matchIndex];
+  const searchRow =
+    match &&
+    rows.find((row) =>
+      row.role === "assistant"
+        ? row.messages.some(({ id }) => id === match.location.messageId)
+        : row.id === match.location.messageId,
+    );
   const isEmpty = rows.length === 0 && !projectTrust;
   // run_started 先于新的用户消息到达。这段间隙里上一回合仍是最后一行，但它已经结束，
   // 不能当作进行中，否则收起的轨迹会闪开。可继续的中断回合除外。
@@ -268,7 +290,12 @@ export function ChatView({
   const [finishedRowKey, setFinishedRowKey] = useState<string | null>(null);
   if (!busy && finishedRowKey !== idleRowKey) setFinishedRowKey(idleRowKey);
   const liveRow =
-    busy && lastRow && sessionId + "/" + lastRow.id !== finishedRowKey ? lastRow : undefined;
+    busy &&
+    lastRow &&
+    (sessionId + "/" + lastRow.id !== finishedRowKey ||
+      (lastRow.role === "assistant" && lastRow.messages.at(-1)?.streaming))
+      ? lastRow
+      : undefined;
   const needsSetup =
     isEmpty &&
     settings !== null &&
@@ -283,8 +310,8 @@ export function ChatView({
     contentRef,
     sessionId,
     initialDeferredCount,
+    searchRow?.id,
   );
-  useTranscriptLocation(viewportRef, contentRef, term, match?.location);
   const composerColumn = useRef<HTMLDivElement>(null);
   const wasAwaitingApproval = useRef(false);
 
@@ -381,197 +408,195 @@ export function ChatView({
                   ref={contentRef}
                   className="workspace-column gap-7 pt-7 pb-5"
                 >
-                  {rows.map((row, rowIndex) => {
-                    if (row.role === "compaction") {
-                      return (
-                        <MessageScrollerItem
-                          key={row.id}
-                          messageId={row.id}
-                          data-transcript-part={transcriptPartKey(row.id, row.partIndex)}
-                        >
-                          <CompactionMarker
-                            compaction={row.part.compaction}
-                            reveal={match?.location.messageId === row.id}
+                  <ChatTimeline rows={rows} deferredCount={deferredCount}>
+                    {(row, historical) => {
+                      if (row.role === "compaction") {
+                        return (
+                          <MessageScrollerItem
+                            key={row.id}
+                            messageId={row.id}
+                            data-transcript-part={transcriptPartKey(row.id, row.partIndex)}
+                          >
+                            <CompactionMarker
+                              compaction={row.part.compaction}
+                              reveal={match?.location.messageId === row.id}
+                            />
+                          </MessageScrollerItem>
+                        );
+                      }
+                      const isUser = row.role === "user";
+                      const live = row === liveRow;
+                      const trustResult =
+                        isUser && row.message.projectTrustTaskId
+                          ? session?.projectTrustResults?.[row.message.projectTrustTaskId]
+                          : undefined;
+                      const trustWaiting =
+                        isUser &&
+                        Boolean(
+                          projectTrust?.taskId &&
+                          projectTrust.taskId === row.message.projectTrustTaskId,
+                        );
+                      if (
+                        !isUser &&
+                        !live &&
+                        !row.messages.some((message) => message.parts.length > 0)
+                      )
+                        return null;
+                      const findLocation = row === searchRow ? match?.location : undefined;
+                      const deferred = historical && !mountedHistory.has(row.id);
+                      if (deferred && !findLocation) {
+                        return (
+                          <div
+                            key={row.id}
+                            id={"msg-" + row.id}
+                            data-slot="message-scroller-item"
+                            data-message-id={row.id}
+                            data-deferred-chat-row={row.id}
+                            className={cn("h-40 shrink-0", isUser && "message-scroller-user-item")}
                           />
-                        </MessageScrollerItem>
-                      );
-                    }
-                    const isUser = row.role === "user";
-                    const live = row === liveRow;
-                    const trustResult =
-                      isUser && row.message.projectTrustTaskId
-                        ? session?.projectTrustResults?.[row.message.projectTrustTaskId]
-                        : undefined;
-                    const trustWaiting =
-                      isUser &&
-                      Boolean(
-                        projectTrust?.taskId &&
-                        projectTrust.taskId === row.message.projectTrustTaskId,
-                      );
-                    if (
-                      !isUser &&
-                      !live &&
-                      !row.messages.some((message) => message.parts.length > 0)
-                    )
-                      return null;
-                    const findLocation =
-                      match &&
-                      (isUser
-                        ? row.id === match.location.messageId
-                        : row.messages.some(({ id }) => id === match.location.messageId))
-                        ? match.location
-                        : undefined;
-                    const deferred = rowIndex < deferredCount && !mountedHistory.has(row.id);
-                    if (deferred && !findLocation) {
+                        );
+                      }
+                      const imageParts = isUser
+                        ? row.message.parts.flatMap((part, index) =>
+                            part.type === "image" ? [{ part, index }] : [],
+                          )
+                        : [];
+                      const hasUserText =
+                        isUser &&
+                        row.message.parts.some(
+                          (part) =>
+                            part.type === "mention" ||
+                            (part.type === "text" && part.text.length > 0),
+                        );
                       return (
                         <MessageScrollerItem
                           key={row.id}
                           id={"msg-" + row.id}
                           messageId={row.id}
-                          data-deferred-chat-row={row.id}
-                          className={cn("min-h-40", isUser && "message-scroller-user-item")}
-                        />
-                      );
-                    }
-                    const imageParts = isUser
-                      ? row.message.parts.flatMap((part, index) =>
-                          part.type === "image" ? [{ part, index }] : [],
-                        )
-                      : [];
-                    const hasUserText =
-                      isUser &&
-                      row.message.parts.some(
-                        (part) =>
-                          part.type === "mention" || (part.type === "text" && part.text.length > 0),
-                      );
-                    return (
-                      <MessageScrollerItem
-                        key={row.id}
-                        id={"msg-" + row.id}
-                        messageId={row.id}
-                        data-deferred-chat-row={deferred ? row.id : undefined}
-                        className={isUser ? "message-scroller-user-item" : undefined}
-                      >
-                        <Message align={isUser ? "end" : "start"} className="items-start">
-                          <MessageContent className="gap-3">
-                            {isUser ? (
-                              <>
-                                <ImageAttachments
-                                  images={imageParts.map(({ part }) => part)}
-                                  locations={imageParts.map(({ index }) =>
-                                    transcriptPartKey(row.id, index),
+                          data-deferred-chat-row={deferred ? row.id : undefined}
+                          className={isUser ? "message-scroller-user-item" : undefined}
+                        >
+                          <Message align={isUser ? "end" : "start"} className="items-start">
+                            <MessageContent className="gap-3">
+                              {isUser ? (
+                                <>
+                                  <ImageAttachments
+                                    images={imageParts.map(({ part }) => part)}
+                                    locations={imageParts.map(({ index }) =>
+                                      transcriptPartKey(row.id, index),
+                                    )}
+                                    className="ms-auto max-w-[88%]"
+                                  />
+                                  {hasUserText && (
+                                    <Bubble align="end" variant="secondary" className="max-w-[88%]">
+                                      <BubbleContent className="rounded-[18px] rounded-br-md px-4 py-2.5 text-sm leading-6 whitespace-pre-wrap">
+                                        {row.message.parts.map((part, partIndex) => {
+                                          if (part.type !== "text" && part.type !== "mention")
+                                            return null;
+                                          return (
+                                            <span
+                                              key={partIndex}
+                                              data-transcript-part={transcriptPartKey(
+                                                row.id,
+                                                partIndex,
+                                              )}
+                                            >
+                                              {part.type === "text" ? (
+                                                <WorkspaceReferenceText
+                                                  text={part.text}
+                                                  workingDirectory={workingDirectory}
+                                                />
+                                              ) : (
+                                                <InlineWorkspaceReference
+                                                  chip
+                                                  kind={part.kind}
+                                                  path={part.id}
+                                                  line={part.line ?? part.diff?.openLine}
+                                                  validateLine={part.line !== undefined}
+                                                  previewable={
+                                                    part.diff
+                                                      ? part.diff.openLine !== undefined
+                                                      : undefined
+                                                  }
+                                                  workingDirectory={part.workingDirectory}
+                                                >
+                                                  {part.label}
+                                                </InlineWorkspaceReference>
+                                              )}
+                                            </span>
+                                          );
+                                        })}
+                                      </BubbleContent>
+                                    </Bubble>
                                   )}
-                                  className="ms-auto max-w-[88%]"
+                                  {row.message.confirmedPlan?.criteria.length ? (
+                                    <PlanAcceptance
+                                      key={row.message.confirmedPlan.taskId}
+                                      plan={row.message.confirmedPlan}
+                                    />
+                                  ) : null}
+                                  {(trustWaiting || trustResult) && (
+                                    <Trace className="ms-auto w-fit max-w-full">
+                                      <TraceLine
+                                        className={
+                                          trustWaiting ? PERMISSION_ATTENTION_TEXT : undefined
+                                        }
+                                      >
+                                        <TraceIcon>
+                                          <ShieldAlertIcon />
+                                        </TraceIcon>
+                                        <TraceTitle data-reply-request>
+                                          {t(
+                                            trustWaiting
+                                              ? "等待项目信任"
+                                              : PROJECT_TRUST_RESULTS[trustResult ?? "waiting"],
+                                            locale,
+                                          )}
+                                        </TraceTitle>
+                                      </TraceLine>
+                                    </Trace>
+                                  )}
+                                  {composerId && (
+                                    <MessageActions
+                                      composerId={composerId}
+                                      messageId={row.id}
+                                      kind="user"
+                                      text={visibleMessageText(row.message.parts)}
+                                    />
+                                  )}
+                                </>
+                              ) : (
+                                <AssistantReply
+                                  onRetrySubtask={dockBlocked ? undefined : onRetrySubtask}
+                                  messages={row.messages}
+                                  verificationByTask={verificationByTask}
+                                  backgroundByRun={backgroundByRun}
+                                  sessionId={sessionId}
+                                  composerId={composerId}
+                                  projectDirectory={projectDirectory}
+                                  workingDirectory={workingDirectory}
+                                  live={live}
+                                  busy={busy}
+                                  hasActiveRun={workspaceBusy}
+                                  hasLaterMessages={row !== lastRow}
+                                  display={settings?.conversationDisplay ?? "standard"}
+                                  findLocation={findLocation}
+                                  pendingToolRequest={
+                                    live ? (permission ?? question ?? undefined) : undefined
+                                  }
+                                  planReviewKey={proposal?.reviewKey ?? proposal?.id}
+                                  planReviewResults={session?.planReviewResults}
                                 />
-                                {hasUserText && (
-                                  <Bubble align="end" variant="secondary" className="max-w-[88%]">
-                                    <BubbleContent className="rounded-[18px] rounded-br-md px-4 py-2.5 text-sm leading-6 whitespace-pre-wrap">
-                                      {row.message.parts.map((part, partIndex) => {
-                                        if (part.type !== "text" && part.type !== "mention")
-                                          return null;
-                                        return (
-                                          <span
-                                            key={partIndex}
-                                            data-transcript-part={transcriptPartKey(
-                                              row.id,
-                                              partIndex,
-                                            )}
-                                          >
-                                            {part.type === "text" ? (
-                                              <WorkspaceReferenceText
-                                                text={part.text}
-                                                workingDirectory={workingDirectory}
-                                              />
-                                            ) : (
-                                              <InlineWorkspaceReference
-                                                chip
-                                                kind={part.kind}
-                                                path={part.id}
-                                                line={part.line ?? part.diff?.openLine}
-                                                validateLine={part.line !== undefined}
-                                                previewable={
-                                                  part.diff
-                                                    ? part.diff.openLine !== undefined
-                                                    : undefined
-                                                }
-                                                workingDirectory={part.workingDirectory}
-                                              >
-                                                {part.label}
-                                              </InlineWorkspaceReference>
-                                            )}
-                                          </span>
-                                        );
-                                      })}
-                                    </BubbleContent>
-                                  </Bubble>
-                                )}
-                                {row.message.confirmedPlan?.criteria.length ? (
-                                  <PlanAcceptance
-                                    key={row.message.confirmedPlan.taskId}
-                                    plan={row.message.confirmedPlan}
-                                  />
-                                ) : null}
-                                {(trustWaiting || trustResult) && (
-                                  <Trace className="ms-auto w-fit max-w-full">
-                                    <TraceLine
-                                      className={
-                                        trustWaiting ? PERMISSION_ATTENTION_TEXT : undefined
-                                      }
-                                    >
-                                      <TraceIcon>
-                                        <ShieldAlertIcon />
-                                      </TraceIcon>
-                                      <TraceTitle data-reply-request>
-                                        {t(
-                                          trustWaiting
-                                            ? "等待项目信任"
-                                            : PROJECT_TRUST_RESULTS[trustResult ?? "waiting"],
-                                          locale,
-                                        )}
-                                      </TraceTitle>
-                                    </TraceLine>
-                                  </Trace>
-                                )}
-                                {composerId && (
-                                  <MessageActions
-                                    composerId={composerId}
-                                    messageId={row.id}
-                                    kind="user"
-                                    text={visibleMessageText(row.message.parts)}
-                                  />
-                                )}
-                              </>
-                            ) : (
-                              <AssistantReply
-                                onRetrySubtask={dockBlocked ? undefined : onRetrySubtask}
-                                messages={row.messages}
-                                verificationByTask={verificationByTask}
-                                backgroundByRun={backgroundByRun}
-                                sessionId={sessionId}
-                                composerId={composerId}
-                                projectDirectory={projectDirectory}
-                                workingDirectory={workingDirectory}
-                                live={live}
-                                busy={busy}
-                                hasActiveRun={workspaceBusy}
-                                hasLaterMessages={row !== lastRow}
-                                display={settings?.conversationDisplay ?? "standard"}
-                                findLocation={findLocation}
-                                pendingToolRequest={
-                                  live ? (permission ?? question ?? undefined) : undefined
-                                }
-                                planReviewKey={proposal?.reviewKey ?? proposal?.id}
-                                planReviewResults={session?.planReviewResults}
-                              />
-                            )}
-                            {goalOrigins.get(row.id)?.map((goal) => (
-                              <GoalHistoryButton key={goal.id} goal={goal} onOpen={onOpenGoal} />
-                            ))}
-                          </MessageContent>
-                        </Message>
-                      </MessageScrollerItem>
-                    );
-                  })}
+                              )}
+                              {goalOrigins.get(row.id)?.map((goal) => (
+                                <GoalHistoryButton key={goal.id} goal={goal} onOpen={onOpenGoal} />
+                              ))}
+                            </MessageContent>
+                          </Message>
+                        </MessageScrollerItem>
+                      );
+                    }}
+                  </ChatTimeline>
                   {/* 助手回合出现之前，等待提示接在用户消息后面。 */}
                   {liveRow?.role === "user" && (
                     <MessageScrollerItem>
@@ -589,7 +614,9 @@ export function ChatView({
                 <ArrowDownIcon aria-hidden="true" />
               </MessageScrollerButton>
             </MessageScroller>
-            <ChatSettingsScroll
+            <ChatReadingPositionEffects
+              term={term}
+              location={match?.location}
               viewportRef={viewportRef}
               contentRef={contentRef}
               workingDirectory={workingDirectory}
@@ -743,3 +770,18 @@ export function ChatView({
     </div>
   );
 }
+
+export const ChatView = PILOT_CHAT_PROFILING
+  ? function ProfiledChat(props: ComponentProps<typeof ChatContent>): JSX.Element {
+      return (
+        <Profiler
+          id="chat"
+          onRender={(_id, _phase, duration, _baseDuration, start) => {
+            performance.measure("pilot:chat-render", { start, duration });
+          }}
+        >
+          <ChatContent {...props} />
+        </Profiler>
+      );
+    }
+  : ChatContent;

@@ -1,8 +1,10 @@
 // @env browser
 import { BotIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
+import { useActiveClock } from "@renderer/hooks/use-active-clock";
 import { SUBAGENTS_RECENT_LIMIT } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { relativeTime } from "@renderer/lib/relative-time";
@@ -18,16 +20,23 @@ interface SubagentsReading {
   selectedId?: string;
   showAllFinished: boolean;
   listScrollTop: number;
-  details: Map<string, SubagentReading>;
+  details: ReadonlyMap<string, StoreApi<SubagentReading>>;
 }
 
-const scopedReading = new Map<string, SubagentsReading>();
+const scopedReading = new Map<string, StoreApi<SubagentsReading>>();
 
-function readState(composerId: string, workingDirectory: string | null): SubagentsReading {
+function readState(
+  composerId: string,
+  workingDirectory: string | null,
+): StoreApi<SubagentsReading> {
   const key = JSON.stringify([composerId, workingDirectory]);
   const previous = scopedReading.get(key);
   if (previous) return previous;
-  const initial = { showAllFinished: false, listScrollTop: 0, details: new Map() };
+  const initial = createStore<SubagentsReading>(() => ({
+    showAllFinished: false,
+    listScrollTop: 0,
+    details: new Map(),
+  }));
   scopedReading.set(key, initial);
   return initial;
 }
@@ -88,28 +97,27 @@ export function SubagentsPanel({
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
   const locale = useLocale();
-  const messages = useAgentStore((state) => state.messages);
+  const messages = useAgentStore((state) => state.streamingLayout ?? state.messages);
   const [reading] = useState(() => readState(composerId, workingDirectory));
-  const [selectedId, setSelectedId] = useState(reading.selectedId);
-  const [showAll, setShowAll] = useState(reading.showAllFinished);
-  const [now, setNow] = useState(Date.now);
+  const selectedId = useStore(reading, (state) => state.selectedId);
+  const showAll = useStore(reading, (state) => state.showAllFinished);
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const listFocus = useRef<{ id: string; restore: boolean }>(null);
   const focusBack = useRef(false);
 
   const groups = useMemo(() => {
-    const active: SubagentTool[] = [];
+    const running: SubagentTool[] = [];
     const finished: SubagentTool[] = [];
     for (const message of messages) {
       for (const part of message.parts) {
         if (part.type !== "tool" || !part.subtask) continue;
         const { subtask: trace } = part;
-        (trace.status === "running" ? active : finished).push({ ...part, trace });
+        (trace.status === "running" ? running : finished).push({ ...part, trace });
       }
     }
     return {
-      active: active.reverse().sort(sortRecent),
+      active: running.reverse().sort(sortRecent),
       finished: finished.reverse().sort(sortRecent),
     };
   }, [messages]);
@@ -118,19 +126,16 @@ export function SubagentsPanel({
     ? (groups.active.find(({ callId }) => callId === selectedId) ??
       groups.finished.find(({ callId }) => callId === selectedId))
     : undefined;
-  const selectedReading = selectedIdTool ? reading.details.get(selectedIdTool.callId) : undefined;
+  const selectedReading = useStore(reading, (state) =>
+    selectedIdTool ? state.details.get(selectedIdTool.callId) : undefined,
+  );
   const showDetail = Boolean(selectedIdTool && selectedReading);
   const visibleFinished = showAll
     ? groups.finished
     : groups.finished.slice(0, SUBAGENTS_RECENT_LIMIT);
   const remaining = groups.finished.length - visibleFinished.length;
 
-  useEffect(() => {
-    if (!active || showDetail) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [active, showDetail]);
+  const now = useActiveClock(active && !showDetail, 30_000);
 
   useLayoutEffect(() => {
     if (!active) return;
@@ -142,7 +147,8 @@ export function SubagentsPanel({
     const viewport = list.current;
     if (!viewport) return;
     const target = listFocus.current;
-    if (!target || target.restore) viewport.scrollTop = reading.listScrollTop;
+    if (target && !target.restore && !showAll) return;
+    if (!target || target.restore) viewport.scrollTop = reading.getState().listScrollTop;
     if (!target) return;
     listFocus.current = null;
     const row = viewport.querySelector<HTMLElement>(
@@ -154,16 +160,21 @@ export function SubagentsPanel({
   }, [active, reading, showAll, showDetail]);
 
   function openTask(id: string): void {
-    reading.listScrollTop = list.current?.scrollTop ?? reading.listScrollTop;
-    if (!reading.details.has(id)) reading.details.set(id, { scrollTop: 0 });
-    reading.selectedId = id;
     focusBack.current = true;
-    setSelectedId(id);
+    reading.setState(({ details, listScrollTop }) => ({
+      listScrollTop: list.current?.scrollTop ?? listScrollTop,
+      details: details.has(id)
+        ? details
+        : new Map(details).set(
+            id,
+            createStore<SubagentReading>(() => ({ scrollTop: 0 })),
+          ),
+      selectedId: id,
+    }));
   }
 
   function showFinished(): void {
-    reading.showAllFinished = true;
-    setShowAll(true);
+    reading.setState({ showAllFinished: true });
   }
 
   function returnToList(): void {
@@ -174,8 +185,7 @@ export function SubagentsPanel({
       )
         showFinished();
     }
-    reading.selectedId = undefined;
-    setSelectedId(undefined);
+    reading.setState({ selectedId: undefined });
   }
 
   return (
@@ -185,7 +195,8 @@ export function SubagentsPanel({
         data-subagents-list
         hidden={showDetail}
         onScroll={(event) => {
-          if (active && !showDetail) reading.listScrollTop = event.currentTarget.scrollTop;
+          if (active && !showDetail)
+            reading.setState({ listScrollTop: event.currentTarget.scrollTop });
         }}
         className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-2"
       >

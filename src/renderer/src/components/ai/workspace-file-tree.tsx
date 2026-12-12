@@ -9,6 +9,7 @@ import {
   SearchIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type Ref } from "react";
+import { useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -191,9 +192,9 @@ function WorkspaceLoadFeedback({
   const locale = useLocale();
   if (!loaded)
     return (
-      <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+      <output className="block px-2 py-2 text-xs text-muted-foreground">
         {t("加载中…", locale)}
-      </p>
+      </output>
     );
   if (!("error" in loaded)) return null;
   return (
@@ -240,6 +241,7 @@ export function WorkspaceDirectoryTree({
     return () => {
       obsolete = true;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Refresh a cached directory after retry or when locating a newly created file.
   }, [attempt, path, workingDirectory]);
   const preview = loaded && "preview" in loaded && loaded.preview;
   useLayoutEffect(() => {
@@ -286,9 +288,7 @@ export function WorkspaceDirectoryTree({
 function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): JSX.Element {
   const open = actions.expanded.has(path);
   const [visited, setVisited] = useState(open);
-  useEffect(() => {
-    if (open) setVisited(true);
-  }, [open]);
+  if (open && !visited) setVisited(true);
   const Icon = open ? FolderOpenIcon : FolderIcon;
   const current = path === actions.selectedDirectoryPath;
   const filtered = actions.filteredEntries?.get(path);
@@ -377,15 +377,15 @@ export function WorkspaceFileTree({
   compact: boolean;
   hidden: boolean;
   filterRef: Ref<HTMLInputElement>;
-  state: WorkspaceFileTreeState;
+  state: StoreApi<WorkspaceFileTreeState>;
   id: string;
   composerId: string;
   selectedPath?: string;
 }): JSX.Element {
   const locale = useLocale();
   const title = referenceName(workingDirectory);
-  const [query, setQuery] = useState(state.filter);
-  const [expanded, setExpanded] = useState(state.expanded);
+  const query = useStore(state, (tree) => tree.filter);
+  const expanded = useStore(state, (tree) => tree.expanded);
   const [collapsedMatches, setCollapsedMatches] = useState(() => new Set<string>());
   const [location, setLocation] = useState<FileTreeLocation>();
   const [unavailable, setUnavailable] = useState<string>();
@@ -416,15 +416,13 @@ export function WorkspaceFileTree({
     }
   }, [hidden, search.canLoadMore, search.error, search.pending]);
 
-  useLayoutEffect(() => {
-    setLocation(undefined);
-    setUnavailable(undefined);
-  }, [hidden, selectedPath]);
+  if (location && (hidden || location.path !== selectedPath)) setLocation(undefined);
+  if (unavailable && (hidden || unavailable !== selectedPath)) setUnavailable(undefined);
 
   useLayoutEffect(() => {
     if (hidden || !viewport.current || !contents.current || didRestore.current) return;
     const scroll = viewport.current;
-    const target = state.scrollTop;
+    const target = state.getState().scrollTop;
     const restore = (): void => {
       if (didRestore.current) return;
       scroll.scrollTop = target;
@@ -438,8 +436,7 @@ export function WorkspaceFileTree({
   }, [hidden, state]);
 
   function updateFilter(next: string): void {
-    state.filter = next;
-    setQuery(next);
+    state.setState({ filter: next });
     setCollapsedMatches(new Set());
     setUnavailable(undefined);
   }
@@ -458,8 +455,7 @@ export function WorkspaceFileTree({
     } else {
       didRestore.current = true;
       if (filter) updateFilter("");
-      state.expanded = new Set([...expanded, ...parents]);
-      setExpanded(state.expanded);
+      state.setState({ expanded: new Set([...expanded, ...parents]) });
     }
     setLocation({
       path: selectedPath,
@@ -527,15 +523,15 @@ export function WorkspaceFileTree({
         </IconButton>
       </div>
       {unavailable && unavailable === selectedPath && (
-        <p role="status" className="shrink-0 px-2 py-2 text-xs text-muted-foreground">
+        <output className="block shrink-0 px-2 py-2 text-xs text-muted-foreground">
           {t("在文件树中找不到当前文件。", locale)}
-        </p>
+        </output>
       )}
       <div
         ref={viewport}
         hidden={Boolean(filter)}
         onScroll={(event) => {
-          if (didRestore.current) state.scrollTop = event.currentTarget.scrollTop;
+          if (didRestore.current) state.setState({ scrollTop: event.currentTarget.scrollTop });
         }}
         onPointerDown={() => {
           didRestore.current = true;
@@ -563,8 +559,7 @@ export function WorkspaceFileTree({
               const next = new Set(expanded);
               if (open) next.add(path);
               else next.delete(path);
-              state.expanded = next;
-              setExpanded(next);
+              state.setState({ expanded: next });
             }}
             location={filter ? undefined : activeLocation}
           />
@@ -596,9 +591,9 @@ export function WorkspaceFileTree({
             />
           ) : (
             !search.error && (
-              <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+              <output className="block px-2 py-2 text-xs text-muted-foreground">
                 {t(search.pending ? "正在搜索文件…" : "没有匹配的文件。请调整关键词。", locale)}
-              </p>
+              </output>
             )
           )}
         </div>

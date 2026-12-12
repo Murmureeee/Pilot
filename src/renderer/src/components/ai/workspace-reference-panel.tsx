@@ -23,6 +23,7 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block";
@@ -49,7 +50,6 @@ import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { highlightCode } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
-  MarkdownFileReading,
   MarkdownFileView,
   WorkspaceLink,
   WorkspaceReferenceLoad,
@@ -63,6 +63,7 @@ import {
 } from "@renderer/stores/review";
 import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract";
 
+import { ReadingRegion } from "./reading-region";
 import { ResourceRow } from "./resource-row";
 import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
@@ -83,7 +84,7 @@ interface DirectoryTrail {
 }
 
 interface WorkspaceReadingState {
-  tree: WorkspaceFileTreeState;
+  tree: StoreApi<WorkspaceFileTreeState>;
   appliedLines: WeakSet<WorkspaceReferenceTab>;
   lineOverrides: WeakMap<WorkspaceReferenceTab, number>;
   directories: WeakMap<WorkspaceReferenceTab, DirectoryTrail>;
@@ -97,7 +98,7 @@ interface WorkspaceReferencePanelProps {
   tabId: string;
   scrollPositions: Map<string, number>;
   initialLoad?: WorkspaceReferenceLoad;
-  markdownReading?: MarkdownFileReading;
+  markdownView?: MarkdownFileView;
   onMarkdownViewChange(view: MarkdownFileView): void;
   onOpenReference(reference: WorkspaceLink, workingDirectory?: string): void;
   onAppendFile?(mention: PromptMention): void;
@@ -118,7 +119,12 @@ function getReadingState(scrollPositions: Map<string, number>): WorkspaceReading
   const existing = readingStates.get(scrollPositions);
   if (existing) return existing;
   const state: WorkspaceReadingState = {
-    tree: { expanded: new Set(), filter: "", open: true, scrollTop: 0 },
+    tree: createStore<WorkspaceFileTreeState>(() => ({
+      expanded: new Set(),
+      filter: "",
+      open: true,
+      scrollTop: 0,
+    })),
     appliedLines: new WeakSet(),
     lineOverrides: new WeakMap(),
     directories: new WeakMap(),
@@ -230,14 +236,14 @@ function WorkspaceFiles({
   tabId,
   scrollPositions,
   initialLoad,
-  markdownReading,
+  markdownView: selectedMarkdownView,
   onMarkdownViewChange,
   onOpenReference,
   onAppendFile,
 }: WorkspaceReferencePanelProps & { workingDirectory: string }): JSX.Element {
   const locale = useLocale();
   const [reading] = useState(() => getReadingState(scrollPositions));
-  const [treeOpen, setTreeOpen] = useState(reading.tree.open);
+  const treeOpen = useStore(reading.tree, (state) => state.open);
   const [compact, setCompact] = useState(true);
   const [compactTree, setCompactTree] = useState<{ reference: WorkspaceReferenceTab | null }>();
   const [treeAllowedEmpty, setTreeAllowedEmpty] = useState(true);
@@ -273,8 +279,8 @@ function WorkspaceFiles({
     [scrollPositions, tabId],
   );
   const restoredFile = useRef<HTMLElement>(null);
-  const markdownScroll = useRef<HTMLDivElement>(null);
-  const restoredMarkdown = useRef<HTMLDivElement>(null);
+  const markdownScroll = useRef<HTMLElement>(null);
+  const restoredMarkdown = useRef<HTMLElement>(null);
   const directoryFocus = useRef<DirectoryTrail>(null);
   const appliedJump = useRef(0);
   const jumpReturnToFile = useRef(false);
@@ -301,7 +307,7 @@ function WorkspaceFiles({
   const text = preview?.kind === "file" ? preview.text : null;
   const lines = useMemo(() => (text ? text.replace(/\r\n?/g, "\n").split("\n") : []), [text]);
   const canRenderMarkdown = Boolean(text && path && /\.(?:md|markdown)$/i.test(path));
-  const markdownView = canRenderMarkdown ? (markdownReading?.view ?? "source") : "source";
+  const markdownView = canRenderMarkdown ? (selectedMarkdownView ?? "source") : "source";
   const showSource = markdownView !== "preview";
   const showMarkdown = markdownView !== "source";
   const referenceDirectory = reference?.workingDirectory;
@@ -330,13 +336,13 @@ function WorkspaceFiles({
         line: reference.validateLine ? reference.line : undefined,
       })
       .then(
-        (preview) => {
+        (result) => {
           if (obsolete) return;
-          if (reference.restored && preview.kind !== "file") {
+          if (reference.restored && result.kind !== "file") {
             rejectRestoredWorkspaceReference(reference, "路径已变为文件夹。");
             return;
           }
-          setLoaded({ data: { reference, preview }, count: reloadCount });
+          setLoaded({ data: { reference, preview: result }, count: reloadCount });
         },
         (cause: unknown) => {
           if (obsolete) return;
@@ -356,7 +362,7 @@ function WorkspaceFiles({
   }, [active, completed, prepared, reference, reloadCount]);
 
   useLayoutEffect(() => {
-    if (!active || treeOnly || !reference || !fileScroll.current) return;
+    if (!active || treeOnly || !current || !showSource || !reference || !fileScroll.current) return;
     const viewport = fileScroll.current;
     const freshViewport = restoredFile.current !== viewport;
     const target = viewport.querySelector<HTMLElement>("[data-reference-line]");
@@ -386,10 +392,18 @@ function WorkspaceFiles({
 
   useLayoutEffect(() => {
     const viewport = markdownScroll.current;
-    if (!active || treeOnly || !viewport || restoredMarkdown.current === viewport) return;
-    viewport.scrollTop = markdownReading?.scrollTop ?? 0;
+    if (
+      !active ||
+      treeOnly ||
+      !current ||
+      !showMarkdown ||
+      !viewport ||
+      restoredMarkdown.current === viewport
+    )
+      return;
+    viewport.scrollTop = scrollPositions.get(`markdown:${tabId}`) ?? 0;
     restoredMarkdown.current = viewport;
-  }, [active, treeOnly, current, markdownReading, showMarkdown]);
+  }, [active, treeOnly, current, showMarkdown, scrollPositions, tabId]);
 
   useLayoutEffect(() => {
     if (
@@ -409,9 +423,9 @@ function WorkspaceFiles({
     (entry ?? heading.current)?.focus({ preventScroll: true });
   }, [active, preview, trail, treeOnly]);
 
-  function openFile(path: string): void {
+  function openFile(filePath: string): void {
     setCompactTree(undefined);
-    onOpenReference({ path, kind: "file" });
+    onOpenReference({ path: filePath, kind: "file" });
   }
 
   function toggleTree(): void {
@@ -419,8 +433,7 @@ function WorkspaceFiles({
       if (root) setCompactTree(treeOnly ? undefined : { reference: root });
       else setTreeAllowedEmpty(!treeOnly);
     } else {
-      reading.tree.open = !treeOpen;
-      setTreeOpen(reading.tree.open);
+      reading.tree.setState({ open: !treeOpen });
     }
     if (!showTree) requestAnimationFrame(() => filterInput.current?.focus({ preventScroll: true }));
   }
@@ -568,6 +581,7 @@ function WorkspaceFiles({
                   <TooltipTrigger asChild>
                     <h2
                       ref={heading}
+                      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A focused title reveals the full path even when the visible heading is truncated.
                       tabIndex={path ? 0 : -1}
                       aria-label={name}
                       className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -742,9 +756,9 @@ function WorkspaceFiles({
             </p>
           )}
           {reference && !current && (
-            <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
+            <output className="block px-3 py-4 text-xs text-muted-foreground">
               {t("加载中…", locale)}
-            </p>
+            </output>
           )}
           {error && (
             <div className="flex flex-col items-start gap-2 px-3 py-4">
@@ -791,21 +805,19 @@ function WorkspaceFiles({
                   </CodeBlock>
                 )}
                 {showMarkdown && (
-                  <div
+                  <ReadingRegion
                     ref={markdownScroll}
                     data-workspace-markdown-preview
-                    role="region"
                     aria-label={t("预览", locale)}
-                    tabIndex={0}
                     className="min-h-0 min-w-0 flex-1 scrollbar-thin overflow-auto overscroll-contain bg-background px-4 py-3 outline-none group-data-markdown-split:border-t focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @[40rem]:group-data-markdown-split:border-s @[40rem]:group-data-markdown-split:border-t-0"
                     onScroll={(event) => {
                       if (
                         active &&
                         !treeOnly &&
-                        markdownReading &&
-                        markdownReading.scrollTop !== event.currentTarget.scrollTop
+                        selectedMarkdownView &&
+                        scrollPositions.get(`markdown:${tabId}`) !== event.currentTarget.scrollTop
                       ) {
-                        markdownReading.scrollTop = event.currentTarget.scrollTop;
+                        scrollPositions.set(`markdown:${tabId}`, event.currentTarget.scrollTop);
                         rememberWorkspaceFileReading(scrollPositions);
                       }
                     }}
@@ -815,7 +827,7 @@ function WorkspaceFiles({
                       content={text}
                       onOpenReference={openMarkdownReference}
                     />
-                  </div>
+                  </ReadingRegion>
                 )}
               </div>
             ) : (

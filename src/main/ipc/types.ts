@@ -4,7 +4,6 @@ import type { IpcMainInvokeEvent } from "electron";
 import type { BackupRestoreResult } from "../../shared/backup";
 import type {
   AGENT_EVENT_CHANNEL,
-  IPC,
   Locale,
   TERMINAL_EVENT_CHANNEL,
   TerminalEvent,
@@ -12,6 +11,7 @@ import type {
   UPDATE_STATUS_CHANNEL,
   UpdateStatus,
 } from "../../shared/contract";
+import type { InvokeResults, IpcChannel } from "../../shared/ipc/types";
 import type { AgentHost } from "../agent-host/host";
 import type { McpManager } from "../agent-host/mcp";
 import type { ProfileBackup } from "../backup";
@@ -27,8 +27,6 @@ import type { DesktopUpdater } from "../updater";
 import type { VerificationManager } from "../verification";
 import type { parseIpcArgs } from "./validation";
 
-export type IpcChannel = (typeof IPC)[keyof typeof IPC];
-
 export interface RendererContext {
   locale: Locale;
   conversationVisible: boolean;
@@ -37,7 +35,7 @@ export interface RendererContext {
 export type InvokeHandler<C extends IpcChannel> = (
   event: IpcMainInvokeEvent,
   ...args: ReturnType<typeof parseIpcArgs<C>>
-) => unknown;
+) => InvokeResults[C] | Promise<InvokeResults[C]>;
 
 export type RendererEvents = {
   [AGENT_EVENT_CHANNEL]: UiAgentEvent;

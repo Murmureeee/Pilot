@@ -152,6 +152,7 @@ export function CommandPalette({
       live = false;
       window.clearTimeout(timer);
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Session changes invalidate search results even if the query and scope stay the same.
   }, [open, term, searchChats, directory, searchKey, sessions]);
 
   useEffect(() => {
@@ -179,6 +180,7 @@ export function CommandPalette({
       latest++;
       unsubscribe();
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must request history again without changing the selected tab.
   }, [open, showHistory, retryHistory]);
 
   const filtered = useMemo(() => {
@@ -222,14 +224,14 @@ export function CommandPalette({
           target.kind === "trust" ? "等待确认项目信任" : SESSION_STATUS_LABELS[target.kind],
           locale,
         );
-        const directory = sidebarProjectDirectory(session);
-        const project = directory ? referenceName(directory) : t("未关联项目", locale);
+        const projectPath = sidebarProjectDirectory(session);
+        const project = projectPath ? referenceName(projectPath) : t("未关联项目", locale);
         return {
           kind: "pending",
           id: session.id,
           label: session.title,
           detail: t("{0} · {1}", locale, [status, project]),
-          terms: [status, project, ...(directory ? [directory] : [])],
+          terms: [status, project, ...(projectPath ? [projectPath] : [])],
           pending: target,
         } satisfies PaletteEntry;
       });
@@ -270,9 +272,9 @@ export function CommandPalette({
       }));
     const entries = filterEntries([...actions, ...projectEntries, ...chats], query, tab);
     if (tab === "all" || tab === "settings") {
-      const search = normalizeSettingsQuery(query);
+      const settingsQuery = normalizeSettingsQuery(query);
       for (const section of Object.keys(SETTINGS_SECTION_LABELS) as SettingsSection[]) {
-        const match = matchSettings(section, search, locale);
+        const match = matchSettings(section, settingsQuery, locale);
         if (!match) continue;
         const label = SETTINGS_SECTION_LABELS[section];
         entries.push({
@@ -291,12 +293,12 @@ export function CommandPalette({
       const session = matchingSessions.get(hit.sessionId);
       if (!session) continue;
       const { messageId, partIndex, field, occurrence } = hit.location;
-      const directory = sidebarProjectDirectory(session);
+      const projectPath = sidebarProjectDirectory(session);
       entries.push({
         kind: "chat",
         id: [hit.sessionId, messageId, partIndex, field, occurrence].join("/"),
         label: session.title,
-        detail: directory ? referenceName(directory) : t("未关联项目", locale),
+        detail: projectPath ? referenceName(projectPath) : t("未关联项目", locale),
         hit,
         findQuery: term,
       });
@@ -319,9 +321,8 @@ export function CommandPalette({
 
   const activeIndex = Math.max(0, Math.min(selected, filtered.length - 1));
   const activeId = filtered[activeIndex]?.id;
-  useEffect(() => setSelected(0), [query, tab, scope]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !activeId) return;
     listRef.current
       ?.querySelector('[data-index="' + activeIndex + '"]')
       ?.scrollIntoView({ block: "nearest" });
@@ -388,7 +389,6 @@ export function CommandPalette({
     }
   };
 
-  let lastKind: keyof typeof groupLabels | null = null;
   return (
     <Dialog
       open={open}
@@ -421,7 +421,10 @@ export function CommandPalette({
             ref={searchRef}
             value={query}
             maxLength={CONVERSATION_QUERY_LENGTH}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSelected(0);
+            }}
             onKeyDown={onKeyDown}
             aria-label={t("搜索", locale)}
             aria-controls={resultsId}
@@ -439,7 +442,7 @@ export function CommandPalette({
         </div>
         <div ref={listRef} className="max-h-80 min-h-0 overflow-y-auto py-1">
           {filtered.length === 0 && !listError && (
-            <p role="status" className="px-4 py-6 text-center text-sm text-muted-foreground">
+            <output className="block px-4 py-6 text-center text-sm text-muted-foreground">
               {t(
                 showHistory && !notificationHistory
                   ? "正在读取通知历史…"
@@ -452,13 +455,14 @@ export function CommandPalette({
                         : "没有匹配的结果",
                 locale,
               )}
-            </p>
+            </output>
           )}
+          {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The search field retains focus while it navigates grouped results by active descendant. */}
           <div id={resultsId} role="listbox" aria-label={t("搜索结果", locale)}>
             {filtered.map((entry, index) => {
               const kind = entry.hit ? "match" : entry.kind;
-              const showHeader = kind !== lastKind;
-              lastKind = kind;
+              const previous = filtered[index - 1];
+              const showHeader = kind !== (previous?.hit ? "match" : previous?.kind);
               const Icon = entry.command?.icon ?? entryIcons[entry.kind];
               const tone =
                 entry.pending || entry.command?.attention ? PERMISSION_ATTENTION_TEXT : undefined;
@@ -475,11 +479,12 @@ export function CommandPalette({
                   <button
                     type="button"
                     id={resultsId + "-" + index}
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The palette activates rich results by click or Enter in the search field.
                     role="option"
                     tabIndex={-1}
                     aria-selected={index === activeIndex}
                     aria-disabled={notification?.availability === "deleted" || undefined}
-                    aria-description={t(groupLabels[kind], locale)}
+                    aria-describedby={resultsId + "-group-" + index}
                     data-index={index}
                     data-session-search-hit={entry.hit?.sessionId}
                     data-pending-action={entry.pending?.kind}
@@ -488,7 +493,10 @@ export function CommandPalette({
                     data-notification-kind={notification?.kind}
                     data-notification-status={notification?.status}
                     data-notification-availability={notification?.availability}
-                    onMouseEnter={() => setSelected(index)}
+                    // Keyboard scrolling can move another row under a stationary pointer.
+                    onMouseMove={(event) => {
+                      if (event.movementX || event.movementY) setSelected(index);
+                    }}
                     onClick={() => selectEntry(entry)}
                     className={cn(
                       "flex w-full items-start gap-3 px-4 py-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -497,6 +505,9 @@ export function CommandPalette({
                         : "hover:bg-accent/60",
                     )}
                   >
+                    <span hidden id={resultsId + "-group-" + index}>
+                      {t(groupLabels[kind], locale)}
+                    </span>
                     <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", tone)} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className={cn("truncate", tone)}>{entry.label}</span>
@@ -564,6 +575,7 @@ export function CommandPalette({
               type="button"
               aria-pressed={tab === value}
               onClick={() => {
+                if (tab !== value) setSelected(0);
                 setTab(value);
                 searchRef.current?.focus();
               }}
@@ -578,7 +590,14 @@ export function CommandPalette({
             </button>
           ))}
           {searchChats && (
-            <Select value={scope} onValueChange={(value) => value && setScope(value)}>
+            <Select
+              value={scope}
+              onValueChange={(value) => {
+                if (!value || value === scope) return;
+                setScope(value);
+                setSelected(0);
+              }}
+            >
               <SelectTrigger size="sm" aria-label={t("搜索项目范围", locale)} className="max-w-36">
                 <SelectValue>
                   {scope === "all"

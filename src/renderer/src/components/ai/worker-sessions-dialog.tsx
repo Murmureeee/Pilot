@@ -41,6 +41,10 @@ export function workerState(
   return "待开始";
 }
 
+function focusNote(input: HTMLTextAreaElement | null): void {
+  input?.focus();
+}
+
 function WorkerRow({
   link,
   session,
@@ -134,7 +138,7 @@ function WorkerRow({
         (note !== undefined ? (
           <div className="grid gap-2">
             <Textarea
-              autoFocus
+              ref={focusNote}
               value={note}
               maxLength={8000}
               aria-label={t("交接备注", locale)}

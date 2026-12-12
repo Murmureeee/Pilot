@@ -105,7 +105,7 @@ function WorkerWorktreeReview({
 
 function WorkerWorktreeForm({
   parentSessionId,
-  operation,
+  operation: operationRef,
   onCancel,
   onConfirmed,
 }: {
@@ -162,6 +162,7 @@ function WorkerWorktreeForm({
     return () => {
       active = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Rechecking must read the latest worker and worktree candidates.
   }, [loadVersion, mode, parentSessionId]);
 
   useLayoutEffect(() => {
@@ -201,8 +202,8 @@ function WorkerWorktreeForm({
   }
 
   const perform = async (action: () => Promise<void>): Promise<void> => {
-    if (operation.current) return;
-    operation.current = true;
+    if (operationRef.current) return;
+    operationRef.current = true;
     setPending(true);
     setError("");
     try {
@@ -211,7 +212,7 @@ function WorkerWorktreeForm({
       setPreview(undefined);
       setError(String(reason));
     } finally {
-      operation.current = false;
+      operationRef.current = false;
       setPending(false);
     }
   };
@@ -244,9 +245,9 @@ function WorkerWorktreeForm({
         className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain p-0.5"
       >
         {(pending || (loading && !loadError)) && (
-          <p role="status" className="text-xs text-muted-foreground">
+          <output className="block text-xs text-muted-foreground">
             {t("正在处理工作树…", locale)}
-          </p>
+          </output>
         )}
         {(error || loadError) && (
           <div className="grid gap-2">
@@ -312,7 +313,7 @@ function WorkerWorktreeForm({
                   />
                 </div>
               ) : (
-                <p role="status">{t("请先在原项目创建一次提交。", locale)}</p>
+                <output className="block">{t("请先在原项目创建一次提交。", locale)}</output>
               ))}
             {mode === "attach" &&
               candidates &&
@@ -339,9 +340,9 @@ function WorkerWorktreeForm({
                   </Select>
                 </div>
               ) : (
-                <p role="status" className="text-muted-foreground">
+                <output className="block text-muted-foreground">
                   {t("此项目没有可关联的工作会话。", locale)}
-                </p>
+                </output>
               ))}
             <label className="grid min-w-0 gap-1">
               {t("任务分工", locale)}

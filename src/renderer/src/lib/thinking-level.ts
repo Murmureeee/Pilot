@@ -4,7 +4,7 @@ import type { ThinkingLevel } from "@shared/contract";
 
 import { THINKING_LEVELS } from "../../../shared/constants";
 
-export const THINKING_LABELS: Record<ThinkingLevel, string> = {
+const THINKING_LABELS: Record<ThinkingLevel, string> = {
   off: "关闭",
   minimal: "极简",
   low: "低",

@@ -11,6 +11,7 @@ import { DiffMarkdown } from "./diff-markdown";
 import { useDiffView } from "./diff-view-context";
 import { DiffLines } from "./file-diff-preview";
 import { gitDiffContextRows } from "./git-diff-context-gap";
+import { ReadingRegion } from "./reading-region";
 
 export function GitComparisonDiff({
   composerId,
@@ -42,6 +43,7 @@ export function GitComparisonDiff({
     return () => {
       disposed = true;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must re-read a failed comparison without changing its selection.
   }, [after, attempt, before, composerId, path, previousPath, selection]);
 
   const data = response?.data;
@@ -74,9 +76,8 @@ export function GitComparisonDiff({
           <CodeBlockContent aria-label={t("逐行差异", locale)}>{data.patch}</CodeBlockContent>
         </CodeBlock>
       ) : data?.diff ? (
-        <div
-          className="scrollbar-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          tabIndex={0}
+        <ReadingRegion
+          className="scrollbar-thin overflow-x-auto"
           aria-label={t("逐行差异", locale)}
         >
           <DiffLines
@@ -94,7 +95,7 @@ export function GitComparisonDiff({
               openLine,
             )}
           />
-        </div>
+        </ReadingRegion>
       ) : response?.error ? (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
           <p role="alert" className="text-xs wrap-anywhere text-destructive">
@@ -112,14 +113,14 @@ export function GitComparisonDiff({
           </Button>
         </div>
       ) : (
-        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+        <output className="block px-3 py-2 text-xs text-muted-foreground">
           {t(data ? "此文件没有可用的差异预览。" : "加载中…", locale)}
-        </p>
+        </output>
       )}
       {data?.diff?.truncated && (
-        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+        <output className="block px-3 py-2 text-xs text-muted-foreground">
           {t("仅显示部分差异", locale)}
-        </p>
+        </output>
       )}
       {editorError && (
         <p role="alert" className="px-3 py-2 text-xs text-destructive">

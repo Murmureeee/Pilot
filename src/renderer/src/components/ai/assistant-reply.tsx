@@ -23,6 +23,7 @@ import { t, useLocale } from "@renderer/lib/i18n";
 import { replyInProgress, replySegments, stepCounts } from "@renderer/lib/reply-segments";
 import { shellCommandFailure } from "@renderer/lib/tool-trace";
 import type { ReplyEntry, ReplyRequestStatus, VerificationIndicator } from "@renderer/lib/types";
+import { useAgentStore } from "@renderer/stores/agent";
 import { showSavedBackgroundCommand, showVerificationRun } from "@renderer/stores/review";
 import { ASK_QUESTION_TOOL_NAME, TURN_HOOK_TRACE_TOOL } from "@shared/constants";
 import type {
@@ -50,7 +51,7 @@ import { WebSourceLinks } from "./web-source-links";
 import { WorkingLine } from "./working-line";
 
 export const AssistantReply = memo(function AssistantReply({
-  messages,
+  messages: layout,
   sessionId,
   composerId,
   projectDirectory,
@@ -87,6 +88,10 @@ export const AssistantReply = memo(function AssistantReply({
   planReviewResults?: SessionMeta["planReviewResults"];
 }): JSX.Element {
   const locale = useLocale();
+  const tail = useAgentStore((state) =>
+    live && state.sessionId === sessionId && state.streamingLayout ? state.messages.at(-1) : null,
+  );
+  const messages = tail && tail.id === layout.at(-1)?.id ? layout.with(-1, tail) : layout;
   const detailed = display === "detailed";
   const target = findLocation && transcriptPartKey(findLocation.messageId, findLocation.partIndex);
   const replyId = messages[0].id;

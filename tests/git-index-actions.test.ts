@@ -109,6 +109,20 @@ it("returns workspace-relative paths and old line numbers for a deleted file in 
   ]);
 });
 
+it("rejects a comparison that finishes after switching chats in the same workspace", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-scope-"));
+  const { composerId, host, git, write } = fixture(temp.path);
+  write("notes.md", "Committed\n");
+  git("add", "notes.md");
+  git("commit", "-qm", "Baseline");
+  const comparison = host.getGitComparison(composerId, {
+    kind: "commit",
+    id: git("rev-parse", "HEAD"),
+  });
+  expect(host.newSession().composerId).not.toBe(composerId);
+  await expect(comparison).rejects.toThrow("会话已切换");
+});
+
 it("exports complete Git patches and Markdown for the selected version without updating the index", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-export-"));
   const { project, composerId, host, git, write, index } = fixture(temp.path);
@@ -492,6 +506,21 @@ it("rejects stale worktree, index, and branch selections without changing the cu
   );
   expect(git("rev-parse", "HEAD")).toBe(head);
   expect(git("rev-parse", "review")).toBe(head);
+}, 15_000);
+
+it("only accepts the latest of two concurrent commit previews for the same selection", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-previews-"));
+  const { host, composerId, git, write, selection, index } = fixture(temp.path);
+  write("first.txt", "first\n");
+  git("add", "first.txt");
+  const selected = await selection("first.txt", "staged");
+  const original = readFileSync(index);
+  const stale = host.previewGitCommit(composerId, [selected]);
+  const latest = host.previewGitCommit(composerId, [selected]);
+  const [, preview] = await Promise.all([expect(stale).rejects.toThrow("重新查看差异"), latest]);
+  expect(readFileSync(index)).toEqual(original);
+  const result = await host.commitGit(composerId, preview.token, "Latest");
+  expect(result.commit).toBe(git("rev-parse", "HEAD"));
 }, 15_000);
 
 it("previews the initial commit and honors a commit hook that rejects it", async () => {

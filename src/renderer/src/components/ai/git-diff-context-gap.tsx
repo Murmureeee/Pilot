@@ -40,7 +40,7 @@ function GitDiffContextGapRows({
   const [error, setError] = useState<string>();
   const pending = useRef<symbol | undefined>(undefined);
   const controls = useRef<HTMLDivElement>(null);
-  const restoreFocus = useRef<"expand" | "collapse" | undefined>(undefined);
+  const restoreFocus = useRef(false);
   const remaining = gap.count - leading.length - trailing.length;
   const batch = Math.min(GIT_DIFF_CONTEXT_PAGE_LINES, remaining);
   const expanded = remaining < gap.count;
@@ -52,12 +52,12 @@ function GitDiffContextGapRows({
     [],
   );
   useLayoutEffect(() => {
-    const target = restoreFocus.current;
-    restoreFocus.current = undefined;
-    if (target && document.activeElement === document.body) {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (document.activeElement === document.body) {
       controls.current
         ?.querySelector<HTMLButtonElement>(
-          target === "expand" ? "[data-git-context-expand]" : "[data-git-context-collapse]",
+          remaining > 0 ? "[data-git-context-expand]" : "[data-git-context-collapse]",
         )
         ?.focus({ preventScroll: true });
     }
@@ -81,7 +81,7 @@ function GitDiffContextGapRows({
         direction === "forward" ? page.lines.slice(0, remaining) : page.lines.slice(-remaining);
       if (!slice.length) throw new Error("差异上下文已失效，请重新打开文件差异。");
       if (slice.length === remaining && document.activeElement === trigger)
-        restoreFocus.current = "collapse";
+        restoreFocus.current = true;
       const rows = slice.map((line): ContextLine => ({
         line,
         target:
@@ -178,7 +178,7 @@ function GitDiffContextGapRows({
             aria-disabled={Boolean(loading)}
             onClick={(event) => {
               if (pending.current) return;
-              if (event.currentTarget === document.activeElement) restoreFocus.current = "expand";
+              if (event.currentTarget === document.activeElement) restoreFocus.current = true;
               setLeading([]);
               setTrailing([]);
               setError(undefined);

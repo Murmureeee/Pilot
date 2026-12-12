@@ -26,7 +26,14 @@ import { ProfileBackup } from "../src/main/backup/index";
 import { inspectProfile, prepareRestoredCredentials } from "../src/main/backup/profile";
 import { applyPendingBackup, armRestore } from "../src/main/backup/restore";
 import { backupWorkbenchJson } from "../src/main/backup/workbench";
-import { SESSION_FORMAT_VERSION, SESSION_NEXT_TURN_QUEUE_EXTENSION } from "../src/main/constants";
+import {
+  NEW_CHAT_DRAFTS_FILE,
+  SESSION_DRAFT_EXTENSION,
+  SESSION_DRAFT_IMAGES_EXTENSION,
+  SESSION_FORMAT_VERSION,
+  SESSION_NEXT_TURN_QUEUE_EXTENSION,
+  SESSION_TRANSCRIPT_EXTENSION,
+} from "../src/main/constants";
 import type { DesktopExit } from "../src/main/desktop-exit";
 import { SCHEDULED_TASKS_FILE } from "../src/main/scheduled-tasks/constants";
 import { readScheduledTasks } from "../src/main/scheduled-tasks/schema";
@@ -281,6 +288,95 @@ it("preserves original data when rollback is blocked and retries on the next sta
 const immediateRestart = {
   restartForRestore: async (prepare: () => void) => prepare(),
 } as DesktopExit;
+
+it.each(["export", "legacy restore"])(
+  "excludes pending session deletes from %s without changing the source profile",
+  async (mode) => {
+    const sessions = join(profile, "sessions");
+    const store = new SessionStore(sessions);
+    const kept = store.create();
+    const deleted = randomUUID();
+    const draft = { id: randomUUID(), draft: ["still here"], settings: {} };
+    store.save(kept.id, [{ role: "user", content: "Keep this", timestamp: 1 }]);
+    const index = join(sessions, "index.json");
+    put(
+      index,
+      JSON.stringify({
+        sessions: [kept],
+        pendingSessionDeletes: [deleted, kept.id, "index", "new-chat-drafts"],
+      }),
+    );
+    put(index + ".tmp", "previous session titles");
+    const removedFiles = [
+      deleted + SESSION_TRANSCRIPT_EXTENSION,
+      deleted + SESSION_DRAFT_EXTENSION,
+      deleted + SESSION_DRAFT_IMAGES_EXTENSION,
+      deleted + SESSION_NEXT_TURN_QUEUE_EXTENSION,
+    ];
+    for (const name of removedFiles) {
+      put(join(sessions, name), "[]");
+      put(join(sessions, name + ".tmp"), "private attachment");
+    }
+    for (const domain of ["background-commands", "verification"]) {
+      put(join(sessions, domain, deleted, randomUUID() + ".json"), "private output");
+      put(join(sessions, domain, kept.id, "saved.json"), "kept output");
+    }
+    const deletedDraft = {
+      id: deleted,
+      draft: ["removed"],
+      settings: {},
+      workingDirectory: scratch,
+    };
+    const sharedDrafts = (entries: unknown[]): unknown =>
+      mode === "export" ? entries : { formatVersion: SESSION_FORMAT_VERSION, entries };
+    put(join(sessions, NEW_CHAT_DRAFTS_FILE), JSON.stringify(sharedDrafts([deletedDraft, draft])));
+    put(join(sessions, NEW_CHAT_DRAFTS_FILE + ".tmp"), JSON.stringify([deletedDraft]));
+    const tabs = [{ sessionId: deleted, workingDirectory: scratch, files: [{ path: "gone.md" }] }];
+    put(join(profile, WORKBENCH_TABS_FILE), backupWorkbenchJson(tabs));
+    const sourceFiles = collectProfileFiles(profile);
+    if (mode === "export") {
+      await new ProfileBackup(profile).export(archive, tabs);
+      await unpackArchive(archive, incoming);
+    } else {
+      await writeArchive(profile, sourceFiles, archive, () => {});
+    }
+    const target = join(scratch, "target");
+    mkdirSync(target);
+    const backup = new ProfileBackup(target);
+    const preview = await backup.preview(archive);
+    const filtered = mode === "export" ? incoming : join(target, RESTORE_DIRECTORY, "incoming");
+    expect(collectProfileFiles(filtered).map(({ path }) => path)).toEqual(
+      [
+        `sessions/${kept.id}${SESSION_TRANSCRIPT_EXTENSION}`,
+        `sessions/background-commands/${kept.id}/saved.json`,
+        `sessions/verification/${kept.id}/saved.json`,
+        "sessions/index.json",
+        `sessions/${NEW_CHAT_DRAFTS_FILE}`,
+        WORKBENCH_TABS_FILE,
+      ].sort(),
+    );
+    expect(
+      JSON.parse(readFileSync(join(filtered, "sessions", NEW_CHAT_DRAFTS_FILE), "utf8")),
+    ).toEqual(sharedDrafts([draft]));
+    expect(JSON.parse(readFileSync(join(filtered, "sessions", "index.json"), "utf8"))).toEqual({
+      sessions: [kept],
+    });
+    expect(readFileSync(join(filtered, WORKBENCH_TABS_FILE), "utf8")).toBe(backupWorkbenchJson([]));
+    expect(preview.incoming).toMatchObject({ chats: 1, drafts: 1, fileTabs: 0 });
+    await backup.restore(preview.token, "en", immediateRestart);
+    expect(applyPendingBackup(target)).toMatchObject({ status: "applied", workbench: [] });
+    expect(
+      collectProfileFiles(target).some(
+        ({ path }) => path.includes(deleted) || path.endsWith(".tmp"),
+      ),
+    ).toBe(false);
+    const restored = new SessionStore(join(target, "sessions"));
+    expect(restored.getMeta(deleted)).toBeNull();
+    expect(restored.load(kept.id)).toMatchObject([{ content: "Keep this" }]);
+    expect(restored.newChatDraft()).toEqual(draft);
+    expect(collectProfileFiles(profile)).toEqual(sourceFiles);
+  },
+);
 
 function expandedFixture(
   directory: string,

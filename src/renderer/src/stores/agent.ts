@@ -33,6 +33,7 @@ import type {
 import type { ProjectTrustDecision } from "@shared/project-config";
 
 import { applyAgentEvent, initialAgentUiState, type AgentUiState } from "../adapters/agent-events";
+import { batchStreamEvents } from "../adapters/stream-events";
 import { showFeedback, showFeedbackError } from "../lib/feedback";
 import { currentLocale } from "../lib/i18n";
 import { initialNavState, moveNav, peekNav, pushNav, type NavState } from "../lib/nav";
@@ -281,6 +282,7 @@ function sessionSnapshot(
     sessions: snapshot.sessions,
     recentProjects: snapshot.recentProjects,
     messages: snapshot.messages,
+    streamingLayout: undefined,
     status: snapshot.status,
     activeRuns: snapshot.activeRuns,
     workspaceRunIds: snapshot.workspaceRunIds,
@@ -372,7 +374,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   init: async () => {
     if (get().initialized) return;
     set({ initialized: true });
-    window.pi.onAgentEvent((event: UiAgentEvent) => {
+    const publish = (event: UiAgentEvent): void => {
       set((state) => {
         if (event.type === "snapshot") {
           const { snapshot, navigation } = event;
@@ -429,8 +431,9 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           ? { ...next, nav: pushNav(state.nav, next.sessionId) }
           : next;
       });
-    });
-    await window.pi.getSnapshot();
+    };
+    window.pi.onAgentEvent(batchStreamEvents(publish, window));
+    await window.pi.syncSnapshot();
   },
 
   setView: (view) => set({ view, settingsFocus: null }),
@@ -504,8 +507,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   newSession: async (target) => {
     set({ projectError: null });
     try {
-      const snapshot = await window.pi.sessionNew(target);
-      if (get().composerId === snapshot.composerId)
+      const receipt = await window.pi.sessionNew(target);
+      if (get().composerId === receipt.composerId)
         set((state) => ({ revealRequest: state.revealRequest + 1, terminalReveal: null }));
     } catch (error) {
       set({ view: "chat", projectError: error instanceof Error ? error.message : String(error) });
@@ -516,10 +519,10 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
     if (get().choosingProject) return;
     set({ choosingProject: true, projectError: null });
     try {
-      const snapshot = directory
+      const receipt = directory
         ? await window.pi.sessionUseRecentProject(directory, sessionId)
         : await window.pi.sessionSelectProject(currentLocale(), sessionId, target);
-      if (!snapshot) return;
+      if (!receipt) return;
       set({ view: "chat" });
     } catch (error) {
       set({ view: "chat", projectError: error instanceof Error ? error.message : String(error) });
@@ -530,8 +533,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   loadSession: async (id, record = true, focus = false, feedback) => {
     try {
-      const snapshot = await window.pi.sessionLoad(id, record);
-      if (snapshot.sessionId !== id) {
+      const receipt = await window.pi.sessionLoad(id, record);
+      if (receipt.sessionId !== id) {
         if (feedback) showFeedbackError(feedback.title, feedback.unavailable);
         return false;
       }
@@ -563,13 +566,11 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   renameSession: async (id, title) => {
-    const sessions = await window.pi.sessionRename(id, title);
-    set({ sessions });
+    await window.pi.sessionRename(id, title);
   },
 
   setSessionPinned: async (id, pinned) => {
-    const sessions = await window.pi.sessionPin(id, pinned);
-    set({ sessions });
+    await window.pi.sessionPin(id, pinned);
   },
 
   setSessionArchived: async (id, archived) => {
@@ -587,14 +588,12 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   },
 
   setSessionUnread: async (id, unread) => {
-    const sessions = await window.pi.sessionUnread(id, unread);
-    set({ sessions });
+    await window.pi.sessionUnread(id, unread);
   },
 
   forkSession: async (id) => {
     try {
-      const sessions = await window.pi.sessionFork(id);
-      set({ sessions });
+      await window.pi.sessionFork(id);
     } catch (error) {
       showFeedbackError("无法分叉聊天。", error);
     }

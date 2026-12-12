@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { repository, withDesktop as withApp } from "./windows-ui/desktop.mjs";
+import { selectDesktopRun, waitForDesktopState } from "./windows-ui/runner.mts";
 import { startModelFixture } from "./windows-ui/model.mjs";
 import { seedScheduleRecovery, verifyRecoveredSchedules, verifyScheduledTasks } from "./windows-ui/scheduled-tasks.mjs";
 import { startMcpOAuthFixture } from "./windows-ui/mcp-oauth.mjs";
@@ -107,6 +108,8 @@ import {
   verifyRestoredBackgroundCommandResults,
   verifyRestoredConversationDisplay,
   verifyRestoredSendScrollRequests,
+  verifyRestoredTextRewind,
+  verifyTextRewind,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
@@ -147,19 +150,10 @@ async function runScene(label, verify) {
 }
 
 const args = process.argv.slice(2);
-let shard;
-if (args.includes("--shard")) {
-  assert.ok(
-    args.length === 2 && args[0] === "--shard" && ["core", "integrations"].includes(args[1]),
-    "Use --shard core or --shard integrations by itself",
-  );
-  shard = args[1];
-}
-
-if (process.platform !== "win32") throw new Error("The desktop UI scenes require Windows");
+const runSelected = selectDesktopRun(args, process.platform, focusedScenes(), runDesktopScenes);
 assert.ok(
   existsSync(join(repository, "out", "renderer", "index.html")),
-  "Run pnpm build before verifying the Windows UI",
+  "Run pnpm build before verifying the desktop UI",
 );
 
 const temp = realpathSync.native(tmpdir());
@@ -308,6 +302,24 @@ async function runParallelSessionScene() {
       verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
     );
   }, parallelProjects[0]);
+}
+
+async function runImageScenes(prepare, initialProject) {
+  await withApp(profile, async (page, window) => {
+    await prepare(page);
+    for (const path of [imageFixture.chosen, imageFixture.dropped])
+      copyFileSync(join(repository, "resources", "icon.png"), path);
+    writeFileSync(imageFixture.reference, "Project context for the image test.");
+    writeFileSync(imageFixture.outside, "Outside the project.");
+    await runScene("Choose, paste and drop images and reference project files", () =>
+      verifyImageDraft(page, window, model, commandProject, imageFixture),
+    );
+  }, initialProject);
+  await withApp(profile, async (page) => {
+    await runScene("Restore an image draft and reopen the multimodal chat", () =>
+      verifyImageConversation(page, model, commandProject),
+    );
+  });
 }
 
 async function runNextTurnQueueScenes() {
@@ -489,9 +501,18 @@ async function runSendScrollRequestScenes() {
       sessionId = await verifySendScrollRequests(page, window, model, requestProject);
     }), requestProject,
   );
-  await withApp(requestProfile, (page) =>
-    runScene("Restore the chat with its request outcomes and draft", () =>
+  let expected;
+  await withApp(requestProfile, async (page) => {
+    await runScene("Restore the chat with its request outcomes and draft", () =>
       verifyRestoredSendScrollRequests(page, sessionId),
+    );
+    await runScene("Rewind a text turn while preserving the draft and earlier task", async () => {
+      expected = await verifyTextRewind(page, model, sessionId);
+    });
+  });
+  await withApp(requestProfile, (page) =>
+    runScene("Reopen the rewound chat and compare task results and every message ID", () =>
+      verifyRestoredTextRewind(page, sessionId, expected),
     ),
   );
 }
@@ -773,23 +794,11 @@ async function runCoreDesktopScenes() {
       verifyCommandsAndTemplates(page, app, model, project, commandProject),
     );
   });
-  await withApp(profile, async (page, window) => {
-    await runScene("Restore, edit, and remove a prompt template", () =>
+  await runImageScenes((page) =>
+    runScene("Restore, edit, and remove a prompt template", () =>
       verifyRestoredPromptTemplates(page),
-    );
-    for (const path of [imageFixture.chosen, imageFixture.dropped])
-      copyFileSync(join(repository, "resources", "icon.png"), path);
-    writeFileSync(imageFixture.reference, "Project context for the image test.");
-    writeFileSync(imageFixture.outside, "Outside the project.");
-    await runScene("Choose, paste and drop images and reference project files", () =>
-      verifyImageDraft(page, window, model, commandProject, imageFixture),
-    );
-  });
-  await withApp(profile, async (page) => {
-    await runScene("Restore an image draft and reopen the multimodal chat", () =>
-      verifyImageConversation(page, model, commandProject),
-    );
-  });
+    ),
+  );
   let terminalPid;
   await withApp(profile, async (page, window, app) => {
     await runScene("Type in PowerShell and Git Bash and check terminal controls", () =>
@@ -1153,10 +1162,10 @@ async function runNavigationWorkbenchScenes() {
     }, { baseUrl: model.baseUrl, modelId: model.modelId });
     await page.reload();
     await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
-    await page.waitForFunction(async (directory) => {
+    await waitForDesktopState(() => page.evaluate(async (directory) => {
       const { draftWorkingDirectory, sessionId } = await window.pi.getSnapshot();
       return draftWorkingDirectory === directory && !sessionId;
-    }, project);
+    }, project));
     await runScene("Open the file changes summary and return focus from Review", () =>
       verifyApprovals(page, window, model, project),
     );
@@ -1250,103 +1259,93 @@ async function runScopedModelScenes() {
   }
 }
 
+function focusedScenes() {
+  const withModel = (run) => async () => {
+    model = await startModelFixture();
+    await run();
+  };
+  return new Map([
+    ["--marketplace", runMarketplaceScenes],
+    ["--settings-workbench", runSettingsWorkbenchScenes],
+    ["--project-models", withModel(runScopedModelScenes)],
+    ["--session-import", runSessionImportScenes],
+    ["--notification-history", withModel(runNotificationHistoryScenes)],
+    ["--task-overview", withModel(runTaskOverviewScenes)],
+    ["--verification-recovery", runVerificationRecoveryScene],
+    ["--background-command-results", withModel(runBackgroundCommandResultsScene)],
+    ["--scheduled-models", async () => {
+      model = await startModelFixture();
+      mkdirSync(project);
+      await runScheduledTaskScenes();
+    }],
+    ["--project-relocation", withModel(runProjectRelocationScenes)],
+    ["--composer-workbench", runComposerWorkbenchScenes],
+    ["--composer-suggestions", runComposerSuggestionScene],
+    ["--images", async () => {
+      model = await startModelFixture();
+      mkdirSync(profile);
+      mkdirSync(commandProject);
+      await runImageScenes(async (page) => {
+        await page.evaluate(async ({ baseUrl, modelId }) => {
+          localStorage.setItem("pilot-locale", "en");
+          await window.pi.settingsSave({
+            providers: [{ id: "image-fixture", kind: "openai-compatible", name: "Images", baseUrl, modelId }],
+            activeProviderId: "image-fixture",
+          });
+          await window.pi.settingsSetNotificationsEnabled(false);
+        }, { baseUrl: model.baseUrl, modelId: model.modelId });
+        await page.reload();
+        await page.waitForFunction(() => document.documentElement.lang === "en");
+      }, commandProject);
+    }],
+    ["--next-turn-queue", withModel(runNextTurnQueueScenes)],
+    ["--plan-acceptance", withModel(runPlanAcceptanceScene)],
+    ["--goal-acceptance", withModel(runGoalAcceptanceScene)],
+    ["--navigation-workbench", runNavigationWorkbenchScenes],
+    ["--pr-checks", runPullRequestCheckScene],
+    ["--git-comparison", runGitComparisonScene],
+    ["--file-line-references", withModel(runFileLineReferenceScene)],
+    ["--review-workbench", runReviewWorkbenchScenes],
+    ["--review-resources", runReviewResourceScenes],
+    ["--file-tab-context-menu", runFileTabContextScene],
+    ["--operation-feedback", async () => {
+      model = await startModelFixture();
+      await runOperationFeedbackScene();
+      mkdirSync(diagnosticsProfile);
+      seedDiagnosticProfile(diagnosticsProfile);
+      await withApp(diagnosticsProfile, async (page, window, app) => {
+        await runScene("Read and export redacted diagnostic events across layouts", () =>
+          verifyDiagnostics(page, window, app, diagnosticsProfile, scratch),
+        );
+      });
+      const backup = seedBackupProfile(backupSource, backupDestination, backupFile);
+      await withApp(backupSource, async (page, _window, app) => {
+        await runScene("Export an isolated backup with same-machine and foreign credentials", () =>
+          verifyBackupExport(page, app, backup),
+        );
+      });
+    }],
+    ["--worktrees", withModel(runGitWorktreeScene)],
+    ["--backup-migration", runBackupMigrationScenes],
+    ["--worker-worktrees", withModel(runWorkerWorktreeScenes)],
+    ["--mcp-recovery", withModel(runMcpRecoveryScenes)],
+    ["--project-extensions", runProjectExtensionScene],
+    ["--subtasks", async () => {
+      model = await startModelFixture();
+      await runSubtaskScene();
+      await runSubtaskControlScene();
+    }],
+    ["--subtask-controls", withModel(runSubtaskControlScene)],
+    ["--pending-actions", async () => {
+      model = await startModelFixture();
+      await runSendScrollRequestScenes();
+      await runParallelSessionScene();
+    }],
+  ]);
+}
+
 try {
-  if (shard) await runDesktopScenes(shard);
-  else if (process.argv.includes("--marketplace")) await runMarketplaceScenes();
-  else if (process.argv.includes("--settings-workbench")) await runSettingsWorkbenchScenes();
-  else if (process.argv.includes("--project-models")) {
-    model = await startModelFixture();
-    await runScopedModelScenes();
-  }
-  else if (process.argv.includes("--session-import")) await runSessionImportScenes();
-  else if (process.argv.includes("--notification-history")) {
-    model = await startModelFixture();
-    await runNotificationHistoryScenes();
-  }
-  else if (process.argv.includes("--task-overview")) {
-    model = await startModelFixture();
-    await runTaskOverviewScenes();
-  }
-  else if (process.argv.includes("--verification-recovery")) await runVerificationRecoveryScene();
-  else if (process.argv.includes("--background-command-results")) {
-    model = await startModelFixture();
-    await runBackgroundCommandResultsScene();
-  }
-  else if (process.argv.includes("--scheduled-models")) {
-    model = await startModelFixture();
-    mkdirSync(project);
-    await runScheduledTaskScenes();
-  }
-  else if (process.argv.includes("--project-relocation")) {
-    model = await startModelFixture();
-    await runProjectRelocationScenes();
-  }
-  else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
-  else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
-  else if (process.argv.includes("--next-turn-queue")) {
-    model = await startModelFixture();
-    await runNextTurnQueueScenes();
-  }
-  else if (process.argv.includes("--plan-acceptance")) {
-    model = await startModelFixture();
-    await runPlanAcceptanceScene();
-  }
-  else if (process.argv.includes("--goal-acceptance")) {
-    model = await startModelFixture();
-    await runGoalAcceptanceScene();
-  }
-  else if (process.argv.includes("--navigation-workbench")) await runNavigationWorkbenchScenes();
-  else if (process.argv.includes("--pr-checks")) await runPullRequestCheckScene();
-  else if (process.argv.includes("--git-comparison")) await runGitComparisonScene();
-  else if (process.argv.includes("--file-line-references")) {
-    model = await startModelFixture();
-    await runFileLineReferenceScene();
-  }
-  else if (process.argv.includes("--review-workbench")) await runReviewWorkbenchScenes();
-  else if (process.argv.includes("--review-resources")) await runReviewResourceScenes();
-  else if (process.argv.includes("--file-tab-context-menu")) await runFileTabContextScene();
-  else if (process.argv.includes("--operation-feedback")) {
-    model = await startModelFixture();
-    await runOperationFeedbackScene();
-    mkdirSync(diagnosticsProfile);
-    seedDiagnosticProfile(diagnosticsProfile);
-    await withApp(diagnosticsProfile, async (page, window, app) => {
-      await runScene("Read and export redacted diagnostic events across layouts", () =>
-        verifyDiagnostics(page, window, app, diagnosticsProfile, scratch),
-      );
-    });
-    const backup = seedBackupProfile(backupSource, backupDestination, backupFile);
-    await withApp(backupSource, async (page, _window, app) => {
-      await runScene("Export an isolated backup with same-machine and foreign credentials", () =>
-        verifyBackupExport(page, app, backup),
-      );
-    });
-  } else if (process.argv.includes("--worktrees")) {
-    model = await startModelFixture();
-    await runGitWorktreeScene();
-  } else if (process.argv.includes("--backup-migration")) {
-    await runBackupMigrationScenes();
-  } else if (process.argv.includes("--worker-worktrees")) {
-    model = await startModelFixture();
-    await runWorkerWorktreeScenes();
-  }
-  else if (process.argv.includes("--mcp-recovery")) {
-    model = await startModelFixture();
-    await runMcpRecoveryScenes();
-  }
-  else if (process.argv.includes("--project-extensions")) await runProjectExtensionScene();
-  else if (process.argv.includes("--subtasks")) {
-    model = await startModelFixture();
-    await runSubtaskScene();
-    await runSubtaskControlScene();
-  } else if (process.argv.includes("--subtask-controls")) {
-    model = await startModelFixture();
-    await runSubtaskControlScene();
-  } else if (process.argv.includes("--pending-actions")) {
-    model = await startModelFixture();
-    await runSendScrollRequestScenes();
-    await runParallelSessionScene();
-  } else await runDesktopScenes();
+  await runSelected();
 } catch (error) {
   console.error(`Reproduce with: pnpm verify:windows:ui${args.length ? " " + args.join(" ") : ""}`);
   throw error;
@@ -1358,7 +1357,7 @@ try {
     assert.equal(realpathSync.native(scratch), scratch);
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     assert.ok(!existsSync(scratch));
-    console.log("Removed the Windows UI test profile and project");
+    console.log("Removed the desktop UI test profile and project");
     if (process.env.GITHUB_STEP_SUMMARY && timings.length) {
       const ranking = timings.sort((a, b) => b.duration - a.duration).slice(0, 10);
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, [

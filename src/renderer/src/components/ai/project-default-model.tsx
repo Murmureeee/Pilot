@@ -37,11 +37,11 @@ export function ProjectDefaultModel({
   const provider = settings?.providers.find(({ id }) => id === selection?.providerId);
   const model = provider?.models.find(({ id }) => id === selection?.modelId);
   const models =
-    settings?.providers.flatMap((provider) =>
-      provider.models.map((model) => ({
-        value: JSON.stringify([provider.id, model.id]),
-        selection: { providerId: provider.id, modelId: model.id },
-        label: model.name + " · " + displayProviderName(provider, locale),
+    settings?.providers.flatMap((source) =>
+      source.models.map((entry) => ({
+        value: JSON.stringify([source.id, entry.id]),
+        selection: { providerId: source.id, modelId: entry.id },
+        label: entry.name + " · " + displayProviderName(source, locale),
       })),
     ) ?? [];
   const issue =

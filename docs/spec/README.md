@@ -7,6 +7,7 @@
 | Agent 等待用户回答、回合归属、检查点恢复 | [Agent 提问卡](./agent-questions.md) |
 | 跨页面的短时操作结果、提示替换与取消 | [短时操作反馈](./operation-feedback.md) |
 | 插话与下一轮消息、排队顺序、附件和恢复 | [下一轮发送](./next-turn-queue.md) |
+| 撤销回复之后的消息和文件、重启后核对任务 | [回到此处](./message-rewind.md) |
 | 已确认的验收条件、执行任务和验证证据 | [计划验收](./plan-acceptance.md) |
 | 对话显示设置、步骤细节与回合结果 | [对话显示](./conversation-display.md) |
 | 通知历史与后台任务 | [后台任务管理](./background-tasks.md) |
@@ -17,6 +18,7 @@
 | 项目路径修复、工作树和信任 | [项目重定位](./session-migration.md#项目重定位) |
 | 父会话、工作树会话和交接 | [并行工作树协作](./worker-worktrees.md) |
 | 本机数据恢复和选择性设置迁移 | [备份与换机迁移](./backup-migration.md) |
+| 查看聊天、图片、日志与缓存占用，确认清理 HTTP 缓存 | [存储空间与 HTTP 缓存清理](./storage-usage.md) |
 | 大文件分段读取、行号引用、取消与权限 | [大文件分段读取](./workspace-reading.md#大文件分段读取) |
 | 文件树、`@` 候选、Glob 和 Grep 的扫描范围 | [项目发现与忽略规则](./workspace-reading.md#项目发现与忽略规则) |
 | 长会话打开、切换、附件与用量测量 | [长会话性能](./session-performance.md) |

@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import type { IpcChannel } from "../src/main/ipc/types";
 import { parseIpcArgs } from "../src/main/ipc/validation";
 import { IPC, type ProviderInput, type SettingsInput } from "../src/shared/contract";
+import type { InvokeArgs, IpcChannel } from "../src/shared/ipc/types";
 
 const sessionId = "48687a06-2cb0-43a1-a627-9752f1621f1b";
 const run = { sessionId, runId: "7a6c4360-bb48-4cbd-ae92-b515fdd9ce8b" };
-const image = { type: "image", name: "fixture.png", mimeType: "image/png", data: "iVBORw0KGgo=" };
+const image = {
+  type: "image",
+  name: "fixture.png",
+  mimeType: "image/png",
+  data: "iVBORw0KGgo=",
+} as const;
 const gitSelection = { path: "file.ts", revision: "a".repeat(64), hunks: [1] };
-const comparisonSelection = { kind: "branch", ref: "refs/remotes/origin/main" };
+const comparisonSelection = { kind: "branch", ref: "refs/remotes/origin/main" } as const;
 const comparisonDiff = {
   selection: comparisonSelection,
   before: "b".repeat(40),
@@ -16,7 +21,7 @@ const comparisonDiff = {
   path: "file.ts",
 };
 const pluginId = "f192288a6029c4eafd0bd219";
-const pluginSource = { kind: "git", location: "https://example.test/plugin.git" };
+const pluginSource = { kind: "git", location: "https://example.test/plugin.git" } as const;
 const draft: ProviderInput = {
   id: "local",
   kind: "openai-compatible",
@@ -35,7 +40,7 @@ const settings: SettingsInput = {
   skillsEnabled: ["example-skill"],
 };
 
-const valid: Record<IpcChannel, unknown[]> = {
+const valid: InvokeArgs = {
   [IPC.scheduledTasksList]: [],
   [IPC.scheduledTasksSave]: [
     {
@@ -59,6 +64,8 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.menuAction]: ["undo"],
   [IPC.appOpenPath]: ["logs"],
   [IPC.appDiagnosticEvents]: [],
+  [IPC.appStorageUsage]: [],
+  [IPC.appClearHttpCache]: [sessionId],
   [IPC.appExportDiagnostics]: ["en"],
   [IPC.appExportBackup]: [],
   [IPC.appPreviewBackup]: [],
@@ -97,6 +104,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.agentMoveNextTurn]: [sessionId, run.runId, sessionId, "before"],
   [IPC.agentContinueNextTurns]: [sessionId],
   [IPC.agentGetSnapshot]: [],
+  [IPC.agentSyncSnapshot]: [],
   [IPC.sessionNew]: [],
   [IPC.sessionImportPreview]: ["files"],
   [IPC.sessionImportApply]: [sessionId, null, [{ id: run.runId }]],
@@ -203,6 +211,8 @@ const valid: Record<IpcChannel, unknown[]> = {
     "en",
   ],
   [IPC.sessionLoad]: [sessionId],
+  [IPC.sessionReadImage]: [sessionId, "a".repeat(64)],
+  [IPC.sessionReadThumbnail]: [sessionId, "a".repeat(64)],
   [IPC.sessionRename]: [sessionId, "标题"],
   [IPC.sessionDelete]: [sessionId],
   [IPC.sessionPin]: [sessionId, true],
@@ -649,6 +659,12 @@ describe("IPC argument validation", () => {
     [IPC.agentResume, [{ sessionId, runId: "other" }]],
     [IPC.agentClearQueue, [{ ...run, runId: "stale" }]],
     [IPC.sessionLoad, ["not-a-session-id"]],
+    [IPC.sessionReadImage, ["not-a-session-id", "a".repeat(64)]],
+    [IPC.sessionReadImage, [sessionId, "../image.png"]],
+    [IPC.sessionReadImage, [sessionId, "x".repeat(64)]],
+    [IPC.sessionReadThumbnail, ["not-a-session-id", "a".repeat(64)]],
+    [IPC.sessionReadThumbnail, [sessionId, "../image.png"]],
+    [IPC.sessionReadThumbnail, [sessionId, "0".repeat(64), "file.png"]],
     [IPC.sessionSearch, ["   "]],
     [IPC.sessionSearch, ["x".repeat(513)]],
     [IPC.sessionExportMarkdown, [sessionId, "fr"]],
@@ -750,6 +766,9 @@ describe("IPC argument validation", () => {
     [IPC.sessionContinueBackgroundCommand, [sessionId, "invalid-terminal", "en"]],
     [IPC.sessionPin, [sessionId, "true"]],
     [IPC.appOpenPath, ["other-directory"]],
+    [IPC.appStorageUsage, ["../sessions"]],
+    [IPC.appClearHttpCache, ["../logs"]],
+    [IPC.appClearHttpCache, [sessionId, "backups"]],
     [IPC.appSetTitlebarTheme, ["other-theme"]],
     [IPC.appSetLocale, ["fr"]],
     [IPC.agentPrompt, [" \t\n"]],

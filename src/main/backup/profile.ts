@@ -12,7 +12,7 @@ import type { ScheduledTask } from "../../shared/scheduled-tasks";
 import type { NotificationHistoryEntry } from "../../shared/task-notifications";
 import { readNextTurnQueue } from "../agent-host/next-turn-storage";
 import { headerVersion, sessionEntries, transcriptPrefix } from "../agent-host/session-format";
-import { parseNewChatDrafts, parseSessionIndex } from "../agent-host/session-index";
+import { parseNewChatDrafts, parseSessionIndex, sessionFileKey } from "../agent-host/session-index";
 import { sameProjectPath } from "../agent-host/session-relocation";
 import {
   NEW_CHAT_DRAFTS_FILE,
@@ -36,7 +36,7 @@ import {
 import { NOTIFICATION_HISTORY_FILE } from "../task-notifications/constants";
 import { readNotificationHistory } from "../task-notifications/history";
 import { BACKUP_INVALID, WORKBENCH_TABS_FILE } from "./constants";
-import type { ProfileFile } from "./types";
+import type { BackupOverrides, ProfileFile } from "./types";
 import { readBackupWorkbench } from "./workbench";
 
 function readBackupDataset<T>(read: () => T[], strict: boolean): T[] {
@@ -47,6 +47,22 @@ function readBackupDataset<T>(read: () => T[], strict: boolean): T[] {
     if (strict) throw new Error(BACKUP_INVALID, { cause: error });
     return [];
   }
+}
+
+function excludedSessionFile(name: string, deleted: ReadonlySet<string>): boolean {
+  if (!deleted.size) return false;
+  if (name === "index.json.tmp" || name === NEW_CHAT_DRAFTS_FILE + ".tmp") return true;
+  const original = name.endsWith(".tmp") ? name.slice(0, -4) : name;
+  return [
+    SESSION_TRANSCRIPT_EXTENSION,
+    SESSION_DRAFT_EXTENSION,
+    SESSION_DRAFT_IMAGES_EXTENSION,
+    SESSION_NEXT_TURN_QUEUE_EXTENSION,
+  ].some(
+    (extension) =>
+      original.endsWith(extension) &&
+      deleted.has(sessionFileKey(original.slice(0, -extension.length))),
+  );
 }
 
 function notificationOwners(entries: NotificationHistoryEntry[]): BackupOwnership["notifications"] {
@@ -78,6 +94,7 @@ export function inspectProfile(
   settings: Settings | undefined;
   schedules: ScheduledTask[];
   workbench: BackupWorkbenchScope[];
+  overrides: BackupOverrides;
 } {
   const paths = new Set(files.map(({ path }) => path));
   const settingsFile = join(directory, SETTINGS_FILE_NAME);
@@ -90,6 +107,19 @@ export function inspectProfile(
   const parsed = indexText === undefined ? undefined : parseSessionIndex(indexText, indexFile);
   if (strict && parsed?.damaged) throw new Error(BACKUP_INVALID);
   const chats = new Set(parsed?.index.sessions.map(({ id }) => id));
+  const owners = new Set([...chats].map(sessionFileKey));
+  const deleted = new Set(
+    parsed?.index.pendingSessionDeletes?.map(sessionFileKey).filter((key) => !owners.has(key)),
+  );
+  const overrides: BackupOverrides = new Map();
+  if (deleted.size) {
+    const raw = parseStoredJson(indexText);
+    if (!raw || typeof raw !== "object") throw new Error(BACKUP_INVALID);
+    overrides.set(
+      "sessions/index.json",
+      JSON.stringify({ ...raw, pendingSessionDeletes: undefined }),
+    );
+  }
   const scopes = new Map(
     parsed?.index.sessions.flatMap(({ id, title, workingDirectory, archived, standalone }) =>
       workingDirectory && !archived && !standalone
@@ -102,7 +132,19 @@ export function inspectProfile(
   for (const file of paths) {
     if (/^skills\/[^/]+\/SKILL\.md$/.test(file)) skills++;
     const [root, name, nested] = file.split("/");
-    if (root !== "sessions" || !name || nested) continue;
+    if (root !== "sessions" || !name) continue;
+    if (nested) {
+      if (
+        (name === "verification" || name === "background-commands") &&
+        deleted.has(sessionFileKey(nested))
+      )
+        overrides.set(file, null);
+      continue;
+    }
+    if (excludedSessionFile(name, deleted)) {
+      overrides.set(file, null);
+      continue;
+    }
     const target = join(directory, root, name);
     if (name.endsWith(SESSION_TRANSCRIPT_EXTENSION)) {
       try {
@@ -124,13 +166,22 @@ export function inspectProfile(
       name.endsWith(SESSION_DRAFT_EXTENSION) ||
       name.endsWith(SESSION_DRAFT_IMAGES_EXTENSION)
     ) {
-      const entries = sessionEntries(parseStoredJson(readStoredText(target)), target);
+      const raw = parseStoredJson(readStoredText(target));
+      const entries = sessionEntries(raw, target);
       if (!Array.isArray(entries)) {
-        if (strict) throw new Error(BACKUP_INVALID);
+        if (strict || (deleted.size && name === NEW_CHAT_DRAFTS_FILE))
+          throw new Error(BACKUP_INVALID);
         continue;
       }
       if (name === NEW_CHAT_DRAFTS_FILE) {
-        for (const draft of parseNewChatDrafts(entries)) {
+        const kept = entries.filter(
+          (entry) => typeof entry?.id !== "string" || !deleted.has(sessionFileKey(entry.id)),
+        );
+        if (kept.length !== entries.length) {
+          const contents = Array.isArray(raw) ? kept : { ...(raw as object), entries: kept };
+          overrides.set(file, JSON.stringify(contents));
+        }
+        for (const draft of parseNewChatDrafts(kept)) {
           drafts.add(draft.id);
           if (draft.workingDirectory && !draft.standalone && !chats.has(draft.id))
             scopes.set(draft.id, { workingDirectory: draft.workingDirectory, title: "" });
@@ -160,6 +211,7 @@ export function inspectProfile(
   const fileTabs: BackupOwnership["fileTabs"] = [];
   const restoredScopes = new Set<string>();
   for (const entry of requestedTabs) {
+    if (deleted.has(sessionFileKey(entry.sessionId))) continue;
     const owner = scopes.get(entry.sessionId);
     if (
       !owner ||
@@ -204,6 +256,7 @@ export function inspectProfile(
     settings,
     schedules,
     workbench,
+    overrides,
   };
 }
 

@@ -95,6 +95,7 @@ function InstructionSourceList({ composerId }: { composerId: string }): JSX.Elem
       active = false;
       unsubscribe();
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must request the instruction order again for the same composer.
   }, [composerId, attempt]);
 
   if (error) {
@@ -186,8 +187,10 @@ export function InstructionSourcesDialog({
             <DialogDescription>{t("指令冲突时，列表上方的来源优先。", locale)}</DialogDescription>
           </DialogHeader>
           <div
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The instruction inspector exposes an explicit keyboard-scroll region in the focus trap.
             role="region"
             aria-label={t("指令生效顺序", locale)}
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Allow Page Down and End in the instruction list without moving to the footer.
             tabIndex={0}
             className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >

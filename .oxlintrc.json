@@ -6,7 +6,8 @@
     "suspicious": "warn"
   },
   "options": {
-    "denyWarnings": true
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
   },
   "rules": {
     "import/no-unassigned-import": "off",
@@ -21,7 +22,6 @@
     "dist/**",
     "coverage/**",
     "node_modules/**",
-    "src/renderer/src/components/**",
-    "src/renderer/src/lib/**"
+    "src/renderer/src/components/ui/**"
   ]
 }

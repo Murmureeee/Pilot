@@ -30,6 +30,7 @@ export class VerificationManager {
     directory: string,
     private readonly broadcast: (result: VerificationResult) => void,
     private readonly onActivityChanged?: () => void,
+    private readonly includeHistory?: (id: string) => boolean,
   ) {
     this.history = new VerificationHistory(directory);
   }
@@ -52,7 +53,7 @@ export class VerificationManager {
   }
 
   recent(): Promise<VerificationRun[]> {
-    return this.history.recent();
+    return this.history.recent(this.includeHistory);
   }
 
   start(request: VerificationRequest): VerificationResult {
@@ -228,10 +229,13 @@ export class VerificationManager {
     return entry.done.promise;
   }
 
-  async remove(sessionId: string): Promise<void> {
+  async stopSession(sessionId: string): Promise<void> {
     this.queued.delete(sessionId);
     const entry = this.active.get(sessionId);
     if (entry) await this.stopEntry(entry, "stopped");
+  }
+
+  removeHistory(sessionId: string): void {
     this.history.remove(sessionId);
   }
 

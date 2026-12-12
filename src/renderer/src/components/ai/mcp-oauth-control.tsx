@@ -42,6 +42,7 @@ export function McpOAuthControl({
       if (request.current) void window.pi.mcpOAuthCancel(request.current).catch(() => {});
       request.current = undefined;
     },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Changing credentials or composer must cancel any authorization tied to the previous scope.
     [info.revision, composerId],
   );
 
@@ -135,9 +136,9 @@ export function McpOAuthControl({
               </DialogDescription>
             </DialogHeader>
             {waiting && (
-              <p role="status" className="text-sm text-muted-foreground">
+              <output className="block text-sm text-muted-foreground">
                 {t("请在系统浏览器完成授权，然后返回 Pilot。", locale)}
-              </p>
+              </output>
             )}
             {error && (
               <p role="alert" className="text-xs wrap-anywhere text-destructive">

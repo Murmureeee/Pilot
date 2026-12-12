@@ -56,7 +56,7 @@ export function terminalText(view: Terminal): string {
 
 export function TerminalViewport({
   record,
-  view,
+  view: viewRef,
   focus,
   onCopy,
 }: {
@@ -78,8 +78,8 @@ export function TerminalViewport({
 
   useLayoutEffect(() => {
     input.current = interactive;
-    if (view.current) view.current.options.disableStdin = !interactive;
-  }, [interactive, view]);
+    if (viewRef.current) viewRef.current.options.disableStdin = !interactive;
+  }, [interactive, viewRef]);
 
   useEffect(() => {
     const host = element.current;
@@ -105,7 +105,7 @@ export function TerminalViewport({
     terminal.loadAddon(fit);
     terminal.open(host);
     terminal.element?.querySelector('[aria-live="assertive"]')?.setAttribute("aria-live", "polite");
-    view.current = terminal;
+    viewRef.current = terminal;
     terminal.attachCustomKeyEventHandler(
       (event) => resolveKeybinding(event, useKeybindingStore.getState().overrides) !== "terminal",
     );
@@ -184,21 +184,23 @@ export function TerminalViewport({
       write.dispose();
       resize.dispose();
       terminal.dispose();
-      view.current = null;
+      viewRef.current = null;
       window.removeEventListener("pilot-theme-change", applyTheme);
     };
-  }, [attempt, composerId, id, source, view]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry recreates the xterm instance even when its terminal id is unchanged.
+  }, [attempt, composerId, id, source, viewRef]);
 
   useEffect(() => {
-    const field = view.current?.textarea;
+    const field = viewRef.current?.textarea;
     field?.setAttribute("aria-label", label);
     if (interactive) field?.setAttribute("aria-describedby", hint);
     else field?.removeAttribute("aria-describedby");
-  }, [attempt, hint, interactive, label, view]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A replacement terminal needs its own accessible label and hint after retry.
+  }, [attempt, hint, interactive, label, viewRef]);
 
   useEffect(() => {
-    if (ready && focus) view.current?.focus();
-  }, [focus, ready, view]);
+    if (ready && focus) viewRef.current?.focus();
+  }, [focus, ready, viewRef]);
 
   return (
     <>
@@ -226,6 +228,7 @@ export function TerminalViewport({
           </Button>
         </div>
       )}
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Route copy and Escape from the textarea owned by xterm without stealing terminal focus. */}
       <div
         data-terminal-screen
         className="mx-2 mb-2 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border bg-background px-2 py-1 focus-within:border-ring"

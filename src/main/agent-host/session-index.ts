@@ -146,7 +146,25 @@ export function parseNewChatDrafts(raw: unknown): NewChatDraft[] {
   });
 }
 
+// Use the same key order and defaults before writing the marker and after parsing the index.
+export const rewindMetadata = z.object({
+  id: sessionMeta.shape.id,
+  updatedAt: sessionMeta.shape.updatedAt,
+  lastTask: sessionMeta.shape.lastTask,
+  lastRunResult: sessionMeta.shape.lastRunResult,
+  planMode: sessionMeta.shape.planMode,
+});
+
+export const messageRollbackMarker = z.strictObject({
+  formatVersion: z.literal(SESSION_FORMAT_VERSION),
+  id: z.string().regex(SESSION_FILE_ID),
+  updatedAt: z.int().nonnegative(),
+  before: z.hash("sha256"),
+  after: z.hash("sha256"),
+});
+
 const indexFields = z.looseObject({
+  pendingSessionDeletes: z.unknown().optional(),
   formatVersion: z.number().optional(),
   sessions: z.unknown().optional(),
   recentProjects: z.unknown().optional(),
@@ -189,10 +207,15 @@ const workerRecord = z.object({
     .catch(undefined),
 }) satisfies z.ZodType<WorkerSessionRecord>;
 
+// A journal entry must never unlink a live file through an alias on a case-insensitive volume.
+export function sessionFileKey(id: string): string {
+  return process.platform === "win32" || process.platform === "darwin" ? id.toLowerCase() : id;
+}
+
 export function parseSessionIndex(
   text: string,
   path: string,
-): { index: SessionIndex; damaged: boolean } {
+): { index: SessionIndex; damaged: boolean; damagedOwners?: ReadonlySet<string> } {
   const raw = parseStoredJson(text);
   if (formatVersion(raw, SESSION_FORMAT_VERSION, path) === undefined)
     return { index: { sessions: [] }, damaged: true };
@@ -202,16 +225,29 @@ export function parseSessionIndex(
   const {
     formatVersion: _formatVersion,
     sessions,
+    pendingSessionDeletes,
     recentProjects,
     worktrees,
     workerLinks,
     ...otherFields
   } = result.data;
   let damaged = !Array.isArray(sessions);
+  const pending = new Set<string>();
+  if (pendingSessionDeletes !== undefined) {
+    if (!Array.isArray(pendingSessionDeletes)) damaged = true;
+    else
+      for (const id of pendingSessionDeletes) {
+        if (typeof id === "string" && SESSION_FILE_ID.test(id)) pending.add(id);
+        else damaged = true;
+      }
+  }
   const valid = new Map<string, SessionMeta>();
+  const damagedOwners = new Set<string>();
   for (const candidate of Array.isArray(sessions) ? sessions : []) {
     const entry = sessionMeta.safeParse(candidate);
     if (!entry.success || valid.has(entry.data.id)) {
+      // A malformed title or timestamp does not surrender ownership of a recoverable transcript.
+      if (typeof candidate?.id === "string") damagedOwners.add(sessionFileKey(candidate.id));
       damaged = true;
       continue;
     }
@@ -228,6 +264,9 @@ export function parseSessionIndex(
       });
     }
     valid.set(id, entry.data);
+  }
+  for (const id of pending) {
+    if (damagedOwners.has(sessionFileKey(id))) pending.delete(id);
   }
 
   const projects = Array.isArray(recentProjects)
@@ -272,10 +311,12 @@ export function parseSessionIndex(
     index: {
       ...otherFields,
       sessions: [...valid.values()],
+      ...(pending.size && { pendingSessionDeletes: [...pending] }),
       recentProjects: projects,
       ...(worktrees !== undefined && { worktrees: [...records.values()] }),
       ...(workerLinks !== undefined && { workerLinks: [...links.values()] }),
     },
     damaged,
+    damagedOwners,
   };
 }

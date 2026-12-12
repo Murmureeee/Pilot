@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-会话流第一批改进。用户可以在应用设置中选择查看多少工具与思考细节，并在切换后继续阅读原会话。同一回合直接提供验证和文件改动入口。[会话与工作台计划](../PLAN.md#11-会话与工作台改进) · [对话显示设计](../DESIGN.md#27-对话流)
+会话流第一批改进。用户可以在应用设置中选择查看多少工具与思考细节，并在切换后继续阅读原会话。同一回合直接提供验证和文件改动入口。[会话与工作台计划](../archive/roadmap-through-0.28.md#11-会话与工作台改进) · [对话显示设计](../design/chat.md#27-对话流)
 
 ## 行为
 
@@ -35,4 +35,4 @@
 
 ## 实现与记录
 
-复用常规设置的选择器及搜索、回复分段、步骤组、思考块和工具轨迹。对话显示可用 `--settings-workbench` 复验，发送和请求可用 `--pending-actions` 复验。两个场景都随 Windows 核心分组执行。[常规设置](../../src/renderer/src/views/settings/GeneralSettings.tsx) · [回复渲染](../../src/renderer/src/components/ai/assistant-reply.tsx) · [对话显示验收](../DEVELOPMENT_HISTORY.md#conversation-display-delivery) · [发送与请求验收](../DEVELOPMENT_HISTORY.md#send-scroll-requests-delivery)
+复用常规设置的选择器及搜索、回复分段、步骤组、思考块和工具轨迹。对话显示可用 `--settings-workbench` 复验，发送和请求可用 `--pending-actions` 复验。两个场景都随 Windows 核心分组执行。[常规设置](../../src/renderer/src/views/settings/GeneralSettings.tsx) · [回复渲染](../../src/renderer/src/components/ai/assistant-reply.tsx) · [对话显示验收](../history/2026-12.md#conversation-display-delivery) · [发送与请求验收](../history/2026-12.md#send-scroll-requests-delivery)

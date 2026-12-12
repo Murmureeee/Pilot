@@ -141,6 +141,7 @@ export function ProjectBranch({ head }: { head: ProjectGitHead }): JSX.Element {
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The truncated branch label must reveal its full tooltip on keyboard focus too.
           tabIndex={0}
           aria-label={description}
           className="hidden max-w-40 min-w-0 items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:flex"

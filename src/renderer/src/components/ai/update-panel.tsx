@@ -43,7 +43,10 @@ export function UpdatePanel({ locale }: { locale: Locale }): JSX.Element {
   const status = useUpdateStore((s) => s.status);
   const actionFailed = useUpdateStore((s) => s.actionFailed);
   const state = status?.state;
-  const { check, download, install, showPackage } = useUpdateStore.getState();
+  const check = useUpdateStore((current) => current.check);
+  const download = useUpdateStore((current) => current.download);
+  const install = useUpdateStore((current) => current.install);
+  const showPackage = useUpdateStore((current) => current.showPackage);
   const action =
     state === "ready"
       ? { label: "更新并重启", run: install }

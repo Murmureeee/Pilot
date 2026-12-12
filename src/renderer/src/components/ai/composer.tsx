@@ -2,24 +2,19 @@
 import { cn } from "cn";
 import {
   ArrowUpIcon,
-  BlocksIcon,
   BookmarkPlusIcon,
-  CheckIcon,
   ClipboardListIcon,
-  EyeIcon,
-  FolderIcon,
   ImageOffIcon,
   ImagePlusIcon,
   PlusIcon,
-  ShieldCheckIcon,
   SquareIcon,
-  ZapIcon,
 } from "lucide-react";
 import {
   useCallback,
   useEffect,
   useId,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -38,25 +33,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { InputGroup, InputGroupAddon } from "@renderer/components/ui/input-group";
+import { ApprovalMenu } from "@renderer/features/composer/approval-menu";
+import { resolveComposerCommand } from "@renderer/features/composer/commands";
+import { suggestionOptions } from "@renderer/features/composer/suggestion-options";
 import { isDroppedImage, useComposerImages } from "@renderer/hooks/use-composer-images";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
 import {
   appendComposerDraft,
   composerRange,
   insertComposerMention,
-  mentionKey,
   readComposerDraft,
   readComposerSelection,
   restoreComposerDraft,
@@ -65,16 +53,11 @@ import {
 import {
   composerEditingShortcut,
   composerEnterAction,
-  matchesComposerQuery,
   nextApprovalMode,
   quickMemoryText,
 } from "@renderer/lib/composer-shortcuts";
 import type { ComposerSelection } from "@renderer/lib/composer/types";
-import {
-  APPROVAL_MODE_OPTIONS,
-  COMPOSER_SURFACE_CLASS,
-  PERMISSION_ATTENTION_TEXT,
-} from "@renderer/lib/constants";
+import { COMPOSER_SURFACE_CLASS, PERMISSION_ATTENTION_TEXT } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { ariaKeyshortcuts, keybindingsFor } from "@renderer/lib/keybindings";
 import { loadSendKey } from "@renderer/lib/preferences";
@@ -94,7 +77,6 @@ import {
   useAgentStore,
 } from "@renderer/stores/agent";
 import { useKeybindingStore } from "@renderer/stores/keybindings";
-import { compactFocus } from "@shared/compact-command";
 import {
   APP_NAME,
   IMAGE_ATTACHMENT_MIME_TYPES,
@@ -119,41 +101,6 @@ import { ComposerSuggestionPopover, ComposerSuggestions } from "./composer-sugge
 import { ContextUsage } from "./context-usage";
 import { ImageAttachments } from "./image-attachments";
 import { MemoryDialog } from "./memory-dialog";
-import { WorkspaceEntryIcon } from "./workspace-entry-icon";
-
-// 语义色分级（AGENTS.md）：红 = 破坏性动作；amber 橙 = 风险提示（警觉但不吓退）；灰 = 常态
-type ModeTone = "neutral" | "amber";
-
-const MODE_META: Record<
-  ApprovalMode,
-  { label: string; description: string; icon: typeof ShieldCheckIcon; tone: ModeTone }
-> = {
-  standard: {
-    ...APPROVAL_MODE_OPTIONS.standard,
-    icon: ShieldCheckIcon,
-    tone: "neutral",
-  },
-  "read-only": {
-    ...APPROVAL_MODE_OPTIONS["read-only"],
-    icon: EyeIcon,
-    tone: "neutral",
-  },
-  "full-access": {
-    ...APPROVAL_MODE_OPTIONS["full-access"],
-    icon: ZapIcon,
-    tone: "amber",
-  },
-};
-
-const TONE_TEXT: Record<ModeTone, string> = {
-  neutral: "",
-  amber: PERMISSION_ATTENTION_TEXT,
-};
-
-const TONE_BADGE: Record<ModeTone, string> = {
-  neutral: "bg-muted text-foreground hover:bg-accent",
-  amber: "bg-warning/10 text-warning hover:bg-warning/20",
-};
 
 export function Composer({
   composerId,
@@ -192,9 +139,6 @@ export function Composer({
   const [toolbarMenu, setToolbarMenu] = useState<ComposerToolbarMenu | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
-  const [skillError, setSkillError] = useState<string | null>(null);
-  const [skills, setSkills] = useState<SkillMeta[]>([]);
-  const [loadingSkills, setLoadingSkills] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [blockedSend, setBlockedSend] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -224,7 +168,6 @@ export function Composer({
   const clearQueue = useAgentStore((s) => s.clearQueue);
   const loadSession = useAgentStore((s) => s.loadSession);
   const updateSessionSettings = useAgentStore((s) => s.updateSessionSettings);
-  const savedMode = useAgentStore((s) => selectComposerSettings(s).approvalMode);
   const savedModel = useAgentStore((s) => selectComposerSettings(s).model);
   const planning = useAgentStore((s) => Boolean(selectComposerSettings(s).planMode));
   const selectProject = useAgentStore((s) => s.selectProject);
@@ -245,9 +188,6 @@ export function Composer({
     (s) => s.sessions.find(({ id }) => id === noticeRun?.sessionId)?.title,
   );
 
-  const mode = useAgentStore(selectApprovalMode);
-  const modeMeta = MODE_META[mode];
-  const ModeIcon = modeMeta.icon;
   const isDismissed =
     dismissed &&
     selection?.caret.startContainer === dismissed.startContainer &&
@@ -256,6 +196,23 @@ export function Composer({
   const trigger = focused && !isDismissed ? rawTrigger : null;
   const mentionOpen = trigger?.kind === "mention";
   const skillSearchOpen = trigger?.kind === "command" || mentionOpen;
+  const skillRequest = useMemo(
+    () => (skillSearchOpen ? { composerId, workingDirectory } : null),
+    [composerId, skillSearchOpen, workingDirectory],
+  );
+  const [skillResult, setSkillResult] = useState<{
+    request: NonNullable<typeof skillRequest>;
+    skills: SkillMeta[];
+    error?: string;
+  }>();
+  const loadingSkills = skillResult?.request !== skillRequest;
+  const skillError = loadingSkills ? undefined : skillResult?.error;
+  // Dismissing a completed slash lookup must still suppress sending a matching skill as text.
+  const skills =
+    skillResult?.request.composerId === composerId &&
+    skillResult.request.workingDirectory === workingDirectory
+      ? skillResult.skills
+      : [];
   const workspaceQuery = pickerOpen ? pickerQuery : mentionOpen ? trigger.query : null;
   const workspace = useWorkspaceSearch(composerId, workingDirectory, workspaceQuery);
 
@@ -280,25 +237,29 @@ export function Composer({
   }, [updateSelection]);
 
   useEffect(() => {
-    if (!skillSearchOpen) return;
+    if (!skillRequest) return;
     let cancelled = false;
-    setLoadingSkills(true);
-    setSkillError(null);
-    void window.pi
-      .skillsList(composerId)
-      .then((next) => {
-        if (!cancelled) setSkills(next);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setSkillError(error instanceof Error ? error.message : String(error));
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSkills(false);
-      });
+    void window.pi.skillsList(skillRequest.composerId).then(
+      (next) => {
+        if (!cancelled) setSkillResult({ request: skillRequest, skills: next });
+      },
+      (error: unknown) => {
+        if (!cancelled)
+          setSkillResult((previous) => ({
+            request: skillRequest,
+            skills:
+              previous?.request.composerId === skillRequest.composerId &&
+              previous.request.workingDirectory === skillRequest.workingDirectory
+                ? previous.skills
+                : [],
+            error: error instanceof Error ? error.message : String(error),
+          }));
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [composerId, skillSearchOpen, workingDirectory]);
+  }, [skillRequest]);
 
   const readEditor = (): void => {
     if (!editor.current) return;
@@ -412,119 +373,37 @@ export function Composer({
     }
   };
 
-  const options: ComposerSuggestion[] = [];
-  const attached = new Set(draft.mentions.map(mentionKey));
-  const addMention = (
-    mention: PromptMention,
-    detail: string | undefined,
-    icon: ComposerSuggestion["icon"],
-    group?: string,
-    shortcut?: string,
-  ): void => {
-    const id = mentionKey(mention);
-    options.push({
-      id,
-      label: mention.label,
-      detail,
-      group,
-      shortcut,
-      icon,
-      attached: attached.has(id),
-      select: () => chooseMention(mention),
-    });
-  };
-  const matchedCommands =
-    rawTrigger?.kind === "command"
-      ? commands.filter((command) => {
-          if (!command.slash) return false;
-          const query = rawTrigger.query;
-          return [
-            command.slash,
-            ...(command.slashAliases ?? []),
-            command.label,
-            t(command.label, locale),
-          ].some((label) => matchesComposerQuery(label, query));
-        })
-      : [];
-  const matchedSkills = rawTrigger
-    ? skills.filter((skill) => {
-        const available = rawTrigger.kind === "command" || skill.enabled;
-        return (
-          available &&
-          [skill.name, skill.id].some((label) => matchesComposerQuery(label, rawTrigger.query))
-        );
-      })
-    : [];
-  if (trigger?.kind === "command") {
-    const term = trigger.query.normalize("NFKC").toLowerCase();
-    for (const command of matchedCommands) {
-      const name = command.slashAliases?.find((alias) => alias === term) ?? command.slash;
-      const Icon = command.icon;
-      options.push({
-        id: command.id,
-        label: t(command.label, locale),
-        detail: command.description && t(command.description, locale),
-        shortcut: "/" + name,
-        icon: <Icon />,
-        attached: command.checked,
-        select: () => void runCommand(command, trigger.range.cloneRange()),
-      });
+  const { options, commandMatch } = suggestionOptions({
+    mentions: draft.mentions,
+    rawTrigger,
+    trigger,
+    commands,
+    locale,
+    skills,
+    workingDirectory,
+    workspace,
+    showWorkspace: workspaceQuery !== null,
+    choosingProject,
+    sessionId,
+  });
+  function selectSuggestion(action: ComposerSuggestion["action"]): void {
+    switch (action.kind) {
+      case "command":
+        if (trigger?.kind === "command")
+          void runCommand(action.command, trigger.range.cloneRange());
+        return;
+      case "mention":
+        chooseMention(action.mention);
+        return;
+      case "directory":
+        void pickDirectory();
+        return;
+      case "page":
+        if (workspace.error) workspace.retry();
+        else workspace.loadMore();
     }
   }
-  if (trigger) {
-    for (const skill of matchedSkills) {
-      addMention(
-        {
-          type: "skill",
-          id: skill.id,
-          label: skill.name,
-          meta: {
-            description: skill.description,
-            workingDirectory:
-              skill.source === "installed" ? undefined : (workingDirectory ?? undefined),
-          },
-        },
-        [skill.description, skill.source === "installed" ? "" : skill.source]
-          .filter(Boolean)
-          .join(" · "),
-        <BlocksIcon />,
-        t("技能", locale),
-        trigger.kind === "command" ? "/" + (skill.id.split("/").at(-1) ?? skill.id) : undefined,
-      );
-    }
-  }
-  if (workspaceQuery !== null) {
-    if (workingDirectory === null) {
-      if (!choosingProject)
-        options.push({
-          id: "working-directory",
-          label: t(sessionId ? "关联项目…" : "打开项目…", locale),
-          icon: <FolderIcon />,
-          select: () => void pickDirectory(),
-        });
-    } else {
-      for (const { path, kind } of workspace.entries) {
-        const label = path.split("/").at(-1) ?? path;
-        const detail = path === label && mentionOpen ? "./" + path : path;
-        addMention(
-          { type: kind, id: path, label, meta: { workingDirectory } },
-          detail === label ? undefined : detail,
-          <WorkspaceEntryIcon path={path} kind={kind} className="size-full" />,
-          mentionOpen ? t("工作目录", locale) : undefined,
-        );
-      }
-      if (workspace.canLoadMore || workspace.error) {
-        options.push({
-          id: "workspace-search-more",
-          label: t(workspace.error ? "重试" : workspace.paging ? "加载中…" : "加载更多", locale),
-          icon: <FolderIcon />,
-          pagination: true,
-          disabled: workspace.paging,
-          select: workspace.error ? workspace.retry : workspace.loadMore,
-        });
-      }
-    }
-  }
+
   const exactShortcut =
     trigger?.kind === "command" ? "/" + trigger.query.normalize("NFKC").toLowerCase() : null;
   const exactIndex = options.findIndex(({ shortcut }) => shortcut?.toLowerCase() === exactShortcut);
@@ -535,22 +414,12 @@ export function Composer({
     workspaceQuery !== null && !workingDirectory ? projectError : workspace.error;
   const lookupError = workspaceError ?? (skillSearchOpen ? skillError : undefined);
   const localizedLookupError = lookupError ? localizeError(lookupError, locale) : undefined;
-  const commandPending =
-    rawTrigger?.kind === "command" &&
-    (!isDismissed || matchedCommands.length > 0 || matchedSkills.length > 0);
-  const commandText =
-    draft.mentions.length === 0 && !attachments.images.length
-      ? draft.text.trim().normalize("NFKC").toLowerCase()
-      : "";
-  const focus = compactFocus(commandText ? draft.text : "");
-  const standalone = commandText.startsWith("/")
-    ? commands.find(({ id, slash, slashAliases }) =>
-        focus === undefined
-          ? slash && [slash, ...(slashAliases ?? [])].includes(commandText.slice(1))
-          : id === "compact",
-      )
-    : undefined;
-  const shouldRunCommand = Boolean(standalone) || focus !== undefined;
+  const commandPending = rawTrigger?.kind === "command" && (!isDismissed || commandMatch);
+  const { standalone, focus, shouldRunCommand } = resolveComposerCommand(
+    commands,
+    draft,
+    attachments.images.length,
+  );
   const memoryText = attachments.images.length ? undefined : quickMemoryText(draft);
   const sendLabel = t(memoryText ? "审阅记忆…" : "发送", locale);
   const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
@@ -602,7 +471,7 @@ export function Composer({
       const images = attachments.images;
       const input = trimPrompt(images.length ? { ...draft, images } : draft);
       let submissionId: string | undefined;
-      const focus = document.activeElement;
+      const previousFocus = document.activeElement;
       if (queueing) {
         const previous = nextTurn.current;
         submissionId =
@@ -621,13 +490,13 @@ export function Composer({
         setSelection(null);
         if (
           queueing &&
-          (document.activeElement === focus || document.activeElement === document.body)
+          (document.activeElement === previousFocus || document.activeElement === document.body)
         )
           editor.current?.focus({ preventScroll: true });
       } else if (result) {
         setBlockedSend(true);
         if (result.kind === "workspace" && result.run.runId !== noticeRun?.runId)
-          void window.pi.getSnapshot().catch(() => {});
+          void window.pi.syncSnapshot().catch(() => {});
       }
     } catch (error) {
       setSendError(error instanceof Error ? error.message : String(error));
@@ -716,7 +585,7 @@ export function Composer({
     ) {
       event.preventDefault();
       const selected = options[activeIndex];
-      if (selected && !selected.disabled) selected.select();
+      if (selected && !selected.disabled) selectSuggestion(selected.action);
       return true;
     }
     return false;
@@ -786,6 +655,7 @@ export function Composer({
     <div className="relative flex w-full min-w-0 flex-col gap-2">
       {!ownRun && (noticeRun || capacityBlocked || blockedSend) && (
         <Alert
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- This shared alert contains a task action and should announce the update politely.
           role="status"
           variant={noticeRun?.status === "waiting_approval" ? "warning" : "default"}
           data-run-block
@@ -818,10 +688,10 @@ export function Composer({
           className="flex flex-wrap items-center gap-2 px-2 text-xs text-muted-foreground"
         >
           {planning && (
-            <span role="status" data-plan-mode className="flex items-center gap-1.5">
+            <output data-plan-mode className="flex items-center gap-1.5">
               <ClipboardListIcon className="size-3.5" aria-hidden="true" />
               {t("计划模式", locale)}
-            </span>
+            </output>
           )}
           {(statusLabel || retry) && (
             <output
@@ -843,7 +713,7 @@ export function Composer({
               )}
             </output>
           )}
-          {showStopHint && <span role="status">{t("再按一次 Esc 停止任务。", locale)}</span>}
+          {showStopHint && <output>{t("再按一次 Esc 停止任务。", locale)}</output>}
           {ownRun && steerCount > 0 && (
             <>
               <span>{t("插话排队 {0}", locale, [steerCount])}</span>
@@ -865,6 +735,7 @@ export function Composer({
             id={inlineId}
             label={t(trigger.kind === "command" ? "快捷操作" : "提及资源", locale)}
             options={options}
+            onSelect={selectSuggestion}
             activeIndex={activeIndex}
             setActiveIndex={setHighlighted}
             feedback={feedback}
@@ -911,9 +782,9 @@ export function Composer({
           }}
         />
         {attachments.pending && (
-          <p role="status" className="px-3 pt-1 text-xs text-muted-foreground">
+          <output className="block px-3 pt-1 text-xs text-muted-foreground">
             {t("正在读取图片…", locale)}
-          </p>
+          </output>
         )}
         {(attachments.error || dropError) && (
           <p role="alert" className="px-3 pt-1 text-xs wrap-anywhere text-destructive">
@@ -921,13 +792,12 @@ export function Composer({
           </p>
         )}
         {imagesBlocked && (
-          <div
+          <output
             id={imageNoticeId}
             className={cn(
               "flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-1 text-xs",
               PERMISSION_ATTENTION_TEXT,
             )}
-            role="status"
           >
             <ImageOffIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 basis-44">
@@ -948,11 +818,13 @@ export function Composer({
                 {t("选择模型", locale)}
               </Button>
             )}
-          </div>
+          </output>
         )}
         <div
           ref={attachEditor}
           contentEditable
+          tabIndex={0}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The multiline editor embeds reference chips inside its editable text.
           role="textbox"
           aria-multiline="true"
           data-slot="input-group-control"
@@ -982,7 +854,6 @@ export function Composer({
           }}
           onBlur={() => {
             setFocused(false);
-            setSkillError(null);
           }}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => {
@@ -1053,6 +924,7 @@ export function Composer({
               </DialogTrigger>
               <DialogContent
                 className="gap-3 p-4"
+                initialFocus={pickerInput}
                 finalFocus={editor}
                 closeLabel={t("关闭", locale)}
               >
@@ -1072,7 +944,7 @@ export function Composer({
                 </div>
                 <Input
                   ref={pickerInput}
-                  autoFocus
+                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The editable file query controls a custom list of file and folder matches.
                   role="combobox"
                   aria-autocomplete="list"
                   aria-expanded={pickerOpen}
@@ -1096,6 +968,7 @@ export function Composer({
                   id={pickerId}
                   label={t("引用文件和文件夹", locale)}
                   options={options}
+                  onSelect={selectSuggestion}
                   activeIndex={activeIndex}
                   setActiveIndex={setHighlighted}
                   feedback={feedback}
@@ -1104,86 +977,12 @@ export function Composer({
                 />
               </DialogContent>
             </Dialog>
-            <DropdownMenu
-              open={toolbarMenu === "permissions"}
-              onOpenChange={(open) =>
-                setToolbarMenu((current) =>
-                  open ? "permissions" : current === "permissions" ? null : current,
-                )
-              }
-            >
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      TONE_BADGE[modeMeta.tone],
-                    )}
-                  />
-                }
-              >
-                <ModeIcon className="size-3.5" />
-                {t(modeMeta.label, locale)}
-              </DropdownMenuTrigger>
-              <span className="sr-only" role="status">
-                {t("会话权限模式", locale)} {t(modeMeta.label, locale)}
-              </span>
-              <DropdownMenuContent
-                side="top"
-                align="start"
-                sideOffset={8}
-                className="max-w-[min(24rem,var(--available-width))] min-w-64"
-              >
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="font-medium text-foreground">
-                    {t("会话权限模式", locale)}
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem
-                    onClick={() => changeApprovalMode(null)}
-                    className="items-start gap-2.5 py-2"
-                  >
-                    <ShieldCheckIcon className="mt-0.5 shrink-0" aria-hidden="true" />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-sm leading-5">{t("跟随全局默认", locale)}</span>
-                      <span className="text-xs leading-4 text-muted-foreground">
-                        {t(
-                          APPROVAL_MODE_OPTIONS[settings?.approvalMode ?? "standard"].label,
-                          locale,
-                        )}
-                      </span>
-                    </span>
-                    {!savedMode && <CheckIcon className="mt-0.5 shrink-0" aria-hidden="true" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {(Object.keys(MODE_META) as ApprovalMode[]).map((m) => {
-                    const meta = MODE_META[m];
-                    const Icon = meta.icon;
-                    const current = savedMode === m;
-                    return (
-                      // 规范（AGENTS.md）：主标题 + 上下结构的次级说明行（muted + 小字号）；选中态用右侧 ✓；
-                      // 图标带语义色时，标题文字跟随同色（主次一体）
-                      <DropdownMenuItem
-                        key={m}
-                        onClick={() => changeApprovalMode(m)}
-                        className="items-start gap-2.5 py-2"
-                      >
-                        <Icon className={cn("mt-0.5 size-4 shrink-0", TONE_TEXT[meta.tone])} />
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className={cn("text-sm leading-5", TONE_TEXT[meta.tone])}>
-                            {t(meta.label, locale)}
-                          </span>
-                          <span className="text-xs leading-4 text-muted-foreground">
-                            {t(meta.description, locale)}
-                          </span>
-                        </div>
-                        {current && <CheckIcon className="mt-0.5 size-4 shrink-0" />}
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+
+            <ApprovalMenu
+              menu={toolbarMenu}
+              setMenu={setToolbarMenu}
+              onChange={changeApprovalMode}
+            />
           </div>
 
           <div className="ms-auto flex min-w-0 flex-1 basis-28 items-center justify-end gap-2">

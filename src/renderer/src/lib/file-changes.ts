@@ -98,7 +98,7 @@ export function summarizeChanges(changes: readonly FileChangeSummary[]): {
   return { count: paths.size, stats };
 }
 
-export function latestFileChangesReply(messages: readonly UiMessage[]): string | undefined {
+function latestFileChangesReply(messages: readonly UiMessage[]): string | undefined {
   let replyId: string | undefined;
   let latest: string | undefined;
   for (const message of messages) {
@@ -108,4 +108,23 @@ export function latestFileChangesReply(messages: readonly UiMessage[]): string |
     if (message.parts.some((part) => part.type === "tool" && part.fileChange)) latest = replyId;
   }
   return latest;
+}
+
+export function fileChangeOverview(
+  replyId: string | undefined,
+): (messages: readonly UiMessage[]) => { latestReply?: string; count?: number } {
+  let previous: readonly UiMessage[] | undefined;
+  let overview: { latestReply?: string; count?: number } = {};
+  return (messages) => {
+    if (previous === messages) return overview;
+    const latestReply = latestFileChangesReply(messages);
+    const selected = replyId ?? latestReply;
+    const count = selected
+      ? summarizeChanges(changesForReply(messages, selected)).count
+      : undefined;
+    if (overview.latestReply !== latestReply || overview.count !== count)
+      overview = { latestReply, count };
+    previous = messages;
+    return overview;
+  };
 }

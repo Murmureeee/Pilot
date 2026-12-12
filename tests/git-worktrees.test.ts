@@ -205,6 +205,16 @@ it("creates a work session only after confirmation and restores its independent 
   host.loadSession(parentId);
   const baseCommit = git(project, "rev-parse", "HEAD");
   const branch = "codex/worker";
+  const stale = host.previewWorker(parentId, {
+    kind: "create",
+    assignment: "An older request",
+    worktree: { branch, baseBranch: "main", baseCommit },
+  });
+  host.newSession();
+  host.loadSession(parentId);
+  await expect(stale).rejects.toThrow("预览已失效");
+  expect(store.workerLinks()).toEqual([]);
+
   const preview = await host.previewWorker(parentId, {
     kind: "create",
     assignment: "  Update the tracked file.  ",
@@ -252,9 +262,11 @@ it("prevents multiple parents and cycles for existing work sessions and projects
   store.create(secondTree.directory, second.composerId);
   const other = store.create(secondTree.directory);
   host.loadSession(first.composerId);
+  using links = vi.spyOn(store, "workerLinks");
   expect((await host.workerCandidates(first.composerId)).map(({ id }) => id)).toEqual(
     expect.arrayContaining([second.composerId, other.id]),
   );
+  expect(links).toHaveBeenCalledOnce();
   const attach = (workerSessionId: string) => ({
     kind: "attach" as const,
     assignment: "Check independently.",
@@ -273,6 +285,7 @@ it("prevents multiple parents and cycles for existing work sessions and projects
     "已有父会话",
   );
   host.loadSession(second.composerId);
+  expect(await host.workerCandidates(second.composerId)).toEqual([]);
   await expect(host.previewWorker(second.composerId, attach(first.composerId))).rejects.toThrow(
     "循环关联",
   );

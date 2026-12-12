@@ -83,6 +83,7 @@ export function DiffJump({
               autoComplete="off"
               aria-label={label}
               placeholder={label}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Keep typing in the path query while routing selection through active descendants.
               role="combobox"
               aria-autocomplete="list"
               aria-expanded
@@ -113,6 +114,7 @@ export function DiffJump({
             />
           </InputGroup>
           <div
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- This filtered popup shares keyboard focus with the jump field and renders two path columns.
             role="listbox"
             id={listId}
             aria-label={label}
@@ -122,6 +124,7 @@ export function DiffJump({
               <button
                 key={key}
                 id={`${listId}-${position}`}
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Each match is activated by click or Enter in the jump field and includes a path and detail.
                 role="option"
                 type="button"
                 tabIndex={-1}
@@ -143,9 +146,9 @@ export function DiffJump({
             ))}
           </div>
           {!matches.length && (
-            <p role="status" className="px-2 py-3 text-xs text-muted-foreground">
+            <output className="block px-2 py-3 text-xs text-muted-foreground">
               {t("没有匹配的文件", locale)}
-            </p>
+            </output>
           )}
         </Popover.Content>
       </Popover.Portal>

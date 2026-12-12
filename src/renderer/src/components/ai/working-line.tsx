@@ -26,6 +26,7 @@ export function WorkingLine({ startedAt }: { startedAt?: number }): JSX.Element 
   const elapsed = now - (startedAt ?? mountedAt);
   return (
     <Trace data-reply-working>
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live activity announcement includes the shared trace icon, title and elapsed time. */}
       <TraceLine status="running" role="status">
         <TraceTitle>{t("正在思考…", locale)}</TraceTitle>
         {/* 每秒变化的读数不进读屏播报。 */}

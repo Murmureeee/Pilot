@@ -231,7 +231,10 @@ function startDesktop(): (entry: ProjectEntry) => void {
     notifications.setEnabled(settings.notificationsEnabled !== false);
     updater.setAutoDownload(settings.autoDownloadUpdates !== false);
   };
-  const store = new SessionStore(sessionsDir);
+  const commandHistory = new BackgroundCommandHistory(
+    join(sessionsDir, "background-commands"),
+    () => log.write("warn", "main", "background-command-storage"),
+  );
   const syncSleepBlocker = (): void =>
     setSleepBlocked(
       host.hasActiveRun() || verification.hasActiveRuns() || terminal.hasActiveProcesses(),
@@ -240,15 +243,18 @@ function startDesktop(): (entry: ProjectEntry) => void {
     (event) => sendToRenderers(TERMINAL_EVENT_CHANNEL, event),
     syncSleepBlocker,
     (run, command) => notifications.handleBackgroundCommand(run, command),
-    new BackgroundCommandHistory(join(sessionsDir, "background-commands"), () =>
-      log.write("warn", "main", "background-command-storage"),
-    ),
+    commandHistory,
   );
   const verification = new VerificationManager(
     join(sessionsDir, "verification"),
     (result) => sendToRenderers(AGENT_EVENT_CHANNEL, { type: "verification_updated", result }),
     syncSleepBlocker,
+    (id) => !store.pendingDelete(id),
   );
+  const store = new SessionStore(sessionsDir, (id) => {
+    verification.removeHistory(id);
+    commandHistory.remove(id);
+  });
   const networkSession = session.fromPartition("pilot-network", { cache: false });
   const network = createDesktopNetwork(networkSession);
   const resolveProxy = async (url: URL): Promise<string> => {
@@ -270,6 +276,7 @@ function startDesktop(): (entry: ProjectEntry) => void {
   );
   const host = new AgentHost({
     store,
+    stopVerification: (id) => verification.stopSession(id),
     worktreesDir: join(userData, "worktrees"),
     hasWorkspaceProcesses: (directory) =>
       terminal.hasActiveProcesses(directory) || verification.hasActiveRuns(directory),

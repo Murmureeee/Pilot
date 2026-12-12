@@ -158,8 +158,17 @@ it("restores explicit goal rounds and keeps ordinary messages and other scopes s
     expect(evidence.rounds[1].rows[0].verification?.runId).toBe(testRun.runId);
     expect(evidence.rounds[1].commit?.hash).toBe(committed.commit);
     expect(restarted.host.getGoalDiff(id, goal.id, first.taskId, 0)).not.toBeNull();
+    expect(() => restarted.host.reviewGoalCriterion(id, goal.id, 1, "Invalid")).toThrow(
+      "验收条件当前无法更改",
+    );
+    restarted.host.reviewGoalCriterion(id, goal.id, 0, "First review");
+    restarted.host.reviewGoalCriterion(id, goal.id, 0, null);
+    expect(restarted.store.getMeta(id)?.goals?.[0].reviews).toEqual([]);
     restarted.host.reviewGoalCriterion(id, goal.id, 0, " Verified manually. ");
     restarted.host.setGoalStatus(id, goal.id, "completed");
+    expect(() => restarted.host.reviewGoalCriterion(id, goal.id, 0, null)).toThrow(
+      "验收条件当前无法更改",
+    );
     expect(reopen().store.getMeta(id)?.goals?.[0]).toMatchObject({
       status: "completed",
       reviews: [{ criterionIndex: 0, note: "Verified manually." }],

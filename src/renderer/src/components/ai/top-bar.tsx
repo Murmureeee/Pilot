@@ -128,9 +128,9 @@ export function TopBar({
         <DropdownMenu
           onOpenChangeComplete={(open) => {
             if (open || !shortcutAfterClose.current) return;
-            const shortcut = shortcutAfterClose.current;
+            const pendingShortcut = shortcutAfterClose.current;
             shortcutAfterClose.current = null;
-            onComposerShortcut(shortcut);
+            onComposerShortcut(pendingShortcut);
           }}
         >
           <DropdownMenuTrigger asChild>

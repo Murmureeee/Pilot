@@ -55,7 +55,7 @@ export function PlanCriteria({
     >
       <h3 className="text-sm font-medium">{t("验收条件", locale)}</h3>
       {criteria.length ? (
-        <ol role="list" className="min-w-0 divide-y rounded-md border px-2">
+        <ol className="min-w-0 divide-y rounded-md border px-2">
           {criteria.map(({ title, path, verification }, index) => (
             <li key={index} className="grid min-w-0 gap-0.5 py-1.5 text-sm wrap-anywhere">
               <div className="flex flex-wrap items-start gap-1.5">
@@ -77,7 +77,7 @@ export function PlanCriteria({
       {remaining.length > 0 && (
         <>
           <h4 className="text-xs font-medium">{t("原版本移除或修订的条件", locale)}</h4>
-          <ul role="list" className="min-w-0 divide-y rounded-md border px-2">
+          <ul className="min-w-0 divide-y rounded-md border px-2">
             {remaining.map(({ title, path, verification }, index) => (
               <li
                 key={index}
@@ -118,7 +118,7 @@ export function PlanCriteriaEditor({
   return (
     <fieldset className="grid min-w-0 gap-2" disabled={pending}>
       <legend className="mb-2 text-sm font-medium">{t("验收条件", locale)}</legend>
-      <ol role="list" className="grid min-w-0 gap-2">
+      <ol className="grid min-w-0 gap-2">
         {criteria.map(({ id, title, path, verification }, index) => (
           <li key={id} className="grid min-w-0 gap-2 rounded-md border p-2">
             <div className="flex min-w-0 items-end gap-1">

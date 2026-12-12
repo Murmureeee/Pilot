@@ -54,6 +54,7 @@ export function QuestionCard({
       const target = options.length ? card.current : answerInput.current;
       target?.focus({ preventScroll: true });
     }
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Moving to a new question restores focus even if both questions have the same number of options.
   }, [index, options.length]);
 
   const respond = async (response: QuestionResponse): Promise<void> => {
@@ -97,8 +98,10 @@ export function QuestionCard({
   };
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The card dispatches numbered shortcuts and Escape across its child controls.
     <section
       ref={card}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users return here via Ctrl+L before choosing an answer.
       tabIndex={0}
       aria-labelledby={titleId}
       data-composer-request
@@ -174,7 +177,7 @@ export function QuestionCard({
           </div>
         </header>
         {options.length > 0 && (
-          <div role="group" aria-labelledby={titleId} className="mt-2 grid gap-0.5">
+          <fieldset aria-labelledby={titleId} className="mt-2 grid gap-0.5">
             {options.map((option, position) => {
               const selected = answer?.kind === "option" && answer.optionId === option.id;
               return (
@@ -213,7 +216,7 @@ export function QuestionCard({
                 </Button>
               );
             })}
-          </div>
+          </fieldset>
         )}
       </div>
       {error && (

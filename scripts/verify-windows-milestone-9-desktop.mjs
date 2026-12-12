@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "./windows-ui/runner.mts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -59,17 +60,18 @@ async function verifyUsage(profile, project) {
     assert.equal(report.projects[0]?.description.toLowerCase(), project.toLowerCase());
     assert.equal(report.models[0]?.description, "usage-provider");
 
-    const group = page.getByRole("combobox", { name: "用量统计分组" });
+    const usage = page.getByRole("region", { name: "用量统计", exact: true });
+    const group = usage.getByRole("combobox", { name: "用量统计分组" });
     for (const [width, height] of sizeOptions) {
       await setSize(page, window, width, height);
       await assertVisibleWithinViewport(group);
       await group.press("Enter");
       await page.getByRole("option", { name: "按项目", exact: true }).press("Enter");
-      await page.getByText(project, { exact: true }).waitFor();
+      await usage.getByText(project, { exact: true }).waitFor();
       await group.press("Enter");
       await page.getByRole("option", { name: "按模型", exact: true }).press("Enter");
-      await page.getByText("usage-model", { exact: true }).waitFor();
-      await assertVisibleWithinViewport(page.getByRole("button", { name: "刷新", exact: true }));
+      await usage.getByText("usage-model", { exact: true }).waitFor();
+      await assertVisibleWithinViewport(usage.getByRole("button", { name: "刷新", exact: true }));
     }
   });
 }
@@ -113,7 +115,7 @@ async function verifyTray(profile) {
     const trayToggle = page.getByRole("switch", { name: "关闭窗口时留在托盘" });
     const shortcutToggle = page.getByRole("switch", { name: "全局快捷键" });
     await trayToggle.click();
-    await page.waitForFunction(async () => (await window.pi.settingsDesktopBackground()).trayActive);
+    await waitForDesktopState(() => page.evaluate(async () => (await window.pi.settingsDesktopBackground()).trayActive));
 
     await app.evaluate(({ globalShortcut }) => {
       const register = globalShortcut.register.bind(globalShortcut);
@@ -124,7 +126,7 @@ async function verifyTray(profile) {
       };
     });
     await shortcutToggle.click();
-    await page.waitForFunction(async () => (await window.pi.settingsDesktopBackground()).shortcutActive);
+    await waitForDesktopState(() => page.evaluate(async () => (await window.pi.settingsDesktopBackground()).shortcutActive));
     const hidden = window.evaluate((win) => {
       win.close();
       return !win.isVisible() && !win.isDestroyed();
@@ -151,7 +153,7 @@ async function verifyTray(profile) {
     await page.keyboard.press("Control+,");
     await page.getByRole("heading", { name: "常规" }).waitFor();
     await shortcutToggle.click();
-    await page.waitForFunction(async () => !(await window.pi.settingsDesktopBackground()).shortcutActive);
+    await waitForDesktopState(() => page.evaluate(async () => !(await window.pi.settingsDesktopBackground()).shortcutActive));
     assert.equal(await app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered("CommandOrControl+Shift+Space")), false);
   });
   await withDesktop(profile, async (page, window) => {

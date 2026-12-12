@@ -44,6 +44,9 @@ export function ChatFindBar({
       if (!element?.contains(document.activeElement) && document.activeElement !== document.body)
         return;
       requestAnimationFrame(() => {
+        // A newly opened menu or a keyboard action owns focus by the next frame.
+        if (document.activeElement !== document.body && !element?.contains(document.activeElement))
+          return;
         const { sessionId: activeSession, view, chatFind } = useAgentStore.getState();
         if (activeSession !== sessionId || view !== "chat" || chatFind) return;
         const restore =
@@ -60,9 +63,9 @@ export function ChatFindBar({
   }, [sessionId]);
 
   return (
-    <section
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape closes the entire search, including when focus is on a navigation button.
+    <search
       ref={bar}
-      role="search"
       aria-label={title}
       className="workspace-column flex shrink-0 flex-col gap-1.5 pt-2 pb-1"
       data-chat-find
@@ -116,6 +119,6 @@ export function ChatFindBar({
           {snippet.after}
         </p>
       )}
-    </section>
+    </search>
   );
 }

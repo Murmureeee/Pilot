@@ -42,6 +42,7 @@ export function ComposerSuggestions({
   id,
   label,
   options,
+  onSelect,
   activeIndex,
   setActiveIndex,
   feedback,
@@ -52,6 +53,7 @@ export function ComposerSuggestions({
   id: string;
   label: string;
   options: readonly ComposerSuggestion[];
+  onSelect(action: ComposerSuggestion["action"]): void;
   activeIndex: number;
   setActiveIndex(index: number): void;
   feedback: string;
@@ -61,19 +63,21 @@ export function ComposerSuggestions({
 }): JSX.Element {
   const active = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const activeId = options[activeIndex]?.id;
   useLayoutEffect(() => {
-    if (!active.current || !list.current) return;
+    if (activeIndex < 0 || activeId === undefined || !active.current || !list.current) return;
     const row = active.current.getBoundingClientRect();
     const viewport = list.current.getBoundingClientRect();
     list.current.scrollTop +=
       row.top < viewport.top ? row.top - viewport.top : Math.max(0, row.bottom - viewport.bottom);
-  }, [activeIndex, options[activeIndex]?.id]);
+  }, [activeIndex, activeId]);
 
   return (
     <div
       ref={list}
       className="max-h-[min(21rem,50dvh,calc(var(--radix-popover-content-available-height,100dvh)-2px))] overflow-y-auto overscroll-contain p-1"
     >
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The editor retains focus while its active descendant moves through mixed file and command suggestions. */}
       <div id={id} role="listbox" aria-label={label}>
         {options.map(
           (
@@ -87,7 +91,7 @@ export function ComposerSuggestions({
               attached,
               pagination,
               disabled,
-              select,
+              action,
             },
             index,
           ) => (
@@ -103,10 +107,12 @@ export function ComposerSuggestions({
               <div
                 id={id + "-" + index}
                 ref={index === activeIndex ? active : undefined}
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Reference suggestions need an icon, a path and keyboard selection from the editor.
                 role="option"
+                tabIndex={-1}
                 aria-selected={index === activeIndex}
                 aria-disabled={disabled || undefined}
-                aria-description={group}
+                aria-describedby={group ? id + "-group-" + index : undefined}
                 data-workspace-search-more={pagination || undefined}
                 className={cn(
                   "flex min-h-7 cursor-pointer gap-2 rounded-md px-2.5 py-1 text-[13px] leading-5",
@@ -115,8 +121,18 @@ export function ComposerSuggestions({
                 )}
                 onMouseMove={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={disabled ? undefined : select}
+                onClick={disabled ? undefined : () => onSelect(action)}
+                onKeyDown={(event) => {
+                  if (disabled || (event.key !== "Enter" && event.key !== " ")) return;
+                  event.preventDefault();
+                  onSelect(action);
+                }}
               >
+                {group && (
+                  <span hidden id={id + "-group-" + index}>
+                    {group}
+                  </span>
+                )}
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -187,9 +203,9 @@ export function ComposerSuggestions({
         </p>
       )}
       {!error && options.length === 0 && (
-        <p role="status" className="px-2.5 py-1.5 text-xs wrap-anywhere text-muted-foreground">
+        <output className="block px-2.5 py-1.5 text-xs wrap-anywhere text-muted-foreground">
           {feedback}
-        </p>
+        </output>
       )}
     </div>
   );

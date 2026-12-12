@@ -207,6 +207,7 @@ export const SETTINGS_SEARCH_TARGETS: Partial<
   data: {
     应用数据目录: [],
     聊天记录目录: [],
+    存储空间: ["历史图片", "HTTP 缓存", "清除缓存…"],
     导入旧会话: ["Codex", "Claude Code"],
     数据备份与恢复: [],
     导出备份: [],
@@ -691,6 +692,6 @@ export const WORKSPACE_TEXT_TOKEN =
 export const COMMON_BARE_HOSTNAME =
   /^(?:[a-z0-9-]+\.)+(?:com|net|org|edu|gov|io|dev|app|test|cn|uk)$/i;
 export const CHAT_HISTORY_EAGER_ROW_LIMIT = 200;
-export const CHAT_HISTORY_INITIAL_ROWS = 60;
+export const CHAT_HISTORY_INITIAL_ROWS = 24;
 export const CHAT_SCROLL_EDGE_THRESHOLD = 8;
 export const CHAT_SETTINGS_RESTORE_MS = 300;

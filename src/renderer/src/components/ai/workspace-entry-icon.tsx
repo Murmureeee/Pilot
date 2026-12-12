@@ -86,7 +86,7 @@ export function WorkspaceEntryIcon({
   }
 
   const id = fileIconId(referenceName(path).toLowerCase());
-  const icon = entry(iconDefinitions, id) ?? theme.iconDefinitions._default;
+  const icon = entry(iconDefinitions, id) ?? iconDefinitions[theme.file];
   const light = entry(iconDefinitions, id + "_light") ?? icon;
   const style = {
     "--seti-light": light.fontColor ?? "var(--muted-foreground)",

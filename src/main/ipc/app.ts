@@ -13,6 +13,7 @@ import {
 } from "../../shared/contract";
 import { NATIVE_DIALOG_TITLES, WINDOW_THEME_COLORS } from "../constants";
 import { pagePreviewReport, preparePagePreview } from "../page-preview";
+import { StorageMaintenance } from "../storage-usage";
 import { handle, setConversationVisible, setRendererLocale } from "./transport";
 import type { IpcContext } from "./types";
 
@@ -85,6 +86,9 @@ export function registerAppRoutes(
     return shell.openPath(dirs[target]);
   });
   handle(IPC.appDiagnosticEvents, () => ctx.log.events(DIAGNOSTIC_EVENT_LIMIT));
+  const storage = new StorageMaintenance(ctx.sessionsDir, ctx.logsDir);
+  handle(IPC.appStorageUsage, ({ sender }) => storage.preview(sender));
+  handle(IPC.appClearHttpCache, ({ sender }, token) => storage.clear(sender, token));
   handle(IPC.appExportDiagnostics, async (event, locale) => {
     const options = {
       title: NATIVE_DIALOG_TITLES[locale].exportDiagnostics,

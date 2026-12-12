@@ -214,6 +214,7 @@ export function SubtaskSteps({ steps }: { steps: SubtaskTrace["steps"] }): JSX.E
   const locale = useLocale();
   if (!steps.length) return null;
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Name the shared trace as a read-only group of subtask steps.
     <Trace role="group" aria-label={t("子任务步骤", locale)}>
       {steps.map(({ id, ...step }, index) => (
         <ToolTrace

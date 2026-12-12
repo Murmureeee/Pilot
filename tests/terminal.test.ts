@@ -1,7 +1,7 @@
 // @env node
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempDisposableSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempDisposableSync, realpathSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -304,10 +304,10 @@ it("continues a saved result only from the original available worktree and keeps
   const firstDirectory = realpathSync.native(firstTree);
   const secondDirectory = realpathSync.native(secondTree);
   const sessions = join(root, "sessions");
-  const store = new SessionStore(sessions);
+  const history = new BackgroundCommandHistory(join(sessions, "background-commands"), () => {});
+  const store = new SessionStore(sessions, (id) => history.remove(id));
   const first = store.create(firstDirectory);
   const second = store.create(secondDirectory);
-  const history = new BackgroundCommandHistory(join(sessions, "background-commands"), () => {});
   const createResult = (composerId: string, workingDirectory: string, marker: string): string => {
     const id = randomUUID();
     history.save(
@@ -367,6 +367,12 @@ it("continues a saved result only from the original available worktree and keeps
   host.revealSession(first.id);
   expect(terminal.output(first.id, firstId).data).toBe("saved output first");
   expect(() => host.continueBackgroundCommand(first.id, firstId, "en")).toThrow("未归档的会话");
+  const blocked = join(sessions, "index.json.tmp");
+  mkdirSync(blocked);
+  await expect(host.deleteSession(first.id)).rejects.toThrow(/index\.json\.tmp/);
+  expect(terminal.output(first.id, firstId).data).toBe("saved output first");
+  expect(new SessionStore(sessions).getMeta(first.id)).toBeTruthy();
+  rmdirSync(blocked);
   await host.deleteSession(first.id);
   expect(terminal.list(first.id)).toEqual([]);
   expect(() => terminal.output(first.id, firstId)).toThrow("终端已不可用");

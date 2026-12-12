@@ -7,7 +7,7 @@ import type { WorkspaceSearchPage } from "@shared/contract";
 export function WorkspaceSearchStatus({ page }: { page: WorkspaceSearchPage }): JSX.Element {
   const locale = useLocale();
   return (
-    <p role="status" className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+    <output className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
       <span
         data-workspace-search-scanned={page.scanned}
         data-workspace-search-scan-complete={page.scanComplete}
@@ -20,6 +20,6 @@ export function WorkspaceSearchStatus({ page }: { page: WorkspaceSearchPage }): 
       >
         {t("已显示 {0} / {1} 条结果", locale, [page.entries.length, page.matched])}
       </span>
-    </p>
+    </output>
   );
 }

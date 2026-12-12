@@ -4,6 +4,7 @@ import { RefreshCwIcon } from "lucide-react";
 import { useRef, useState, type JSX } from "react";
 
 import { ListEmpty } from "@renderer/components/ai/list-empty";
+import { ReadingRegion } from "@renderer/components/ai/reading-region";
 import { Button } from "@renderer/components/ui/button";
 import {
   Dialog,
@@ -126,12 +127,10 @@ export function DiagnosticEvents(): JSX.Element {
           <DialogDescription>{t("事件按记录顺序从新到旧显示。", locale)}</DialogDescription>
         </DialogHeader>
         {events && feedback}
-        {/* oxlint-disable jsx-a11y/no-noninteractive-tabindex -- The focus trap needs an explicit tab stop for keyboard scrolling. */}
-        <section
+        <ReadingRegion
           ref={scrollRegion}
-          tabIndex={0}
           aria-label={title}
-          className="min-h-0 overflow-y-auto overscroll-contain rounded-lg border px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-h-0 overflow-y-auto overscroll-contain rounded-lg border px-3"
         >
           {!events ? (
             feedback
@@ -147,8 +146,7 @@ export function DiagnosticEvents(): JSX.Element {
               description={t("开启日志记录后，新的事件会显示在这里。", locale)}
             />
           )}
-        </section>
-        {/* oxlint-enable jsx-a11y/no-noninteractive-tabindex */}
+        </ReadingRegion>
         <DialogFooter className="shrink-0">
           <Button
             variant="outline"

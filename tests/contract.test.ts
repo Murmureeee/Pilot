@@ -8,9 +8,19 @@ import {
 } from "../src/shared/contract";
 
 describe("IPC contract", () => {
+  it("keeps explicit reads separate from ordered renderer synchronization", () => {
+    expect(IPC.agentGetSnapshot).toBe("agent:get-snapshot");
+    expect(IPC.agentSyncSnapshot).toBe("agent:sync-snapshot");
+  });
+
   it("uses unique channel names", () => {
     const names = Object.values(IPC);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("separates storage inspection from HTTP cache cleanup", () => {
+    expect(IPC.appStorageUsage).toBe("app:storage-usage");
+    expect(IPC.appClearHttpCache).toBe("app:clear-http-cache");
   });
 
   it("addresses subtask stop separately from parent abort", () => {
@@ -53,6 +63,8 @@ describe("IPC contract", () => {
   it("declares separate routes for resolving drops and saving draft images", () => {
     expect(IPC.agentResolveDroppedPaths).toBe("agent:resolve-dropped-paths");
     expect(IPC.sessionSaveDraftImages).toBe("session:save-draft-images");
+    expect(IPC.sessionReadImage).toBe("session:read-image");
+    expect(IPC.sessionReadThumbnail).toBe("session:read-thumbnail");
   });
 
   it("keeps next-turn operations separate from steering and stopping a run", () => {

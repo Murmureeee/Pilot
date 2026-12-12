@@ -7,6 +7,7 @@ import type { PermissionRequest } from "@shared/contract";
 import { toolInput } from "@shared/tool-input";
 
 import { DiffLines } from "./file-diff-preview";
+import { ReadingRegion } from "./reading-region";
 
 export function PermissionPreview({ request }: { request: PermissionRequest }): JSX.Element | null {
   const locale = useLocale();
@@ -16,15 +17,13 @@ export function PermissionPreview({ request }: { request: PermissionRequest }): 
     return (
       <div className="grid min-w-0 gap-1">
         <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
-        <div
-          role="region"
+        <ReadingRegion
           aria-label={label}
-          tabIndex={0}
           data-permission-diff
-          className="max-h-[min(25vh,12rem)] min-w-0 overflow-auto overscroll-contain rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="max-h-[min(25vh,12rem)] min-w-0 overflow-auto overscroll-contain rounded-lg border"
         >
           <DiffLines diff={diff} path={request.file.path} />
-        </div>
+        </ReadingRegion>
         {diff.truncated && (
           <p className="text-xs text-muted-foreground">{t("差异预览已达到显示上限。", locale)}</p>
         )}

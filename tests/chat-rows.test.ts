@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { chatRows } from "../src/renderer/src/lib/chat-rows";
-import { completedGoalOrigins } from "../src/renderer/src/lib/goal-origins";
+import { chatRows } from "../src/renderer/src/features/chat/chat-rows";
+import { completedGoalOrigins } from "../src/renderer/src/features/chat/goal-origins";
 import type { UiMessage } from "../src/shared/contract";
 import type { SessionGoal } from "../src/shared/goals";
 import { applyMessageEvent } from "../src/shared/message-events";

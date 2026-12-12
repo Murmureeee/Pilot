@@ -35,5 +35,5 @@ export function imageAttachmentName(name: string, mimeType: ImageAttachmentMimeT
 }
 
 export function imagesFromMessageParts(parts: readonly UiPart[]): ImageAttachment[] {
-  return parts.filter((part) => part.type === "image");
+  return parts.filter((part): part is ImageAttachment => part.type === "image" && "data" in part);
 }

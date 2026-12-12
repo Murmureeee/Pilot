@@ -7,7 +7,8 @@ import {
   ListTreeIcon,
   LoaderCircleIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
+import { useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -16,6 +17,7 @@ import {
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
 import { IconButton } from "@renderer/components/ui/icon-button";
+import { useActiveClock } from "@renderer/hooks/use-active-clock";
 import { SUBTASK_STATUS_LABELS } from "@renderer/lib/constants";
 import { formatDuration, formatElapsed } from "@renderer/lib/duration";
 import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
@@ -59,14 +61,7 @@ function SubagentDuration({
   const locale = useLocale();
   const running = trace.status === "running";
   const { startedAt, endedAt } = trace;
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(() => {
-    if (!active || !running || startedAt === undefined) return;
-    setNow(Date.now());
-    const interval = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [active, running, startedAt]);
+  const now = useActiveClock(active && running && startedAt !== undefined, 1000);
 
   const duration =
     startedAt === undefined
@@ -91,9 +86,9 @@ function SubagentActivity({
 }: {
   trace: SubtaskTrace;
   active: boolean;
-  reading: SubagentReading;
+  reading: StoreApi<SubagentReading>;
 }): JSX.Element | null {
-  const [stepsOpen, setStepsOpen] = useState(reading.stepsOpen ?? false);
+  const stepsOpen = useStore(reading, (state) => state.stepsOpen ?? false);
   const [visited, setVisited] = useState(stepsOpen);
   if (!trace.steps.length) {
     if (
@@ -111,9 +106,8 @@ function SubagentActivity({
     <Collapsible
       open={stepsOpen}
       onOpenChange={(next) => {
-        setStepsOpen(next);
+        reading.setState({ stepsOpen: next });
         if (next) setVisited(true);
-        reading.stepsOpen = next;
       }}
     >
       <CollapsibleTrigger asChild>
@@ -144,7 +138,7 @@ export function SubagentDetail({
   tool: DetailTool;
   backRef: Ref<HTMLButtonElement>;
   onBack(): void;
-  reading: SubagentReading;
+  reading: StoreApi<SubagentReading>;
   active: boolean;
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
@@ -160,7 +154,7 @@ export function SubagentDetail({
     conclusion || (trace.status !== "running" && !failed ? tool.error || output : undefined);
 
   useLayoutEffect(() => {
-    if (active && body.current) body.current.scrollTop = reading.scrollTop;
+    if (active && body.current) body.current.scrollTop = reading.getState().scrollTop;
   }, [active, reading]);
 
   function copyConclusion(): void {
@@ -210,7 +204,7 @@ export function SubagentDetail({
         data-subagent-detail-scroll
         className="grid min-h-0 min-w-0 flex-1 scrollbar-thin content-start gap-3 overflow-y-auto overscroll-contain p-3"
         onScroll={(event) => {
-          if (active) reading.scrollTop = event.currentTarget.scrollTop;
+          if (active) reading.setState({ scrollTop: event.currentTarget.scrollTop });
         }}
       >
         <div className="grid min-w-0 gap-1.5">

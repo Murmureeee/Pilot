@@ -1,6 +1,7 @@
 // @env node
 import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempDisposableSync,
   realpathSync,
@@ -465,6 +466,31 @@ it.each(["rename", "write"] as const)(
     });
   },
 );
+
+it("retries committed history cleanup after a restart and preserves unrelated files", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-delete-results-"));
+  const directory = join(fixture.path, "verification");
+  const history = new VerificationHistory(directory);
+  const open = (): SessionStore => new SessionStore(fixture.path, (id) => history.remove(id));
+  const store = open();
+  const { id } = store.create();
+  const path = join(directory, id);
+  const locked = join(path, randomUUID() + ".json.tmp");
+  const record = join(path, randomUUID() + ".json.recovery");
+  mkdirSync(locked, { recursive: true });
+  writeFileSync(join(path, "unknown"), "keep");
+  writeFileSync(record, "stale");
+  store.remove(id);
+  expect(store.getMeta(id)).toBeNull();
+  expect(store.pendingDelete(id)).toBe(true);
+  rmdirSync(locked);
+  const reopened = open();
+  expect(reopened.pendingDelete(id)).toBe(false);
+  expect(reopened.getMeta(id)).toBeNull();
+  expect(existsSync(record)).toBe(false);
+  expect(existsSync(join(path, "unknown"))).toBe(true);
+  expect(await history.recent()).toEqual([]);
+});
 
 it("distinguishes a damaged primary record from a missing verification and keeps readable output", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-verification-read-"));
