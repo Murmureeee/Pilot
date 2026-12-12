@@ -22,6 +22,10 @@
   color: var(--seti-dark);
 }
 
+.pilot-mark {
+  mask: url("../../../../resources/icon.svg") center / 1.25rem 1.25rem no-repeat;
+}
+
 .workbench-pane[data-open="false"],
 .workbench-sidebar-backdrop[data-open="false"] {
   visibility: hidden;

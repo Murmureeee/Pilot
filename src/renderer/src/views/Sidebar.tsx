@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { ArrowLeftIcon, SquareTerminalIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { useCallback, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { IconButton } from "@renderer/components/ui/icon-button";
@@ -81,14 +81,9 @@ export function SidebarPanel({
       style={{ width }}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 pr-3 pl-4">
-        <h2 className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-tight">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight">
           {inChat && (
-            <span
-              className="grid size-6 shrink-0 place-items-center rounded-lg bg-sidebar-accent"
-              aria-hidden="true"
-            >
-              <SquareTerminalIcon className="size-3.5" strokeWidth={1.75} />
-            </span>
+            <span className="pilot-mark ml-0.5 size-6 shrink-0 bg-current" aria-hidden="true" />
           )}
           <span className="truncate">{inChat ? APP_NAME : t("设置", locale)}</span>
         </h2>
