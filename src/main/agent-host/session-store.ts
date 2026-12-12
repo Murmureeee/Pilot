@@ -1157,10 +1157,14 @@ export class SessionStore {
     return this.messageHistories.get(id) ?? this.read(id).messageHistory;
   }
 
-  transcriptVersion(id: string): string {
+  transcriptStat(id: string): { version: string; size: number } | undefined {
     if (this.indexUpgrade) throw this.indexUpgrade;
     const stat = statSync(this.files.filePath(id), { bigint: true, throwIfNoEntry: false });
-    return stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}` : "";
+    if (!stat) return;
+    return {
+      version: `${stat.dev}:${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}`,
+      size: Number(stat.size),
+    };
   }
 
   async readTranscript(id: string): Promise<SessionRecord> {

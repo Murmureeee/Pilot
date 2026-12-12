@@ -372,6 +372,13 @@ export interface SessionRecord {
 
 export type UsageEntry = [string, number, TranscriptUsageSource, Snapshot["usage"]];
 
+export interface UsageTranscript {
+  id: string;
+  version: string;
+  size: number;
+  project: string | null;
+}
+
 export interface CachedTranscriptUsage {
   version: string;
   project: string | null;

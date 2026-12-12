@@ -29,9 +29,22 @@ async function* transcriptLines(file: FileHandle, size: number): AsyncGenerator<
     lines[0] = tail + lines[0];
     if (lines[0].length > STORAGE_RECORD_LIMIT) throw new Error("Oversized record");
     tail = lines.pop()!;
-    for (const line of lines) yield line;
+    for (const line of lines) yield line + "\n";
   }
   if (tail) yield tail;
+}
+
+function checkTranscript(before: Stats, current: Stats): void {
+  if (
+    !current.isFile() ||
+    current.nlink !== 1 ||
+    current.dev !== before.dev ||
+    current.ino !== before.ino ||
+    current.size !== before.size ||
+    current.ctimeMs !== before.ctimeMs ||
+    current.mtimeMs !== before.mtimeMs
+  )
+    throw new Error("Transcript changed");
 }
 
 async function imageUsage(path: string, before: Stats): Promise<number> {
@@ -41,14 +54,13 @@ async function imageUsage(path: string, before: Stats): Promise<number> {
       : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
   await using file = await open(path, flags);
   const opened = await file.stat();
-  if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino)
-    throw new Error("Transcript changed");
+  checkTranscript(before, opened);
   let bytes = 0;
   let first = true;
   for await (const line of transcriptLines(file, opened.size)) {
     if (first) {
       first = false;
-      if (headerVersion(line + "\n", path)) continue;
+      if (headerVersion(line, path)) continue;
     }
     if (!line.trim()) continue;
     const entry = JSON.parse(line) as ReferencedUserMessage | CheckpointAppend;
@@ -59,15 +71,7 @@ async function imageUsage(path: string, before: Stats): Promise<number> {
       for (const image of messageImages(message)) bytes += Buffer.byteLength(image.data);
     }
   }
-  const after = await lstat(path);
-  if (
-    after.ino !== opened.ino ||
-    after.dev !== opened.dev ||
-    after.size !== opened.size ||
-    after.ctimeMs !== opened.ctimeMs ||
-    after.mtimeMs !== opened.mtimeMs
-  )
-    throw new Error("Transcript changed");
+  checkTranscript(opened, await lstat(path));
   return bytes;
 }
 

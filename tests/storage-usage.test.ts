@@ -1,5 +1,6 @@
 // @env node
 import {
+  appendFileSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -8,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +18,8 @@ import { expect, it, onTestFinished, vi, type Mock } from "vitest";
 import { SessionStore } from "../src/main/agent-host/session-store";
 import { StorageMaintenance } from "../src/main/storage-usage";
 import type { StorageWindow } from "../src/main/storage-usage/types";
+
+vi.mock("node:fs/promises", { spy: true });
 
 function setup(): {
   sessions: string;
@@ -135,6 +139,35 @@ it("counts archived and forked copies of a multi-chunk image without double-coun
   const original = copies.map((path) => readFileSync(path));
   await storage.clear(owner, report.token!);
   expect(copies.map((path) => readFileSync(path))).toEqual(original);
+});
+
+it("keeps an incomplete format header distinct from a legacy final record", async () => {
+  const { sessions, storage, owner } = setup();
+  mkdirSync(sessions);
+  writeFileSync(join(sessions, "partial.jsonl"), '{"type":"pilot_transcript","formatVersion":1}');
+  writeFileSync(join(sessions, "old.jsonl"), '{"role":"user","content":"legacy"}');
+  await expect(storage.preview(owner)).resolves.toMatchObject({ skippedFiles: 1 });
+});
+
+it("does not mix the initial size with images appended before opening a file", async () => {
+  const { sessions, storage, owner } = setup();
+  mkdirSync(sessions);
+  const path = join(sessions, "growing.jsonl");
+  writeFileSync(path, '{"role":"user","content":"first"}\n');
+  const original = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  const data = "iVBORw0KGgoA" + "AAAA".repeat(32);
+  vi.mocked(open).mockImplementationOnce((file, flags, mode) => {
+    appendFileSync(
+      path,
+      JSON.stringify({ role: "user", content: [{ type: "image", mimeType: "image/png", data }] }),
+    );
+    return original.open(file, flags, mode);
+  });
+  await expect(storage.preview(owner)).resolves.toMatchObject({ skippedFiles: 1, imageBytes: 0 });
+  await expect(storage.preview(owner)).resolves.toMatchObject({
+    skippedFiles: 0,
+    imageBytes: data.length,
+  });
 });
 
 it("skips linked directories, linked files, malformed and newer records without exposing contents", async () => {
