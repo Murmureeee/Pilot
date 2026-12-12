@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { repository, withDesktop } from "./windows-ui/desktop.mjs";
 import { startModelFixture } from "./windows-ui/model.mjs";
 import { measureConversations } from "./windows-ui/performance-conversations.mjs";
+import { measureWorkbench, sampleMemory } from "./windows-ui/performance-workbench.mjs";
 
 if (!["linux", "win32"].includes(process.platform)) {
   throw new Error("The desktop performance check requires Windows or Linux");
@@ -17,6 +18,7 @@ const { values } = parseArgs({
   options: {
     executable: { type: "string" },
     conversations: { type: "boolean" },
+    endurance: { type: "boolean" },
     messages: { type: "string" },
     sessions: { type: "string" },
     attachments: { type: "string" },
@@ -36,6 +38,9 @@ function countOption(key, fallback, min, max) {
   return count;
 }
 
+if (values.conversations && values.endurance) {
+  throw new Error("Use either --conversations or --endurance");
+}
 if (!values.conversations && (values.sessions !== undefined || values.attachments !== undefined)) {
   throw new Error("--sessions and --attachments require --conversations");
 }
@@ -46,7 +51,12 @@ const coldRuns = countOption(
   20,
 );
 const deltaCount = 120;
-const messageCount = countOption("messages", values.conversations ? 1200 : 500, 100, 5000);
+const messageCount = countOption(
+  "messages",
+  values.conversations || values.endurance ? 1200 : 500,
+  100,
+  5000,
+);
 assert.equal(messageCount % 2, 0, "--messages must contain complete user and assistant turns");
 const scrollFrames = 180;
 const switches = countOption("switches", values.conversations ? 8 : 60, 1, 1200);
@@ -66,7 +76,7 @@ const unmeasuredUsage = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 };
 
-function seed(profile, model) {
+function seed(profile, model, lengths = [messageCount, messageCount], projects = []) {
   const sessions = join(profile, "sessions");
   mkdirSync(sessions, { recursive: true });
   writeFileSync(
@@ -94,6 +104,7 @@ function seed(profile, model) {
       sessions: chatIds.map((id, index) => ({
         id,
         title: "Benchmark conversation " + index,
+        workingDirectory: projects[index],
         createdAt: index + 1,
         updatedAt: index + 1,
       })),
@@ -101,7 +112,7 @@ function seed(profile, model) {
   );
   for (const [chat, id] of chatIds.entries()) {
     const records = [{ type: "pilot_transcript", formatVersion: 1 }];
-    for (let index = 0; index < messageCount; index++) {
+    for (let index = 0; index < lengths[chat]; index++) {
       const label = "Fixture " + chat + " message " + index;
       const timestamp = index + 1;
       if (index % 2 === 0) {
@@ -191,9 +202,10 @@ async function measureSettingsOpen(page) {
   return elapsed;
 }
 
-async function streamLatency(page, model) {
+async function streamLatency(page, model, searching = false) {
   const editor = page.locator("[data-composer-editor]");
-  await editor.fill("Measure streaming response");
+  const prompt = "Measure streaming response";
+  await editor.fill(prompt);
   await editor.press("Enter");
   let reply;
   try {
@@ -205,8 +217,16 @@ async function streamLatency(page, model) {
     const reason = failure ? ` ${failure.kind}: ${failure.detail}` : "";
     throw new Error(`The streaming benchmark did not reach its model fixture.${reason}`, { cause });
   }
+  const search = page.locator("[data-chat-find-input]");
+  if (searching) {
+    await page.keyboard.press("Control+f");
+    await search.fill(prompt);
+    await page.locator("[data-chat-find-count]").getByText("1 / 1", { exact: true }).waitFor();
+    await page.waitForFunction(() => CSS.highlights?.has("pilot-chat-find"));
+  }
   await page.evaluate(
     ({ count, content, message }) => {
+      performance.clearMeasures("pilot:chat-render");
       const rendered = new Map();
       let pending = [];
       const scan = () => {
@@ -236,20 +256,41 @@ async function streamLatency(page, model) {
     (expected) => window.pilotBenchmarkFrames.size === expected,
     deltaCount,
   );
-  const frames = await page.evaluate(() => Array.from(window.pilotBenchmarkFrames.entries()));
+  const { frames, renders } = await page.evaluate(() => ({
+    frames: Array.from(window.pilotBenchmarkFrames.entries()),
+    renders: performance
+      .getEntriesByName("pilot:chat-render", "measure")
+      .map(({ duration }) => duration),
+  }));
   reply.finish();
   await page.getByRole("button", { name: "停止", exact: true }).waitFor({ state: "hidden" });
+  if (searching) {
+    assert.equal(await search.inputValue(), prompt);
+    await search.press("Escape");
+    await search.waitFor({ state: "hidden" });
+  }
   const latency = frames.map(([token, visibleAt]) => visibleAt - sent[token]);
   assert.ok(latency.every((value) => Number.isFinite(value) && value >= 0));
-  return latency;
+  return {
+    latency,
+    chatRender: renders.length
+      ? {
+          ...summarize(renders),
+          totalMs: Number(renders.reduce((sum, value) => sum + value, 0).toFixed(1)),
+        }
+      : undefined,
+  };
 }
 
-async function openConversation(page, index) {
+async function openConversation(page, index, length = messageCount) {
   const row = page.locator('[data-session-id="' + chatIds[index] + '"]');
   await row.click();
   await row.and(page.locator('[aria-current="page"]')).waitFor();
   await page
-    .getByText("Fixture " + index + " message " + (messageCount - 2) + " asks about the selected project.", { exact: true })
+    .getByText(
+      "Fixture " + index + " message " + (length - 2) + " asks about the selected project.",
+      { exact: true },
+    )
     .waitFor({ state: "attached" });
 }
 
@@ -258,6 +299,8 @@ async function measureScroll(page) {
   const scroller = page.locator(viewport);
   await scroller.waitFor();
   assert.equal(await scroller.locator(message).count(), messageCount);
+  const mounted = scroller.locator(message + ":not([data-deferred-chat-row])");
+  const mountedBefore = await mounted.count();
   const result = await scroller.evaluate(
     (element, count) =>
       new Promise((resolve) => {
@@ -283,32 +326,16 @@ async function measureScroll(page) {
     result.maximumPosition > 10 * (await scroller.evaluate((element) => element.clientHeight)),
   );
   assert.equal(result.finalPosition, 0);
-  return result.intervals;
+  await scroller.locator("#msg-s-0:not([data-deferred-chat-row])").waitFor({ state: "attached" });
+  const mountedAfter = await mounted.count();
+  assert.ok(mountedBefore > 0 && mountedAfter >= mountedBefore && mountedAfter <= messageCount);
+  return { ...summarize(result.intervals), mountedBefore, mountedAfter };
 }
 
 async function measureMemory(page, window, app) {
   const client = await page.context().newCDPSession(page);
   try {
-    async function sample(afterSwitches) {
-      await client.send("HeapProfiler.collectGarbage");
-      const { usedSize } = await client.send("Runtime.getHeapUsage");
-      const rendererPid = await window.evaluate((win) => win.webContents.getOSProcessId());
-      const { main, renderer } = await app.evaluate(({ app }, rendererPid) => {
-        const processes = app.getAppMetrics();
-        return {
-          main: processes.find(({ pid }) => pid === process.pid)?.memory.workingSetSize,
-          renderer: processes.find(({ pid }) => pid === rendererPid)?.memory.workingSetSize,
-        };
-      }, rendererPid);
-      assert.ok(main > 0 && renderer > 0, "Electron must report both process working sets");
-      const mib = (bytes) => Math.round((bytes / 1024 ** 2) * 10) / 10;
-      return {
-        afterSwitches,
-        rendererHeapMiB: mib(usedSize),
-        rendererWorkingSetMiB: mib(renderer * 1024),
-        mainWorkingSetMiB: mib(main * 1024),
-      };
-    }
+    const sample = (turn) => sampleMemory(client, window, app, turn);
     await openConversation(page, 1);
     await openConversation(page, 0);
     const samples = [await sample(0)];
@@ -369,17 +396,124 @@ async function measureStartupAndStreaming(scratch, executable) {
             samplesMs: cold.map((ms) => Math.round(ms)),
           },
           firstSettingsOpenMs: Math.round(settingsOpenMs * 10) / 10,
-          textDeltas: { targetMs: deltaLimitMs, ...summarize(stream) },
-          longHistoryTextDeltas: { messages: messageCount, ...summarize(longHistoryStream) },
-          scroll: { messages: messageCount, ...summarize(scroll) },
+          textDeltas: {
+            targetMs: deltaLimitMs,
+            ...summarize(stream.latency),
+            chatRender: stream.chatRender,
+          },
+          longHistoryTextDeltas: {
+            messages: messageCount,
+            ...summarize(longHistoryStream.latency),
+            chatRender: longHistoryStream.chatRender,
+          },
+          scroll: { messages: messageCount, ...scroll },
           memory,
         }),
     );
-    assert.ok(cold.every((ms) => ms > 0), "Cold launch timestamps must be monotonic");
+    assert.ok(
+      cold.every((ms) => ms > 0),
+      "Cold launch timestamps must be monotonic",
+    );
     if (!values["report-only"]) {
-      assert.ok(cold.every((ms) => ms < coldLimitMs), "Cold launch exceeded 3 s");
-      assert.ok(stream.every((ms) => ms < deltaLimitMs), "A text delta took 100 ms or longer to render");
+      assert.ok(
+        cold.every((ms) => ms < coldLimitMs),
+        "Cold launch exceeded 3 s",
+      );
+      assert.ok(
+        stream.latency.every((ms) => ms < deltaLimitMs),
+        "A text delta took 100 ms or longer to render",
+      );
     }
+  } finally {
+    await model.close();
+  }
+}
+
+async function measureEndurance(scratch, executable) {
+  const cold = [];
+  const durations = {};
+  const shortMessages = 12;
+  let appInfo;
+  for (let run = 0; run < coldRuns; run++) {
+    const profile = join(scratch, "empty-" + run);
+    mkdirSync(profile);
+    await withDesktop(
+      profile,
+      async (page, _window, _app, startedAt) => {
+        cold.push((await readyAt(page)) - startedAt);
+        appInfo = await page.evaluate(() => window.pi.getAppInfo());
+      },
+      undefined,
+      executable,
+    );
+  }
+  assert.ok(
+    cold.every((ms) => ms > 0),
+    "Cold launch timestamps must be monotonic",
+  );
+  durations.emptyCold = { ...summarize(cold), samplesMs: cold.map(Math.round) };
+  const model = await startModelFixture();
+  try {
+    // Mirror the transcripts so a previous response never supplies a token for a later trial.
+    for (const searching of [false, true]) {
+      const profile = join(scratch, searching ? "find-open" : "find-closed");
+      const lengths = [messageCount, shortMessages];
+      seed(profile, model, lengths);
+      await withDesktop(
+        profile,
+        async (page) => {
+          for (const index of [1, 0]) {
+            await openConversation(page, index, lengths[index]);
+            assert.equal(await page.locator(viewport).locator(message).count(), lengths[index]);
+            const { latency, chatRender } = await streamLatency(page, model, searching);
+            const name = (index ? "short" : "long") + (searching ? "FindOpen" : "FindClosed");
+            durations[name] = { ...summarize(latency), chatRender };
+          }
+        },
+        undefined,
+        executable,
+      );
+    }
+    const projects = chatIds.map((_, index) => join(scratch, "project-" + index));
+    for (const project of projects) mkdirSync(project);
+    const profile = join(scratch, "workbench");
+    seed(profile, model, [shortMessages, shortMessages], projects);
+    let workbench;
+    await withDesktop(
+      profile,
+      async (page, window, app) => {
+        workbench = await measureWorkbench(
+          page,
+          window,
+          app,
+          model,
+          chatIds,
+          switches,
+          measureSettingsOpen,
+        );
+      },
+      undefined,
+      executable,
+    );
+    durations.activeSwitch = summarize(workbench.switchTimes);
+    durations.settingsOpen = summarize(workbench.settingsTimes);
+    return {
+      version: appInfo.version,
+      artifact: appInfo.isDev ? "electron-vite build" : "packaged app",
+      platform: process.platform,
+      arch: process.arch,
+      fixture: {
+        messageCount,
+        shortMessages,
+        switches,
+        deltaCount,
+        coldRuns,
+        parallelTasks: chatIds.length,
+      },
+      durations,
+      simulatedResumes: workbench.simulatedResumes,
+      memory: workbench.memory,
+    };
   } finally {
     await model.close();
   }
@@ -401,6 +535,9 @@ try {
       attachmentCount: countOption("attachments", 8, 0, 32),
     });
     console.log("CONVERSATION_PERFORMANCE_RESULT " + JSON.stringify(results));
+  } else if (values.endurance) {
+    const result = await measureEndurance(scratch, executable);
+    console.log("ENDURANCE_PERFORMANCE_RESULT " + JSON.stringify(result));
   } else {
     await measureStartupAndStreaming(scratch, executable);
   }

@@ -36,28 +36,69 @@ function report(name, data, title, columns, rows) {
   else console.log(summary);
 }
 
+function validateMeasurement(value, key = "") {
+  if (typeof value === "boolean" || Number.isFinite(value)) return;
+  if (typeof value === "string") {
+    if (key === "platform" && ["win32", "linux"].includes(value)) return;
+    if (key === "arch" && ["x64", "arm64"].includes(value)) return;
+    if (
+      key === "artifact" &&
+      ["electron-vite build", "packaged app", "packaged Windows app"].includes(value)
+    )
+      return;
+    if (key === "version" && /^\d+\.\d+\.\d+$/.test(value)) return;
+    throw new Error("Unexpected text in performance measurements");
+  }
+  assert.ok(value && typeof value === "object", "Missing measurement");
+  for (const [field, entry] of Object.entries(value)) {
+    assert.ok(/^[a-zA-Z0-9]+$/.test(field), "Invalid measurement field");
+    validateMeasurement(entry, field);
+  }
+}
+
+function performanceName(kind, data) {
+  if (kind === "IO") return "session-io";
+  if (kind === "WORKSPACE") {
+    assert.ok([5000, 50000].includes(data.files));
+    return "workspace-" + data.files + (data.runs === 3 ? "" : "-r" + data.runs);
+  }
+  const { longMessages, sessions, attachmentCount, messageCount, coldRuns, switches } =
+    data.fixture;
+  const conversation = kind === "CONVERSATION";
+  const name = conversation ? "conversations" : kind === "ENDURANCE" ? "endurance" : "desktop";
+  const size = conversation ? [longMessages, sessions, attachmentCount] : [messageCount];
+  const defaults = conversation ? [1200, 8, 8, 6, 8] : [kind === "ENDURANCE" ? 1200 : 500, 3, 60];
+  const settings = [...size, coldRuns, switches];
+  assert.ok(settings.every(Number.isSafeInteger), "Invalid performance fixture");
+  const suffix = settings.every((n, i) => n === defaults[i]) ? "" : "-" + settings.join("-");
+  const profiled = Object.values(data.durations ?? data).some((metric) => metric?.chatRender);
+  return name + suffix + (profiled ? "-profile" : "");
+}
+
 async function performanceReport() {
   const results = [];
   for await (const line of createInterface({ input: process.stdin })) {
-    console.log(line);
-    const match = /^(?:(CONVERSATION|WORKSPACE)_)?PERFORMANCE_RESULT (.+)$/.exec(
+    const match = /^(?:(CONVERSATION|WORKSPACE|ENDURANCE|IO)_)?PERFORMANCE_RESULT (.+)$/.exec(
       stripVTControlCharacters(line).trim(),
     );
     if (match) results.push({ kind: match[1], data: JSON.parse(match[2]) });
   }
   assert.equal(results.length, 1, "Expected exactly one performance result");
   const [{ kind, data }] = results;
-  let name = "desktop";
-  if (kind === "WORKSPACE") {
-    assert.ok([5000, 50000].includes(data.files));
-    name = `workspace-${data.files}`;
-  } else if (kind === "CONVERSATION") {
-    name = "conversations";
-  }
+  // Attachments may outlive CI logs. Only aggregate measurements and build identifiers belong here.
+  validateMeasurement(data);
+  const name = performanceName(kind, data);
   const rows = Object.entries(data.durations ?? data)
     .filter(([, metric]) => metric && typeof metric === "object" && "medianMs" in metric)
     .map(([key, { count, medianMs, p95Ms }]) => {
-      assert.ok(count > 0 && Number.isFinite(medianMs) && Number.isFinite(p95Ms));
+      assert.ok(
+        Number.isSafeInteger(count) &&
+          count > 0 &&
+          Number.isFinite(medianMs) &&
+          medianMs >= 0 &&
+          Number.isFinite(p95Ms) &&
+          p95Ms >= medianMs,
+      );
       return [key, count, medianMs, p95Ms];
     });
   assert.ok(rows.length > 0, "Missing duration measurements");
@@ -119,6 +160,7 @@ function releasesReport(input) {
       sizes.push(entry);
     }
   }
+  assert.ok(sizes.length, "Missing published packages");
   const mib = (bytes) => (bytes / 1024 ** 2).toFixed(2);
   const rows = [...latest.values()].map(({ variant, tag, bytes, previousTag, deltaBytes }) => [
     variant,
@@ -139,7 +181,7 @@ function releasesReport(input) {
 if (mode === "performance") {
   await performanceReport();
 } else {
-  const input = JSON.parse(readFileSync(0, "utf8"));
+  const input = JSON.parse(readFileSync(0, "utf8").replace(/^\uFEFF/, ""));
   if (mode === "licenses") licensesReport(input);
   else if (mode === "outdated") outdatedReport(input);
   else if (mode === "releases") releasesReport(input);

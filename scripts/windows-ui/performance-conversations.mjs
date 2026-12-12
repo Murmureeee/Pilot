@@ -135,10 +135,15 @@ async function openConversation(page, chat, count) {
       exact: true,
     })
     .waitFor();
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
-  return performance.now() - start;
+  const renders = await page.evaluate(async (startTime) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const entries = performance.getEntriesByName("pilot:chat-render", "measure");
+    performance.clearMeasures("pilot:chat-render");
+    return entries
+      .filter((entry) => performance.timeOrigin + entry.startTime >= startTime)
+      .map(({ duration }) => duration);
+  }, performance.timeOrigin + start);
+  return { elapsed: performance.now() - start, renders };
 }
 
 async function openOldAttachment(page) {
@@ -246,20 +251,26 @@ async function collectObservation(app) {
 async function measureTransfer(page, sessionId) {
   const result = await page.evaluate(async (id) => {
     const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
-    let snapshotJsonBytes = 0;
+    let snapshot;
+    let snapshotReadyMs;
     let snapshots = 0;
+    const started = performance.now();
     const unsubscribe = window.pi.onAgentEvent((event) => {
       if (event.type === "snapshot" && event.snapshot.sessionId === id) {
+        snapshotReadyMs = performance.now() - started;
         snapshots++;
-        snapshotJsonBytes += bytes(event.snapshot);
+        snapshot = event.snapshot;
       }
     });
     try {
       const receipt = await window.pi.sessionLoad(id, false);
+      const replyReadyMs = performance.now() - started;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return {
         snapshots,
-        snapshotJsonBytes,
+        snapshotReadyMs,
+        replyReadyMs,
+        snapshotJsonBytes: bytes(snapshot),
         replyJsonBytes: bytes(receipt),
         selected: receipt.sessionId === id,
       };
@@ -267,7 +278,10 @@ async function measureTransfer(page, sessionId) {
       unsubscribe();
     }
   }, sessionId);
-  assert.ok(result.selected && result.snapshots === 1, "A selection must send one ordered snapshot");
+  assert.ok(
+    result.selected && result.snapshots === 1,
+    "A selection must send one ordered snapshot",
+  );
   return result;
 }
 
@@ -285,6 +299,7 @@ export async function measureConversations(scratch, executable, summarize, optio
   };
   const observations = [];
   const rendererHeaps = [];
+  const chatRenders = new Map();
   let appInfo;
   let sessionLoad;
   for (let run = 0; run < coldRuns; run++) {
@@ -305,9 +320,16 @@ export async function measureConversations(scratch, executable, summarize, optio
         try {
           const first = run % 2;
           const sizes = [longMessages, shortMessages];
-          const waitFor = (index) => openConversation(page, chats[index], sizes[index]);
+          const waitFor = async (index, metric) => {
+            const { elapsed, renders } = await openConversation(page, chats[index], sizes[index]);
+            if (!metric) return;
+            metrics[metric].push(elapsed);
+            if (!renders.length) return;
+            if (!chatRenders.has(metric)) chatRenders.set(metric, []);
+            chatRenders.get(metric).push(...renders);
+          };
           const firstOpen = first === 0 ? "firstOpenLong" : "firstOpenShort";
-          metrics[firstOpen].push(await waitFor(first));
+          await waitFor(first, firstOpen);
           console.log(
             `Conversation launch ${run + 1} ${firstOpen}: ${metrics[firstOpen].at(-1).toFixed(1)} ms`,
           );
@@ -316,9 +338,9 @@ export async function measureConversations(scratch, executable, summarize, optio
           if (attachmentCount > 0) metrics.oldAttachment.push(await openOldAttachment(page));
           if (run === 0) {
             for (let turn = 0; turn < switches; turn++) {
-              metrics.switchToShort.push(await waitFor(1));
+              await waitFor(1, "switchToShort");
               await sampleHeap();
-              metrics.switchToLong.push(await waitFor(0));
+              await waitFor(0, "switchToLong");
               await sampleHeap();
             }
             for (let refresh = 0; refresh < usageRefreshes; refresh++) {
@@ -350,6 +372,9 @@ export async function measureConversations(scratch, executable, summarize, optio
   const max = (key) => Math.max(...observations.map((sample) => sample[key]));
   const mib = (bytes) => Math.round((bytes / 1024 ** 2) * 10) / 10;
   const ms = (value) => Math.round(value * 10) / 10;
+  // Keep the original five-sample series comparable while separating the cold scan from reuse.
+  metrics.firstUsageRefresh = metrics.usageRefresh.slice(0, 1);
+  metrics.repeatUsageRefresh = metrics.usageRefresh.slice(1);
   assert.ok(max("mainRssBytes") > 0 && max("rendererWorkingSetBytes") > 0);
   return {
     version: appInfo.version,
@@ -370,10 +395,16 @@ export async function measureConversations(scratch, executable, summarize, optio
     },
     sessionLoad,
     durations: Object.fromEntries(
-      Object.entries(metrics).filter(([, samples]) => samples.length).map(([key, samples]) => [
-        key,
-        { ...summarize(samples), samplesMs: samples.map(ms) },
-      ]),
+      Object.entries(metrics)
+        .filter(([, samples]) => samples.length)
+        .map(([key, samples]) => {
+          const renders = chatRenders.get(key);
+          const chatRender = renders && {
+            ...summarize(renders),
+            totalMs: ms(renders.reduce((sum, value) => sum + value, 0)),
+          };
+          return [key, { ...summarize(samples), samplesMs: samples.map(ms), chatRender }];
+        }),
     ),
     observedPeakMemoryMiB: {
       mainHeap: mib(max("mainHeapBytes")),

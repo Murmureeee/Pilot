@@ -1,6 +1,14 @@
 name: Pilot · Engineering trends
 
 on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/workflows/trends.yml']
+  workflow_call:
+    inputs:
+      large_search:
+        type: boolean
+        default: true
   schedule:
     - cron: '23 2 * * 1'
   workflow_dispatch:
@@ -8,7 +16,7 @@ on:
       large_search:
         description: Also benchmark a 50,000-file workspace
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -68,13 +76,48 @@ jobs:
         shell: bash
         run: pnpm verify:performance --conversations --report-only | node scripts/report-engineering.mjs performance
 
+      - name: Empty launch, search during streaming, parallel workspaces and simulated resume
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --endurance --report-only | node scripts/report-engineering.mjs performance
+
+      - name: 5,000 messages
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --conversations --messages 5000 --report-only | node scripts/report-engineering.mjs performance
+
+      - name: No images
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --conversations --attachments 0 --report-only | node scripts/report-engineering.mjs performance
+
+      - name: 32 images
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --conversations --attachments 32 --report-only | node scripts/report-engineering.mjs performance
+
+      - name: Usage for 100 sessions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --conversations --sessions 100 --report-only | node scripts/report-engineering.mjs performance
+
+      - name: Usage for 1,000 sessions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --conversations --sessions 1000 --report-only | node scripts/report-engineering.mjs performance
+
+      - name: Index and transcript I/O
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: PILOT_SESSION_IO=1 pnpm exec vitest --run --disableConsoleIntercept tests/session-io-benchmark.test.ts | node scripts/report-engineering.mjs performance
+
       - name: Search 5,000 files
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: node scripts/verify-workspace-performance.mjs --files 5000 --runs 3 | node scripts/report-engineering.mjs performance
 
       - name: Search 50,000 files
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.large_search }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.large_search) }}
         shell: bash
         run: node scripts/verify-workspace-performance.mjs --files 50000 --runs 3 | node scripts/report-engineering.mjs performance
 

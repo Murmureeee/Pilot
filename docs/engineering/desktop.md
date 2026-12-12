@@ -22,11 +22,12 @@ Windows 开发服务器先检查本机 4173。该端口已占用或被系统保�
 
 ```bash
 pnpm verify:performance
+pnpm verify:performance --endurance --report-only
 pnpm verify:performance --conversations
 pnpm verify:performance --conversations --messages 5000 --sessions 100 --attachments 8 --report-only
 ```
 
-默认基准覆盖冷启动、增量、滚动和连续切换。`--conversations` 使用[长短会话夹具](../../scripts/windows-ui/performance-conversations.mjs)，对照会话打开、图片访问和用量刷新。`--messages` 取偶数，`--sessions`、`--attachments` 仅用于会话模式。只收集趋势时使用 `--report-only`，不把趋势报告当作阈值验收。[参数与阈值](../../scripts/verify-windows-performance.mjs) · [历史基线](../spec/session-performance.md)
+默认基准覆盖已有数据冷启动、增量、滚动和连续切换。`--endurance` 测空配置启动、查找开关、并行任务切换和模拟恢复。`--conversations` 使用[长短会话夹具](../../scripts/windows-ui/performance-conversations.mjs)，对照会话打开、图片访问和用量刷新。`--messages` 取偶数，`--sessions`、`--attachments` 仅用于会话模式。只收集趋势时使用 `--report-only`，不把趋势报告当作阈值验收。[周测矩阵与测量口径](./maintenance.md#如何复现周测矩阵) · [参数与阈值](../../scripts/verify-windows-performance.mjs) · [历史基线](../spec/session-performance.md)
 
 ## 可跨平台复跑的场景
 
