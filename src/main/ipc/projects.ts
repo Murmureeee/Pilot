@@ -44,13 +44,15 @@ export function registerProjectRoutes({
     if (!directory) return null;
     if (distribution && !wslProjectPath(directory))
       throw new Error("请选择 WSL 发行版中的项目目录。");
-    return sessionId
-      ? host.bindProject(sessionId, directory)
+    const { composerId } = sessionId
+      ? await host.bindProject(sessionId, directory)
       : host.openProject(directory, distribution ? "reveal" : undefined);
+    return { composerId };
   });
-  handle(IPC.sessionUseRecentProject, (_event, directory, sessionId) =>
-    host.useRecentProject(directory, sessionId),
-  );
+  handle(IPC.sessionUseRecentProject, async (_event, directory, sessionId) => {
+    const { composerId } = await host.useRecentProject(directory, sessionId);
+    return { composerId };
+  });
   handle(IPC.sessionCanRelocateProject, (_event, source) => host.canRelocateProject(source));
   handle(IPC.sessionPreviewProjectRelocation, async ({ sender }, source) => {
     exit.checkWorkAllowed();

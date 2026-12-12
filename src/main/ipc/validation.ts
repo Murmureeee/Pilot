@@ -21,6 +21,7 @@ import {
 } from "../../shared/constants";
 import { IPC, VERIFICATION_KINDS, WORKSPACE_FILE_OPENERS } from "../../shared/contract";
 import { MCP_REGISTRY_MIN_QUERY } from "../../shared/discovery";
+import type { InvokeArgs, IpcChannel } from "../../shared/ipc/types";
 import { isHttpProviderBaseUrl } from "../../shared/providers";
 import {
   SETTINGS_MIGRATION_CATEGORIES,
@@ -48,7 +49,6 @@ import {
   WORKSPACE_SEARCH_PAGE_SIZE,
   WORKSPACE_SEARCH_SCAN_LIMIT,
 } from "../workspace/constants";
-import type { IpcChannel } from "./types";
 
 const none = z.tuple([]);
 const id = z.string().min(1);
@@ -288,6 +288,7 @@ const inputs = {
     ]),
   ]),
   [IPC.agentGetSnapshot]: none,
+  [IPC.agentSyncSnapshot]: none,
   [IPC.appTaskNotificationHistory]: none,
   [IPC.appRevealTaskNotification]: z.tuple([z.string().regex(/^[a-f0-9]{64}$/)]),
   [IPC.agentPrompt]: z.tuple([
@@ -708,7 +709,7 @@ const inputs = {
     ]),
   ]),
   [IPC.toolProjectTrustRespond]: z.tuple([runRef, z.uuid(), z.enum(["trust", "skip"])]),
-} satisfies Record<IpcChannel, z.ZodType<unknown[]>>;
+} satisfies { [C in IpcChannel]: z.ZodType<InvokeArgs[C]> };
 
 export function parseIpcArgs<C extends IpcChannel>(
   channel: C,

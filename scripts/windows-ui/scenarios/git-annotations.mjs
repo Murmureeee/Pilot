@@ -169,7 +169,9 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
       return { canceled: false, filePaths: [folder] };
     };
   }, project);
-  const opened = await page.evaluate(() => window.pi.sessionSelectProject("en"));
+  const receipt = await page.evaluate(() => window.pi.sessionSelectProject("en"));
+  const opened = await page.evaluate(() => window.pi.getSnapshot());
+  assert.deepEqual(receipt, { composerId: opened.composerId });
   assert.equal(opened.draftWorkingDirectory, project);
   await editor(page).fill(existingDraft);
   await page.waitForFunction(async ([composerId, draft]) => {

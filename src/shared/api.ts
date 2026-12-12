@@ -137,19 +137,8 @@ import type {
 import type { NotificationHistoryEntry } from "./task-notifications";
 import type { UsageReport } from "./usage";
 
-export interface PiApi {
-  scheduledTasksList(): Promise<import("./scheduled-tasks").ScheduledTask[]>;
-  scheduledTasksSave(
-    input: import("./scheduled-tasks").ScheduledTaskInput,
-    id?: string,
-  ): Promise<import("./scheduled-tasks").ScheduledTask[]>;
-  scheduledTasksDelete(id: string): Promise<import("./scheduled-tasks").ScheduledTask[]>;
-  scheduledTasksRun(
-    id: string,
-    retryId?: string,
-  ): Promise<import("./scheduled-tasks").ScheduledTask[]>;
+interface AppApi {
   ping(request: PingRequest): Promise<PingResponse>;
-  runAgentSmoke(): Promise<AgentSmokeResult>;
   getAppInfo(): Promise<AppInfo>;
   /** 窗口级菜单动作（编辑/缩放/重载/全屏/关闭/退出），主进程白名单校验 */
   menuAction(action: MenuAction): Promise<void>;
@@ -175,9 +164,14 @@ export interface PiApi {
   preparePagePreview(address: string): Promise<string>;
   pagePreviewReport(guest: number, includeScreenshot: boolean): Promise<PagePreviewReport>;
   onUpdateStatus(callback: (status: UpdateStatus) => void): () => void;
-  getSnapshot(): Promise<Snapshot>;
   taskNotificationHistory(): Promise<NotificationHistoryEntry[]>;
   revealTaskNotification(id: string): Promise<void>;
+}
+
+interface AgentApi {
+  runAgentSmoke(): Promise<AgentSmokeResult>;
+  getSnapshot(): Promise<Snapshot>;
+  syncSnapshot(): Promise<void>;
   agentPrompt(
     input: string | PromptInput,
     expectedDirectory?: string | null,
@@ -201,22 +195,22 @@ export interface PiApi {
   continueNextTurns(composerId: string): Promise<void>;
   agentResume(run: RunRef, compact?: boolean): Promise<void>;
   agentCompact(composerId: string, focus?: string): Promise<void>;
-  searchWorkspace(
-    query: string,
-    workingDirectory: string,
-    composerId: string,
-    requestId: string,
-  ): Promise<WorkspaceSearchPage>;
-  moreWorkspaceSearch(requestId: string, offset: number): Promise<WorkspaceSearchPage>;
-  cancelWorkspaceSearch(requestId: string): Promise<void>;
-  previewWorkspaceReference(
-    reference: WorkspaceReferenceRequest,
-  ): Promise<WorkspaceReferencePreview>;
   agentAbort(run: RunRef): Promise<void>;
   stopSubtask(run: RunRef, callId: string): Promise<boolean>;
   /** 清空排队中的插话（steer + followUp） */
   clearQueue(run: RunRef): Promise<void>;
-  sessionNew(target?: NewSessionTarget): Promise<Snapshot>;
+  /** 订阅主进程事件流；返回退订函数 */
+  onAgentEvent(callback: (event: UiAgentEvent) => void): () => void;
+}
+
+// A plain Pick would also accept an entire Snapshot as an IPC result.
+type SnapshotReceipt<K extends keyof Snapshot> = Pick<Snapshot, K> & {
+  messages?: never;
+  sessions?: never;
+};
+
+interface SessionApi {
+  sessionNew(target?: NewSessionTarget): Promise<SnapshotReceipt<"composerId">>;
   previewSessionImport(mode: "files" | "folder"): Promise<SessionImportPreview | null>;
   applySessionImport(
     previewId: string,
@@ -225,18 +219,8 @@ export interface PiApi {
   ): Promise<SessionImportResult[]>;
   cancelSessionImport(previewId: string): Promise<void>;
   pickSessionImportProject(): Promise<string | null>;
-  canRelocateProject(directory: string): Promise<boolean>;
-  previewProjectRelocation(source: string): Promise<ProjectRelocationPreview | null>;
-  applyProjectRelocation(previewId: string): Promise<ProjectRelocationResult>;
-  cancelProjectRelocation(previewId: string): Promise<void>;
   sessionSaveDraft(composerId: string, draft: ComposerDraft): Promise<void>;
   sessionSaveDraftImages(composerId: string, images: ImageAttachment[]): Promise<void>;
-  getPathForFile(file: File): string;
-  resolveDroppedPaths(
-    composerId: string,
-    workingDirectory: string,
-    paths: string[],
-  ): Promise<PromptMention[]>;
   sessionUpdateSettings(composerId: string, input: SessionSettingsInput): Promise<void>;
   sessionSetProjectModel(
     composerId: string,
@@ -271,13 +255,80 @@ export interface PiApi {
     taskId: string,
     criterionIndex: number,
   ): Promise<FileDiff | null>;
+  sessionLoad(id: string, record?: boolean): Promise<SnapshotReceipt<"sessionId">>;
+  sessionReadImage(id: string, digest: string): Promise<string | null>;
+  sessionRename(id: string, title: string): Promise<void>;
+  sessionDelete(id: string): Promise<void>;
+  /** 置顶/取消置顶 */
+  sessionPin(id: string, pinned: boolean): Promise<void>;
+  /** 归档/取消归档（归档当前会话会回草稿态） */
+  sessionArchive(id: string, archived: boolean): Promise<void>;
+  sessionArchiveProject(directory: string): Promise<void>;
+  /** 标记/清除未读 */
+  sessionUnread(id: string, unread: boolean): Promise<void>;
+  /** 分叉：复制转录为新会话 */
+  sessionFork(id: string): Promise<void>;
+  sessionBranchMessage(
+    composerId: string,
+    messageId: string,
+    action: MessageBranchAction,
+  ): Promise<void>;
+  sessionPreviewMessageRollback(
+    composerId: string,
+    messageId: string,
+  ): Promise<MessageRollbackPreview>;
+  sessionApplyMessageRollback(composerId: string, token: string): Promise<void>;
+  /** 会话全文文本（复制到剪贴板用） */
+  sessionCopy(id: string): Promise<string>;
+  sessionSearch(query: string, project?: string | null): Promise<SessionSearchResults>;
+  sessionExportMarkdown(id: string, locale: Locale): Promise<string | null>;
+  /** 会话级人设覆盖（null = 清除，回落全局） */
+  sessionPersona(id: string, persona: string | null): Promise<void>;
+  sessionInstructionSources(composerId: string): Promise<SessionInstructionSources>;
+  sessionPreviewMemory(
+    composerId: string,
+    projectDirectory: string | null,
+    scope: MemoryScope,
+    text: string,
+  ): Promise<MemoryPreview>;
+  sessionSaveMemory(composerId: string, token: string): Promise<void>;
+  sessionUndoMemory(composerId: string, token: string): Promise<void>;
+  sessionFileDiff(id: string, changeId: string): Promise<FileDiff>;
+  sessionUndoFileChange(id: string, changeId: string): Promise<void>;
+}
+
+interface WorkspaceApi {
+  searchWorkspace(
+    query: string,
+    workingDirectory: string,
+    composerId: string,
+    requestId: string,
+  ): Promise<WorkspaceSearchPage>;
+  moreWorkspaceSearch(requestId: string, offset: number): Promise<WorkspaceSearchPage>;
+  cancelWorkspaceSearch(requestId: string): Promise<void>;
+  previewWorkspaceReference(
+    reference: WorkspaceReferenceRequest,
+  ): Promise<WorkspaceReferencePreview>;
+  canRelocateProject(directory: string): Promise<boolean>;
+  previewProjectRelocation(source: string): Promise<ProjectRelocationPreview | null>;
+  applyProjectRelocation(previewId: string): Promise<ProjectRelocationResult>;
+  cancelProjectRelocation(previewId: string): Promise<void>;
+  getPathForFile(file: File): string;
+  resolveDroppedPaths(
+    composerId: string,
+    workingDirectory: string,
+    paths: string[],
+  ): Promise<PromptMention[]>;
   sessionSelectProject(
     locale: Locale,
     sessionId?: string,
     target?: "wsl",
-  ): Promise<Snapshot | null>;
+  ): Promise<SnapshotReceipt<"composerId"> | null>;
   sessionOpenDroppedProject(directory: string): Promise<void>;
-  sessionUseRecentProject(directory: string, sessionId?: string): Promise<Snapshot>;
+  sessionUseRecentProject(
+    directory: string,
+    sessionId?: string,
+  ): Promise<SnapshotReceipt<"composerId">>;
   sessionOpenProjectFolder(directory: string): Promise<void>;
   sessionRemoveRecentProject(directory: string): Promise<void>;
   sessionGitHead(directory: string): Promise<ProjectGitHead | null>;
@@ -314,8 +365,11 @@ export interface PiApi {
   sessionConfirmWorker(parentId: string, token: string): Promise<WorkerSessionLink>;
   sessionSaveWorkerHandoff(workerId: string, note: string): Promise<void>;
   sessionWorkerEvidence(parentOrWorkerId: string, linkId: string): Promise<WorkerSessionEvidence>;
-  sessionCreateGitWorktree(composerId: string, request: GitWorktreeCreate): Promise<Snapshot>;
-  sessionOpenGitWorktree(composerId: string, id: string): Promise<Snapshot>;
+  sessionCreateGitWorktree(
+    composerId: string,
+    request: GitWorktreeCreate,
+  ): Promise<SnapshotReceipt<"worktree" | "sessionId">>;
+  sessionOpenGitWorktree(composerId: string, id: string): Promise<void>;
   sessionPreviewGitWorktree(composerId: string, id: string): Promise<GitWorktreeReview>;
   sessionApplyGitWorktree(
     composerId: string,
@@ -368,36 +422,6 @@ export interface PiApi {
     reference: WorkspaceReferenceRequest,
     locale: Locale,
   ): Promise<boolean>;
-  sessionLoad(id: string, record?: boolean): Promise<Pick<Snapshot, "sessionId">>;
-  sessionReadImage(id: string, digest: string): Promise<string | null>;
-  sessionRename(id: string, title: string): Promise<SessionMeta[]>;
-  sessionDelete(id: string): Promise<Snapshot>;
-  /** 置顶/取消置顶，返回刷新后的会话列表 */
-  sessionPin(id: string, pinned: boolean): Promise<SessionMeta[]>;
-  /** 归档/取消归档（归档当前会话会回草稿态），返回快照 */
-  sessionArchive(id: string, archived: boolean): Promise<Snapshot>;
-  sessionArchiveProject(directory: string): Promise<Snapshot>;
-  /** 标记/清除未读，返回刷新后的会话列表 */
-  sessionUnread(id: string, unread: boolean): Promise<SessionMeta[]>;
-  /** 分叉：复制转录为新会话，返回刷新后的会话列表 */
-  sessionFork(id: string): Promise<SessionMeta[]>;
-  sessionBranchMessage(
-    composerId: string,
-    messageId: string,
-    action: MessageBranchAction,
-  ): Promise<Snapshot>;
-  sessionPreviewMessageRollback(
-    composerId: string,
-    messageId: string,
-  ): Promise<MessageRollbackPreview>;
-  sessionApplyMessageRollback(composerId: string, token: string): Promise<Snapshot>;
-  /** 会话全文文本（复制到剪贴板用） */
-  sessionCopy(id: string): Promise<string>;
-  sessionSearch(query: string, project?: string | null): Promise<SessionSearchResults>;
-  sessionExportMarkdown(id: string, locale: Locale): Promise<string | null>;
-  /** 会话级人设覆盖（null = 清除，回落全局） */
-  sessionPersona(id: string, persona: string | null): Promise<void>;
-  sessionInstructionSources(composerId: string): Promise<SessionInstructionSources>;
   sessionProjectConfig(composerId: string): Promise<ProjectConfigInfo | null>;
   reconnectProjectMcp(
     composerId: string,
@@ -419,16 +443,6 @@ export interface PiApi {
     directory: string,
     revision: string | null,
   ): Promise<void>;
-  sessionPreviewMemory(
-    composerId: string,
-    projectDirectory: string | null,
-    scope: MemoryScope,
-    text: string,
-  ): Promise<MemoryPreview>;
-  sessionSaveMemory(composerId: string, token: string): Promise<void>;
-  sessionUndoMemory(composerId: string, token: string): Promise<void>;
-  sessionFileDiff(id: string, changeId: string): Promise<FileDiff>;
-  sessionUndoFileChange(id: string, changeId: string): Promise<void>;
   sessionVerification(composerId: string): Promise<VerificationState>;
   sessionRecentVerifications(): Promise<VerificationRun[]>;
   sessionSetAfterTurnVerification(
@@ -456,6 +470,19 @@ export interface PiApi {
   sessionStopTerminal(composerId: string, id: string): Promise<void>;
   sessionContinueBackgroundCommand(composerId: string, id: string, locale: Locale): Promise<void>;
   onTerminalEvent(callback: (event: TerminalEvent) => void): () => void;
+}
+
+interface SettingsApi {
+  scheduledTasksList(): Promise<import("./scheduled-tasks").ScheduledTask[]>;
+  scheduledTasksSave(
+    input: import("./scheduled-tasks").ScheduledTaskInput,
+    id?: string,
+  ): Promise<import("./scheduled-tasks").ScheduledTask[]>;
+  scheduledTasksDelete(id: string): Promise<import("./scheduled-tasks").ScheduledTask[]>;
+  scheduledTasksRun(
+    id: string,
+    retryId?: string,
+  ): Promise<import("./scheduled-tasks").ScheduledTask[]>;
   settingsGet(): Promise<PublicSettings>;
   settingsExportMigration(
     categories: SettingsMigrationCategory[],
@@ -484,6 +511,14 @@ export interface PiApi {
   settingsSetThinkingLevel(level: ThinkingLevel): Promise<PublicSettings>;
   settingsRevokeToolRule(rule: ToolRule): Promise<PublicSettings>;
   settingsDismissRecovery(): Promise<PublicSettings>;
+  pickWorkingDirectory(locale: Locale): Promise<string | null>;
+  /** 模型目录浏览（FR-5.2）：ref = 已保存 provider id 或未保存草稿（FR-5.7 向导） */
+  modelCatalog(ref: string | ProviderInput): Promise<ModelCatalogEntry[]>;
+  /** Provider 连通性测试（FR-5.1）：最小流式探测 */
+  testProvider(ref: string | ProviderInput): Promise<ProviderTestResult>;
+}
+
+interface ExtensionsApi {
   mcpList(): Promise<McpServerInfo[]>;
   mcpSave(input: McpServerInput): Promise<McpServerInfo[]>;
   mcpReconnect(id: string): Promise<McpServerInfo[]>;
@@ -491,7 +526,6 @@ export interface PiApi {
   mcpOAuthCancel(requestId: string): Promise<void>;
   mcpOAuthSignOut(target: McpOAuthRef): Promise<void>;
   mcpRemove(id: string): Promise<McpServerInfo[]>;
-  pickWorkingDirectory(locale: Locale): Promise<string | null>;
   pickImportDirectory(locale: Locale): Promise<string | null>;
   previewExternalImport(
     kind: ExternalImportKind,
@@ -529,10 +563,9 @@ export interface PiApi {
   skillsImport(locale: Locale, composerId: string): Promise<SkillMeta[] | null>;
   /** 启停技能（持久化 settings.skillsEnabled），返回刷新后的列表 */
   skillsToggle(composerId: string, id: string, enabled: boolean): Promise<SkillMeta[]>;
-  /** 模型目录浏览（FR-5.2）：ref = 已保存 provider id 或未保存草稿（FR-5.7 向导） */
-  modelCatalog(ref: string | ProviderInput): Promise<ModelCatalogEntry[]>;
-  /** Provider 连通性测试（FR-5.1）：最小流式探测 */
-  testProvider(ref: string | ProviderInput): Promise<ProviderTestResult>;
+}
+
+interface ToolApi {
   /** 对权限确认弹窗应答；requestId 来自 permission_request 事件 */
   permissionRespond(run: RunRef, requestId: string, decision: PermissionDecision): Promise<void>;
   questionRespond(run: RunRef, requestId: string, response: QuestionResponse): Promise<void>;
@@ -542,6 +575,12 @@ export interface PiApi {
     requestId: string,
     decision: ProjectTrustDecision,
   ): Promise<void>;
-  /** 订阅主进程事件流；返回退订函数 */
-  onAgentEvent(callback: (event: UiAgentEvent) => void): () => void;
 }
+
+export type PiApi = AppApi &
+  AgentApi &
+  SessionApi &
+  WorkspaceApi &
+  SettingsApi &
+  ExtensionsApi &
+  ToolApi;

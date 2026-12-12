@@ -19,6 +19,33 @@
 - 复核已有转录、历史搜索命中和图片访问、分叉与回退，以及原任务的验收证据。[会话存储测试](../../tests/session-store.test.ts) · [计划验收](./plan-acceptance.md)
 - 复核旧消息搜索定位、向上滚动时的定位、计划证据，以及从同一条早期消息分叉。[上游历史设计](https://docs.aiuo.net/adr/0120-bounded-session-history-windows)
 
+## 会话操作回执
+
+同一次操作只通过一条路径发送完整状态。[通道与参数](../architecture/README.md#ipc-契约) · [有序事件](../adr/0002-agent-events.md)
+
+| 操作 | 调用方收到的结果 | 界面更新 |
+| --- | --- | --- |
+| 初始化与冲突后同步 `syncSnapshot` | 等待完成 | 事件通道发布一次完整快照，保留待处理的焦点请求 |
+| 显式读取 `getSnapshot` | 完整快照 | 只读，无广播 |
+| 新聊天、选择或绑定项目、最近项目 | `composerId`，取消选择项目返回 `null` | 成功后接收快照，取消不改变选择 |
+| 切换聊天 | `sessionId` | 选中时接收快照，目标失效则回执保留当前选择 |
+| 创建工作树 | `sessionId` 和 `worktree` | 以事件中的当前选择为准 |
+| 打开工作树、从消息分叉、编辑、重试、撤销 | 等待完成 | 接收快照，重试的增量排在选择事件后 |
+| 归档、批量归档与删除 | 等待完成 | 离开当前会话时重置快照，后台变更只更新列表 |
+| 重命名、置顶、未读与整会话分叉 | 等待完成 | 仅用 `sessions` 事件更新列表 |
+
+Windows x64、Node 26.13.0 上用[回执夹具](../../tests/ipc-routes.test.ts)直接调用已注册的主进程处理器。每版使用单个隔离会话，写入 1,200 条纯文本用户消息，再依次执行下表操作。数据为每次调用返回值的 UTF-8 JSON 字节数，无返回数据计 0。事件广播不计入，不能据此推算 Electron 封包大小或界面耗时。
+
+| 单次调用 | 原基线 `955dfe4` | 换机版 `e017e24` | 按职责拆分回执后 |
+| --- | ---: | ---: | ---: |
+| 切换会话 | 87,610 | 52 | 52 |
+| 请求同步当前状态 | 87,610 | 87,610 | 0 |
+| 置顶 | 131 | 131 | 0 |
+| 归档当前会话 | 1,114 | 1,114 | 0 |
+| 新建无项目聊天 | 1,137 | 1,137 | 53 |
+
+在 PowerShell 中将 `$env:PILOT_IPC_REPORT` 设为 `1`，运行 `pnpm exec vitest --run --disableConsoleIntercept tests/ipc-routes.test.ts -t "bounds reply"`，读取 `IPC_REPLY_JSON_BYTES`。对旧提交使用独立副本，放入相同测试文件，仅把夹具中 `sync` 的通道换成当时负责广播的 `IPC.agentGetSnapshot`。旧版会在打印数值后触发新回执断言，保留失败结果。
+
 ## 本轮对照方法
 
 生产构建后运行 `pnpm verify:performance --conversations --report-only`。相同主机、工作负载和夹具下对照中位数、p95、内存采样和事件循环延迟。`sessionLoad.snapshots` 统计一次切换收到的快照数量；`snapshotJsonBytes` 和 `replyJsonBytes` 按 UTF-8 序列化 JSON 计算，不代表 Electron 实际传输字节。文件搜索另用 `pnpm verify:workspace --files 5000 --runs 3`，大项目档改为 `--files 50000`，需同时注明扫描上限。[基准与历史趋势](../engineering/maintenance.md)

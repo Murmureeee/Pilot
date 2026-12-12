@@ -59,11 +59,14 @@ export function registerGitRoutes({
   handle(IPC.sessionWorkerEvidence, (_event, participantId, linkId) =>
     host.workerEvidence(participantId, linkId, verification),
   );
-  handle(IPC.sessionCreateGitWorktree, (_event, composerId, request) => {
+  handle(IPC.sessionCreateGitWorktree, async (_event, composerId, request) => {
     exit.checkWorkAllowed();
-    return host.createWorktree(composerId, request);
+    const { sessionId, worktree } = await host.createWorktree(composerId, request);
+    return { sessionId, worktree };
   });
-  handle(IPC.sessionOpenGitWorktree, (_event, composerId, id) => host.openWorktree(composerId, id));
+  handle(IPC.sessionOpenGitWorktree, async (_event, composerId, id) => {
+    await host.openWorktree(composerId, id);
+  });
   handle(IPC.sessionPreviewGitWorktree, (_event, composerId, id) =>
     host.previewWorktree(composerId, id),
   );

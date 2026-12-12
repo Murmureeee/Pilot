@@ -157,7 +157,9 @@ export async function verifyRestoredProjectRelocation(page, destination, { sessi
   const moved = await page.evaluate(() => window.pi.getSnapshot());
   assert.equal(moved.sessionId, sessionId);
   assert.equal(moved.sessions.find(({ id }) => id === sessionId).workingDirectory, destination);
-  const draft = await page.evaluate((dir) => window.pi.sessionUseRecentProject(dir), destination);
+  const receipt = await page.evaluate((dir) => window.pi.sessionUseRecentProject(dir), destination);
+  assert.deepEqual(receipt, { composerId: draftId });
+  const draft = await page.evaluate(() => window.pi.getSnapshot());
   assert.equal(draft.composerId, draftId);
   assert.equal(draft.draftWorkingDirectory, destination);
   assert.deepEqual(draft.composerDraft, [relocationNewDraft]);

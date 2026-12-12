@@ -28,6 +28,22 @@ function applyRunEvent(state: AgentUiState, event: AgentRunEvent): AgentUiState 
 }
 
 describe("agent-events adapter", () => {
+  it("applies sidebar mutations from the sessions event without resetting the active run", () => {
+    const current = initialRunUiState();
+    const sessions = [
+      { id: run.sessionId, title: "Renamed", createdAt: 1, updatedAt: 2, pinned: true },
+    ];
+    const updated = applyAgentEvent(current, {
+      type: "sessions",
+      sessions,
+      recentProjects: ["E:/a"],
+    });
+    expect(updated).toEqual({ ...current, sessions, recentProjects: ["E:/a"] });
+    expect(updated.messages).toBe(current.messages);
+    expect(updated.activeRuns).toBe(current.activeRuns);
+    expect(updated.usage).toBe(current.usage);
+  });
+
   it("keeps task recovery telemetry out of chat messages and usage", () => {
     const current = initialRunUiState();
     expect(

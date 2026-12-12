@@ -72,6 +72,16 @@ describe("preload bridge", () => {
     expect(routed.sort()).toEqual(Object.values(IPC).sort());
   });
 
+  it("sends explicit null scheduler IDs while leaving other optional fields untouched", async () => {
+    invoke.mockClear();
+    await api.scheduledTasksRun("task");
+    await api.sessionLoad("session");
+    expect(invoke.mock.calls).toEqual([
+      [IPC.scheduledTasksRun, "task", null],
+      [IPC.sessionLoad, "session", undefined],
+    ]);
+  });
+
   it("resolves dropped files locally without sending file objects to main", () => {
     invoke.mockClear();
     const file = {} as Parameters<PiApi["getPathForFile"]>[0];

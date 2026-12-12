@@ -11,9 +11,10 @@ export function registerAgentRoutes({
   background,
 }: Pick<IpcContext, "host" | "exit" | "background">): void {
   handle(IPC.runAgentSmoke, () => runAgentSmoke());
-  handle(IPC.agentGetSnapshot, (event) =>
-    host.publishSnapshot(background.rendererReady(event.sender) ? "reveal" : undefined),
-  );
+  handle(IPC.agentGetSnapshot, () => host.getSnapshot());
+  handle(IPC.agentSyncSnapshot, (event) => {
+    host.publishSnapshot(background.rendererReady(event.sender) ? "reveal" : undefined);
+  });
   registerWorkspaceSearchRoutes(host);
   handle(IPC.agentPrompt, (_event, input, expectedDirectory, composerId) => {
     exit.checkWorkAllowed();

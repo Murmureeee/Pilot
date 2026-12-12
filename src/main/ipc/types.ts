@@ -1,11 +1,9 @@
 // @env node
 import type { IpcMainInvokeEvent } from "electron";
 
-import type { PiApi } from "../../shared/api";
 import type { BackupRestoreResult } from "../../shared/backup";
 import type {
   AGENT_EVENT_CHANNEL,
-  IPC,
   Locale,
   TERMINAL_EVENT_CHANNEL,
   TerminalEvent,
@@ -13,6 +11,7 @@ import type {
   UPDATE_STATUS_CHANNEL,
   UpdateStatus,
 } from "../../shared/contract";
+import type { InvokeResults, IpcChannel } from "../../shared/ipc/types";
 import type { AgentHost } from "../agent-host/host";
 import type { McpManager } from "../agent-host/mcp";
 import type { ProfileBackup } from "../backup";
@@ -27,31 +26,6 @@ import type { TerminalManager } from "../terminal";
 import type { DesktopUpdater } from "../updater";
 import type { VerificationManager } from "../verification";
 import type { parseIpcArgs } from "./validation";
-
-export type IpcChannel = (typeof IPC)[keyof typeof IPC];
-
-interface ApiAliases {
-  appInfo: "getAppInfo";
-  agentNextTurnQueue: "getNextTurnQueue";
-  sessionImportPreview: "previewSessionImport";
-  sessionImportApply: "applySessionImport";
-  sessionImportCancel: "cancelSessionImport";
-  sessionImportPickProject: "pickSessionImportProject";
-  sessionPlanAcceptance: "getPlanAcceptance";
-  sessionPlanAcceptanceDiff: "getPlanAcceptanceDiff";
-}
-
-type ApiMethod<Key extends string> = Key extends keyof ApiAliases
-  ? ApiAliases[Key]
-  : Key extends keyof PiApi
-    ? Key
-    : Key extends `${"app" | "agent" | "session" | "settings" | "tool"}${infer Method}`
-      ? Uncapitalize<Method>
-      : Key;
-
-type InvokeResults = {
-  [Key in keyof typeof IPC as (typeof IPC)[Key]]: Awaited<ReturnType<PiApi[ApiMethod<Key>]>>;
-};
 
 export interface RendererContext {
   locale: Locale;

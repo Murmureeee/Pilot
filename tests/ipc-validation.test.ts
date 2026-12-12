@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import type { IpcChannel } from "../src/main/ipc/types";
 import { parseIpcArgs } from "../src/main/ipc/validation";
 import { IPC, type ProviderInput, type SettingsInput } from "../src/shared/contract";
+import type { InvokeArgs, IpcChannel } from "../src/shared/ipc/types";
 
 const sessionId = "48687a06-2cb0-43a1-a627-9752f1621f1b";
 const run = { sessionId, runId: "7a6c4360-bb48-4cbd-ae92-b515fdd9ce8b" };
-const image = { type: "image", name: "fixture.png", mimeType: "image/png", data: "iVBORw0KGgo=" };
+const image = {
+  type: "image",
+  name: "fixture.png",
+  mimeType: "image/png",
+  data: "iVBORw0KGgo=",
+} as const;
 const gitSelection = { path: "file.ts", revision: "a".repeat(64), hunks: [1] };
-const comparisonSelection = { kind: "branch", ref: "refs/remotes/origin/main" };
+const comparisonSelection = { kind: "branch", ref: "refs/remotes/origin/main" } as const;
 const comparisonDiff = {
   selection: comparisonSelection,
   before: "b".repeat(40),
@@ -16,7 +21,7 @@ const comparisonDiff = {
   path: "file.ts",
 };
 const pluginId = "f192288a6029c4eafd0bd219";
-const pluginSource = { kind: "git", location: "https://example.test/plugin.git" };
+const pluginSource = { kind: "git", location: "https://example.test/plugin.git" } as const;
 const draft: ProviderInput = {
   id: "local",
   kind: "openai-compatible",
@@ -35,7 +40,7 @@ const settings: SettingsInput = {
   skillsEnabled: ["example-skill"],
 };
 
-const valid: Record<IpcChannel, unknown[]> = {
+const valid: InvokeArgs = {
   [IPC.scheduledTasksList]: [],
   [IPC.scheduledTasksSave]: [
     {
@@ -97,6 +102,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.agentMoveNextTurn]: [sessionId, run.runId, sessionId, "before"],
   [IPC.agentContinueNextTurns]: [sessionId],
   [IPC.agentGetSnapshot]: [],
+  [IPC.agentSyncSnapshot]: [],
   [IPC.sessionNew]: [],
   [IPC.sessionImportPreview]: ["files"],
   [IPC.sessionImportApply]: [sessionId, null, [{ id: run.runId }]],

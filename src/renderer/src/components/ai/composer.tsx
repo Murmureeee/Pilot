@@ -645,7 +645,7 @@ export function Composer({
       } else if (result) {
         setBlockedSend(true);
         if (result.kind === "workspace" && result.run.runId !== noticeRun?.runId)
-          void window.pi.getSnapshot().catch(() => {});
+          void window.pi.syncSnapshot().catch(() => {});
       }
     } catch (error) {
       setSendError(error instanceof Error ? error.message : String(error));

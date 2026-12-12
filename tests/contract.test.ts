@@ -8,6 +8,11 @@ import {
 } from "../src/shared/contract";
 
 describe("IPC contract", () => {
+  it("keeps explicit reads separate from ordered renderer synchronization", () => {
+    expect(IPC.agentGetSnapshot).toBe("agent:get-snapshot");
+    expect(IPC.agentSyncSnapshot).toBe("agent:sync-snapshot");
+  });
+
   it("uses unique channel names", () => {
     const names = Object.values(IPC);
     expect(new Set(names).size).toBe(names.length);

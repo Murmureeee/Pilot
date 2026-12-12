@@ -14,7 +14,7 @@ export function registerSessionRoutes({
   verification,
 }: Pick<IpcContext, "host" | "exit" | "verification">): void {
   const sessionSearches = new WeakMap<WebContents, AbortController>();
-  handle(IPC.sessionNew, (_event, target) => host.newSession(target));
+  handle(IPC.sessionNew, (_event, target) => ({ composerId: host.newSession(target).composerId }));
   handle(IPC.sessionSaveDraft, (_event, composerId, draft) =>
     host.saveSessionDraft(composerId, draft),
   );
@@ -61,28 +61,40 @@ export function registerSessionRoutes({
     sessionId: host.loadSession(id, record).sessionId,
   }));
   handle(IPC.sessionReadImage, (_event, id, digest) => host.readSessionImage(id, digest));
-  handle(IPC.sessionRename, (_event, id, title) =>
-    host.renameSession(id, title.trim().slice(0, 100)),
-  );
-  handle(IPC.sessionDelete, (_event, id) => host.deleteSession(id));
-  handle(IPC.sessionPin, (_event, id, pinned) => host.pinSession(id, pinned));
-  handle(IPC.sessionArchive, (_event, id, archived) => host.archiveSession(id, archived));
-  handle(IPC.sessionArchiveProject, (_event, directory) => host.archiveProjectChats(directory));
-  handle(IPC.sessionUnread, (_event, id, unread) => host.unreadSession(id, unread));
-  handle(IPC.sessionFork, (_event, id) => host.forkSession(id));
+  handle(IPC.sessionRename, (_event, id, title) => {
+    host.renameSession(id, title.trim().slice(0, 100));
+  });
+  handle(IPC.sessionDelete, async (_event, id) => {
+    await host.deleteSession(id);
+  });
+  handle(IPC.sessionPin, (_event, id, pinned) => {
+    host.pinSession(id, pinned);
+  });
+  handle(IPC.sessionArchive, async (_event, id, archived) => {
+    await host.archiveSession(id, archived);
+  });
+  handle(IPC.sessionArchiveProject, (_event, directory) => {
+    host.archiveProjectChats(directory);
+  });
+  handle(IPC.sessionUnread, (_event, id, unread) => {
+    host.unreadSession(id, unread);
+  });
+  handle(IPC.sessionFork, (_event, id) => {
+    host.forkSession(id);
+  });
   handle(IPC.sessionBranchMessage, (_event, id, messageId, action) => {
     if (action === "retry") exit.checkWorkAllowed();
-    return host.branchMessage(id, messageId, action);
+    host.branchMessage(id, messageId, action);
   });
   handle(IPC.sessionPreviewMessageRollback, (_event, id, messageId) => {
     exit.checkWorkAllowed();
     if (verification.hasActiveRuns()) throw new Error("请等待验证完成后再撤销。");
     return host.previewMessageRollback(id, messageId);
   });
-  handle(IPC.sessionApplyMessageRollback, (_event, id, token) => {
+  handle(IPC.sessionApplyMessageRollback, async (_event, id, token) => {
     exit.checkWorkAllowed();
     if (verification.hasActiveRuns()) throw new Error("请等待验证完成后再撤销。");
-    return host.applyMessageRollback(id, token);
+    await host.applyMessageRollback(id, token);
   });
   handle(IPC.sessionCopy, (_event, id) => host.copySession(id));
   handle(IPC.sessionSearch, async ({ sender }, query, project) => {
