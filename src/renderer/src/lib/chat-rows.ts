@@ -1,5 +1,5 @@
 // @env browser
-import type { PlanStep, UiMessage } from "@shared/contract";
+import type { UiMessage } from "@shared/contract";
 
 import type { ChatRow } from "./types";
 
@@ -7,17 +7,6 @@ type AssistantRow = Extract<ChatRow, { role: "assistant" }>;
 
 // Transcript updates preserve unchanged message objects, including across streamed deltas.
 const assistantRows = new WeakMap<UiMessage, AssistantRow>();
-
-export function activePlan(messages: readonly UiMessage[]): PlanStep[] | undefined {
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index];
-    if (message.role === "user") break;
-    const plan = message.parts.find((part) => part.type === "plan");
-    if (plan)
-      return plan.steps.some((step) => step.status !== "completed") ? plan.steps : undefined;
-  }
-  return undefined;
-}
 
 export function chatRows(messages: readonly UiMessage[]): ChatRow[] {
   const rows: ChatRow[] = [];

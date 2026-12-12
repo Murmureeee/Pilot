@@ -28,7 +28,6 @@ import { ASK_QUESTION_TOOL_NAME, TURN_HOOK_TRACE_TOOL } from "@shared/constants"
 import type {
   ConversationDisplayMode,
   PermissionRequest,
-  PlanStep,
   QuestionRequest,
   SessionMeta,
   TerminalRecord,
@@ -57,7 +56,6 @@ export const AssistantReply = memo(function AssistantReply({
   projectDirectory,
   workingDirectory,
   live,
-  dockPlan,
   busy,
   hasActiveRun,
   hasLaterMessages,
@@ -76,7 +74,6 @@ export const AssistantReply = memo(function AssistantReply({
   projectDirectory: string | null;
   workingDirectory: string | null;
   live: boolean;
-  dockPlan?: PlanStep[];
   busy: boolean;
   hasActiveRun: boolean;
   hasLaterMessages: boolean;
@@ -197,7 +194,7 @@ export const AssistantReply = memo(function AssistantReply({
         }
         if (segment.kind === "plan") {
           const { key, location, part } = segment.entry;
-          return part.type === "plan" && (part.steps !== dockPlan || location === target) ? (
+          return part.type === "plan" ? (
             <PlanCard
               key={key}
               location={location}

@@ -125,7 +125,8 @@
 
 **P1，继续迭代。** 首批四项随 `v0.28.0` 发布。大文件分段读取、项目文件树和回合验证证据的验收见开发记录。[本版发行](#0280-会话与工作台改进) · [既有验收](./DEVELOPMENT_HISTORY.md#2026-12-04)
 
-- [x] **执行进度和审批。** 输入区保留目标、本轮步骤和变更入口。思考摘要和工具行按发生顺序展示。Windows 安装版已实测通知正文跳转和两项直接审批操作。[设计](./DESIGN.md#28-输入坞) · [验收记录](./DEVELOPMENT_HISTORY.md#chat-live-progress)
+- [x] **执行进度和审批。** 输入区保留目标和变更入口，本轮步骤在会话中原位更新。思考摘要和工具行按发生顺序展示。Windows 安装版已实测通知正文跳转和两项直接审批操作。[设计](./DESIGN.md#28-输入坞) · [验收记录](./DEVELOPMENT_HISTORY.md#chat-live-progress)
+- [ ] **输入坞队列与问答。** 复验快捷键入队、拖柄和键盘排序、引导及多题作答，核对目标和单轮步骤不重复。[队列](./spec/next-turn-queue.md) · [问答](./spec/agent-questions.md)
 - [ ] **Linux 通知外观。** 在 KDE、GNOME 的真实通知面板分别核对审批按钮和折叠方式。隔离 D-Bus 测试已覆盖按钮发送和动作回传。[通知规格](./spec/background-tasks.md)
 
 - [x] **对话显示。** 从常规设置全局选择标准、思考或详细。已复验当前和历史回合的正文、工具细节及验证与文件证据，以及重启恢复和返回会话的草稿、阅读位置与焦点。[对话显示规格](./spec/conversation-display.md) · [实际验收](./DEVELOPMENT_HISTORY.md#conversation-display-delivery)

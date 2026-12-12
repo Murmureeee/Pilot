@@ -18,6 +18,7 @@ import type {
   PlanCriterion,
   PromptMention,
   PromptTemplate,
+  QuestionAnswer,
   SessionMeta,
   TranscriptLocation,
   UiMessage,
@@ -289,8 +290,8 @@ export type ExtensionManagementTarget = { section: MarketplaceTab; id: string };
 export type SendKey = "enter" | "mod-enter";
 
 export interface QuestionDraft {
-  selection: string;
-  text: string;
+  index: number;
+  entries: { text: string; answer?: QuestionAnswer }[];
 }
 
 export type SessionRowStatus =

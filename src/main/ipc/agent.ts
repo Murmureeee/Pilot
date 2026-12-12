@@ -75,6 +75,12 @@ export function registerAgentRoutes({
   handle(IPC.agentWithdrawNextTurn, (_event, composerId, submissionId) =>
     host.withdrawNextTurn(composerId, submissionId),
   );
+  handle(IPC.agentSteerNextTurn, (_event, run, submissionId) =>
+    host.steerNextTurn(run, submissionId),
+  );
+  handle(IPC.agentMoveNextTurn, (_event, id, source, target, placement) =>
+    host.moveNextTurn(id, source, target, placement),
+  );
   handle(IPC.agentContinueNextTurns, (_event, composerId) => {
     exit.checkWorkAllowed();
     host.continueNextTurns(composerId);

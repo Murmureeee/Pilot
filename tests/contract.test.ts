@@ -59,6 +59,8 @@ describe("IPC contract", () => {
     expect(IPC.agentNextTurnQueue).toBe("agent:next-turn-queue");
     expect(IPC.agentQueueNextTurn).toBe("agent:queue-next-turn");
     expect(IPC.agentWithdrawNextTurn).toBe("agent:withdraw-next-turn");
+    expect(IPC.agentSteerNextTurn).toBe("agent:steer-next-turn");
+    expect(IPC.agentMoveNextTurn).toBe("agent:move-next-turn");
     expect(IPC.agentContinueNextTurns).toBe("agent:continue-next-turns");
     expect(IPC.agentClearQueue).toBe("agent:clear-queue");
   });

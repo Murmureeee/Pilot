@@ -190,6 +190,13 @@ export interface PiApi {
     expectedDirectory: string | null,
   ): Promise<NextTurnQueueReceipt>;
   withdrawNextTurn(composerId: string, submissionId: string): Promise<boolean>;
+  steerNextTurn(run: RunRef, submissionId: string): Promise<void>;
+  moveNextTurn(
+    composerId: string,
+    source: string,
+    target: string,
+    placement: "before" | "after",
+  ): Promise<void>;
   continueNextTurns(composerId: string): Promise<void>;
   agentResume(run: RunRef, compact?: boolean): Promise<void>;
   agentCompact(composerId: string, focus?: string): Promise<void>;

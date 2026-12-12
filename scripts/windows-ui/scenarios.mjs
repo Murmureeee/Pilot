@@ -422,6 +422,9 @@ export async function verifySendScrollRequests(page, window, model, project) {
   sendTool(questionTurn, "chat-request-question", "ask_question", {
     question: "Which note should be used?",
     options: [sendScrollAnswer, "Keep the longer note."],
+    descriptions: ["Concise summary", "Include the original details"],
+    recommended: 1,
+    followUps: [{ question: "What should the note mention?" }],
   });
   const question = page.locator("[data-question-card]");
   await question.waitFor();
@@ -429,13 +432,20 @@ export async function verifySendScrollRequests(page, window, model, project) {
   await status("等待回答").waitFor();
   await bottom();
   await resize(page, window, narrow, 1.5);
-  await assertFits(button(question, "回答"));
-  await button(question, "回答").press("Enter");
-  await question.getByText("请选择一项或输入自定义答案。", { exact: true }).waitFor();
-  await question.getByRole("radio", { name: sendScrollAnswer, exact: true }).and(focus).press("Space");
-  await button(question, "回答").press("Enter");
+  await assertFits(button(question, "跳过"));
+  await question.getByText("Concise summary", { exact: true }).waitFor();
+  await question.press("1");
+  const answer = question.getByRole("textbox", { name: "你的回答" });
+  await answer.press("Enter");
+  await question.getByText("请输入回答。", { exact: true }).waitFor();
+  await answer.fill("Version ");
+  await answer.press("2");
+  await button(question, "上一题").press("Enter");
+  await button(question, "下一题").press("Enter");
+  assert.equal(await answer.inputValue(), "Version 2");
+  await answer.press("Enter");
   await status("已回答").waitFor();
-  await status("已回答").locator("..").getByText(sendScrollAnswer, { exact: true }).waitFor();
+  await status("已回答").locator("..").getByText(/Use the shorter note.*Version 2/s).waitFor();
   const finished = await model.nextCompletion();
   finished.write({ content: "The approved note is ready." });
   finished.finish();
@@ -4524,7 +4534,7 @@ export async function verifyFileLineReferences(page, window, model, project) {
         referenceFixturePath,
       );
       const labels = nextTurnLabels.en;
-      await button(page, labels.enqueue).press("Enter");
+      await composer.press("Control+Enter");
       const queue = await revealNextTurns(page, labels, 1);
       assert.deepEqual((await snapshot()).composerDraft, []);
       await button(queue, labels.withdraw(1)).press("Enter");
@@ -9922,13 +9932,11 @@ const nextTurnLabels = {
   "zh-CN": {
     enqueue: "下一轮发送",
     disclosure: "下一轮待发",
-    count: (count) => "下一轮待发（" + count + " 条）",
     withdraw: (index) => "撤回第 " + index + " 条待发消息",
   },
   en: {
     enqueue: "Send in next turn",
     disclosure: "Next turn queue",
-    count: (count) => "Next turn queue (" + count + ")",
     withdraw: (index) => "Withdraw queued message " + index,
   },
 };
@@ -9951,15 +9959,19 @@ function assertLastTurnInput(completion, text) {
 async function queueForNextTurn(page, labels, text, count) {
   const composer = editor(page);
   await composer.fill(text);
-  await button(page, labels.enqueue).press("Enter");
-  await button(page, labels.count(count)).waitFor();
+  assert.equal(await button(page, labels.enqueue).count(), 0);
+  await composer.press("Control+Enter");
+  await queueWithCount(page, count).waitFor();
   await page.waitForFunction(() => document.querySelector("[data-composer-editor]")?.innerText.trim() === "");
   await composer.and(page.locator(":focus")).waitFor();
 }
 
+function queueWithCount(page, count) {
+  return page.locator(`[data-next-turn-queue="${count}"]`);
+}
+
 async function revealNextTurns(page, labels, count) {
-  const disclosure = button(page, labels.count(count));
-  if ((await disclosure.getAttribute("aria-expanded")) === "false") await disclosure.press("Enter");
+  await queueWithCount(page, count).waitFor();
   const region = page.getByRole("region", { name: labels.disclosure, exact: true });
   await region.getByRole("listitem").nth(count - 1).waitFor();
   return region;
@@ -10010,6 +10022,15 @@ export async function verifyNextTurnOrder(page, window, model, project, imageDat
   await editor(page).fill(nextTurnDraft);
 
   let region = await revealNextTurns(page, labels, 3);
+  const rows = region.getByRole("listitem");
+  await button(rows.nth(1), "拖动排序").dragTo(rows.first(), { targetPosition: { x: 50, y: 4 } });
+  await rows.first().getByText(nextTurnSecond, { exact: true }).waitFor();
+  await button(rows.first(), "拖动排序").press("ArrowDown");
+  await button(rows.nth(1), "拖动排序").and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await button(rows.last(), "拖动排序").and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("ArrowUp");
+  await button(rows.nth(1), "拖动排序").and(page.locator(":focus")).waitFor();
   await region.getByRole("listitem").nth(0).getByText(nextTurnFirst, { exact: true }).waitFor();
   await region.getByRole("listitem").nth(1).getByText(nextTurnSecond, { exact: true }).waitFor();
   await assertFits(region);
@@ -10017,11 +10038,11 @@ export async function verifyNextTurnOrder(page, window, model, project, imageDat
   await selectAppearance(page, locales[0], locales[1], "dark");
   labels = nextTurnLabels.en;
   region = await revealNextTurns(page, labels, 3);
-  await assertFits(button(page, labels.count(3)));
+  await assertFits(queueWithCount(page, 3));
   await assertFits(button(region, labels.withdraw(1)));
   await region.getByText("queued.png", { exact: true }).waitFor();
   await button(region, labels.withdraw(3)).press("Enter");
-  await button(page, labels.count(2)).and(page.locator(":focus")).waitFor();
+  await queueWithCount(page, 2).and(page.locator(":focus")).waitFor();
   await region.getByText(nextTurnWithdrawn, { exact: true }).waitFor({ state: "hidden" });
   await resize(page, window, wide);
 
@@ -10037,7 +10058,7 @@ export async function verifyNextTurnOrder(page, window, model, project, imageDat
   assert.equal(worktree.projectDirectory, project);
   assert.notEqual(worktree.directory, project);
   await waitForProjectDraft(page, worktree.directory);
-  await button(page, labels.count(2)).waitFor({ state: "hidden" });
+  await queueWithCount(page, 2).waitFor({ state: "hidden" });
   await send(page, "Use the separate worktree.");
   const other = await model.nextCompletion();
   assertLastTurnInput(other, "Use the separate worktree.");
@@ -10049,7 +10070,7 @@ export async function verifyNextTurnOrder(page, window, model, project, imageDat
   await waitForNextTurnIdle(page, otherSnapshot.sessionId);
 
   await page.locator('[data-session-id="' + id + '"]').click();
-  await button(page, labels.count(2)).waitFor();
+  await queueWithCount(page, 2).waitFor();
   await page.reload();
   region = await revealNextTurns(page, labels, 2);
   await region.getByText("queued.png", { exact: true }).waitFor();
@@ -10082,7 +10103,7 @@ export async function verifyNextTurnOrder(page, window, model, project, imageDat
   second.write({ content: "The second queued turn finished." });
   second.finish();
   await waitForNextTurnIdle(page, id);
-  await button(page, labels.count(1)).waitFor({ state: "hidden" });
+  await queueWithCount(page, 1).waitFor({ state: "hidden" });
   assert.equal(await editor(page).innerText(), nextTurnDraft);
   return id;
 }
@@ -10102,7 +10123,7 @@ export async function verifyNextTurnStopAndExit(page, app, model, id) {
   await button(region, "Continue sending").press("Enter");
   const continued = await model.nextCompletion();
   assertLastTurnInput(continued, nextTurnAfterStop);
-  await button(page, labels.count(1)).waitFor({ state: "hidden" });
+  await queueWithCount(page, 1).waitFor({ state: "hidden" });
   await queueForNextTurn(page, labels, nextTurnAfterRestart, 1);
 
   // Accept the native confirmation when withDesktop closes this running profile.
@@ -10136,7 +10157,7 @@ export async function verifyNextTurnRestart(page, model, id) {
   reply.write({ content: "The restored next turn finished." });
   reply.finish();
   await waitForNextTurnIdle(page, id);
-  await button(page, labels.count(1)).waitFor({ state: "hidden" });
+  await queueWithCount(page, 1).waitFor({ state: "hidden" });
 }
 
 const acceptanceFile = "acceptance.txt";
@@ -10415,16 +10436,12 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
     steps: goalPlanSteps.map((title, index) => ({ title, status: index === 0 ? "in_progress" : "pending" })),
   });
   const planned = await model.nextCompletion();
-  const planTrigger = page.locator("[data-plan-bar]");
-  await planTrigger.getByText(goalPlanSteps[0], { exact: true }).waitFor();
-  await planTrigger.getByText("0/2", { exact: true }).waitFor();
-  assert.equal(await page.locator("[data-turn-plan]").count(), 0);
-  await planTrigger.press("Enter");
-  const plan = page.getByRole("dialog", { name: "Task plan" });
+  const plan = page.locator('[data-slot="message-scroller-viewport"] [data-turn-plan]');
+  await plan.getByText(goalPlanSteps[0], { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-plan-bar]").count(), 0);
+  const initialLocation = (await goalTurnPlanPosition(plan)).location;
   await plan.getByRole("listitem").filter({ hasText: goalPlanSteps[0] }).getByText("In progress", { exact: true }).waitFor();
   await plan.getByRole("listitem").filter({ hasText: goalPlanSteps[1] }).getByText("Pending", { exact: true }).waitFor();
-  await page.keyboard.press("Escape");
-  await planTrigger.and(page.locator(":focus")).waitFor();
   planned.write({ content: goalPlanProgress });
   sendTool(planned, "goal-first-round-file", "write_file", { path: acceptanceFile, content: "Goal evidence\n" });
   const approval = page.locator("[data-permission-card]");
@@ -10433,11 +10450,8 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   const dockBounds = await dock.boundingBox();
   const approvalBounds = await approval.boundingBox();
   assert.ok(dockBounds.y + dockBounds.height <= approvalBounds.y, "The goal dock stays above approval");
-  const planBounds = await planTrigger.boundingBox();
-  assert.ok(planBounds.y + planBounds.height <= approvalBounds.y, "The plan stays above approval");
   await resize(page, window, narrow, 1.5);
   await assertFits(dock);
-  await assertFits(planTrigger);
   await assertFits(button(approval, "Allow once"));
   await resize(page, window, narrow);
   await button(approval, "Allow once").press("Enter");
@@ -10447,6 +10461,7 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   });
   const firstResult = await model.nextCompletion();
   const planLocation = await expectCompletedGoalTurnPlan(page);
+  assert.equal(planLocation, initialLocation);
   firstResult.write({ content: "The first goal round saved the fixture." });
   firstResult.finish();
   await button(page, "Send").waitFor();

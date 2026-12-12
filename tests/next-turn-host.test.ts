@@ -179,6 +179,34 @@ it("keeps steering in its current turn while queued turns start in order in thei
   );
 });
 
+it("persists reordered entries and steers a non-head item exactly once without touching the draft", async () => {
+  await using fixture = queueFixture();
+  const { host, store, project } = fixture;
+  const release = fixture.holdNextRun();
+  const { composerId: id } = host.openProject(project);
+  const original = host.prompt("Original", id);
+  const [run] = host.getSnapshot().activeRuns;
+  const first = randomUUID();
+  const second = randomUUID();
+  const third = randomUUID();
+  host.queueNextTurn(id, first, prompt("First"), project);
+  host.queueNextTurn(id, second, prompt("Second"), project);
+  host.queueNextTurn(id, third, prompt("Third"), project);
+  host.moveNextTurn(id, third, first, "before");
+  host.moveNextTurn(id, first, second, "after");
+  expect(store.nextTurnQueue(id).entries.map((entry) => entry.id)).toEqual([third, second, first]);
+  host.saveSessionDraft(id, ["Keep this"]);
+  expect(() => host.steerNextTurn({ ...run, runId: randomUUID() }, second)).toThrow(/收尾/);
+  host.steerNextTurn(run, second);
+  expect(() => host.steerNextTurn(run, second)).toThrow(/已处理/);
+  expect(() => host.moveNextTurn(id, first, second, "before")).toThrow(/已处理/);
+  expect(store.nextTurnQueue(id).entries.map((entry) => entry.id)).toEqual([third, first]);
+  expect(store.loadDraft(id)).toEqual(["Keep this"]);
+  release();
+  await original;
+  await expectFinished(host, store, id, [["Original", "Second"], ["Third"], ["First"]]);
+});
+
 it("removes a withdrawal before launch and recognizes the accepted submission after launch", async () => {
   await using fixture = queueFixture();
   const { host, store, project } = fixture;
@@ -480,7 +508,7 @@ it("recovers only unaccepted entries when a persisted run starts before the queu
   using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   releaseFirst();
   await first;
-  await vi.waitFor(() => expect(store.runAcceptedNextTurn(id, accepted)).toBe(true), {
+  await vi.waitFor(() => expect(store.acceptedNextTurnIds(id).has(accepted)).toBe(true), {
     timeout: 5_000,
   });
   expect(write).toHaveBeenCalled();

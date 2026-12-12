@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   QUESTION_RESPONSE_MAX_LENGTH,
+  QUESTION_GROUP_LIMIT,
   CONVERSATION_DISPLAY_MODES,
   CONVERSATION_QUERY_LENGTH,
   EXECUTION_APPROVAL_MODES,
@@ -75,6 +76,11 @@ const workspaceReference = z.strictObject({
 const locale = z.tuple([z.enum(SUPPORTED_LOCALES)]);
 const session = z.tuple([z.uuid()]);
 const runRef = z.strictObject({ sessionId: z.uuid(), runId: z.uuid() });
+const questionAnswer = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("option"), optionId: z.string().min(1).max(1) }),
+  z.strictObject({ kind: z.literal("text"), text: z.string().max(QUESTION_RESPONSE_MAX_LENGTH) }),
+  z.strictObject({ kind: z.literal("skip") }),
+]);
 const sessionFlag = z.tuple([z.uuid(), z.boolean()]);
 const sessionChange = z.tuple([z.uuid(), z.uuid()]);
 const terminalSize = z.strictObject({
@@ -304,6 +310,8 @@ const inputs = {
     projectDirectory.nullable(),
   ]),
   [IPC.agentWithdrawNextTurn]: sessionChange,
+  [IPC.agentSteerNextTurn]: z.tuple([runRef, z.uuid()]),
+  [IPC.agentMoveNextTurn]: z.tuple([z.uuid(), z.uuid(), z.uuid(), z.enum(["before", "after"])]),
   [IPC.agentContinueNextTurns]: session,
   [IPC.sessionNew]: z.tuple([
     z
@@ -675,13 +683,12 @@ const inputs = {
   [IPC.toolQuestionRespond]: z.tuple([
     runRef,
     z.uuid(),
-    z.discriminatedUnion("kind", [
-      z.strictObject({ kind: z.literal("option"), optionId: z.string().min(1).max(1) }),
+    z.union([
+      questionAnswer,
       z.strictObject({
-        kind: z.literal("text"),
-        text: z.string().max(QUESTION_RESPONSE_MAX_LENGTH),
+        kind: z.literal("answers"),
+        answers: z.array(questionAnswer).min(2).max(QUESTION_GROUP_LIMIT),
       }),
-      z.strictObject({ kind: z.literal("skip") }),
     ]),
   ]),
   [IPC.toolProjectTrustRespond]: z.tuple([runRef, z.uuid(), z.enum(["trust", "skip"])]),

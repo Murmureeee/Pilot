@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activePlan, chatRows } from "../src/renderer/src/lib/chat-rows";
+import { chatRows } from "../src/renderer/src/lib/chat-rows";
 import { completedGoalOrigins } from "../src/renderer/src/lib/goal-origins";
 import type { UiMessage } from "../src/shared/contract";
 import type { SessionGoal } from "../src/shared/goals";
@@ -11,7 +11,7 @@ function textMessage(id: string, role: UiMessage["role"]): UiMessage {
 }
 
 describe("chatRows", () => {
-  it("pins only unfinished steps in the current turn, including across compaction", () => {
+  it("keeps the updated plan at its original position across compaction", () => {
     const steps = [{ title: "Review the change", status: "pending" as const }];
     const planned = applyMessageEvent([textMessage("reply", "assistant")], { type: "plan", steps });
     const continued = [
@@ -24,16 +24,20 @@ describe("chatRows", () => {
       compaction: { id: "split", position: 1, summary: "Earlier work", trimmedTools: 0 },
       contextTokens: 1,
     });
-    expect(activePlan(compacted)).toEqual(steps);
-    expect(activePlan([...compacted, textMessage("next", "user")])).toBeUndefined();
-    expect(
-      activePlan(
-        applyMessageEvent(compacted, {
-          type: "plan",
-          steps: [{ ...steps[0], status: "completed" }],
-        }),
-      ),
-    ).toBeUndefined();
+    const completed = applyMessageEvent(compacted, {
+      type: "plan",
+      steps: [{ ...steps[0], status: "completed" }],
+    });
+    const plans = chatRows(completed).flatMap((row) =>
+      row.role === "assistant"
+        ? row.messages.flatMap((message) =>
+            message.parts
+              .filter((part) => part.type === "plan")
+              .map((part) => [row.id, part.steps[0].status]),
+          )
+        : [],
+    );
+    expect(plans).toEqual([["reply", "completed"]]);
   });
 
   it("reuses historical assistant rows when a later reply streams", () => {

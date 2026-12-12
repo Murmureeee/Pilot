@@ -55,7 +55,10 @@ describe("agent-events adapter", () => {
       requestId: "q1",
       callId: "c1",
       question: "Which file?",
-      options: [{ id: "1", label: "README.md" }],
+      options: [
+        { id: "1", label: "README.md", recommended: true, description: "Project introduction" },
+      ],
+      followUps: [{ question: "What should change?", options: [] }],
     } satisfies AgentRunEvent;
     const initial = initialRunUiState();
     const background = applyRunEvent({ ...initial, sessionId: "other" }, status);

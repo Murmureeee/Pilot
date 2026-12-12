@@ -28,7 +28,6 @@ import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
 import { PermissionCard } from "@renderer/components/ai/permission-card";
 import { PlanAcceptance } from "@renderer/components/ai/plan-acceptance";
-import { PlanBar } from "@renderer/components/ai/plan-card";
 import { PlanReviewCard } from "@renderer/components/ai/plan-review-card";
 import { ProjectTrustCard } from "@renderer/components/ai/project-trust-card";
 import { QuestionCard } from "@renderer/components/ai/question-card";
@@ -57,7 +56,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@renderer/components/ui
 import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
 import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
-import { activePlan, chatRows } from "@renderer/lib/chat-rows";
+import { chatRows } from "@renderer/lib/chat-rows";
 import {
   CHAT_HISTORY_EAGER_ROW_LIMIT,
   CHAT_HISTORY_INITIAL_ROWS,
@@ -270,7 +269,6 @@ export function ChatView({
   if (!busy && finishedRowKey !== idleRowKey) setFinishedRowKey(idleRowKey);
   const liveRow =
     busy && lastRow && sessionId + "/" + lastRow.id !== finishedRowKey ? lastRow : undefined;
-  const dockPlan = liveRow?.role === "assistant" ? activePlan(messages) : undefined;
   const needsSetup =
     isEmpty &&
     settings !== null &&
@@ -308,6 +306,21 @@ export function ChatView({
     document.execCommand("selectAll");
     document.execCommand("insertText", false, text);
   };
+
+  const queue =
+    sessionId && !composerUnavailable ? (
+      <NextTurnQueue
+        key={sessionId}
+        sessionId={sessionId}
+        onReturnFocus={() =>
+          composerColumn.current
+            ?.querySelector<HTMLElement>(
+              dockBlocked ? "[data-composer-request]" : "[data-composer-editor]",
+            )
+            ?.focus({ preventScroll: true })
+        }
+      />
+    ) : null;
 
   return (
     <div
@@ -539,7 +552,6 @@ export function ChatView({
                                 projectDirectory={projectDirectory}
                                 workingDirectory={workingDirectory}
                                 live={live}
-                                dockPlan={dockPlan}
                                 busy={busy}
                                 hasActiveRun={workspaceBusy}
                                 hasLaterMessages={row !== lastRow}
@@ -677,26 +689,13 @@ export function ChatView({
             }}
           />
         )}
-        {sessionId && !composerUnavailable && (
-          <NextTurnQueue
-            key={sessionId}
-            sessionId={sessionId}
-            onReturnFocus={() =>
-              composerColumn.current
-                ?.querySelector<HTMLElement>(
-                  dockBlocked ? "[data-composer-request]" : "[data-composer-editor]",
-                )
-                ?.focus({ preventScroll: true })
-            }
-          />
-        )}
         {!dockBlocked && sessionId && liveRow?.role === "assistant" && (
           <LiveFileChanges sessionId={sessionId} messages={liveRow.messages} />
         )}
         {currentGoal && (
           <GoalSummary goal={currentGoal} evidence={goalEvidence} onOpen={onOpenGoal} />
         )}
-        {dockPlan && <PlanBar key={sessionId} steps={dockPlan} />}
+        {dockBlocked && queue}
         {permission && activeRun && (
           <PermissionCard key={permission.requestId} request={permission} run={activeRun} />
         )}
@@ -725,6 +724,7 @@ export function ChatView({
               shortcutRef={shortcutRef}
               showStopHint={showStopHint}
               commands={commands}
+              queue={dockBlocked ? null : queue}
             />
           )}
         </Activity>

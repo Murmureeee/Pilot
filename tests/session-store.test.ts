@@ -151,10 +151,10 @@ describe("SessionStore", () => {
     };
     store.startCheckpoint(id, [], runningCheckpoint(dir, { pending: [message] }));
     const restarted = new SessionStore(dir);
-    expect(restarted.runAcceptedNextTurn(id, "accepted")).toBe(true);
-    expect(restarted.runAcceptedNextTurn(id, "waiting")).toBe(false);
+    expect(restarted.acceptedNextTurnIds(id).has("accepted")).toBe(true);
+    expect(restarted.acceptedNextTurnIds(id).has("waiting")).toBe(false);
     restarted.save(id, [message]);
-    expect(new SessionStore(dir).runAcceptedNextTurn(id, "accepted")).toBe(true);
+    expect(new SessionStore(dir).acceptedNextTurnIds(id).has("accepted")).toBe(true);
   });
 
   it("protects queue files written by a newer version from replacement or deletion", () => {

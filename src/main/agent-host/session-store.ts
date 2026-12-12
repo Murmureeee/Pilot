@@ -1414,15 +1414,18 @@ export class SessionStore {
     return this.checkpoints.get(id) ?? undefined;
   }
 
-  runAcceptedNextTurn(id: string, entryId: string): boolean {
+  acceptedNextTurnIds(id: string): Set<string> {
     const { checkpoint, messages } = this.read(id);
-    return (
-      (checkpoint?.pending ?? []).some((message) => message.pilotNextTurnId === entryId) ||
-      messages.some(
-        (message) =>
-          message.role === "user" && (message as ReferencedUserMessage).pilotNextTurnId === entryId,
-      )
-    );
+    const accepted = new Set<string>();
+    for (const message of checkpoint?.pending ?? []) {
+      if (message.pilotNextTurnId) accepted.add(message.pilotNextTurnId);
+    }
+    for (const message of messages) {
+      if (message.role !== "user") continue;
+      const entryId = (message as ReferencedUserMessage).pilotNextTurnId;
+      if (entryId) accepted.add(entryId);
+    }
+    return accepted;
   }
 
   lastGitChanges(id: string): SavedGitChanges | undefined {

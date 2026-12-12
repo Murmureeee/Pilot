@@ -59,6 +59,8 @@ export const IPC = {
   agentNextTurnQueue: "agent:next-turn-queue",
   agentQueueNextTurn: "agent:queue-next-turn",
   agentWithdrawNextTurn: "agent:withdraw-next-turn",
+  agentSteerNextTurn: "agent:steer-next-turn",
+  agentMoveNextTurn: "agent:move-next-turn",
   agentContinueNextTurns: "agent:continue-next-turns",
   agentGetSnapshot: "agent:get-snapshot",
   sessionNew: "session:new",
@@ -650,18 +652,24 @@ export interface PermissionRequest {
   rule?: ToolRule;
 }
 
-export interface QuestionRequest {
+export interface QuestionItem {
+  question: string;
+  options: { id: string; label: string; description?: string; recommended?: boolean }[];
+}
+
+export interface QuestionRequest extends QuestionItem {
   type: "question_request";
   requestId: string;
   callId: string;
-  question: string;
-  options: { id: string; label: string }[];
+  followUps?: QuestionItem[];
 }
 
-export type QuestionResponse =
+export type QuestionAnswer =
   | { kind: "option"; optionId: string }
   | { kind: "text"; text: string }
   | { kind: "skip" };
+
+export type QuestionResponse = QuestionAnswer | { kind: "answers"; answers: QuestionAnswer[] };
 
 export type UsageTotals = {
   input: number;

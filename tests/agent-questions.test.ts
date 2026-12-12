@@ -135,6 +135,59 @@ it.each([
   },
 );
 
+it("validates the whole question group before resuming with one ordered answer", async () => {
+  using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-questions-"));
+  const { host, events, store } = fixture(realpathSync(profile.path));
+  using resolved = modelWith(
+    fauxAssistantMessage([
+      fauxToolCall(ASK_QUESTION_TOOL_NAME, {
+        ...question,
+        descriptions: ["Summary", "Full detail"],
+        recommended: 2,
+        followUps: [{ question: "Why?" }, { question: "Anything else?" }],
+      }),
+    ]),
+    fauxAssistantMessage([fauxText("Continued.")]),
+  );
+  const running = host.prompt("Ask together", host.getSnapshot().composerId);
+  const [run] = host.getSnapshot().activeRuns;
+  try {
+    await vi.waitFor(() => expect(host.getSnapshot().pendingQuestion?.followUps).toHaveLength(2));
+    const { requestId, options } = host.getSnapshot().pendingQuestion!;
+    expect(options[1]).toMatchObject({ recommended: true, description: "Full detail" });
+    const choice = { kind: "option", optionId: "2" } as const;
+    expect(() => host.respondQuestion(run, requestId, choice)).toThrow(/失效/);
+    expect(() =>
+      host.respondQuestion(run, requestId, {
+        kind: "answers",
+        answers: [choice, choice, { kind: "skip" }],
+      }),
+    ).toThrow(/选项/);
+    expect(events.filter((event) => event.type === "question_resolved")).toHaveLength(0);
+    host.respondQuestion(run, requestId, {
+      kind: "answers",
+      answers: [choice, { kind: "text", text: " context " }, { kind: "skip" }],
+    });
+    await running;
+    expect(resolved).toHaveBeenCalled();
+    expect(events.filter((event) => event.type === "question_resolved")).toHaveLength(1);
+    expect(store.load(run.sessionId)).toContainEqual(
+      expect.objectContaining({
+        role: "toolResult",
+        content: [
+          {
+            type: "text",
+            text: "1. Which version?\nLong\n\n2. Why?\ncontext\n\n3. Anything else?\n用户已跳过问题。",
+          },
+        ],
+      }),
+    );
+  } finally {
+    host.abort(run);
+    await running;
+  }
+});
+
 it("restores an interrupted unanswered tool call and clears it when the live run stops", async () => {
   using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-question-stop-"));
   const root = realpathSync(profile.path);
