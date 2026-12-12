@@ -171,7 +171,7 @@ export function NextTurnQueue({
       onBlur={(event) => {
         if (event.relatedTarget) focusOnDrain.current = false;
       }}
-      className="mx-3.5 -mb-4 max-h-[min(30dvh,12rem)] min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-t-2xl border border-b-0 bg-muted/25 px-2 pb-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="@container/queue mx-3.5 -mb-4 max-h-[min(30dvh,12rem)] min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-t-2xl border border-b-0 bg-muted/25 px-2 pb-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {entries.length > 0 && (
         <>
@@ -314,11 +314,11 @@ export function NextTurnQueue({
                       ) : null}
                     </button>
                     {run?.status === "streaming" && (
-                      <Button
-                        variant="ghost"
+                      <IconButton
+                        label={t("引导", locale)}
                         size="xs"
                         disabled={pending}
-                        className="gap-1 font-normal"
+                        className="font-normal @max-[16rem]/queue:size-6 @max-[16rem]/queue:px-0"
                         onClick={() =>
                           void operate(() =>
                             window.pi.steerNextTurn({ sessionId, runId: run.runId }, id),
@@ -326,8 +326,8 @@ export function NextTurnQueue({
                         }
                       >
                         <CornerDownRightIcon aria-hidden="true" />
-                        {t("引导", locale)}
-                      </Button>
+                        <span className="@max-[16rem]/queue:hidden">{t("引导", locale)}</span>
+                      </IconButton>
                     )}
                     <IconButton
                       size="icon-xs"
