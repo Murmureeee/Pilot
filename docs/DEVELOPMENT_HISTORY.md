@@ -12,7 +12,8 @@
 
 <a name="chat-live-progress"></a>
 
-- **执行进度和审批。** 输入区固定当前步骤和进度，点开查看计划，结束后回到原回合。复用 Button、Popover、Trace 和审批卡，调整思考摘要、工具组、预览与授权菜单。Linux Electron 实测简中亮色 1100 × 750 的普通任务计划、Enter 打开、Esc 返回、完成回看与英文文件审批。切换三档对话显示后核对草稿、阅读位置和键盘开合。隔离 D-Bus 通知服务收到 Electron 发出的两枚按钮，模拟点击后分别核对写入与拒绝结果。本机前六步、Linux 冒烟和 dev 挂载通过，Vitest 935 项通过、4 项跳过。Windows 验收见[路线图](./PLAN.md#11-会话与工作台改进)。
+- **执行进度和审批。** 复用 Button、Popover、Trace 和审批卡，固定目标与本轮步骤，展开查看计划，结束后回到原回合。按 Codex 实窗调整工具摘要图标和本轮变更入口。Linux Electron 实测简中亮色 1100 × 750、暗色 720 × 480（150% 缩放），覆盖目标与步骤并存、命令拒绝、文件允许、打开差异、Esc 返回、英文审批与三档显示切换。审批和提问前后保留草稿与阅读位置，重启后回看结果。Vitest 935 项通过、4 项跳过。[第一版 Windows 八步与 105 项桌面场景](https://github.com/Murmureeee/Pilot/actions/runs/48978210818)通过，后续调整本机前六步与 Windows 冒烟、dev 挂载通过。
+- **通知审批。** Windows 勿扰模式下通知中心默认折叠，标题增加展开提示。[安装版验收](https://github.com/Murmureeee/Pilot/actions/runs/48979642924)实际点击正文恢复原会话和审批焦点，再分别点击「拒绝」「本次允许」，核对文件没有写入和成功写入。危险、批量等不适用快捷审批的请求只保留「查看审批」。Linux 隔离 D-Bus 服务收到 Electron 的两枚按钮，模拟触发后核对写入与拒绝结果。[桌面外观待验](./PLAN.md#11-会话与工作台改进)。
 
 <a name="linux-package-coverage-delivery"></a>
 
