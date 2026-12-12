@@ -8,7 +8,7 @@
 | 新功能怎么定义范围、安排交付和写验收？ | [功能开发流程与模板](./FEATURE_WORKFLOW.md) |
 | 项目用什么技术，进程、数据和发行边界在哪里？ | [技术栈](./TECHNOLOGY.md) · [运行与数据流](./architecture/README.md) |
 | 哪些功能待做、待验或搁置？ | [开发路线图](./PLAN.md) |
-| 如何继续工程优化，哪些已经改过、哪些还要验证？ | [六个专项与交接顺序](./engineering/optimization-handoff.md) |
+| 如何继续工程优化，哪些已经改过、哪些还要验证？ | [逐项跟踪表](./engineering/optimization-tracker.md) · [原始交接](./engineering/optimization-handoff.md) |
 | 会话、工具和工作区行为应该怎样，有哪些恢复或兼容边界？ | [功能规格](./spec/README.md) |
 | 界面放在哪里，复用什么组件，怎样验收交互？ | [界面开发入口](./DESIGN.md#开发入口) |
 | 哪些架构决定约束这次改动？ | [架构决策](./adr/README.md) |
