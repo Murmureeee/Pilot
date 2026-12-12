@@ -10,6 +10,12 @@
 
 ### 2026-12-12
 
+<a name="changes-reading-and-export"></a>
+
+- **变更页阅读与导出。** [dabe92c](https://github.com/Murmureeee/Pilot/commit/dabe92c) 按 Codex 实机图调整范围和比较对象、紧凑工具栏与单行文件标题，复用 IconButton、DropdownMenu、DiffLines、Shiki 和 Markdown 预览。支持键盘跳转、全部折叠与展开、换行、自动或固定布局、词级高亮、空白和导入筛选、按文件标记与批注，以及复制整组或单文件 `git apply` 命令。[显示与导出规格](./spec/workbench-tabs.md#差异阅读与导出) · [桌面场景](../scripts/windows-ui/scenarios.mjs)
+- **本机验收。** Linux 本地前六步通过，91 个 Vitest 文件共 957 项通过、4 项按环境跳过。隔离 Git 仓库用 `git apply --check --reverse` 核对二进制、新增和重命名补丁，复验过期比较与目录隔离。Electron 复验简中、英文和亮暗主题；1120 × 900 的 794 像素正文自动统一，1340 × 900 的 1014 像素正文自动拆分，720 × 480、150% 缩放下操作组换行。验证同路径两版跳转与 Markdown 内容、上下文、批注、提交选择及 Esc 返回。另验收过滤后原行定位、带比较对象的文件批注加入草稿，以及重启后保留分栏、换行和筛选设置。测试配置、工作树和进程均已清理。
+- **Windows 验收。** [运行 48991432883](https://github.com/Murmureeee/Pilot/actions/runs/48991432883) 八步检查通过，Vitest 960 项通过、3 项按环境跳过，冒烟 `ok: true`，开发模式成功挂载。分支与提交比较、切换分支和提交预览、差异批注与外部编辑器行定位均通过。完整桌面套件在 75 项通过后停在聊天队列窄窗检查：英文暗色、720 × 480、150% 缩放下队列横向溢出 9 CSS 像素。该场景此前的拖拽和方向键排序断言已通过，[后续复验](./PLAN.md#11-会话与工作台改进)仍待处理。
+
 <a name="queue-and-questions"></a>
 
 - **输入坞队列与问答。** [44cea3b](https://github.com/Murmureeee/Pilot/commit/44cea3b) 取消常驻入队按钮和重复的步骤栏。目标留在输入框上方，计划在原消息中更新。复用 IconButton、DropdownMenu、Button 和 Textarea，实现快捷键入队、拖柄排序、引导及多题问答。[队列规格](./spec/next-turn-queue.md) · [提问规格](./spec/agent-questions.md)

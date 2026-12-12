@@ -127,8 +127,8 @@
 
 - [x] **执行进度和审批。** 输入区保留目标和变更入口，本轮步骤在会话中原位更新。思考摘要和工具行按发生顺序展示。Windows 安装版已实测通知正文跳转和两项直接审批操作。[设计](./DESIGN.md#28-输入坞) · [验收记录](./DEVELOPMENT_HISTORY.md#chat-live-progress)
 - [x] **输入坞队列与问答。** 支持快捷键入队、拖柄和键盘排序、引导及多题作答。目标和单轮步骤不重复。[队列](./spec/next-turn-queue.md) · [问答](./spec/agent-questions.md) · [验收记录](./DEVELOPMENT_HISTORY.md#queue-and-questions)
-- [ ] **变更页阅读与导出。** 对照 Codex 实机图复验比较工具栏、跳转、布局、显示选项、文件批注与补丁复制；检查同一路径不同 Git 区域及 Windows 桌面回归。[验收规格](./spec/workbench-tabs.md#差异阅读与导出)
-- [ ] **Windows 队列专项复验。** Linux Electron 队列场景通过。Windows 八步通过，完整桌面套件在切换终端环境时等待「Saved」超时，需补验后续队列场景。[运行日志](https://github.com/Murmureeee/Pilot/actions/runs/48984836072)
+- [x] **变更页阅读与导出。** 比较工具栏、文件跳转、三种布局、显示选项、文件批注与补丁复制已接入。Linux 和 Windows Electron 复验同路径的不同 Git 区域、分支比较和只读导出。[验收规格](./spec/workbench-tabs.md#差异阅读与导出) · [验收记录](./DEVELOPMENT_HISTORY.md#changes-reading-and-export)
+- [ ] **Windows 队列窄窗。** 上次中断的终端场景已通过。英文暗色、720 × 480、150% 缩放时，三条待发消息含一张图片，队列 `scrollWidth` 为 156、`clientWidth` 为 147。修复横向溢出后重跑 `--next-turn-queue`，复验撤回、跨工作树、暂停和重启恢复。[运行日志](https://github.com/Murmureeee/Pilot/actions/runs/48991432883)
 - [ ] **Linux 通知外观。** 在 KDE、GNOME 的真实通知面板分别核对审批按钮和折叠方式。隔离 D-Bus 测试已覆盖按钮发送和动作回传。[通知规格](./spec/background-tasks.md)
 
 - [x] **对话显示。** 从常规设置全局选择标准、思考或详细。已复验当前和历史回合的正文、工具细节及验证与文件证据，以及重启恢复和返回会话的草稿、阅读位置与焦点。[对话显示规格](./spec/conversation-display.md) · [实际验收](./DEVELOPMENT_HISTORY.md#conversation-display-delivery)
