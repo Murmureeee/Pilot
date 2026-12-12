@@ -43,6 +43,8 @@ Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac �
 
 ## 待评估方向
 
+[换机、复审与等待结果](./engineering/product-opportunities.md)列出六项候选。建议先试验验证结果与代码版本的关联，再把同一任务的回复、验证与迟到结果集中展示。后续可评估增量复审、定时检查变化提醒、选段分享和跨系统目录映射。尚未安排版本。
+
 待评估候选包括退出应用后的系统调度、SSH 与容器项目、局域网访问、跨设备配置同步、日语与韩语以及检索增强生成。局域网访问先明确设备配对、撤销和项目访问边界。配置同步先定义端侧凭据、冲突与删除语义。[PI Desktop 局域网访问范围](https://github.com/vastsa/PI-Desktop/blob/v0.24.0/docs/spec/01-product/03-lan-webui-mvp.md)
 
 ## 搁置事项
