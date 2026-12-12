@@ -141,6 +141,7 @@ const valid: Record<IpcChannel, unknown[]> = {
   [IPC.sessionGitHead]: ["E:/projects/Pilot"],
   [IPC.sessionGitChanges]: [sessionId],
   [IPC.sessionGitDiff]: [sessionId, { path: "file.ts", area: "unstaged" }],
+  [IPC.sessionGitPatch]: [sessionId, { range: "comparison", ...comparisonDiff }],
   [IPC.sessionGitComparisonOptions]: [sessionId],
   [IPC.sessionGitComparison]: [sessionId, comparisonSelection],
   [IPC.sessionGitComparisonDiff]: [sessionId, comparisonDiff],
@@ -662,6 +663,9 @@ describe("IPC argument validation", () => {
     [IPC.sessionGitComparison, [sessionId, { kind: "branch", ref: "HEAD" }]],
     [IPC.sessionGitComparison, [sessionId, { kind: "commit", id: "deadbeef" }]],
     [IPC.sessionGitComparisonDiff, [sessionId, { ...comparisonDiff, after: "HEAD" }]],
+    [IPC.sessionGitPatch, [sessionId, { range: "comparison", ...comparisonDiff, before: "HEAD" }]],
+    [IPC.sessionGitPatch, [sessionId, { range: "history" }]],
+    [IPC.sessionGitPatch, [sessionId, { range: "staged", args: ["--ext-diff"] }]],
     [
       IPC.sessionGitDiffContext,
       [sessionId, { revision: sessionId, gapIndex: 0, offset: -1, direction: "forward" }],

@@ -35,6 +35,7 @@ import type {
   GitDiffContextRequest,
   GitDiffRequest,
   GitFileDiff,
+  GitPatchRequest,
   GitPatchSelection,
   GitPullRequestDraft,
   GitPullRequestChecks,
@@ -282,6 +283,7 @@ export interface PiApi {
   sessionGitHead(directory: string): Promise<ProjectGitHead | null>;
   sessionGitChanges(composerId: string, live?: boolean): Promise<GitChangesView | null>;
   sessionGitDiff(composerId: string, request: GitDiffRequest): Promise<GitFileDiff>;
+  sessionGitPatch(composerId: string, request: GitPatchRequest): Promise<string>;
   sessionGitComparisonOptions(composerId: string): Promise<GitComparisonOptions>;
   sessionGitComparison(
     composerId: string,

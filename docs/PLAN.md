@@ -127,6 +127,7 @@
 
 - [x] **执行进度和审批。** 输入区保留目标和变更入口，本轮步骤在会话中原位更新。思考摘要和工具行按发生顺序展示。Windows 安装版已实测通知正文跳转和两项直接审批操作。[设计](./DESIGN.md#28-输入坞) · [验收记录](./DEVELOPMENT_HISTORY.md#chat-live-progress)
 - [x] **输入坞队列与问答。** 支持快捷键入队、拖柄和键盘排序、引导及多题作答。目标和单轮步骤不重复。[队列](./spec/next-turn-queue.md) · [问答](./spec/agent-questions.md) · [验收记录](./DEVELOPMENT_HISTORY.md#queue-and-questions)
+- [ ] **变更页阅读与导出。** 对照 Codex 实机图复验比较工具栏、跳转、布局、显示选项、文件批注与补丁复制；检查同一路径不同 Git 区域及 Windows 桌面回归。[验收规格](./spec/workbench-tabs.md#差异阅读与导出)
 - [ ] **Windows 队列专项复验。** Linux Electron 队列场景通过。Windows 八步通过，完整桌面套件在切换终端环境时等待「Saved」超时，需补验后续队列场景。[运行日志](https://github.com/Murmureeee/Pilot/actions/runs/48984836072)
 - [ ] **Linux 通知外观。** 在 KDE、GNOME 的真实通知面板分别核对审批按钮和折叠方式。隔离 D-Bus 测试已覆盖按钮发送和动作回传。[通知规格](./spec/background-tasks.md)
 

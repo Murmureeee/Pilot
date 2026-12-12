@@ -115,5 +115,7 @@ export const LOCALE_DETAILS = {
 >;
 export const GIT_BRANCH_NAME_LIMIT = 1024;
 export const GIT_DIFF_CONTEXT_PAGE_LINES = 40;
+export const MAX_DIFF_SEARCH_DISTANCE = 512;
+export const MAX_DIFF_COMPARISONS = 1_000_000;
 export const GIT_PR_TITLE_LIMIT = 180;
 export const GIT_PR_BODY_LIMIT = 65_536;

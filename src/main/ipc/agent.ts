@@ -230,6 +230,9 @@ export function registerAgentRoutes({
   handle(IPC.sessionGitDiff, (_event, composerId, request) =>
     host.getGitFileDiff(composerId, request),
   );
+  handle(IPC.sessionGitPatch, (_event, composerId, request) =>
+    host.getGitPatch(composerId, request),
+  );
   handle(IPC.sessionGitComparisonOptions, (_event, composerId) =>
     host.getGitComparisonOptions(composerId),
   );

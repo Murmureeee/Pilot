@@ -94,6 +94,7 @@ export const IPC = {
   sessionGitHead: "session:git-head",
   sessionGitChanges: "session:git-changes",
   sessionGitDiff: "session:git-diff",
+  sessionGitPatch: "session:git-patch",
   sessionGitComparisonOptions: "session:git-comparison-options",
   sessionGitComparison: "session:git-comparison",
   sessionGitComparisonDiff: "session:git-comparison-diff",
@@ -1071,8 +1072,16 @@ export interface GitComparisonDiffRequest {
   previousPath?: string;
 }
 
+export type GitPatchRequest =
+  | { range: "live" | GitChange["area"]; path?: string }
+  | ({ range: "comparison"; path?: string } & Pick<
+      GitComparisonDiffRequest,
+      "selection" | "before" | "after"
+    >);
+
 export interface GitFileDiff {
   diff: FileDiff | null;
+  markdown?: string;
   context?: GitDiffContext;
   canOpen: boolean;
   lineTargets?: Record<number, number>;

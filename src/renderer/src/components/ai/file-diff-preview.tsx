@@ -1,6 +1,6 @@
 // @env browser
 import { LoaderCircleIcon, Undo2Icon } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -11,13 +11,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@renderer/components/ui/dialog";
+import { diffDisplayRows } from "@renderer/lib/diff-lines";
 import { loadHighlighter } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
 import { openWorkspaceReference } from "@renderer/stores/review";
 import type { FileChangeSummary, FileDiff, FileDiffLine } from "@shared/contract";
 
-import { DiffLineRow } from "./diff-line-row";
+import { DiffLineRow, ReviewDiffRows } from "./diff-line-row";
+import { useDiffView } from "./diff-view-context";
 
 function hunkHeader(lines: FileDiffLine[]): string {
   const before = lines.find((line) => line.before !== undefined)?.before ?? 0;
@@ -35,7 +37,7 @@ function hunkHeader(lines: FileDiffLine[]): string {
   );
 }
 
-async function highlightDiff(diff: FileDiff, path: string): Promise<ReactNode[][] | null> {
+async function highlightDiff(diff: FileDiff, path: string): Promise<JSX.Element[][][] | null> {
   const extension = path.match(/\.([a-z\d]+)$/i)?.[1];
   if (!extension) return null;
   const highlighter = await loadHighlighter(extension);
@@ -58,6 +60,7 @@ async function highlightDiff(diff: FileDiff, path: string): Promise<ReactNode[][
 }
 
 export function DiffLines({
+  review,
   diff,
   path,
   onOpenFile,
@@ -67,6 +70,7 @@ export function DiffLines({
   lineAction,
   hunkGap,
 }: {
+  review?: boolean;
   diff: FileDiff;
   path: string;
   onOpenFile?(line: number): void;
@@ -77,17 +81,34 @@ export function DiffLines({
   hunkGap?(index: number): ReactNode;
 }): JSX.Element {
   const locale = useLocale();
-  const [highlighted, setHighlighted] = useState<ReactNode[][] | null>(null);
+  const view = useDiffView();
+  const preferences = review ? view : null;
+  const [syntax, setSyntax] = useState<{
+    diff: FileDiff;
+    path: string;
+    lines: JSX.Element[][][] | null;
+  }>();
+  const highlighted = syntax?.diff === diff && syntax.path === path ? syntax.lines : null;
+  const { wordDiff, hideImports, hideWhitespace } = preferences ?? {};
+  const display = useMemo(
+    () =>
+      wordDiff !== undefined && hideImports !== undefined && hideWhitespace !== undefined
+        ? diff.hunks.map((hunk) =>
+            diffDisplayRows(hunk, path, { wordDiff, hideImports, hideWhitespace }),
+          )
+        : null,
+    [diff, path, wordDiff, hideImports, hideWhitespace],
+  );
 
   useEffect(() => {
     if (!diff.hunks.length) return;
     let active = true;
     void highlightDiff(diff, path).then(
       (result) => {
-        if (active) setHighlighted(result);
+        if (active) setSyntax({ diff, path, lines: result });
       },
       () => {
-        if (active) setHighlighted(null);
+        if (active) setSyntax(undefined);
       },
     );
     return () => {
@@ -97,6 +118,49 @@ export function DiffLines({
 
   if (diff.hunks.length === 0) {
     return <p className="px-4 py-5 text-xs text-muted-foreground">{t("没有文本行变更", locale)}</p>;
+  }
+  if (preferences && display) {
+    const visible = display.map((rows) => rows.some(({ before, after }) => before !== after));
+    return (
+      <div
+        data-diff-layout={preferences.layout}
+        data-diff-wrap={preferences.wrap}
+        className="min-w-0 font-mono text-xs leading-[1.375rem]"
+      >
+        {visible.some(Boolean) ? (
+          <>
+            {display.map(
+              (rows, index) =>
+                visible[index] && (
+                  <Fragment key={index}>
+                    {preferences.fullFile && hunkGap?.(index)}
+                    {(hunkAction || !preferences.fullFile) && (
+                      <div className="flex flex-wrap items-center gap-x-3 bg-secondary/65 px-3 py-0.5 text-muted-foreground">
+                        {hunkHeader(diff.hunks[index])}
+                        {hunkAction?.(index)}
+                      </div>
+                    )}
+                    <ReviewDiffRows
+                      rows={rows}
+                      locale={locale}
+                      highlighted={highlighted?.[index]}
+                      lineTargets={lineTargets}
+                      onOpenFile={onOpenFile}
+                      onOpenLine={onOpenLine}
+                      lineAction={lineAction}
+                    />
+                  </Fragment>
+                ),
+            )}
+            {preferences.fullFile && visible.at(-1) && hunkGap?.(display.length)}
+          </>
+        ) : (
+          <p role="status" className="px-3 py-2 font-sans text-muted-foreground">
+            {t("筛选后没有可见变更", locale)}
+          </p>
+        )}
+      </div>
+    );
   }
   return (
     <table className="min-w-full border-collapse text-left font-mono text-xs leading-5">
@@ -203,6 +267,7 @@ export function FileDiffPreview({
       >
         {diff ? (
           <DiffLines
+            review
             diff={diff}
             path={change.path}
             onOpenFile={

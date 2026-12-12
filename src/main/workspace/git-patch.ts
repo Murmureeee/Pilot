@@ -22,6 +22,8 @@ export async function readGitPatch(
       "core.quotePath=true",
       "-c",
       "diff.suppressBlankEmpty=false",
+      "-c",
+      "diff.autoRefreshIndex=false",
       "--literal-pathspecs",
       "diff",
       "--patch",

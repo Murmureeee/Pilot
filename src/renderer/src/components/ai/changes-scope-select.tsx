@@ -74,7 +74,13 @@ export function ChangesScopeSelect({
         data-changes-range={value}
         aria-label={t("变更范围", locale)}
       >
-        <SelectValue />
+        <SelectValue>
+          {value === "compare-branch"
+            ? t("分支", locale)
+            : value === "compare-commit"
+              ? t("提交", locale)
+              : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent align="start" alignItemWithTrigger={false}>
         <SelectGroup>

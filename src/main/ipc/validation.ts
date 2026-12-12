@@ -100,13 +100,27 @@ const gitComparisonRequest = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("commit"), id: gitObjectId }),
 ]);
-const gitComparisonDiffRequest = z.strictObject({
+const gitComparisonRange = {
   selection: gitComparisonRequest,
   before: gitObjectId.nullable(),
   after: gitObjectId,
+};
+const gitComparisonDiffRequest = z.strictObject({
+  ...gitComparisonRange,
   path: mentionId,
   previousPath: mentionId.optional(),
 });
+const gitPatchRequest = z.union([
+  z.strictObject({
+    range: z.enum(["live", "staged", "unstaged", "untracked"]),
+    path: mentionId.optional(),
+  }),
+  z.strictObject({
+    range: z.literal("comparison"),
+    ...gitComparisonRange,
+    path: mentionId.optional(),
+  }),
+]);
 const gitDiffContextRequest = z.strictObject({
   revision: z.uuid(),
   gapIndex: z.number().int().nonnegative(),
@@ -415,6 +429,7 @@ const inputs = {
   [IPC.sessionGitHead]: z.tuple([nonBlank]),
   [IPC.sessionGitChanges]: z.tuple([z.uuid(), z.boolean().optional()]),
   [IPC.sessionGitDiff]: z.tuple([z.uuid(), gitDiffRequest]),
+  [IPC.sessionGitPatch]: z.tuple([z.uuid(), gitPatchRequest]),
   [IPC.sessionGitComparisonOptions]: session,
   [IPC.sessionGitComparison]: z.tuple([z.uuid(), gitComparisonRequest]),
   [IPC.sessionGitComparisonDiff]: z.tuple([z.uuid(), gitComparisonDiffRequest]),

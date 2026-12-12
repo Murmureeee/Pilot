@@ -214,6 +214,7 @@ describe("IPC contract", () => {
     expect(IPC.sessionGitHead).toBe("session:git-head");
     expect(IPC.sessionGitChanges).toBe("session:git-changes");
     expect(IPC.sessionGitDiff).toBe("session:git-diff");
+    expect(IPC.sessionGitPatch).toBe("session:git-patch");
     expect(IPC.sessionGitComparisonOptions).toBe("session:git-comparison-options");
     expect(IPC.sessionGitComparison).toBe("session:git-comparison");
     expect(IPC.sessionGitComparisonDiff).toBe("session:git-comparison-diff");

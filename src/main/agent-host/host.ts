@@ -26,6 +26,7 @@ import type {
   GitDiffContextRequest,
   GitDiffRequest,
   GitFileDiff,
+  GitPatchRequest,
   GitPatchSelection,
   GitPullRequestDraft,
   GitPullRequestChecks,
@@ -134,6 +135,7 @@ import {
   stageGitSelection,
 } from "../workspace/git-index-actions";
 import { displayGitPatch, readGitSelection } from "../workspace/git-patch";
+import { exportGitPatch } from "../workspace/git-patch-export";
 import {
   createGitPullRequest,
   previewGitPullRequest,
@@ -2285,6 +2287,12 @@ export class AgentHost {
 
   async getGitComparisonOptions(composerId: string): Promise<GitComparisonOptions> {
     return this.readGitComparisonInScope(composerId, readGitComparisonOptions);
+  }
+
+  async getGitPatch(composerId: string, request: GitPatchRequest): Promise<string> {
+    return this.readGitComparisonInScope(composerId, (directory) =>
+      exportGitPatch(directory, request),
+    );
   }
 
   async getGitComparison(

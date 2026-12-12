@@ -6355,7 +6355,7 @@ async function commitWorkerFixture(page) {
   const file = changes.locator('[data-git-area="unstaged"] [data-git-file="initial.txt"]');
   const toggle = file.locator("[data-git-diff-toggle]");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  await file.locator('[data-diff-line="added"]').getByText(firstWorkerResult, { exact: true }).waitFor();
+  await file.locator('[data-diff-line="added"]').filter({ hasText: firstWorkerResult }).waitFor();
   await button(file, "Stage file").click();
   const staged = changes.locator('[data-git-area="staged"] [data-git-file="initial.txt"]');
   const select = staged.locator("[data-git-select-file]");
@@ -7641,15 +7641,128 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await page.locator('header [title="Git branch main"]').waitFor({ state: "attached" });
 }
 
+async function chooseDiffOption(page, changes, name) {
+  const settings = changes.locator("[data-git-changes-toolbar] [data-diff-options]");
+  const item = page.locator(`[data-diff-option="${name}"]`);
+  await settings.press("Enter");
+  await item.press("Enter");
+  if (name !== "copy") await page.keyboard.press("Escape");
+  await item.waitFor({ state: "hidden" });
+  await settings.and(page.locator(":focus")).waitFor();
+}
+
+async function verifyComparisonDiffControls(page, changes, file) {
+  const toolbar = changes.locator("[data-git-changes-toolbar]");
+  const layout = toolbar.locator("[data-diff-layout-toggle]");
+  const wrap = toolbar.locator("[data-diff-wrap-toggle]");
+  const collapse = toolbar.locator("[data-diff-collapse]");
+  const jump = toolbar.locator("[data-diff-jump]");
+  const input = page.locator("[data-diff-jump-input]");
+  const chooseOption = (name) => chooseDiffOption(page, changes, name);
+  const focus = page.locator(":focus");
+  const files = changes.locator("[data-git-file]");
+  const diff = file.locator("[data-git-diff]");
+  const toggle = file.locator("[data-git-diff-toggle]");
+  await toggle.and(page.locator('[aria-expanded="true"]')).waitFor();
+  const reviewed = file.locator("[data-diff-reviewed]");
+  await reviewed.check();
+  assert.equal(await layout.getAttribute("data-mode"), "auto");
+  await collapse.and(page.locator('[data-action="collapse"]')).press("Enter");
+  await collapse.and(page.locator('[data-action="expand"]')).waitFor();
+  assert.equal(await files.locator('[data-git-diff-toggle][aria-expanded="true"]').count(), 0);
+  await jump.press("Enter");
+  await input.and(focus).press("Escape");
+  await jump.and(focus).waitFor();
+  await jump.press("Enter");
+  await input.and(focus).fill("notes # current");
+  await input.press("Enter");
+  await toggle.and(focus).waitFor();
+  await diff.locator('[data-diff-line="added"]').filter({ hasText: "Feature line thirty" }).waitFor();
+  await diff.locator('[data-diff-layout="unified"]').first().waitFor();
+  assert.ok(await reviewed.isChecked());
+  await reviewed.uncheck();
+  const comment = file.locator("[data-diff-comment]");
+  await comment.press("Enter");
+  const prompt = page.getByRole("dialog", { name: "Add file comment" });
+  await prompt.getByRole("textbox", { name: "Comment" }).and(focus).press("Escape");
+  await prompt.waitFor({ state: "hidden" });
+  await comment.and(focus).waitFor();
+  for (const mode of ["unified", "split"]) {
+    await layout.press("Enter");
+    await layout.and(page.locator(`[data-mode="${mode}"]`)).waitFor();
+    await diff.locator(`[data-diff-layout="${mode}"]`).first().waitFor();
+  }
+  const left = diff.locator('[data-diff-side="before"]').first();
+  const right = diff.locator('[data-diff-side="after"]').first();
+  const [before, after] = await Promise.all([left.boundingBox(), right.boundingBox()]);
+  assert.ok(before.x + before.width <= after.x + 1 && Math.abs(before.y - after.y) < 1);
+  assert.ok(await right.evaluate((node) => node.scrollWidth > node.clientWidth));
+  await wrap.press("Enter");
+  await wrap.and(page.locator('[aria-pressed="true"]')).waitFor();
+  await diff.locator('[data-diff-wrap="true"]').first().waitFor();
+  assert.ok(await right.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+  await wrap.press("Enter");
+  await layout.press("Enter");
+  await layout.and(page.locator('[data-mode="auto"]')).waitFor();
+  const gap = diff.locator('[data-git-context-gap="1"]');
+  await gap.waitFor();
+  await chooseOption("fullFile");
+  await gap.waitFor({ state: "hidden" });
+  await chooseOption("fullFile");
+  await gap.waitFor();
+  const word = diff.locator("[data-diff-word]").first();
+  await word.waitFor();
+  await chooseOption("wordDiff");
+  await word.waitFor({ state: "hidden" });
+  await chooseOption("wordDiff");
+  await word.waitFor();
+  await chooseOption("preview");
+  const preview = file.locator("[data-diff-preview]");
+  await preview.getByRole("heading", { name: "Feature header" }).waitFor();
+  assert.match(await preview.innerText(), /Line 15/);
+  assert.doesNotMatch(await preview.innerText(), /Staged-only wording|Unstaged-only wording/);
+  await chooseOption("preview");
+  await preview.waitFor({ state: "hidden" });
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { window.pilotCopiedPatch = text; };
+  });
+  try {
+    await chooseOption("copy");
+    await page.waitForFunction(() => Boolean(window.pilotCopiedPatch));
+    const command = await page.evaluate(() => window.pilotCopiedPatch);
+    assert.match(command, /git apply/);
+    assert.match(command, /\+Feature line thirty/);
+    assert.match(command, /GIT binary patch/);
+    assert.doesNotMatch(command, /Staged-only wording|Unstaged-only wording/);
+    await page.evaluate(() => { delete window.pilotCopiedPatch; });
+    await file.locator("[data-diff-file-menu]").press("Enter");
+    await page.locator('[data-diff-option="copy"]').press("Enter");
+    await page.waitForFunction(() => Boolean(window.pilotCopiedPatch));
+    const single = await page.evaluate(() => window.pilotCopiedPatch);
+    assert.match(single, /\+Feature line thirty/);
+    assert.equal(single.match(/^diff --git /gm)?.length, 1);
+  } finally {
+    await page.evaluate(() => {
+      delete navigator.clipboard.writeText;
+      delete window.pilotCopiedPatch;
+    });
+  }
+  await collapse.and(page.locator('[data-action="collapse"]')).press("Enter");
+  await collapse.and(page.locator('[data-action="expand"]')).press("Enter");
+  await files.last().locator('[data-git-diff-toggle][aria-expanded="true"]').waitFor();
+  assert.equal(await files.locator('[data-git-diff-toggle][aria-expanded="false"]').count(), 0);
+}
+
 export async function verifyGitComparison(page, window, app, project, alternate) {
   const git = (directory, ...args) => execFileSync("git", args, {
     cwd: directory, windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
   }).trim();
   const run = (...args) => git(project, ...args);
-  const path = "资料/very-long-directory-name-for-the-desktop-review/notes # current.txt";
+  const path = "资料/very-long-directory-name-for-the-desktop-review/notes # current.md";
   const pathParts = path.split("/");
-  const notes = ["Original header", ...Array.from({ length: 48 }, (_, index) => `Line ${index + 2}`)];
+  const notes = ["# Original header", ...Array.from({ length: 48 }, (_, index) => `Line ${index + 2}`)];
+  notes[1] = "A long line shared by both revisions. ".repeat(6);
   const writeNotes = (lines) => writeFileSync(join(project, ...pathParts), lines.join("\n") + "\n");
   mkdirSync(join(project, ...pathParts.slice(0, -1)), { recursive: true });
   run("init", "-q", "--initial-branch=main");
@@ -7670,7 +7783,7 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   run("commit", "-qm", "Advance the base branch");
   run("update-ref", "refs/remotes/origin/main", "HEAD");
   run("switch", "-qc", "feature/review", root);
-  notes[0] = "Feature header";
+  notes[0] = "# Feature header";
   notes[29] = "Feature line thirty";
   writeNotes(notes);
   renameSync(join(project, "rename old.txt"), join(project, "rename new.txt"));
@@ -7737,9 +7850,11 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   };
   const row = (name) => changes.locator(`[data-git-file="${name}"]`);
   const showDiff = async (file, text) => {
-    await file.locator("[data-git-diff-toggle]").press("Enter");
+    const toggle = file.locator("[data-git-diff-toggle]");
+    await toggle.scrollIntoViewIfNeeded();
+    if (await toggle.getAttribute("aria-expanded") === "false") await toggle.press("Enter");
     const diff = file.locator("[data-git-diff]");
-    await diff.getByText(text).first().waitFor();
+    await diff.filter({ hasText: text }).waitFor();
     return diff;
   };
   const expandContext = async (diff, gapIndex, direction, line, text) => {
@@ -7747,7 +7862,7 @@ export async function verifyGitComparison(page, window, app, project, alternate)
     const added = diff.locator(`[data-git-context-line="${line}"]`);
     await added.waitFor({ state: "hidden" });
     await gap.locator(`[data-git-context-expand="${direction}"]`).press("Enter");
-    await added.getByText(text, { exact: true }).waitFor();
+    await added.filter({ hasText: text }).waitFor();
     return gap;
   };
 
@@ -7770,6 +7885,24 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   assert.doesNotMatch(await stagedDiff.innerText(), /Unstaged-only wording/);
   await expandContext(unstagedDiff, 0, "backward", 40, "Staged-only wording");
   assert.ok(await stagedHunk.isChecked());
+  await changes.locator("[data-diff-jump]").press("Enter");
+  const input = page.locator("[data-diff-jump-input]");
+  await input.and(page.locator(":focus")).fill("notes # current");
+  const matches = page.getByRole("listbox").getByRole("option");
+  assert.equal(await matches.count(), 2);
+  await input.press("ArrowDown");
+  await matches.last().and(page.locator('[aria-selected="true"]')).waitFor();
+  await input.press("Enter");
+  await unstaged.locator("[data-git-diff-toggle]:focus").waitFor();
+  await chooseDiffOption(page, changes, "preview");
+  const stagedPreview = stagedDiff.locator("[data-diff-preview]");
+  const worktreePreview = unstagedDiff.locator("[data-diff-preview]");
+  await stagedPreview.filter({ hasText: "Staged-only wording" }).waitFor();
+  assert.doesNotMatch(await stagedPreview.innerText(), /Unstaged-only wording/);
+  await worktreePreview.filter({ hasText: "Unstaged-only wording" }).waitFor();
+  assert.match(await worktreePreview.innerText(), /Staged-only wording/);
+  await chooseDiffOption(page, changes, "preview");
+  assert.ok(await stagedHunk.isChecked());
   await openPicker("branch");
   await picker.getByRole("searchbox").press("Escape");
   await picker.waitFor({ state: "hidden" });
@@ -7782,8 +7915,9 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   await changes.locator("[data-git-select-file]").waitFor({ state: "hidden" });
   await button(changes, "Preview commit").waitFor({ state: "hidden" });
   assert.match((await row(path).innerText()).replace(/\s/g, ""), /\+2[−-]2/);
+  await verifyComparisonDiffControls(page, changes, row(path));
   const notesDiff = await showDiff(row(path), "Feature line thirty");
-  await notesDiff.locator('[data-diff-line="added"]').getByText("Feature line thirty", { exact: true }).waitFor();
+  await notesDiff.locator('[data-diff-line="added"]').filter({ hasText: "Feature line thirty" }).waitFor();
   assert.doesNotMatch(await notesDiff.innerText(), /Staged-only wording|Unstaged-only wording/);
   const gap = await expandContext(notesDiff, 1, "forward", 5, "Line 5");
   const collapse = gap.locator("[data-git-context-collapse]");
@@ -7803,7 +7937,9 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   const assertComparisonControlsFit = async () => {
     await assertFits(scope);
     await assertFits(changes.locator("[data-git-comparison-change]"));
-    await assertFits(changes.locator("[data-git-range-return]"));
+    await assertFits(changes.locator("[data-diff-options]"));
+    await assertFits(changes.locator("[data-diff-layout-toggle]"));
+    await assertFits(changes.locator("[data-git-changes-tree-toggle]"));
   };
   await assertComparisonControlsFit();
   await openPicker("commit");
@@ -7827,9 +7963,7 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   await directory(alternate).waitFor();
   await checkFiles(["alternate-only.txt"]);
   await openProject(project);
-  if (await changes.locator("[data-git-range-return]").isVisible()) {
-    await changes.locator("[data-git-range-return]").press("Enter");
-  }
+  if (await scope.getAttribute("data-changes-range") !== "live") await selectChangesScope(page, "Uncommitted");
   await staged.waitFor();
   await unstaged.waitFor();
   assert.deepEqual(snapshot(project), before);
@@ -7855,8 +7989,8 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await assertReviewToolbarOrder(toolbar);
   assert.equal(await toolbar.locator("[data-review-page-context]").locator("[data-changes-scope]").count(), 1);
   if ((await worktreeToggle.getAttribute("aria-expanded")) === "false") await worktreeToggle.press("Enter");
-  await stagedDiff.locator('[data-diff-line="added"]').getByText("New item A", { exact: true }).waitFor();
-  const added = worktreeDiff.locator('[data-diff-line="added"]').getByText("Worktree-only item", { exact: true });
+  await stagedDiff.locator('[data-diff-line="added"]').filter({ hasText: "New item A" }).waitFor();
+  const added = worktreeDiff.locator('[data-diff-line="added"]').filter({ hasText: "Worktree-only item" });
   await added.waitFor();
   await scroll.evaluate((node) => { node.scrollTop = 0; });
   const [toolbarBounds, stagedBounds, worktreeBounds] = await Promise.all([
@@ -7877,7 +8011,8 @@ async function verifyLiveDiffLayout(page, window, amended) {
   const removed = scroll.locator('[data-git-file="module/obsolete.txt"]');
   const removedToggle = removed.locator("[data-git-diff-toggle]");
   if ((await removedToggle.getAttribute("aria-expanded")) === "false") await removedToggle.press("Enter");
-  await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
+  const removedLine = removed.locator('[data-diff-line="removed"]').filter({ hasText: "Obsolete value" });
+  await removedLine.waitFor();
 
   const tree = review.locator("[data-git-changes-tree]");
   const treeToggle = toolbar.locator("[data-git-changes-tree-toggle][data-review-page-tree-toggle]");
@@ -7906,7 +8041,7 @@ async function verifyLiveDiffLayout(page, window, amended) {
   assert.ok(treeBounds.x >= scrollBounds.x + scrollBounds.width - 1, "The file navigator should be right of the diffs");
   const worktreeEntry = tree.locator(`[data-git-tree-area="unstaged"][data-git-tree-file="${path}"]`);
   await filter.clear();
-  await removed.locator("[data-git-diff]").getByText("Obsolete value", { exact: true }).waitFor();
+  await removedLine.waitFor();
   const canScroll = await scroll.evaluate((node) => {
     node.scrollTop = 0;
     return node.scrollHeight > node.clientHeight;
@@ -7942,6 +8077,7 @@ async function verifyLiveDiffLayout(page, window, amended) {
   await worktreeEntry.press("Enter");
   await worktreeToggle.and(page.locator(":focus")).waitFor();
   await tree.waitFor({ state: "hidden" });
+  await worktreeDiff.locator('[data-diff-layout="unified"]').first().waitFor();
   await resize(page, window, wide);
   await review.and(page.locator('[data-review-layout="full"]')).waitFor();
   if (!(await tree.isVisible())) await treeToggle.press("Enter");
@@ -8068,7 +8204,7 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await file.waitFor({ state: "hidden" });
   const refreshed = page.locator('[data-git-area="unstaged"] [data-git-file="module/' + amended + '"]');
-  await refreshed.locator('[data-diff-line="removed"]').getByText("Old item", { exact: true }).waitFor();
+  await refreshed.locator('[data-diff-line="removed"]').filter({ hasText: "Old item" }).waitFor();
   const add = async (path, comment, select) => {
     const { trigger, dialog } = await openComment(path, en);
     await select(dialog);

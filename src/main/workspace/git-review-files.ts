@@ -314,7 +314,18 @@ export async function gitFileDiff(
     diff && typeof shown === "string"
       ? saveContext?.({ root, path, diff, after: shown })
       : undefined;
-  const detail = { diff, referencePaths, ...(context && { context }) };
+  const markdown =
+    /\.(?:md|markdown)$/i.test(path) &&
+    typeof shown === "string" &&
+    (area !== "staged" || atPath?.indexMode?.startsWith("100"))
+      ? shown
+      : undefined;
+  const detail = {
+    diff,
+    referencePaths,
+    ...(context && { context }),
+    ...(markdown !== undefined && { markdown }),
+  };
   if (typeof after !== "string" || !worktree) return { ...detail, canOpen: false };
   if (worktree.text === after) return { ...detail, canOpen: true };
   const lineTargets =

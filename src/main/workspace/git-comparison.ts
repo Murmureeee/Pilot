@@ -173,14 +173,22 @@ function comparisonEntries(output: string): GitComparisonEntry[] {
   return entries;
 }
 
+export async function gitComparisonEntries(
+  directory: string,
+  request: GitComparisonRequest,
+): Promise<{ range: GitComparisonRange; entries: GitComparisonEntry[] }> {
+  const range = await selectedRange(directory, request);
+  const { root, scope } = range;
+  const args = diffTreeArgs(range, ["--raw", "--numstat"], scope ? [scope] : []);
+  return { range, entries: comparisonEntries(await readGit(root, args)) };
+}
+
 export async function readGitComparison(
   directory: string,
   request: GitComparisonRequest,
 ): Promise<GitComparisonView> {
-  const range = await selectedRange(directory, request);
-  const { root, scope, ...view } = range;
-  const args = diffTreeArgs(range, ["--raw", "--numstat"], scope ? [scope] : []);
-  const entries = comparisonEntries(await readGit(root, args));
+  const { range, entries } = await gitComparisonEntries(directory, request);
+  const { root: _root, scope: _scope, ...view } = range;
   return {
     ...view,
     changes: entries.map(({ path, previousPath, kind, stats }) => ({
@@ -192,7 +200,7 @@ export async function readGitComparison(
   };
 }
 
-function withinScope(scope: string, path: string): boolean {
+export function withinGitScope(scope: string, path: string): boolean {
   return (
     !isAbsolute(path) &&
     !(process.platform === "win32" && /[:\\]/.test(path)) &&
@@ -214,7 +222,7 @@ export async function readGitComparisonDiff(
   const { path, previousPath } = request;
   const { root, scope } = range;
   const paths = previousPath ? [previousPath, path] : [path];
-  if (!paths.every((name) => withinScope(scope, name)))
+  if (!paths.every((name) => withinGitScope(scope, name)))
     throw new Error("找不到这条 Git 文件变更。");
   const args = diffTreeArgs(
     range,
@@ -248,9 +256,12 @@ export async function readGitComparisonDiff(
     ? { path: relativePath(path), previousPath: previousPath && relativePath(previousPath) }
     : undefined;
   const base: GitFileDiff = { diff, canOpen: false, patch: fallback, referencePaths };
-  if (!diff?.hunks.length || !entry.afterMode.startsWith("100")) return base;
+  const markdown = /\.(?:md|markdown)$/i.test(path);
+  if ((!diff?.hunks.length && !markdown) || !entry.afterMode.startsWith("100")) return base;
   const after = await readGitBlob(root, entry.afterObject);
   if (typeof after !== "string") return base;
+  if (markdown) base.markdown = after;
+  if (!diff?.hunks.length) return base;
   const context = saveContext?.({ root, path, diff, after });
   if (context) base.context = context;
   const current = readGitWorktreeFile(directory, root, path);
