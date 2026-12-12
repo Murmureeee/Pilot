@@ -108,6 +108,8 @@ import {
   verifyRestoredBackgroundCommandResults,
   verifyRestoredConversationDisplay,
   verifyRestoredSendScrollRequests,
+  verifyRestoredTextRewind,
+  verifyTextRewind,
   verifyRestoredPluginPackages,
   verifyRestoredDiscovery,
   verifyRestoredProjectConfiguration,
@@ -499,9 +501,18 @@ async function runSendScrollRequestScenes() {
       sessionId = await verifySendScrollRequests(page, window, model, requestProject);
     }), requestProject,
   );
-  await withApp(requestProfile, (page) =>
-    runScene("Restore the chat with its request outcomes and draft", () =>
+  let expected;
+  await withApp(requestProfile, async (page) => {
+    await runScene("Restore the chat with its request outcomes and draft", () =>
       verifyRestoredSendScrollRequests(page, sessionId),
+    );
+    await runScene("Rewind a text turn while preserving the draft and earlier task", async () => {
+      expected = await verifyTextRewind(page, model, sessionId);
+    });
+  });
+  await withApp(requestProfile, (page) =>
+    runScene("Reopen the rewound chat and compare task results and every message ID", () =>
+      verifyRestoredTextRewind(page, sessionId, expected),
     ),
   );
 }

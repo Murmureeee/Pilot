@@ -4,6 +4,8 @@ export {
   verifyStreamingReply,
   verifySendScrollRequests,
   verifyRestoredSendScrollRequests,
+  verifyRestoredTextRewind,
+  verifyTextRewind,
   verifyUnsentDraft,
   verifyApprovals,
 } from "./scenarios/chat.mjs";

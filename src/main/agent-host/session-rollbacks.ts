@@ -189,8 +189,9 @@ export class SessionRollbacks {
     const generation = this.previewGeneration;
     if (!sessionId) throw new Error("找不到该会话。");
     this.checkRollbackAvailable(directory);
-    this.gitRecord(composerId, directory);
     const store = this.store;
+    store.assertRewindAvailable(composerId);
+    this.gitRecord(composerId, directory);
     let record = store.read(composerId);
     if (record.checkpoint && !record.checkpoint.failure)
       throw new Error("此聊天有未结束的任务。请先继续该任务。");
@@ -239,6 +240,7 @@ export class SessionRollbacks {
       if (plan.preview.conflicts.length) throw new Error(plan.preview.conflicts[0].reason);
       if (record.messageHistory.rollback || plan.revision !== operation.revision)
         throw new Error("检查点已更新，请重新预览撤销范围。");
+      store.assertRewindAvailable(composerId);
       const { journal } = plan;
       if (journal) {
         store.writeTranscript(

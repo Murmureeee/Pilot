@@ -325,6 +325,51 @@ export async function verifyRestoredSendScrollRequests(page, sessionId) {
   assert.equal(await page.locator("[data-composer-request]").count(), 0);
 }
 
+async function rewindState(page, sessionId) {
+  const snapshot = await page.evaluate(() => window.pi.getSnapshot());
+  assert.equal(snapshot.sessionId, sessionId);
+  const session = snapshot.sessions.find(({ id }) => id === sessionId);
+  assert.ok(session?.lastTask?.taskId);
+  return {
+    task: session.lastTask.taskId,
+    result: session.lastRunResult,
+    messages: snapshot.messages.map(({ id }) => id),
+  };
+}
+
+export async function verifyTextRewind(page, model, sessionId) {
+  const expected = await rewindState(page, sessionId);
+  await send(page, "Add one temporary text turn.");
+  const completion = await model.nextCompletion();
+  await editor(page).fill(planReviewDraft);
+  const reply = "Remove just this temporary reply.";
+  completion.write({ content: reply });
+  completion.finish();
+  const viewport = page.locator(conversationDisplayViewport);
+  await viewport.getByText(reply, { exact: true }).waitFor();
+  await button(page, "Send").waitFor();
+  const later = await rewindState(page, sessionId);
+  assert.notEqual(later.task, expected.task);
+  assert.equal(later.messages.length, expected.messages.length + 2);
+
+  await button(viewport, "Rewind to here").last().press("Enter");
+  const dialog = page.locator("[data-message-rewind]");
+  await dialog.getByText(/^Remove 2 messages after/).waitFor();
+  await dialog.getByText("This range contains only chat messages.", { exact: true }).waitFor();
+  await button(dialog, "Confirm rewind").press("Enter");
+  await dialog.waitFor({ state: "hidden" });
+  await viewport.getByText(reply, { exact: true }).waitFor({ state: "hidden" });
+  await editor(page).and(page.locator(":focus")).waitFor();
+  assert.equal(await editor(page).innerText(), planReviewDraft);
+  assert.deepEqual(await rewindState(page, sessionId), expected);
+  return expected;
+}
+
+export async function verifyRestoredTextRewind(page, sessionId, expected) {
+  await verifyRestoredSendScrollRequests(page, sessionId);
+  assert.deepEqual(await rewindState(page, sessionId), expected);
+}
+
 export async function verifyUnsentDraft(page) {
   const composer = editor(page);
   await composer.fill(streamPrompt);

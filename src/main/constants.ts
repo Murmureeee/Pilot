@@ -21,6 +21,8 @@ export const SESSION_DRAFT_EXTENSION = ".draft.json";
 export const SESSION_DRAFT_IMAGES_EXTENSION = ".draft-images.json";
 export const SESSION_NEXT_TURN_QUEUE_EXTENSION = ".next-turns.json";
 export const SESSION_PENDING_IMPORT_FILE = "session-import.pending.json";
+export const SESSION_REWIND_RECOVERY_FAILED =
+  "无法确认上一次消息撤销是否完成。请检查会话索引和聊天记录后重启。";
 export const PROJECT_RELOCATION_JOURNAL_FILE = "project-relocation.pending.json";
 export const PROJECT_RELOCATION_RECOVERY_FAILED =
   "无法恢复未完成的项目重定位。请恢复数据目录的访问权限后重新启动。";

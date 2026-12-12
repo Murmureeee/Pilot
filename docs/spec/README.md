@@ -7,6 +7,7 @@
 | Agent 等待用户回答、回合归属、检查点恢复 | [Agent 提问卡](./agent-questions.md) |
 | 跨页面的短时操作结果、提示替换与取消 | [短时操作反馈](./operation-feedback.md) |
 | 插话与下一轮消息、排队顺序、附件和恢复 | [下一轮发送](./next-turn-queue.md) |
+| 撤销回复之后的消息和文件、重启后核对任务 | [回到此处](./message-rewind.md) |
 | 已确认的验收条件、执行任务和验证证据 | [计划验收](./plan-acceptance.md) |
 | 对话显示设置、步骤细节与回合结果 | [对话显示](./conversation-display.md) |
 | 通知历史与后台任务 | [后台任务管理](./background-tasks.md) |

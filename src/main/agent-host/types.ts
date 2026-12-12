@@ -439,6 +439,7 @@ export interface WorkerPreviewState {
 }
 
 export interface SessionIndex {
+  pendingMessageRollback?: unknown;
   pendingSessionDeletes?: string[];
   worktrees?: ManagedWorktree[];
   workerLinks?: WorkerSessionRecord[];

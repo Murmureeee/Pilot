@@ -146,6 +146,23 @@ export function parseNewChatDrafts(raw: unknown): NewChatDraft[] {
   });
 }
 
+// Use the same key order and defaults before writing the marker and after parsing the index.
+export const rewindMetadata = z.object({
+  id: sessionMeta.shape.id,
+  updatedAt: sessionMeta.shape.updatedAt,
+  lastTask: sessionMeta.shape.lastTask,
+  lastRunResult: sessionMeta.shape.lastRunResult,
+  planMode: sessionMeta.shape.planMode,
+});
+
+export const messageRollbackMarker = z.strictObject({
+  formatVersion: z.literal(SESSION_FORMAT_VERSION),
+  id: z.string().regex(SESSION_FILE_ID),
+  updatedAt: z.int().nonnegative(),
+  before: z.hash("sha256"),
+  after: z.hash("sha256"),
+});
+
 const indexFields = z.looseObject({
   pendingSessionDeletes: z.unknown().optional(),
   formatVersion: z.number().optional(),

@@ -1941,6 +1941,8 @@ export const EN_MESSAGES: Record<string, string> = {
   "此聊天有未结束的任务。请先继续该任务。": "This chat has an unfinished task. Resume it first.",
   "此聊天有未完成的撤销。请重新打开「回到此处」。":
     "This chat has an unfinished rewind. Open Rewind to here again.",
+  "无法确认上一次消息撤销是否完成。请检查会话索引和聊天记录后重启。":
+    "Could not confirm whether the last rewind finished. Check the session index and transcript, then restart Pilot.",
   "工作目录已变更，无法完成上一次撤销。":
     "The working directory changed. Pilot could not finish the previous rewind.",
   "所选回复位于任务中途。请选择任务结束时的回复。":

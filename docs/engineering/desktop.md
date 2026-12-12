@@ -64,7 +64,7 @@ Actions Summary 列出每组最慢的十个场景。失败时查看 `Pilot-deskt
 | 审查布局与导航 | `--navigation-workbench` |
 | 验证、变更、终端和页面预览 | `--review-workbench`、`--review-resources` |
 | PR 检查与 Git 工作树 | `--pr-checks`、`--worktrees` |
-| 子智能体与待处理请求 | `--subtasks`、`--subtask-controls`、`--pending-actions` |
+| 子智能体与待处理请求 | `--subtasks`、`--subtask-controls`、`--pending-actions`（含[消息回退与重启](../spec/message-rewind.md#验收)） |
 | 项目模型与定时任务模型 | `--project-models`、`--scheduled-models` |
 | 导入会话、移动项目与备份迁移 | `--session-import`、`--project-relocation`、`--backup-migration` |
 | 通知历史与任务总览 | `--notification-history`、`--task-overview` |

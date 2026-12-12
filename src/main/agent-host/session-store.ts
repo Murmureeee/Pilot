@@ -35,6 +35,7 @@ import {
   SESSION_IMPORT_RECOVERY_FAILED,
   SESSION_INDEX_SAVE_BLOCKED,
   SESSION_PENDING_IMPORT_FILE,
+  SESSION_REWIND_RECOVERY_FAILED,
   SESSION_TRANSCRIPT_EXTENSION,
 } from "../constants";
 import { backupCorruptFile } from "../corrupt-file";
@@ -58,6 +59,7 @@ import {
   recoverRelocationJournal,
   sameProjectPath,
 } from "./session-relocation";
+import { recoverMessageRollback, rewindDigest, rewindOwner, rewoundIndex } from "./session-rewind";
 import { transcriptFilename, transcriptMarkdown } from "./transcript-markdown";
 import { messageParts, messageText, toUiMessages } from "./transcript-messages";
 import { parseTranscript } from "./transcript-parser";
@@ -84,6 +86,8 @@ import { workerWouldCycle } from "./worker-links";
 export class SessionStore {
   private indexBackupPending = false;
   private relocationRecoveryBlocked = false;
+  private pendingRewindId?: string;
+  private rewindRecoveryError?: Error;
   private uncommittedRelocation?: RelocationJournal;
   private index: SessionIndex = { sessions: [] };
   private readonly sessionsById = new Map<string, SessionMeta>();
@@ -129,7 +133,30 @@ export class SessionStore {
       this.indexUpgrade = error;
       return { sessions: [] };
     }
-    const { index, damaged } = parsed;
+    const { damaged } = parsed;
+    let { index } = parsed;
+    if (index.pendingMessageRollback !== undefined) {
+      const marker = index.pendingMessageRollback;
+      const id = marker && typeof marker === "object" && "id" in marker ? marker.id : undefined;
+      try {
+        if (
+          typeof id !== "string" ||
+          !SESSION_FILE_ID.test(id) ||
+          parsed.damagedOwners?.has(sessionFileKey(id))
+        )
+          throw new Error(SESSION_REWIND_RECOVERY_FAILED);
+        index = recoverMessageRollback(index, this.files);
+        // A damaged index must be backed up and rebuilt before writing even a valid recovery.
+        if (damaged) this.pendingRewindId = id;
+        else this.settleMessageRollback(index, id);
+      } catch (error) {
+        this.pendingRewindId = typeof id === "string" && SESSION_FILE_ID.test(id) ? id : undefined;
+        this.rewindRecoveryError =
+          error instanceof NewerFormatError ? error : new Error(SESSION_REWIND_RECOVERY_FAILED);
+        this.setIndex(index);
+        console.warn("[session] " + SESSION_REWIND_RECOVERY_FAILED);
+      }
+    }
     this.recoverProjectRelocation(index, !this.indexBackupPending && !damaged);
     let pendingImportId: string | undefined;
     try {
@@ -142,6 +169,7 @@ export class SessionStore {
       console.warn("[session] " + SESSION_IMPORT_RECOVERY_FAILED);
     }
     for (const meta of index.sessions) {
+      if (this.rewindRecoveryError && meta.id === this.pendingRewindId) continue;
       if (
         meta.lastRunResult === "interrupted" ||
         (meta.lastRunResult === undefined && this.hasCheckpointHeader(meta.id))
@@ -229,12 +257,22 @@ export class SessionStore {
   private writeIndex(index = this.index): void {
     const path = this.files.indexPath();
     this.checkIndexFormat();
+    if (this.rewindRecoveryError) {
+      const id = this.pendingRewindId;
+      if (
+        !id ||
+        index.pendingMessageRollback !== this.index.pendingMessageRollback ||
+        index.sessions.find((meta) => meta.id === id) !== this.sessionsById.get(id)
+      )
+        throw this.rewindRecoveryError;
+    }
     this.backUpIndexIfNeeded();
     writeStorageAtomic(
       path,
       JSON.stringify({ ...index, formatVersion: SESSION_FORMAT_VERSION }, null, 2),
     );
     this.setIndex(index);
+    if (!this.rewindRecoveryError) this.pendingRewindId = undefined;
   }
 
   private setIndex(index: SessionIndex): void {
@@ -270,8 +308,24 @@ export class SessionStore {
   }
 
   assertSessionFormat(id: string): void {
-    if (this.indexUpgrade) throw this.indexUpgrade;
+    this.checkTranscriptWrite(id);
     this.files.assertFormat(id);
+  }
+
+  assertRewindAvailable(id: string): void {
+    // There is only one marker. Reject a second rewind before writing any workspace files.
+    if (this.rewindRecoveryError) throw this.rewindRecoveryError;
+    rewindOwner(this.index, id);
+    this.assertSessionFormat(id);
+    if (this.pendingRewindId) this.writeIndex();
+  }
+
+  private checkTranscriptWrite(id: string): void {
+    if (this.indexUpgrade) throw this.indexUpgrade;
+    if (this.pendingRewindId && sessionFileKey(this.pendingRewindId) !== sessionFileKey(id)) return;
+    if (this.rewindRecoveryError) throw this.rewindRecoveryError;
+    // A failed marker cleanup is safe to retry before the next change to this transcript.
+    if (this.pendingRewindId) this.writeIndex();
   }
 
   importedSession(identity: string): SessionMeta | undefined {
@@ -1102,6 +1156,8 @@ export class SessionStore {
     if (
       !pending?.length ||
       this.indexUpgrade ||
+      (this.rewindRecoveryError &&
+        (!this.pendingRewindId || this.pendingDelete(this.pendingRewindId))) ||
       this.drafts.blocked ||
       this.relocationRecoveryBlocked
     )
@@ -1230,7 +1286,7 @@ export class SessionStore {
     checkpoint: RunCheckpoint,
     completedTool?: ToolResultMessage,
   ): void {
-    if (this.indexUpgrade) throw this.indexUpgrade;
+    this.checkTranscriptWrite(id);
     const path = this.files.filePath(id);
     const version = headerVersion(transcriptPrefix(path), path);
     this.transcriptIndex.delete(id);
@@ -1304,30 +1360,48 @@ export class SessionStore {
     this.assertSessionFormat(id);
     const tasks = record.messageHistory.tasks.filter((task) => task.endIndex <= endIndex);
     const compactions = record.compactions.filter(({ cutoff }) => cutoff <= endIndex);
-    if (!this.getMeta(id)) throw new Error("找不到该会话。");
-    const task = tasks.at(-1);
-    const previousIndex = this.index;
-    this.writeIndex({
-      ...previousIndex,
-      sessions: previousIndex.sessions.map((session) =>
-        session.id === id
-          ? {
-              ...session,
-              planMode: session.planMode && { executionMode: session.planMode.executionMode },
-              updatedAt: Date.now(),
-              lastTask: task?.task,
-              lastRunResult: task?.result,
-            }
-          : session,
-      ),
-    });
+    const session = this.getMeta(id);
+    if (!session) throw new Error("找不到该会话。");
+    this.replaceTranscript(
+      id,
+      { messages: record.messages.slice(0, endIndex), compactions, messageHistory: { tasks } },
+      session.importedFrom,
+      (path, contents) => {
+        const original = readStoredText(path);
+        if (original === undefined) throw new Error(SESSION_REWIND_RECOVERY_FAILED);
+        const updatedAt = Date.now();
+        const previous = this.index;
+        const next = rewoundIndex(previous, id, updatedAt, tasks.at(-1));
+        // Keep the old metadata until the JSONL rename commits both the chat and any file rewind.
+        this.writeIndex({
+          ...previous,
+          pendingMessageRollback: {
+            formatVersion: SESSION_FORMAT_VERSION,
+            id,
+            updatedAt,
+            before: rewindDigest(session, updatedAt, original),
+            after: rewindDigest(session, updatedAt, contents),
+          },
+        });
+        try {
+          writeStorageAtomic(path, contents);
+        } catch (error) {
+          this.settleMessageRollback(previous, id);
+          throw error;
+        }
+        this.settleMessageRollback(next, id);
+      },
+    );
+  }
+
+  private settleMessageRollback(index: SessionIndex, id: string): void {
     try {
-      this.writeTranscript(id, record.messages.slice(0, endIndex), undefined, null, compactions, {
-        tasks,
-      });
-    } catch (error) {
-      this.writeIndex(previousIndex);
-      throw error;
+      this.writeIndex(index);
+    } catch {
+      // Never report a committed rewind as failed or let a later write invalidate its marker.
+      this.setIndex(index);
+      this.pendingRewindId = id;
+      console.warn("[session] " + SESSION_REWIND_RECOVERY_FAILED);
     }
   }
 
@@ -1369,7 +1443,21 @@ export class SessionStore {
     messageHistory = this.messageHistory(id),
     importedFrom = this.getMeta(id)?.importedFrom,
   ): void {
-    if (this.indexUpgrade) throw this.indexUpgrade;
+    this.replaceTranscript(
+      id,
+      { messages, checkpoint, gitChanges: gitChanges ?? undefined, compactions, messageHistory },
+      importedFrom,
+      writeStorageAtomic,
+    );
+  }
+
+  private replaceTranscript(
+    id: string,
+    { messages, checkpoint, gitChanges, compactions, messageHistory }: SessionRecord,
+    importedFrom: SessionImportOrigin | undefined,
+    replace: (path: string, contents: string) => void,
+  ): void {
+    this.checkTranscriptWrite(id);
     const path = this.files.filePath(id);
     headerVersion(transcriptPrefix(path), path);
     this.transcriptIndex.delete(id);
@@ -1392,9 +1480,9 @@ export class SessionStore {
       ...messages,
     ];
     const contents = records.map((record) => JSON.stringify(record) + "\n").join("");
-    writeStorageAtomic(path, transcriptHeader + contents);
+    replace(path, transcriptHeader + contents);
     this.checkpoints.set(id, checkpoint ?? null);
-    this.gitChanges.set(id, gitChanges);
+    this.gitChanges.set(id, gitChanges ?? null);
     this.contextCompactions.set(id, compactions);
     this.messageHistories.set(id, { tasks, rollback: messageHistory.rollback });
     this.transcriptWrites.set(id, { messageCount: messages.length, appendable: true });

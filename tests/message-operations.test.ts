@@ -1,6 +1,7 @@
 // @env node
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempDisposableSync,
@@ -25,7 +26,9 @@ import { McpManager } from "../src/main/agent-host/mcp";
 import { prepareMessageRollback } from "../src/main/agent-host/message-rollback";
 import * as models from "../src/main/agent-host/models";
 import { SessionStore } from "../src/main/agent-host/session-store";
+import type { RunCheckpoint } from "../src/main/agent-host/types";
 import type { Settings } from "../src/main/settings/types";
+import * as storage from "../src/main/storage-format";
 import { mentionToken } from "../src/shared/mentions";
 import { fixtureTitle } from "./model-fixture";
 
@@ -164,6 +167,272 @@ it("keeps original image data in forks, edits and retries after displaying a thu
   expect(host.loadSession(id).messages).toEqual(snapshot.messages);
   expect(model).toHaveBeenCalled();
 });
+
+// Reopen disk images from both sides of the rename, without running catch or finally handlers.
+function captureRewind(dir: string, id: string, destination: string): void {
+  mkdirSync(destination, { recursive: true });
+  for (const name of ["index.json", id + ".jsonl"]) {
+    copyFileSync(join(dir, name), join(destination, name));
+  }
+}
+
+async function rewindTextChat(
+  root: string,
+  scenario?: "fail-write" | "fail-index" | "legacy",
+): Promise<string> {
+  const dir = join(root, "sessions");
+  const store = new SessionStore(dir);
+  const { id } = store.create();
+  const first = [
+    { role: "user", content: "Keep", timestamp: 1 } as const,
+    fauxAssistantMessage([fauxText("First reply")]),
+  ];
+  const messages = [
+    ...first,
+    { role: "user", content: "Remove", timestamp: 2 } as const,
+    fauxAssistantMessage([fauxText("Last reply")]),
+  ];
+  const range = { workingDirectory: null, workspace: { kind: "unknown" } } as const;
+  store.save(id, first, undefined, null, {
+    task: { taskId: "first", agentRunId: "first-run" },
+    result: "success",
+    messageRange: { ...range, startIndex: 0 },
+  });
+  store.save(id, messages, undefined, null, {
+    task: { taskId: "last", agentRunId: "last-run" },
+    result: "stopped",
+    messageRange: { ...range, startIndex: 2 },
+    settings: { planMode: { executionMode: "standard", revisionError: "Keep on failure" } },
+  });
+  const file = join(dir, id + ".jsonl");
+  if (scenario === "legacy") {
+    writeFileSync(file, readFileSync(file, "utf8").split("\n").slice(1).join("\n"));
+  }
+  const host = hostFor(root);
+  const original = host.loadSession(id);
+  const preview = await host.previewMessageRollback(id, original.messages[1].id);
+  expect(preview.files).toEqual([]);
+  const originalText = readFileSync(file);
+  const write = storage.writeStorageAtomic;
+  using spy = vi.spyOn(storage, "writeStorageAtomic").mockImplementation((path, text, mode) => {
+    if (path === file) {
+      captureRewind(dir, id, join(root, "before"));
+      if (scenario === "fail-write") throw new Error("transcript unavailable");
+    }
+    if (
+      scenario === "fail-index" &&
+      path === join(dir, "index.json") &&
+      existsSync(join(root, "after"))
+    )
+      throw new Error("index unavailable");
+    write(path, text, mode);
+    if (path === file) captureRewind(dir, id, join(root, "after"));
+  });
+  const failed = scenario === "fail-write";
+  const error = await host.applyMessageRollback(id, preview.token!).then(
+    () => undefined,
+    (cause: Error) => cause.message,
+  );
+  expect(error).toBe(failed ? "transcript unavailable" : undefined);
+  expect(readFileSync(file).equals(originalText)).toBe(failed);
+  expect(host.getSnapshot().messages).toEqual(original.messages.slice(0, failed ? 4 : 2));
+  expect(spy).toHaveBeenCalled();
+  return id;
+}
+
+it.each([undefined, "legacy", "fail-index"] as const)(
+  "keeps the text rewind index and transcript together on either side of the atomic replacement (%s)",
+  async (scenario) => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-text-rewind-"));
+    const root = realpathSync(fixture.path);
+    const id = await rewindTextChat(root, scenario);
+    const saved = JSON.parse(readFileSync(join(root, "sessions", "index.json"), "utf8"));
+    expect("pendingMessageRollback" in saved).toBe(scenario === "fail-index");
+    for (const name of ["before", "after", "sessions"]) {
+      const dir = join(root, name);
+      for (let restart = 0; restart < 2; restart++) {
+        const store = new SessionStore(dir);
+        expect(JSON.parse(readFileSync(join(dir, "index.json"), "utf8"))).not.toHaveProperty(
+          "pendingMessageRollback",
+        );
+        const { messages, messageHistory } = store.read(id);
+        const task = messageHistory.tasks.at(-1)!;
+        expect(messages).toHaveLength(name === "before" ? 4 : 2);
+        expect(task.task.taskId).toBe(name === "before" ? "last" : "first");
+        expect(store.getMeta(id)).toMatchObject({
+          lastTask: task.task,
+          lastRunResult: task.result,
+        });
+        expect(store.getMeta(id)?.planMode?.revisionError).toBe(
+          name === "before" ? "Keep on failure" : undefined,
+        );
+      }
+    }
+  },
+);
+
+it("keeps the original chat and metadata if the text rewind write throws", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-text-rewind-failure-"));
+  const root = realpathSync(fixture.path);
+  const id = await rewindTextChat(root, "fail-write");
+  const reopened = new SessionStore(join(root, "sessions"));
+  expect(reopened.read(id).messages).toHaveLength(4);
+  expect(reopened.getMeta(id)).toMatchObject({
+    lastTask: { taskId: "last" },
+    lastRunResult: "stopped",
+    planMode: { revisionError: "Keep on failure" },
+  });
+});
+
+it("never reapplies a text rewind over a newer or damaged transcript or an invalid marker", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-text-rewind-blocked-"));
+  const root = realpathSync(fixture.path);
+  const id = await rewindTextChat(root);
+  const dir = join(root, "after");
+  const index = join(dir, "index.json");
+  const transcript = join(dir, id + ".jsonl");
+  const original = readFileSync(index, "utf8");
+  const parsed = JSON.parse(original);
+  const text = readFileSync(transcript, "utf8");
+  const later = JSON.stringify({ role: "user", content: "Later edit", timestamp: 3 });
+  const marker = (change: object): string =>
+    JSON.stringify({
+      ...parsed,
+      pendingMessageRollback: { ...parsed.pendingMessageRollback, ...change },
+    });
+  for (const [contents, bytes] of [
+    [original, text + later + "\n"],
+    [original, text + "broken"],
+    [original, '{"type":"pilot_transcript","formatVersion":999}\nnewer\n'],
+    [marker({ id: "../other" }), text],
+    [marker({ formatVersion: 999 }), text],
+    [marker({ before: null }), text],
+    [JSON.stringify({ ...parsed, sessions: [{ ...parsed.sessions[0], updatedAt: 123 }] }), text],
+    [
+      JSON.stringify({ ...parsed, sessions: [{ ...parsed.sessions[0], lastRunResult: "failed" }] }),
+      text,
+    ],
+    [
+      JSON.stringify({
+        ...parsed,
+        sessions: [
+          {
+            ...parsed.sessions[0],
+            planMode: {
+              executionMode: "standard",
+              proposal: {
+                id: "47d1875b-4a30-4dc9-a5d7-3fc422322ef3",
+                markdown: "Later plan",
+                workingDirectory: null,
+              },
+            },
+          },
+        ],
+      }),
+      text,
+    ],
+  ]) {
+    writeFileSync(index, contents);
+    writeFileSync(transcript, bytes);
+    const store = new SessionStore(dir);
+    expect(() => store.remove(id)).toThrow(/撤销|升级/);
+    expect(() => store.writeTranscript(id, [], undefined, null, [], { tasks: [] })).toThrow(
+      /撤销|升级/,
+    );
+    expect(readFileSync(index, "utf8")).toBe(contents);
+    expect(readFileSync(transcript, "utf8")).toBe(bytes);
+  }
+});
+
+it("rebuilds missing owners even when a rewind is outstanding during index repair", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-rewind-index-"));
+  const root = realpathSync(fixture.path);
+  const id = await rewindTextChat(root);
+  const dir = join(root, "after");
+  const path = join(dir, "index.json");
+  const index = JSON.parse(readFileSync(path, "utf8"));
+  index.sessions.push({ id: "other" });
+  writeFileSync(path, JSON.stringify(index));
+  writeFileSync(
+    join(dir, "other.jsonl"),
+    JSON.stringify({ role: "user", content: "Rebuild me", timestamp: 10 }) + "\n",
+  );
+  const store = new SessionStore(dir);
+  expect(store.getMeta("other")?.title).toBe("Rebuild me");
+  store.create();
+  const restored = new SessionStore(dir);
+  expect(restored.getMeta("other")?.title).toBe("Rebuild me");
+  expect(restored.getMeta(id)?.lastTask?.taskId).toBe("first");
+});
+
+it.runIf(process.platform === "win32" || process.platform === "darwin")(
+  "rejects a rewind before touching a transcript with two case aliases",
+  async () => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-rewind-alias-"));
+    const root = realpathSync(fixture.path);
+    const id = await rewindTextChat(root, "fail-write");
+    const dir = join(root, "sessions");
+    const path = join(dir, "index.json");
+    const file = join(dir, id + ".jsonl");
+    const index = JSON.parse(readFileSync(path, "utf8"));
+    index.sessions.push({ ...index.sessions[0], id: id.toUpperCase() });
+    writeFileSync(path, JSON.stringify(index));
+    const bytes = readFileSync(file);
+    const host = hostFor(root);
+    const chat = host.loadSession(id);
+    await expect(host.previewMessageRollback(id, chat.messages[1].id)).rejects.toThrow("撤销");
+    expect(readFileSync(file)).toEqual(bytes);
+  },
+);
+
+it.each(["unavailable", "changed"] as const)(
+  "can append to another chat while a text rewind marker is %s",
+  async (issue) => {
+    using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-text-rewind-unrelated-"));
+    const root = realpathSync(fixture.path);
+    const other = new SessionStore(join(root, "sessions")).create().id;
+    const id = await rewindTextChat(root);
+    const dir = join(root, "after");
+    const index = join(dir, "index.json");
+    const transcript = join(dir, id + ".jsonl");
+    const bytes = readFileSync(transcript, "utf8") + (issue === "changed" ? "unexpected\n" : "");
+    writeFileSync(transcript, bytes);
+    const write = storage.writeStorageAtomic;
+    using failure = vi
+      .spyOn(storage, "writeStorageAtomic")
+      .mockImplementation((path, text, mode) => {
+        if (path === index && issue === "unavailable") throw new Error("index unavailable");
+        write(path, text, mode);
+      });
+    const store = new SessionStore(dir);
+    store.assertSessionFormat(other);
+    expect(() => store.assertRewindAvailable(other)).toThrow(
+      issue === "changed" ? "撤销" : "index unavailable",
+    );
+    const checkpoint: RunCheckpoint = {
+      type: "pilot_run_checkpoint",
+      runId: "other-run",
+      workingDirectory: null,
+      startIndex: 0,
+      pending: [],
+      actions: [],
+    };
+    store.appendCheckpoint(
+      other,
+      [{ role: "user", content: "Other chat", timestamp: 3 }],
+      checkpoint,
+    );
+    failure.mockRestore();
+    store.rename(other, "Renamed");
+    const restarted = new SessionStore(dir);
+    expect(restarted.read(other).messages).toHaveLength(1);
+    expect(restarted.getMeta(other)?.title).toBe("Renamed");
+    expect(readFileSync(transcript, "utf8")).toBe(bytes);
+    const saved = JSON.parse(readFileSync(index, "utf8"));
+    expect("pendingMessageRollback" in saved).toBe(issue === "changed");
+    expect(restarted.getMeta(id)?.lastTask?.taskId).toBe(issue === "changed" ? "last" : "first");
+  },
+);
 
 it("rewinds multiple Git task checkpoints and rejects later edits or index changes", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-message-rewind-"));
@@ -317,6 +586,7 @@ it("recovers a partially applied plain folder rewind after restarting", async ()
   original.openProject(directory);
   await original.prompt("Keep");
   const { sessionId, messages: anchorMessages } = original.getSnapshot();
+  const firstTurn = new SessionStore(join(root, "sessions")).read(sessionId!);
   await original.prompt("Write");
   const id = sessionId!;
   const anchor = anchorMessages.at(-1)!.id;
@@ -338,10 +608,40 @@ it("recovers a partially applied plain folder rewind after restarting", async ()
   expect(readFileSync(file, "utf8")).toBe("New\n");
   expect(readFileSync(created, "utf8")).toBe("Created\n");
   expect(new SessionStore(join(root, "sessions")).read(id).messageHistory.rollback).toBeUndefined();
+  const dir = join(root, "sessions");
+  const write = storage.writeStorageAtomic;
+  using spy = vi.spyOn(storage, "writeStorageAtomic").mockImplementation((path, text, mode) => {
+    const finalWrite =
+      path === join(dir, id + ".jsonl") && !text.includes("pilot_message_rollback");
+    if (finalWrite) captureRewind(dir, id, join(root, "before", "sessions"));
+    write(path, text, mode);
+    if (finalWrite) captureRewind(dir, id, join(root, "after", "sessions"));
+  });
   expect((await restarted.applyMessageRollback(id, preview.token!)).messages).toEqual(
     anchorMessages,
   );
+  spy.mockRestore();
   expect(readFileSync(file, "utf8")).toBe("Old\n");
   expect(existsSync(created)).toBe(false);
   expect(model).toHaveBeenCalled();
+
+  for (const side of ["after", "before"]) {
+    const snapshotDir = join(root, side, "sessions");
+    for (let restart = 0; restart < 2; restart++) {
+      const reopened = new SessionStore(snapshotDir);
+      const saved = reopened.read(id);
+      expect(saved.messageHistory.rollback).toEqual(side === "before" ? journal : undefined);
+      expect(reopened.getMeta(id)?.lastTask?.taskId).toBe(
+        saved.messageHistory.tasks.at(-1)?.task.taskId,
+      );
+      expect(saved.messages).toEqual(side === "before" ? record.messages : firstTurn.messages);
+      expect(readFileSync(file, "utf8")).toBe("Old\n");
+      expect(existsSync(created)).toBe(false);
+    }
+  }
+  const retry = hostFor(join(root, "before"));
+  retry.loadSession(id);
+  expect((await retry.previewMessageRollback(id, anchor)).conflicts).toEqual([]);
+  expect(readFileSync(file, "utf8")).toBe("New\n");
+  expect(readFileSync(created, "utf8")).toBe("Created\n");
 });

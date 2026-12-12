@@ -16,6 +16,8 @@
 
 ## 工程优化
 
+- [x] **「回到此处」中断恢复。** 正文替换前后均已验证列表与正文一致，同时复核旧转录、文件撤销、草稿和另一会话的隔离。[回退规格](./spec/message-rewind.md) · [中断对照与验收](./history/2026-12.md#rewind-recovery)
+
 本轮验收和原路线图条目已移入[开发记录](./history/2026-12.md#engineering-final)。[逐项跟踪表](./engineering/optimization-tracker.md)对应六个专项和十个补充方向，保留[换机原始停点](./engineering/optimization-handoff.md)。
 
 - **持续观察。** 每周按[同机基准](./engineering/maintenance.md#如何复现周测矩阵)跟踪主进程内存、首次用量刷新、转录 I/O 尾部和长时间阅读。真机休眠及跨小时网络重连需要单独记录，不能从模拟唤醒推断。
