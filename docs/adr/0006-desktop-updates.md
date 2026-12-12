@@ -20,10 +20,10 @@ Windows 安装器、用户可写的 AppImage 与系统软件包有不同的文�
 
 | 渠道 | 升级起点与验收条件 | 最近证据和待验条件 |
 | --- | --- | --- |
-| Windows x64 NSIS | 从上个正式版升级，核对清单、SHA-512、重启版本、会话、设置与技能。下载或校验失败后可重试 | [0.27 → 0.28](../history/2026-12.md#pilot-0280-release)通过。正式签名仍待证书，见[签名政策](../CODE_SIGNING.md) |
-| Linux x86_64、ARM64 AppImage | 同架构旧包升级，差分返回 501 时回退全量下载，替换失败保留原件，重启后草稿可读 | [原生 runner](../history/2026-12.md#linux-package-coverage-delivery)已验候选。ARM64 首版核对公开源和启动，第二版才有公开旧包可升级 |
-| Debian / Ubuntu amd64、arm64 | 只下载相同架构的 deb，APT 安装和升级后核对草稿、终端及原生文件选择 | 两架构已验候选，公开 ARM64 仍待首版 |
-| Fedora x86_64 | DNF 安装、升级、卸载与重装 RPM，核对桌面项、草稿和终端 | Fedora 44 容器已验候选，待首个公开 RPM |
+| Windows x64 NSIS | 从上个正式版升级，核对清单、SHA-512、重启版本、会话、设置与技能。下载或校验失败后可重试 | [0.28 → 0.29](../history/2026-12.md#pilot-0290-release)候选升级和旧版兼容安装的公开更新均通过。正式签名仍待证书，见[签名政策](../CODE_SIGNING.md) |
+| Linux x86_64、ARM64 AppImage | 同架构旧包升级，差分返回 501 时回退全量下载，替换失败保留原件，重启后草稿可读 | [v0.29.0](../history/2026-12.md#pilot-0290-release)已验两个架构的候选升级、x64 公开升级和 ARM64 首版启动与公开源。ARM64 从公开旧包升级待下一版 |
+| Debian / Ubuntu amd64、arm64 | 只下载相同架构的 deb，APT 安装和升级后核对草稿、终端及原生文件选择 | 两个架构的 APT 升级已通过 v0.29.0 候选验收。amd64 和 arm64 包均已公开 |
+| Fedora x86_64 | DNF 安装、升级、卸载与重装 RPM，核对桌面项、草稿和终端 | Fedora 44 容器已通过 v0.29.0 候选验收，x86_64 RPM 已公开 |
 | macOS Apple Silicon | 当前仅供测试，核对启动、权限和本机资源 | 无正式升级结论。签名、公证、Gatekeeper 及实机升级见[搁置事项](../PLAN.md#搁置事项) |
 
 [安装与手动恢复](../guide/install-and-update.md) · [Linux 安装包规格](../spec/linux-packages.md) · [构建与发行](../../.github/workflows/windows.yml) · [检查与发布复验](../FEATURE_WORKFLOW.md#分支与发版)

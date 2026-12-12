@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-用户按 CPU 架构与发行版下载安装包。公开 v0.28.0 提供 x86_64 AppImage 和 amd64 `.deb`。下一正式版加入下表其余三种安装包。[路线图](../PLAN.md#发行待办) · [用户安装步骤](../guide/install-and-update.md)
+用户按 CPU 架构与发行版下载安装包。自 v0.29.0 起，正式版覆盖下表的两种架构和五种 Linux 安装包。[路线图](../PLAN.md#发行待办) · [用户安装步骤](../guide/install-and-update.md)
 
 | 架构 | 包 | 更新清单 |
 | --- | --- | --- |
@@ -25,4 +25,4 @@
 
 ## 实现与记录
 
-[打包入口](../../scripts/package-linux.mjs) · [Linux 工作流](../../.github/workflows/linux-smoke.yml) · [桌面升级脚本](../../scripts/verify-linux-update.mjs) · [发布草稿校验](../../scripts/draft-release.ps1) · [候选验收记录](../history/2026-12.md#linux-package-coverage-delivery)
+[打包入口](../../scripts/package-linux.mjs) · [Linux 工作流](../../.github/workflows/linux-smoke.yml) · [桌面升级脚本](../../scripts/verify-linux-update.mjs) · [发布草稿校验](../../scripts/draft-release.ps1) · [候选验收记录](../history/2026-12.md#linux-package-coverage-delivery) · [v0.29.0 发行验收](../history/2026-12.md#pilot-0290-release)

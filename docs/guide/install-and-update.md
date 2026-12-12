@@ -6,7 +6,7 @@
 
 打开最新正式版的发布页，展开 **Assets**，按系统和安装方式下载。 [下载最新正式版](https://github.com/Murmureeee/Pilot/releases/latest)
 
-在 Linux 终端运行 `uname -m`。`x86_64` 选文件名含 `x86_64` 或 `amd64` 的包。`aarch64` 选文件名含 `arm64` 的包。Fedora RPM 和 Linux ARM64 包将随下一正式版提供。
+在 Linux 终端运行 `uname -m`。`x86_64` 选文件名含 `x86_64` 或 `amd64` 的包。`aarch64` 选文件名含 `arm64` 的包。
 
 | 系统 | 文件名 | 安装步骤 |
 | --- | --- | --- |

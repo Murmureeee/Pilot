@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-最近一次公开发行是 `v0.28.0`，Windows 与 Linux 公开更新复验通过。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.28.0) · [发布验收记录](./history/2026-12.md#pilot-0280-release)
+最近一次公开发行是 `v0.29.0`，Windows x64、Linux x64 和 Linux ARM64 的公开更新渠道均已复验。[最新发行](https://github.com/Murmureeee/Pilot/releases/tag/v0.29.0) · [发布验收记录](./history/2026-12.md#pilot-0290-release)
 
 [工程优化](#工程优化) · [发行待办](#发行待办) · [平台待验](#平台待验) · [待评估方向](#待评估方向) · [搁置事项](#搁置事项) · [历史入口](#历史入口)
 
@@ -12,7 +12,7 @@
 
 每个小版本围绕一个用户能完成的流程，模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
-- [x] **Pilot 应用图标。** 窗口、托盘和安装包使用透明底的蓝灰色 P 字标。聊天侧栏用同一轮廓，线条随主题切换。已安装应用随下一次版本更新。[视觉规范](./design/foundations.md#应用图标) · [验收记录](./history/2026-12.md#pilot-letter-icon)
+- [x] **Pilot 应用图标。** 窗口、托盘和安装包使用透明底的蓝灰色 P 字标。聊天侧栏用同一轮廓，线条随主题切换。已随 v0.29.0 发布。[视觉规范](./design/foundations.md#应用图标) · [验收记录](./history/2026-12.md#pilot-letter-icon)
 - [x] **目标交接摘要。** 在「目标与验收」预览、修改并复制 Markdown，区分待核对项、人工核对及最近验证。[交接规格](./spec/plan-acceptance.md#目标交接摘要) · [交付记录](./history/2026-12.md#goal-handoff)
 
 ## 工程优化
@@ -31,7 +31,7 @@
 **P1，等待 Windows 生产签名证书。** 现有签名校验已用临时证书验收。凭据、设备和原生环境的复验随条件就绪推进。公开版本已复现的问题按影响评估补丁。[首轮跨平台验收](./history/2026-11.md#2026-11-27)
 
 - [ ] **Windows 正式签名。** 当前缺少获批的签名服务或受信任的证书。条件就绪后接入发布流程，核对正式安装包、应用和卸载器的签名及发布者，再从公开旧版验证升级。[签名政策](./CODE_SIGNING.md) · [签名验收脚本](../scripts/verify-windows-signing.mjs) · [构建与发布工作流](../.github/workflows/windows.yml)
-- [ ] **Linux ARM64 和 Fedora RPM。** ARM64 AppImage 与 `.deb` 及 Fedora x86_64 `.rpm` 已通过候选验收。下一正式版发布后复验两种架构的公开清单与 AppImage。[发行规格](./spec/linux-packages.md) · [候选验收](./history/2026-12.md#linux-package-coverage-delivery)
+- [x] **Linux ARM64 和 Fedora RPM。** v0.29.0 提供 ARM64 AppImage、ARM64 `.deb` 和 Fedora x86_64 `.rpm`。已核对两种架构的公开清单，复验 x64 AppImage 升级和 ARM64 首版启动。下一版复验 ARM64 从公开旧包升级。[发行规格](./spec/linux-packages.md) · [发布验收](./history/2026-12.md#pilot-0290-release)
 
 Apple Silicon 测试包可按需用 `build_test_packages` 生成，或在 Mac 上运行 `pnpm package:mac`。测试包验收失败时可先停用工作流的 `macos` 任务，继续发行 Windows 和 Linux。[打包入口](../scripts/package-mac.mjs) · [验收脚本](../scripts/verify-macos-package.mjs)
 
