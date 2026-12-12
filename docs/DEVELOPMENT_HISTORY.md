@@ -10,6 +10,8 @@
 
 ### 2026-12-13
 
+- **聊天顶栏。** 右侧操作组从「更多操作」开始，标签页开关固定在最右侧。工作会话、目标和 Git 分支名复用 IconButton 和 Tooltip，提示在下方显示。Linux Electron 在 1100 × 750、720 × 480 和窄窗 150% 缩放下复验简中、英文、亮暗主题及无目标会话。Tab 顺序与按钮位置一致，Esc 关闭菜单和对话框后焦点返回入口，标签页可在宽窗开合、窄窗返回。[顶栏设计](./DESIGN.md#25-主列顶栏) · [桌面场景](../scripts/windows-ui/scenarios.mjs)
+
 <a name="queue-narrow-window"></a>
 
 - **窄窗待发队列。** [2280ae4](https://github.com/Murmureeee/Pilot/commit/2280ae4) 复用 IconButton，队列内容宽度不足 16rem 时「引导」只显示图标，保留提示和可访问名称。Linux Electron 在 480 × 320 视口将队列固定为 147 CSS 像素，修复前内容宽 159，修复后展开和收起均为 147。复验了拖柄排序、菜单、图片预览和 Esc 返回焦点。[Windows 集成场景](https://github.com/Murmureeee/Pilot/actions/runs/48995262478/job/150698830348)通过，覆盖英文暗色、720 × 480、150% 缩放下的图文队列、撤回、跨工作树、暂停和重启恢复。[Windows 八步检查](https://github.com/Murmureeee/Pilot/actions/runs/48995262478/job/150698830116)通过，Vitest 960 项通过、3 项跳过，冒烟返回 `ok: true`，开发版成功挂载。

@@ -7586,7 +7586,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await expectFeedback(page, "Switched to feature/desktop");
   await branches.and(page.locator(":focus")).waitFor();
   assert.equal(git("branch", "--show-current"), "feature/desktop");
-  await page.locator('header [title="Git branch feature/desktop"]').waitFor({ state: "attached" });
+  await page.locator('header [aria-label="Git branch feature/desktop"]').waitFor({ state: "attached" });
 
   git("commit", "-q", "--allow-empty", "-m", "Review this desktop commit");
   const latest = git("rev-parse", "HEAD");
@@ -7638,7 +7638,7 @@ export async function verifyGitPublishing(page, window, app, project, remote) {
   await dialog.waitFor({ state: "hidden" });
   await expectFeedback(page, "Switched to main");
   assert.equal(git("branch", "--show-current"), "main");
-  await page.locator('header [title="Git branch main"]').waitFor({ state: "attached" });
+  await page.locator('header [aria-label="Git branch main"]').waitFor({ state: "attached" });
 }
 
 async function chooseDiffOption(page, changes, name) {
@@ -10558,6 +10558,14 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   await assertFits(dock);
   await selectAppearance(page, locales[0], locales[1], "light");
   await expectGoalDock(dock, "active", 0);
+  const actions = page.locator("main > header");
+  await button(actions, "More actions").press("Tab");
+  for (const label of ["Worker chats", "Goal and acceptance", "Show tabs"]) {
+    const action = button(actions, label).and(page.locator(":focus"));
+    await action.waitFor();
+    await page.locator('[data-slot="tooltip-content"][data-side="bottom"]').filter({ hasText: label }).waitFor();
+    if (label !== "Show tabs") await action.press("Tab");
+  }
   await editor(page).fill(goalDraft);
   dialog = await openGoal(page, dock);
   await page.keyboard.press("Escape");

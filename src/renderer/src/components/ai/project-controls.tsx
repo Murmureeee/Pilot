@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@renderer/components/ui/tooltip";
 import { REVIEW_PANEL_ID, REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { referenceName } from "@renderer/lib/workspace-links";
@@ -137,15 +138,21 @@ export function ProjectBranch({ head }: { head: ProjectGitHead }): JSX.Element {
   const label = "branch" in head ? head.branch : t("分离 HEAD {0}", locale, [head.detachedAt]);
   const description = "branch" in head ? t("Git 分支 {0}", locale, [head.branch]) : label;
   return (
-    <span
-      className="hidden max-w-40 min-w-0 items-center gap-1 text-xs text-muted-foreground @lg:flex"
-      title={description}
-    >
-      <GitBranchIcon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate" aria-label={description}>
-        {label}
-      </span>
-    </span>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          aria-label={description}
+          className="hidden max-w-40 min-w-0 items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:flex"
+        >
+          <GitBranchIcon className="size-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{label}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="wrap-anywhere">
+        {description}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
