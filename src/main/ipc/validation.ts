@@ -254,6 +254,8 @@ const inputs = {
   [IPC.appInfo]: none,
   [IPC.appOpenPath]: z.tuple([z.enum(["settings", "sessions", "skills", "logs"])]),
   [IPC.appDiagnosticEvents]: none,
+  [IPC.appStorageUsage]: none,
+  [IPC.appClearHttpCache]: z.tuple([z.uuid()]),
   [IPC.appExportDiagnostics]: locale,
   [IPC.appExportBackup]: z.tuple([backupWorkbenchScopes.optional()]),
   [IPC.appPreviewBackup]: z.tuple([backupWorkbenchScopes.optional()]),

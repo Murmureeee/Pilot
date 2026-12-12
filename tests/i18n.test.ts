@@ -1,3 +1,7 @@
+// @env node
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { NATIVE_DIALOG_TITLES, NATIVE_EXIT_MESSAGES } from "../src/main/constants";
@@ -18,6 +22,14 @@ import { LOCALE_DETAILS } from "../src/shared/constants";
 import { IPC } from "../src/shared/contract";
 
 describe("interface language", () => {
+  it("localizes storage usage and cache confirmation independently from diagnostic logs", () => {
+    expect(t("存储空间", "en")).toBe("Storage usage");
+    expect(t("清除 HTTP 缓存？", "zh-TW")).toBe("清除 HTTP 快取？");
+    expect(localizeError("缓存占用已变化或预览已失效。请重新统计。", "en")).toContain(
+      "Check usage again",
+    );
+  });
+
   it("translates labels and preserves unknown text", () => {
     expect(t("工作环境", "en")).toBe("Working environment");
     expect(t("工作环境", "zh")).toBe("工作环境");
@@ -41,6 +53,25 @@ describe("interface language", () => {
     expect(t("连接正常 · {0}ms", "en", [42])).toBe("Connected · 42 ms");
     expect(t("退出 {0}", "en", [])).toBe("Quit {0}");
     expect(t("退出 {0}", "en", ["$5 {0}"])).toBe("Quit $5 {0}");
+  });
+
+  it("finds untranslated Chinese literals even when both catalogs omit the same key", () => {
+    const root = join("src", "renderer", "src");
+    const missing: string[] = [];
+    for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      const source = readFileSync(join(root, file), "utf8");
+      // oxfmt normalizes literal keys to double quotes. Dynamic keys also use the catalog parity check.
+      for (const match of source.matchAll(/\bt\(\s*("(?:[^"\\]|\\.)*")\s*,/g)) {
+        const key: string = JSON.parse(match[1]);
+        if (
+          /\p{Script=Han}/u.test(key) &&
+          (!Object.hasOwn(EN_MESSAGES, key) || !Object.hasOwn(ZH_TW_MESSAGES, key))
+        )
+          missing.push(file + " · " + key);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   it("keeps both translation catalogs complete and preserves numbered placeholders", () => {

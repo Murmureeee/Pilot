@@ -135,6 +135,7 @@ import type {
   SessionImportResult,
   SessionImportSelection,
 } from "./session-import";
+import type { StorageUsage } from "./storage";
 import type { NotificationHistoryEntry } from "./task-notifications";
 import type { UsageReport } from "./usage";
 
@@ -146,6 +147,8 @@ interface AppApi {
   /** 打开数据目录（设置/会话），主进程白名单校验 */
   openPath(target: OpenPathTarget): Promise<string>;
   diagnosticEvents(): Promise<DiagnosticEvent[]>;
+  storageUsage(): Promise<StorageUsage>;
+  clearHttpCache(token: string): Promise<number | null>;
   exportDiagnostics(locale: Locale): Promise<boolean>;
   exportBackup(workbench?: BackupWorkbenchScope[]): Promise<boolean>;
   previewBackup(workbench?: BackupWorkbenchScope[]): Promise<BackupPreview | null>;

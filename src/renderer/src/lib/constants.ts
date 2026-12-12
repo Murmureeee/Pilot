@@ -207,6 +207,7 @@ export const SETTINGS_SEARCH_TARGETS: Partial<
   data: {
     应用数据目录: [],
     聊天记录目录: [],
+    存储空间: ["历史图片", "HTTP 缓存", "清除缓存…"],
     导入旧会话: ["Codex", "Claude Code"],
     数据备份与恢复: [],
     导出备份: [],

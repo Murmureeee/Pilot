@@ -1,6 +1,6 @@
 // @env node
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   assertFits,
@@ -138,6 +138,97 @@ export async function verifyDiagnostics(page, window, app, profile, scratch) {
   const fixtureEvents = saved.filter(({ time }) => time === diagnosticTime);
   assert.equal(fixtureEvents.filter(({ code, reason }) => code === 7 && reason === "crashed").length, 225);
   assert.ok(fixtureEvents.some(({ code, reason }) => code === 8 && reason === undefined));
+  await verifyStorageUsage(page, window, app, profile);
+}
+
+async function verifyStorageUsage(page, window, app, profile) {
+  assert.equal(await app.evaluate(({ app }) => app.getPath("sessionData")), profile);
+  const sessions = join(profile, "sessions");
+  mkdirSync(sessions, { recursive: true });
+  const path = join(sessions, "storage-fixture.jsonl");
+  const data = "iVBORw0KGgo=";
+  const image = { type: "image", name: "old.png", mimeType: "image/png", data };
+  const line = JSON.stringify({ role: "user", content: [image], timestamp: 1 }) + "\n";
+  writeFileSync(path, line, { flag: "wx" });
+  try {
+    const usage = await page.evaluate(() => window.pi.storageUsage());
+    assert.equal(usage.imageBytes, data.length);
+    assert.ok(usage.logBytes > 0 && usage.transcriptBytes >= Buffer.byteLength(line));
+    assert.ok(Number.isSafeInteger(usage.cacheBytes) && usage.cacheBytes >= 0);
+    assert.ok(!JSON.stringify(usage).includes(profile));
+    assert.ok(!JSON.stringify(usage).includes(diagnosticSecret));
+    // A fresh profile may have no HTTP entries. Vary only reported sizes and keep the native clear.
+    await window.evaluate(({ webContents }) => {
+      const session = webContents.session;
+      const { getCacheSize, clearCache } = session;
+      const fixture = { getCacheSize, clearCache, bytes: 4096, clears: 0 };
+      globalThis.pilotStorageFixture = fixture;
+      session.getCacheSize = async () => fixture.bytes;
+      session.clearCache = async () => {
+        await clearCache.call(session);
+        fixture.clears++;
+        fixture.bytes = 0;
+      };
+    });
+    await resize(page, window, wide);
+    await button(page, "统计占用").press("Enter");
+    const trigger = button(page, "清除缓存…");
+    await trigger.scrollIntoViewIfNeeded();
+    await assertFits(trigger);
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "清除 HTTP 缓存？" });
+    await button(dialog, "取消").and(page.locator(":focus")).waitFor();
+    await assertFits(dialog);
+    assert.match(await dialog.innerText(), /4 KiB/);
+    await page.keyboard.press("Escape");
+    await trigger.and(page.locator(":focus")).waitFor();
+    assert.equal(await app.evaluate(() => globalThis.pilotStorageFixture.clears), 0);
+    await page.keyboard.press("Enter");
+    await button(dialog, "取消").and(page.locator(":focus")).waitFor();
+    await app.evaluate(() => { globalThis.pilotStorageFixture.bytes = 8192; });
+    await page.keyboard.press("Tab");
+    await button(dialog, "清除缓存").and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByText("缓存占用已变化或预览已失效。请重新统计。", { exact: true }).waitFor();
+    await button(page, "重新统计").and(page.locator(":focus")).waitFor();
+    assert.equal(await app.evaluate(() => globalThis.pilotStorageFixture.clears), 0);
+
+    await page.keyboard.press("Control+l");
+    await selectAppearance(page, locales[0], locales[1], "dark");
+    await openSettings(page, locales[1], "Storage and diagnostics");
+    await resize(page, window, narrow, 1.25);
+    await page.locator('[data-settings-target="存储空间"]').press("Enter");
+    const open = button(page, "Clear cache…");
+    await open.scrollIntoViewIfNeeded();
+    await assertFits(open);
+    await open.press("Enter");
+    const confirm = page.getByRole("dialog", { name: "Clear the HTTP cache?" });
+    await button(confirm, "Cancel").and(page.locator(":focus")).waitFor();
+    await assertFits(confirm);
+    assert.match(await confirm.innerText(), /8 KiB/);
+    await page.keyboard.press("Tab");
+    await assertFits(button(confirm, "Clear cache").and(page.locator(":focus")));
+    await page.keyboard.press("Enter");
+    await expectFeedback(page, "HTTP cache cleared.");
+    await button(page, "Check again").and(page.locator(":focus")).waitFor();
+    assert.equal(await open.count(), 0);
+    assert.equal(await app.evaluate(() => globalThis.pilotStorageFixture.clears), 1);
+    assert.equal(readFileSync(path, "utf8"), line);
+    assert.ok(readFileSync(join(profile, "logs", "pilot.log"), "utf8").includes(diagnosticSecret));
+    await resize(page, window, narrow);
+    await page.keyboard.press("Control+l");
+    await selectAppearance(page, locales[1], locales[0], "light");
+    await openSettings(page, locales[0], "存储与诊断");
+  } finally {
+    unlinkSync(path);
+    await window.evaluate(({ webContents }) => {
+      const state = globalThis.pilotStorageFixture;
+      if (!state) return;
+      webContents.session.getCacheSize = state.getCacheSize;
+      webContents.session.clearCache = state.clearCache;
+      delete globalThis.pilotStorageFixture;
+    });
+  }
 }
 
 export async function verifyCredentialMigration(page, app, profile, model) {

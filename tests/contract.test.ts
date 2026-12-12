@@ -18,6 +18,11 @@ describe("IPC contract", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
+  it("separates storage inspection from HTTP cache cleanup", () => {
+    expect(IPC.appStorageUsage).toBe("app:storage-usage");
+    expect(IPC.appClearHttpCache).toBe("app:clear-http-cache");
+  });
+
   it("addresses subtask stop separately from parent abort", () => {
     expect(IPC.agentStopSubtask).toBe("agent:stop-subtask");
     expect(IPC.agentAbort).toBe("agent:abort");

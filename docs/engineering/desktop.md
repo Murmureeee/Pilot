@@ -53,7 +53,7 @@ Actions Summary 列出每组最慢的十个场景。失败时查看 `Pilot-deskt
 | --- | --- |
 | 市场与项目扩展 | `--marketplace`、`--project-extensions` |
 | 设置、供应商与定时任务 | `--settings-workbench` |
-| 聊天反馈、诊断与备份导出 | `--operation-feedback` |
+| 聊天反馈、诊断、存储空间与 HTTP 缓存清理、备份导出 | `--operation-feedback` |
 | 输入坞、计划模式、项目信任 | `--composer-workbench`、`--composer-suggestions` |
 | 审查布局与导航 | `--navigation-workbench` |
 | 验证、变更、终端和页面预览 | `--review-workbench`、`--review-resources` |

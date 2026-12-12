@@ -5,6 +5,8 @@ const app = {
   menuAction: "app:menu-action",
   appOpenPath: "app:open-path",
   appDiagnosticEvents: "app:diagnostic-events",
+  appStorageUsage: "app:storage-usage",
+  appClearHttpCache: "app:clear-http-cache",
   appExportDiagnostics: "app:export-diagnostics",
   appExportBackup: "app:export-backup",
   appPreviewBackup: "app:preview-backup",

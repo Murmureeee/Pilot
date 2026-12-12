@@ -3,6 +3,7 @@ import { FolderOpenIcon } from "lucide-react";
 import { useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
+import { StorageUsageSettings } from "@renderer/features/settings/StorageUsageSettings";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { t, useLocale } from "@renderer/lib/i18n";
 import type { AppInfo } from "@shared/contract";
@@ -74,6 +75,7 @@ export function DataSettings({ appInfo }: { appInfo: AppInfo | null }): JSX.Elem
         <div className="settings-list">
           <StorageLocation target="settings" path={appInfo?.settingsDir} />
           <StorageLocation target="sessions" path={appInfo?.sessionsDir} />
+          <StorageUsageSettings />
         </div>
       </SettingsGroup>
       <SessionImportSettings />
