@@ -26,17 +26,14 @@ import type { ProjectTrustResult } from "../../shared/project-config";
 import type { SessionImportOrigin } from "../../shared/session-import";
 import { findTranscript, transcriptSegments } from "../../shared/transcript-search";
 import {
-  NEW_CHAT_DRAFTS_FILE,
   PROJECT_RELOCATION_CONFLICT,
   PROJECT_RELOCATION_JOURNAL_FILE,
   PROJECT_RELOCATION_RECOVERY_FAILED,
   SESSION_DRAFT_EXTENSION,
-  SESSION_DRAFT_IMAGES_EXTENSION,
   SESSION_FILE_ID,
   SESSION_FORMAT_VERSION,
   SESSION_IMPORT_RECOVERY_FAILED,
   SESSION_INDEX_SAVE_BLOCKED,
-  SESSION_NEXT_TURN_QUEUE_EXTENSION,
   SESSION_PENDING_IMPORT_FILE,
   SESSION_TRANSCRIPT_EXTENSION,
 } from "../constants";
@@ -50,19 +47,14 @@ import {
   writeStorageAtomic,
 } from "../storage-format";
 import { CONVERSATION_INDEX_CACHE_SIZE, CONVERSATION_SEARCH_LIMIT } from "./constants";
-import { imageAttachmentsSchema } from "./image-attachments";
 import { readNextTurnQueue } from "./next-turn-storage";
 import { completeToolResults } from "./recovery";
-import {
-  headerVersion,
-  sessionEntries,
-  transcriptHeader,
-  transcriptPrefix,
-} from "./session-format";
-import { parseNewChatDrafts, parseSessionIndex, sessionFileKey } from "./session-index";
+import { SessionDrafts } from "./session-drafts";
+import { SessionFiles } from "./session-files";
+import { headerVersion, transcriptHeader, transcriptPrefix } from "./session-format";
+import { parseSessionIndex, sessionFileKey } from "./session-index";
 import {
   readRelocationJournal,
-  rebaseRelocationDraft,
   recoverRelocationJournal,
   sameProjectPath,
 } from "./session-relocation";
@@ -75,7 +67,6 @@ import type {
   NewChatDraft,
   NextTurnQueue,
   ReferencedUserMessage,
-  RelocationDraftWrite,
   RelocationJournal,
   RelocationRecords,
   RunCheckpoint,
@@ -98,9 +89,8 @@ export class SessionStore {
   private readonly sessionsById = new Map<string, SessionMeta>();
   private readonly worktreesByPath = new Map<string, ManagedWorktree>();
   private indexUpgrade?: NewerFormatError;
-  private draftsUpgrade?: NewerFormatError;
-  private draftReadFailure?: Error;
-  private newChatDrafts: NewChatDraft[];
+  private readonly drafts: SessionDrafts;
+  private readonly files: SessionFiles;
   private readonly checkpoints = new Map<string, RunCheckpoint | null>();
   private readonly gitChanges = new Map<string, SavedGitChanges | null>();
   private readonly contextCompactions = new Map<string, SavedCompaction[]>();
@@ -110,16 +100,18 @@ export class SessionStore {
 
   constructor(
     private readonly dir: string,
-    private readonly removeHistory?: (id: string) => void,
+    removeHistory?: (id: string) => void,
   ) {
     mkdirSync(dir, { recursive: true });
+    this.drafts = new SessionDrafts(dir, () => this.uncommittedRelocation);
+    this.files = new SessionFiles(dir, this.drafts, removeHistory);
     this.setIndex(this.readIndex());
-    this.newChatDrafts = this.readNewChatDrafts();
+    if (!this.indexUpgrade) this.drafts.restore();
     this.finishPendingDeletes();
   }
 
   private readIndex(): SessionIndex {
-    const path = this.indexPath();
+    const path = this.files.indexPath();
     let text: string | undefined;
     try {
       text = readStoredText(path);
@@ -141,10 +133,10 @@ export class SessionStore {
     this.recoverProjectRelocation(index, !this.indexBackupPending && !damaged);
     let pendingImportId: string | undefined;
     try {
-      pendingImportId = this.pendingImportId();
+      pendingImportId = this.files.pendingImportId();
       if (pendingImportId && this.indexBackupPending)
         throw new Error(SESSION_IMPORT_RECOVERY_FAILED);
-      this.recoverPendingImport(index, pendingImportId, parsed.damagedOwners);
+      this.files.recoverPendingImport(index, pendingImportId, parsed.damagedOwners);
       pendingImportId = undefined;
     } catch {
       console.warn("[session] " + SESSION_IMPORT_RECOVERY_FAILED);
@@ -192,8 +184,8 @@ export class SessionStore {
     }
     for (const id of ids) {
       const file =
-        statSync(this.filePath(id), { throwIfNoEntry: false }) ??
-        statSync(this.draftPath(id), { throwIfNoEntry: false });
+        statSync(this.files.filePath(id), { throwIfNoEntry: false }) ??
+        statSync(this.drafts.draftPath(id), { throwIfNoEntry: false });
       if (!file) continue;
       let record: ReturnType<SessionStore["read"]> | undefined;
       try {
@@ -224,7 +216,7 @@ export class SessionStore {
   private backUpIndexIfNeeded(): void {
     if (!this.indexBackupPending) return;
     try {
-      const backup = backupCorruptFile(this.indexPath());
+      const backup = backupCorruptFile(this.files.indexPath());
       console.warn(`[session] 已为重建会话索引保留原文件: ${backup}`);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -235,7 +227,7 @@ export class SessionStore {
   }
 
   private writeIndex(index = this.index): void {
-    const path = this.indexPath();
+    const path = this.files.indexPath();
     this.checkIndexFormat();
     this.backUpIndexIfNeeded();
     writeStorageAtomic(
@@ -268,60 +260,18 @@ export class SessionStore {
   private checkIndexFormat(): void {
     this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const path = this.indexPath();
+    const path = this.files.indexPath();
     formatVersion(parseStoredJson(readStoredText(path)), SESSION_FORMAT_VERSION, path);
   }
 
   storageUpgrade(): StorageUpgrade | undefined {
-    const problem = this.indexUpgrade ?? this.draftsUpgrade;
+    const problem = this.indexUpgrade ?? this.drafts.upgrade;
     if (problem) return { path: problem.path, version: problem.version };
   }
 
   assertSessionFormat(id: string): void {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const path = this.filePath(id);
-    headerVersion(transcriptPrefix(path), path);
-    this.readDraftEntries(this.draftPath(id));
-    this.readDraftEntries(this.draftImagesPath(id));
-  }
-
-  private indexPath(): string {
-    return join(this.dir, "index.json");
-  }
-
-  private filePath(id: string): string {
-    return join(this.dir, `${id}${SESSION_TRANSCRIPT_EXTENSION}`);
-  }
-
-  private pendingImportId(): string | undefined {
-    const path = join(this.dir, SESSION_PENDING_IMPORT_FILE);
-    const text = readStoredText(path);
-    if (text === undefined) return;
-    const id = parseStoredJson(text);
-    if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
-      throw new Error(SESSION_IMPORT_RECOVERY_FAILED);
-    return id;
-  }
-
-  private recoverPendingImport(
-    index: SessionIndex,
-    id: string | undefined,
-    damagedOwners?: ReadonlySet<string>,
-  ): void {
-    if (!id) return;
-    const key = sessionFileKey(id);
-    if (
-      !damagedOwners?.has(key) &&
-      !index.sessions.some((session) => sessionFileKey(session.id) === key)
-    ) {
-      this.assertSessionFormat(id);
-      for (const path of [this.filePath(id), this.draftPath(id), this.draftImagesPath(id)]) {
-        rmSync(path, { force: true });
-        rmSync(path + ".tmp", { force: true });
-      }
-      rmSync(this.indexPath() + ".tmp", { force: true });
-    }
-    rmSync(join(this.dir, SESSION_PENDING_IMPORT_FILE), { force: true });
+    this.files.assertFormat(id);
   }
 
   importedSession(identity: string): SessionMeta | undefined {
@@ -368,7 +318,7 @@ export class SessionStore {
     worker?: WorkerSessionRecord,
   ): void {
     this.checkIndexFormat();
-    this.recoverPendingImport(this.index, this.pendingImportId());
+    this.files.recoverPendingImport(this.index, this.files.pendingImportId());
     const { id, workingDirectory } = meta;
     const journal = join(this.dir, SESSION_PENDING_IMPORT_FILE);
     try {
@@ -385,7 +335,7 @@ export class SessionStore {
       });
     } catch (error) {
       try {
-        this.recoverPendingImport(this.index, this.pendingImportId());
+        this.files.recoverPendingImport(this.index, this.files.pendingImportId());
         rmSync(journal + ".tmp", { force: true });
       } catch {
         // The journal remains available for the next startup or import attempt.
@@ -394,7 +344,7 @@ export class SessionStore {
       throw error;
     }
     try {
-      this.recoverPendingImport(this.index, id);
+      this.files.recoverPendingImport(this.index, id);
     } catch {
       // The committed index lets startup recognize that this import finished.
     }
@@ -403,7 +353,7 @@ export class SessionStore {
   private hasCheckpointHeader(id: string): boolean {
     // Older settled failures have no result in the index.
     try {
-      const path = this.filePath(id);
+      const path = this.files.filePath(id);
       const prefix = transcriptPrefix(path);
       const offset = headerVersion(prefix, path) ? prefix.indexOf("\n") + 1 : 0;
       return /^\{"type":"pilot_(run_checkpoint|checkpoint_append)"/.test(prefix.slice(offset));
@@ -412,26 +362,14 @@ export class SessionStore {
     }
   }
 
-  private draftPath(id: string): string {
-    return join(this.dir, `${id}${SESSION_DRAFT_EXTENSION}`);
-  }
-
-  private draftImagesPath(id: string): string {
-    return join(this.dir, id + SESSION_DRAFT_IMAGES_EXTENSION);
-  }
-
-  private nextTurnQueuePath(id: string): string {
-    return join(this.dir, id + SESSION_NEXT_TURN_QUEUE_EXTENSION);
-  }
-
   nextTurnQueue(id: string): NextTurnQueue {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    return readNextTurnQueue(this.nextTurnQueuePath(id));
+    return readNextTurnQueue(this.files.nextTurnQueuePath(id));
   }
 
   saveNextTurnQueue(id: string, queue: NextTurnQueue): void {
     this.checkIndexFormat();
-    const path = this.nextTurnQueuePath(id);
+    const path = this.files.nextTurnQueuePath(id);
     formatVersion(parseStoredJson(readStoredText(path)), SESSION_FORMAT_VERSION, path);
     try {
       writeStorageAtomic(
@@ -449,32 +387,8 @@ export class SessionStore {
     }
   }
 
-  private readDraftCollection(): { entries: unknown[]; formatVersion: number } {
-    const path = join(this.dir, NEW_CHAT_DRAFTS_FILE);
-    const text = this.readDraftText(path);
-    const raw = parseStoredJson(text);
-    const entries = text === undefined ? [] : sessionEntries(raw, path);
-    if (!Array.isArray(entries)) throw new Error("草稿文件无法读取，请检查后重新打开应用。");
-    return {
-      ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}),
-      formatVersion: SESSION_FORMAT_VERSION,
-      entries,
-    };
-  }
-
-  private readNewChatDrafts(): NewChatDraft[] {
-    if (this.indexUpgrade) return [];
-    try {
-      return parseNewChatDrafts(this.readDraftCollection().entries);
-    } catch (error) {
-      if (error instanceof NewerFormatError) this.draftsUpgrade = error;
-      this.draftReadFailure = error instanceof Error ? error : new Error(String(error));
-      return [];
-    }
-  }
-
   newChatDraft(directory?: string | null, standalone?: true): NewChatDraft | undefined {
-    return this.newChatDrafts.findLast(
+    return this.drafts.entries.findLast(
       (draft) =>
         !this.getMeta(draft.id) &&
         !this.pendingDelete(draft.id) &&
@@ -484,98 +398,42 @@ export class SessionStore {
     );
   }
 
-  saveNewChatDraft(draft: NewChatDraft): void {
-    this.updateNewChatDraft(draft.id, draft);
-  }
-
-  private updateNewChatDraft(
-    id: string,
-    draft?: NewChatDraft,
-    collection = this.checkDraftCollection(),
-  ): void {
-    // The parsed view omits unreadable drafts and unknown fields belonging to other chats.
-    const entries = collection.entries.filter(
-      (entry) => !entry || typeof entry !== "object" || !("id" in entry) || entry.id !== id,
-    );
-    if (draft) entries.push(draft);
-    if (draft || entries.length !== collection.entries.length) {
-      writeStorageAtomic(
-        join(this.dir, NEW_CHAT_DRAFTS_FILE),
-        JSON.stringify({ ...collection, entries }, null, 2),
-      );
-    }
-    this.newChatDrafts = this.newChatDrafts.filter((entry) => entry.id !== id);
-    if (draft) this.newChatDrafts.push(draft);
-  }
-
-  private checkDraftCollection(): ReturnType<SessionStore["readDraftCollection"]> {
+  private checkDraftWrite(): void {
     this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
-    if (this.draftReadFailure) throw this.draftReadFailure;
-    return this.readDraftCollection();
   }
 
-  private readDraftEntries(path: string): unknown {
-    return sessionEntries(parseStoredJson(this.readDraftText(path)), path);
+  private checkDraftCollection(): void {
+    this.checkDraftWrite();
+    this.drafts.checkDraftCollection();
   }
 
-  private readDraftText(path: string): string | undefined {
-    const old = this.uncommittedRelocation?.drafts.find(
-      ({ name }) => join(this.dir, name) === path,
-    );
-    return old ? (old.before ?? undefined) : readStoredText(path);
+  saveNewChatDraft(draft: NewChatDraft): void {
+    this.checkDraftWrite();
+    this.drafts.saveNewChatDraft(draft);
   }
 
   loadDraft(id: string): ComposerDraft {
-    try {
-      const path = this.draftPath(id);
-      const text = this.readDraftText(path);
-      if (text !== undefined) {
-        const draft = sessionEntries(JSON.parse(text), path);
-        return Array.isArray(draft) ? (draft as ComposerDraft) : [];
-      }
-    } catch (error) {
-      if (error instanceof NewerFormatError) throw error;
-    }
-    return this.newChatDrafts.find((draft) => draft.id === id)?.draft ?? [];
+    return this.drafts.loadDraft(id);
   }
 
   saveDraft(id: string, draft: ComposerDraft): void {
-    const path = this.draftPath(id);
-    this.checkRelocationRecovery();
-    if (this.indexUpgrade) throw this.indexUpgrade;
-    this.readDraftEntries(path);
-    const collection = this.newChatDrafts.some((entry) => entry.id === id)
-      ? this.checkDraftCollection()
-      : undefined;
-    if (draft.length) writeSessionEntries(path, draft);
-    else rmSync(path, { force: true });
-    if (collection) this.updateNewChatDraft(id, undefined, collection);
+    this.checkDraftWrite();
+    this.drafts.saveDraft(id, draft);
   }
 
   loadDraftImages(id: string): ImageAttachment[] {
-    try {
-      const stored = this.readDraftEntries(this.draftImagesPath(id));
-      return imageAttachmentsSchema.safeParse(stored).data ?? [];
-    } catch (error) {
-      if (error instanceof NewerFormatError) throw error;
-      return [];
-    }
+    return this.drafts.loadDraftImages(id);
   }
 
   saveDraftImages(id: string, images: ImageAttachment[]): void {
-    const path = this.draftImagesPath(id);
-    this.checkRelocationRecovery();
-    if (this.indexUpgrade) throw this.indexUpgrade;
-    this.readDraftEntries(path);
-    if (images.length) writeSessionEntries(path, images);
-    else rmSync(path, { force: true });
+    this.checkDraftWrite();
+    this.drafts.saveDraftImages(id, images);
   }
 
   clearDraft(id: string): void {
-    this.readDraftEntries(this.draftImagesPath(id));
-    this.saveDraft(id, []);
-    this.saveDraftImages(id, []);
+    this.checkDraftWrite();
+    this.drafts.clearDraft(id);
   }
 
   relocationRecords(source: string, destination: string): RelocationRecords {
@@ -584,7 +442,7 @@ export class SessionStore {
         (session) => !session.standalone && sameProjectPath(session.workingDirectory, directory),
       );
     const drafts = (directory: string): NewChatDraft[] =>
-      this.newChatDrafts.filter(
+      this.drafts.entries.filter(
         (draft) => !draft.standalone && sameProjectPath(draft.workingDirectory, directory),
       );
     const worktrees = this.index.worktrees ?? [];
@@ -629,17 +487,7 @@ export class SessionStore {
       throw new Error(PROJECT_RELOCATION_CONFLICT);
 
     const sessionIds = new Set(sessions.map(({ id }) => id));
-    const draftIds = new Set(drafts.map(({ id }) => id));
-    const nextDrafts = this.newChatDrafts.map((draft): NewChatDraft =>
-      draftIds.has(draft.id)
-        ? {
-            ...draft,
-            workingDirectory: destination,
-            draft: rebaseRelocationDraft(draft.draft, source, destination),
-          }
-        : draft,
-    );
-    const writes = this.relocationDraftWrites(sessions, nextDrafts, draftIds, source, destination);
+    const { writes, commit } = this.drafts.prepareRelocation(sessions, drafts, source, destination);
     const oldProjectRemains = worktrees.some(({ id }) => !verified.has(id));
     const recentProjects = this.listRecentProjects()
       .filter((project) => !sameProjectPath(project, destination))
@@ -701,55 +549,8 @@ export class SessionStore {
       }
       throw error;
     }
-    this.newChatDrafts = nextDrafts;
+    commit();
     this.recoverProjectRelocation(index, true);
-  }
-
-  private relocationDraftWrites(
-    sessions: SessionMeta[],
-    nextDrafts: NewChatDraft[],
-    draftIds: ReadonlySet<string>,
-    source: string,
-    destination: string,
-  ): RelocationDraftWrite[] {
-    const writes: RelocationDraftWrite[] = [];
-    if (draftIds.size) {
-      const path = join(this.dir, NEW_CHAT_DRAFTS_FILE);
-      const before = readStoredText(path) ?? null;
-      const old = sessionEntries(parseStoredJson(before ?? undefined), path);
-      const updates = new Map(
-        nextDrafts.filter(({ id }) => draftIds.has(id)).map((draft) => [draft.id, draft]),
-      );
-      const entries = Array.isArray(old)
-        ? old.map((draft: unknown) => {
-            if (
-              !draft ||
-              typeof draft !== "object" ||
-              !("id" in draft) ||
-              typeof draft.id !== "string"
-            )
-              return draft;
-            const updated = updates.get(draft.id);
-            return updated ? { ...draft, ...updated } : draft;
-          })
-        : nextDrafts;
-      writes.push({ name: NEW_CHAT_DRAFTS_FILE, before, after: sessionEntriesJson(entries) });
-    }
-    for (const { id } of sessions) {
-      const path = this.draftPath(id);
-      const before = readStoredText(path);
-      if (before === undefined) continue;
-      const draft = sessionEntries(parseStoredJson(before), path);
-      if (!Array.isArray(draft)) continue;
-      const next = rebaseRelocationDraft(draft, source, destination);
-      if (next !== draft)
-        writes.push({
-          name: id + SESSION_DRAFT_EXTENSION,
-          before,
-          after: sessionEntriesJson(next),
-        });
-    }
-    return writes;
   }
 
   private recoverProjectRelocation(index: SessionIndex, indexReadable: boolean): void {
@@ -1207,7 +1008,7 @@ export class SessionStore {
     signal?: AbortSignal,
   ): Promise<ReturnType<typeof transcriptSegments>> {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const path = this.filePath(id);
+    const path = this.files.filePath(id);
     const cached = this.transcriptIndex.get(id);
     if (cached) {
       headerVersion(transcriptPrefix(path), path);
@@ -1225,7 +1026,11 @@ export class SessionStore {
       },
     );
     signal?.throwIfAborted();
-    const { messages, checkpoint, compactions } = parseTranscript(id, this.filePath(id), text);
+    const { messages, checkpoint, compactions } = parseTranscript(
+      id,
+      this.files.filePath(id),
+      text,
+    );
     const searchable = checkpoint
       ? [...completeToolResults(messages, checkpoint.approvals), ...checkpoint.pending]
       : messages;
@@ -1264,10 +1069,8 @@ export class SessionStore {
     this.checkIndexFormat();
     if (!SESSION_FILE_ID.test(id)) throw new Error("无效的会话标识。");
     if (!this.getMeta(id)) return;
-    this.assertSessionFormat(id);
-    const queuePath = this.nextTurnQueuePath(id);
-    formatVersion(parseStoredJson(readStoredText(queuePath)), SESSION_FORMAT_VERSION, queuePath);
-    if (this.newChatDrafts.some((draft) => draft.id === id)) this.checkDraftCollection();
+    this.files.assertRemovable(id);
+    if (this.drafts.entries.some((draft) => draft.id === id)) this.checkDraftCollection();
     this.writeIndex({
       ...this.index,
       sessions: this.index.sessions.filter((session) => session.id !== id),
@@ -1299,34 +1102,11 @@ export class SessionStore {
     if (
       !pending?.length ||
       this.indexUpgrade ||
-      this.draftReadFailure ||
+      this.drafts.blocked ||
       this.relocationRecoveryBlocked
     )
       return;
-    const owners = new Set(this.index.sessions.map(({ id }) => sessionFileKey(id)));
-    const remaining: string[] = [];
-    for (const id of pending) {
-      if (owners.has(sessionFileKey(id))) continue;
-      try {
-        this.assertSessionFormat(id);
-        const queue = this.nextTurnQueuePath(id);
-        formatVersion(parseStoredJson(readStoredText(queue)), SESSION_FORMAT_VERSION, queue);
-        this.removeHistory?.(id);
-        this.updateNewChatDraft(id);
-        for (const path of [
-          this.filePath(id),
-          this.draftPath(id),
-          this.draftImagesPath(id),
-          queue,
-        ]) {
-          rmSync(path, { force: true });
-          rmSync(path + ".tmp", { force: true });
-        }
-      } catch {
-        remaining.push(id);
-        console.warn("[session] 会话清理将在下次启动时重试。");
-      }
-    }
+    const remaining = this.files.finishPendingDeletes(this.index);
     if (remaining.length === pending.length) return;
     try {
       this.writeIndex({
@@ -1379,13 +1159,17 @@ export class SessionStore {
 
   transcriptVersion(id: string): string {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const stat = statSync(this.filePath(id), { bigint: true, throwIfNoEntry: false });
+    const stat = statSync(this.files.filePath(id), { bigint: true, throwIfNoEntry: false });
     return stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}` : "";
   }
 
   async readTranscript(id: string): Promise<SessionRecord> {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    return parseTranscript(id, this.filePath(id), await readFile(this.filePath(id), "utf8"));
+    return parseTranscript(
+      id,
+      this.files.filePath(id),
+      await readFile(this.files.filePath(id), "utf8"),
+    );
   }
 
   addCompaction(
@@ -1402,8 +1186,8 @@ export class SessionStore {
 
   read(id: string): SessionRecord & Pick<SessionMeta, "importedFrom"> {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const text = readStoredText(this.filePath(id)) ?? "";
-    const record = parseTranscript(id, this.filePath(id), text);
+    const text = readStoredText(this.files.filePath(id)) ?? "";
+    const record = parseTranscript(id, this.files.filePath(id), text);
     this.checkpoints.set(id, record.checkpoint ?? null);
     this.gitChanges.set(id, record.gitChanges ?? null);
     this.contextCompactions.set(id, record.compactions);
@@ -1443,7 +1227,7 @@ export class SessionStore {
     completedTool?: ToolResultMessage,
   ): void {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const path = this.filePath(id);
+    const path = this.files.filePath(id);
     const version = headerVersion(transcriptPrefix(path), path);
     this.transcriptIndex.delete(id);
     const state = this.transcriptWriteState(id);
@@ -1582,7 +1366,7 @@ export class SessionStore {
     importedFrom = this.getMeta(id)?.importedFrom,
   ): void {
     if (this.indexUpgrade) throw this.indexUpgrade;
-    const path = this.filePath(id);
+    const path = this.files.filePath(id);
     headerVersion(transcriptPrefix(path), path);
     this.transcriptIndex.delete(id);
     const git = gitChanges?.checkpoint;
@@ -1622,12 +1406,4 @@ function sessionTitle(messages: AgentMessage[], checkpoint?: RunCheckpoint): str
   return firstUser
     ? visibleMessageText(messageParts(firstUser)).slice(0, 24) || "新会话"
     : "新会话";
-}
-
-function writeSessionEntries(path: string, entries: unknown[]): void {
-  writeStorageAtomic(path, sessionEntriesJson(entries));
-}
-
-function sessionEntriesJson(entries: unknown[]): string {
-  return JSON.stringify({ formatVersion: SESSION_FORMAT_VERSION, entries }, null, 2);
 }

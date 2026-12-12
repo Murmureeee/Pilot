@@ -100,6 +100,15 @@ export interface HostDeps {
   webRequests?: WebRequests;
 }
 
+export interface SnapshotSelection {
+  sessionId: string | null;
+  workingDirectory: () => string | undefined;
+  draft: NewChatDraft;
+  worktree?: ManagedWorktree;
+  settings: Snapshot["settings"];
+  contextWindow: Snapshot["contextWindow"];
+}
+
 export interface AgentSessionView {
   messages: UiMessage[];
   nextId: number;

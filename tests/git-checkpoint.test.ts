@@ -171,6 +171,13 @@ it("reverts selected task hunks and whole files while preserving user work and t
       canOpen: true,
       referencePath: name,
     });
+    const stale = await preview(name, [0]);
+    host.newSession();
+    host.loadSession(composerId);
+    await expect(apply(stale.token)).rejects.toThrow("重新预览撤销范围");
+    expect(read(name)).toBe(allTask);
+    expect(readFileSync(index)).toEqual(initialIndex);
+
     const first = await preview(name, [0]);
     expect(first.diff.hunks.flat().filter((line) => line.kind !== "context")).toEqual([
       { kind: "removed", before: 19, text: "first task hunk" },

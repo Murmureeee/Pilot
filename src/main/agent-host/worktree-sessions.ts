@@ -42,6 +42,9 @@ import {
 } from "./worker-links";
 
 export class WorktreeSessions {
+  private workerPreview?: WorkerPreviewState;
+  private workerPreviewRequest = 0;
+
   constructor(
     private readonly store: SessionStore,
     private readonly worktreesDir: string | undefined,
@@ -137,7 +140,14 @@ export class WorktreeSessions {
     return candidates;
   }
 
-  async previewWorker(id: string, input: WorkerSessionRequest): Promise<WorkerPreviewState> {
+  invalidateWorker(): void {
+    this.workerPreview = undefined;
+    this.workerPreviewRequest++;
+  }
+
+  async previewWorker(id: string, input: WorkerSessionRequest): Promise<WorkerSessionPreview> {
+    this.invalidateWorker();
+    const generation = this.workerPreviewRequest;
     const parent = this.workerParent(id);
     const assignment = input.assignment.trim();
     if (!assignment || assignment.length > WORKER_ASSIGNMENT_LIMIT)
@@ -172,15 +182,26 @@ export class WorktreeSessions {
         blocked = "worktree-conflict";
     }
     const preview = { token: randomUUID(), request, worktree: tree, conflictingSessions, blocked };
-    return { parentSessionId: id, parentDirectory: parent.workingDirectory, preview };
+    this.workerParent(id, parent.workingDirectory);
+    if (generation !== this.workerPreviewRequest)
+      throw new Error("工作会话预览已失效，请重新预览。");
+    this.workerPreview = { parentSessionId: id, parentDirectory: parent.workingDirectory, preview };
+    return preview;
   }
 
-  async associateWorker(
-    parent: SessionMeta & { workingDirectory: string },
-    preview: WorkerSessionPreview,
-  ): Promise<WorkerSessionLink> {
-    const { id } = parent;
+  async confirmWorker(id: string, token: string): Promise<WorkerSessionLink> {
+    const parent = this.workerParent(id);
+    const state = this.workerPreview;
     const stale = "工作会话预览已失效，请重新预览。";
+    if (
+      state?.parentSessionId !== id ||
+      state.parentDirectory !== parent.workingDirectory ||
+      state.preview.token !== token ||
+      state.preview.blocked
+    )
+      throw new Error(stale);
+    this.invalidateWorker();
+    const { preview } = state;
     const { store } = this;
     const { worktree: tree, request } = preview;
     if ((await this.worktreeProject(id)) !== tree.projectDirectory) throw new Error(stale);

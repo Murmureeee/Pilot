@@ -14,10 +14,14 @@
 
 ## 按职责找实现
 
-- **运行。** [宿主](../../src/main/agent-host/host.ts)负责选择、运行槽与跨操作互斥。[请求准备](../../src/main/agent-host/run-request.ts)处理模型输入和当前轮技能，[计划结算](../../src/main/agent-host/run-plan.ts)核对修订来源。任务排队和确认回执见[下一轮调度](../../src/main/agent-host/next-turn-scheduler.ts)。
-- **工作区。** [工作树会话](../../src/main/agent-host/worktree-sessions.ts)处理关联与候选，[Git 审查](../../src/main/agent-host/git-review.ts)生成差异和结算视图，[目标](../../src/main/agent-host/session-goals.ts)管理验收状态。
-- **会话。** [存储](../../src/main/agent-host/session-store.ts)管理多文件写入和恢复，[转录解析](../../src/main/agent-host/transcript-parser.ts)处理 JSONL 和检查点，[消息转换](../../src/main/agent-host/transcript-messages.ts)生成界面内容，[历史图片](../../src/main/agent-host/session-images.ts)仅向当前会话提供按需读取。
+- [宿主](../../src/main/agent-host/host.ts)协调会话选择、工作区互斥和事件广播。[运行登记](../../src/main/agent-host/session-runs.ts)根据工作区重叠和并行数判定运行槽，先登记再启动，结束后只缓存当前会话。退出时等所有运行停止并检查持久化结果。
+- [单次运行](../../src/main/agent-host/run.ts)在权限门内调度工具。[请求准备](../../src/main/agent-host/run-request.ts)构造模型输入和当前轮技能，[运行审查](../../src/main/agent-host/run-review.ts)采集 Git 基线，在终端停止后核对工作区变化，[计划结算](../../src/main/agent-host/run-plan.ts)核对修订来源。任务排队和确认回执见[下一轮调度](../../src/main/agent-host/next-turn-scheduler.ts)。
+- [工作树会话](../../src/main/agent-host/worktree-sessions.ts)负责候选、预览和关联。[Git 审查](../../src/main/agent-host/git-review.ts)生成差异和结算视图，[Git 操作](../../src/main/agent-host/git-actions.ts)核对分支与提交预览，[撤销](../../src/main/agent-host/session-rollbacks.ts)管理文件和消息回滚日志。选择变更时作废旧预览，执行前复核目录和版本。[目标](../../src/main/agent-host/session-goals.ts)管理验收状态。
+- [存储](../../src/main/agent-host/session-store.ts)决定索引提交和多文件操作的顺序。[草稿](../../src/main/agent-host/session-drafts.ts)保留共享文件中的未知字段，在迁移提交后更新内存视图。[文件清理](../../src/main/agent-host/session-files.ts)按有效索引确认文件归属，导入失败时撤销未提交文件，删除提交后清理，失败项留待重启重试。
+- [快照](../../src/main/agent-host/session-snapshot.ts)复用运行中的视图。首次打开时先读[转录和检查点](../../src/main/agent-host/transcript-parser.ts)，再从同次读取的缓存取压缩记录与任务范围。[消息转换](../../src/main/agent-host/transcript-messages.ts)生成界面内容，[历史图片](../../src/main/agent-host/session-images.ts)仅向当前会话提供按需读取。
 - **IPC。** 从[注册清单](../../src/main/ipc/index.ts)进入[会话](../../src/main/ipc/sessions.ts)、[项目](../../src/main/ipc/projects.ts)、[Git](../../src/main/ipc/git.ts)、[工作区文件](../../src/main/ipc/workspace-files.ts)和[验证](../../src/main/ipc/verification.ts)。修改通道后同时检查[主进程注册](../../tests/ipc-routes.test.ts)、[入参校验](../../tests/ipc-validation.test.ts)和[桥接映射](../../tests/preload-contract.test.ts)。
+
+宿主回归按[运行与退出](../../tests/agent-host.test.ts)、[会话选择](../../tests/agent-host-sessions.test.ts)、[审批与计划](../../tests/agent-host-policies.test.ts)、[模型与上下文](../../tests/agent-host-context.test.ts)、[运行审查](../../tests/agent-host-review.test.ts)分组。恢复和兼容性另查[草稿与清理](../../tests/session-drafts.test.ts)、[项目迁移](../../tests/session-relocation-storage.test.ts)、[文件撤销](../../tests/git-checkpoint.test.ts)和[消息撤销](../../tests/message-operations.test.ts)。
 
 ## IPC 契约
 

@@ -60,16 +60,7 @@ import {
 import type { PendingProjectTrust, ProjectConfig } from "../project-config/types";
 import { sameToolRule } from "../settings/tool-rules";
 import { readFileChange } from "../workspace/file-changes";
-import { relativeGitPath } from "../workspace/git";
-import { captureGitSnapshot, compareGitSnapshots } from "../workspace/git-changes";
-import { createGitTaskCheckpoint } from "../workspace/git-checkpoint";
-import { captureGitCheckpointBase } from "../workspace/git-review-files";
-import type {
-  GitCheckpointBase,
-  GitCommandObservation,
-  GitSnapshot,
-  RecordedFileChange,
-} from "../workspace/types";
+import type { GitSnapshot } from "../workspace/types";
 import {
   CONTEXT_COMPACTION_RATIO,
   HOOK_TIMEOUT_SEC,
@@ -107,6 +98,7 @@ import {
 } from "./recovery";
 import { proposedPlan } from "./run-plan";
 import { RunRequest } from "./run-request";
+import { messageWorkspace, RunReview } from "./run-review";
 import { finishSubtaskTrace, readSubtaskTrace } from "./subtask-record";
 import { isReadOnly, labelOf } from "./tools";
 import { createBackgroundTools } from "./tools/background";
@@ -156,13 +148,12 @@ export class AgentRun {
   private readonly finishedTools = new Map<string, ApprovedToolResult>();
   private readonly subtaskControllers = new Map<string, AbortController>();
   private readonly previewedFiles = new Map<string, FileApprovalBaseline>();
-  private readonly commandObservations: GitCommandObservation[] = [];
   private readonly request: RunRequest;
   private readonly thinkingStarts = new Map<number, number>();
   private thinkingDurations: Record<number, number> = {};
   private turnStartedAt = Date.now();
   private approvalIndex = 0;
-  private gitFilesBefore?: GitCheckpointBase;
+  private readonly review: RunReview;
   private finishedGitChanges?: Promise<GitChangesView | null>;
   private persistError?: unknown;
   private modelFailure?: ModelFailure;
@@ -172,8 +163,6 @@ export class AgentRun {
   private ownsCheckpoint: boolean;
   private interruptedForExit = false;
   private queuedMessages = 0;
-  readonly resumed: boolean;
-  readonly gitBaseline: Promise<GitSnapshot>;
 
   constructor(private readonly deps: AgentRunOptions) {
     const { agent, sessionId, environment, store, initialMessage, clearDraftFor, instructions } =
@@ -274,15 +263,16 @@ export class AgentRun {
       () => this.projectRules,
     );
     this.previousActions = new Set(previous?.actions);
-    this.resumed = previous !== undefined;
-    this.gitBaseline = previous
-      ? Promise.resolve(
-          previous.gitBaseline === undefined ? { unavailable: true } : previous.gitBaseline,
-        )
-      : deps.compaction?.mode === "manual"
-        ? Promise.resolve({ unavailable: true })
-        : captureGitSnapshot(workingDirectory);
+    this.review = new RunReview(deps, previous);
     deps.view.error = null;
+  }
+
+  get resumed(): boolean {
+    return this.review.resumed;
+  }
+
+  get gitBaseline(): Promise<GitSnapshot> {
+    return this.review.baseline;
   }
 
   get state(): ActiveRun {
@@ -674,11 +664,9 @@ export class AgentRun {
           PILOT_HOOK_EVENT: phase,
           PILOT_HOOK_TOOL: toolName ?? "",
         });
-        const result = await this.observeGitCommand(tool).execute(
-          callId,
-          { command, timeoutSec: HOOK_TIMEOUT_SEC },
-          signal,
-        );
+        const result = await this.review
+          .observe(tool)
+          .execute(callId, { command, timeoutSec: HOOK_TIMEOUT_SEC }, signal);
         output = resultText(result);
       } catch (cause) {
         state = "error";
@@ -814,10 +802,8 @@ export class AgentRun {
         if (!changed)
           throw new Error("没有足够的较早内容可压缩。请缩短当前请求或换用上下文更大的模型。");
       }
-      const gitBaseline = await this.gitBaseline;
+      const gitBaseline = await this.review.prepare(signal);
       const directory = this.deps.environment.workingDirectory;
-      if (!this.resumed && !signal.aborted && directory && gitBaseline && "root" in gitBaseline)
-        this.gitFilesBefore = await captureGitCheckpointBase(directory, gitBaseline);
       if (this.checkpoint.gitBaseline === undefined)
         this.saveCheckpoint({ ...this.checkpoint, gitBaseline });
       const projectDirectory = this.deps.instructions.projectDirectory;
@@ -876,7 +862,7 @@ export class AgentRun {
                 );
               })
             : tool;
-          return this.observeGitCommand(bash);
+          return this.review.observe(bash);
         }
         if (tool.name === "write_file" || tool.name === "edit_file")
           return this.guardApprovedFile(tool);
@@ -1431,85 +1417,9 @@ export class AgentRun {
     }
   }
 
-  private observeGitCommand(tool: AgentTool): AgentTool {
-    return {
-      ...tool,
-      execute: async (...args) => {
-        const directory = this.state.workingDirectory;
-        const { terminal } = this.deps;
-        if (!this.gitFilesBefore || !directory || terminal?.hasActiveProcesses())
-          return tool.execute(...args);
-        const activity = terminal?.startedProcesses;
-        const before = await captureGitSnapshot(directory);
-        args[2]?.throwIfAborted();
-        try {
-          return await tool.execute(...args);
-        } finally {
-          const after = await captureGitSnapshot(directory);
-          // Concurrent terminal writes cannot be attributed to this command.
-          if (terminal?.startedProcesses === activity)
-            this.commandObservations.push({ before, after });
-        }
-      },
-    };
-  }
-
-  private recordedGitChanges(
-    directory: string,
-    root: string,
-    messages: AgentMessage[],
-  ): Map<string, RecordedFileChange[]> {
-    const files = new Map<string, RecordedFileChange[]>();
-    for (const message of messages) {
-      if (message.role !== "toolResult") continue;
-      const change = readFileChange(message.toolName, message.details);
-      if (!change) continue;
-      const path = relativeGitPath(directory, root, change.absolutePath);
-      const changes = files.get(path) ?? [];
-      changes.push(change);
-      files.set(path, changes);
-    }
-    return files;
-  }
-
   private async settle(messages: AgentMessage[], failure?: ModelFailure): Promise<void> {
-    const { runId, sessionId, workingDirectory } = this.state;
-    const stopped = this.deps.terminal?.stopRun(this.state) ?? Promise.resolve();
-    const reviewed = stopped
-      .then(() => captureGitSnapshot(workingDirectory ?? undefined))
-      .then(async (current) => {
-        const view = compareGitSnapshots(
-          this.checkpoint.gitBaseline,
-          current,
-          "finished",
-          this.resumed,
-        );
-        if (!view) return null;
-        const checkpoint =
-          workingDirectory && current && "root" in current
-            ? await createGitTaskCheckpoint(
-                runId,
-                workingDirectory,
-                this.checkpoint.gitBaseline,
-                current,
-                this.gitFilesBefore,
-                view,
-                this.recordedGitChanges(
-                  workingDirectory,
-                  current.root,
-                  messages.slice(this.checkpoint.startIndex),
-                ),
-                this.commandObservations,
-              )
-            : undefined;
-        return {
-          type: "pilot_git_changes" as const,
-          workingDirectory,
-          view,
-          checkpoint,
-          snapshot: checkpoint ? undefined : current,
-        };
-      });
+    const { sessionId, workingDirectory } = this.state;
+    const reviewed = this.review.finish(this.state, this.checkpoint, messages);
     this.finishedGitChanges = reviewed.then(
       (saved) => (saved ? finishedGitView(saved) : null),
       () => null,
@@ -1533,22 +1443,7 @@ export class AgentRun {
         : proposal;
     const checkpoint = failure && !planRevision ? { ...this.checkpoint, failure } : undefined;
     const result = failure || revisionError ? "failed" : stoppedByUser ? "stopped" : "success";
-    const baseline = this.checkpoint.gitBaseline;
-    const git = changes?.checkpoint;
-    const workspace =
-      git &&
-      baseline &&
-      "root" in baseline &&
-      baseline.root === git.snapshot.root &&
-      baseline.head === git.snapshot.head
-        ? {
-            kind: "git" as const,
-            snapshot: { root: git.snapshot.root, head: git.snapshot.head },
-            files: git.files,
-          }
-        : baseline === null && changes === null
-          ? { kind: "folder" as const }
-          : { kind: "unknown" as const };
+    const workspace = messageWorkspace(this.checkpoint.gitBaseline, changes);
     this.deps.store.save(sessionId, messages, checkpoint, changes, {
       task: this.checkpoint.task,
       result,

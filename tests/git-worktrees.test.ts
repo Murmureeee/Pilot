@@ -205,6 +205,16 @@ it("creates a work session only after confirmation and restores its independent 
   host.loadSession(parentId);
   const baseCommit = git(project, "rev-parse", "HEAD");
   const branch = "codex/worker";
+  const stale = host.previewWorker(parentId, {
+    kind: "create",
+    assignment: "An older request",
+    worktree: { branch, baseBranch: "main", baseCommit },
+  });
+  host.newSession();
+  host.loadSession(parentId);
+  await expect(stale).rejects.toThrow("预览已失效");
+  expect(store.workerLinks()).toEqual([]);
+
   const preview = await host.previewWorker(parentId, {
     kind: "create",
     assignment: "  Update the tracked file.  ",

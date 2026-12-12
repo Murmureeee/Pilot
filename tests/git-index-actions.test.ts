@@ -508,6 +508,21 @@ it("rejects stale worktree, index, and branch selections without changing the cu
   expect(git("rev-parse", "review")).toBe(head);
 }, 15_000);
 
+it("only accepts the latest of two concurrent commit previews for the same selection", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-previews-"));
+  const { host, composerId, git, write, selection, index } = fixture(temp.path);
+  write("first.txt", "first\n");
+  git("add", "first.txt");
+  const selected = await selection("first.txt", "staged");
+  const original = readFileSync(index);
+  const stale = host.previewGitCommit(composerId, [selected]);
+  const latest = host.previewGitCommit(composerId, [selected]);
+  const [, preview] = await Promise.all([expect(stale).rejects.toThrow("重新查看差异"), latest]);
+  expect(readFileSync(index)).toEqual(original);
+  const result = await host.commitGit(composerId, preview.token, "Latest");
+  expect(result.commit).toBe(git("rev-parse", "HEAD"));
+}, 15_000);
+
 it("previews the initial commit and honors a commit hook that rejects it", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-initial-"));
   const { project, index, host, composerId, git, write, selection } = fixture(temp.path);
