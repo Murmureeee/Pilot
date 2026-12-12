@@ -222,14 +222,14 @@ export function CommandPalette({
           target.kind === "trust" ? "等待确认项目信任" : SESSION_STATUS_LABELS[target.kind],
           locale,
         );
-        const directory = sidebarProjectDirectory(session);
-        const project = directory ? referenceName(directory) : t("未关联项目", locale);
+        const projectPath = sidebarProjectDirectory(session);
+        const project = projectPath ? referenceName(projectPath) : t("未关联项目", locale);
         return {
           kind: "pending",
           id: session.id,
           label: session.title,
           detail: t("{0} · {1}", locale, [status, project]),
-          terms: [status, project, ...(directory ? [directory] : [])],
+          terms: [status, project, ...(projectPath ? [projectPath] : [])],
           pending: target,
         } satisfies PaletteEntry;
       });
@@ -270,9 +270,9 @@ export function CommandPalette({
       }));
     const entries = filterEntries([...actions, ...projectEntries, ...chats], query, tab);
     if (tab === "all" || tab === "settings") {
-      const search = normalizeSettingsQuery(query);
+      const settingsQuery = normalizeSettingsQuery(query);
       for (const section of Object.keys(SETTINGS_SECTION_LABELS) as SettingsSection[]) {
-        const match = matchSettings(section, search, locale);
+        const match = matchSettings(section, settingsQuery, locale);
         if (!match) continue;
         const label = SETTINGS_SECTION_LABELS[section];
         entries.push({
@@ -291,12 +291,12 @@ export function CommandPalette({
       const session = matchingSessions.get(hit.sessionId);
       if (!session) continue;
       const { messageId, partIndex, field, occurrence } = hit.location;
-      const directory = sidebarProjectDirectory(session);
+      const projectPath = sidebarProjectDirectory(session);
       entries.push({
         kind: "chat",
         id: [hit.sessionId, messageId, partIndex, field, occurrence].join("/"),
         label: session.title,
-        detail: directory ? referenceName(directory) : t("未关联项目", locale),
+        detail: projectPath ? referenceName(projectPath) : t("未关联项目", locale),
         hit,
         findQuery: term,
       });
@@ -388,7 +388,6 @@ export function CommandPalette({
     }
   };
 
-  let lastKind: keyof typeof groupLabels | null = null;
   return (
     <Dialog
       open={open}
@@ -457,8 +456,8 @@ export function CommandPalette({
           <div id={resultsId} role="listbox" aria-label={t("搜索结果", locale)}>
             {filtered.map((entry, index) => {
               const kind = entry.hit ? "match" : entry.kind;
-              const showHeader = kind !== lastKind;
-              lastKind = kind;
+              const previous = filtered[index - 1];
+              const showHeader = kind !== (previous?.hit ? "match" : previous?.kind);
               const Icon = entry.command?.icon ?? entryIcons[entry.kind];
               const tone =
                 entry.pending || entry.command?.attention ? PERMISSION_ATTENTION_TEXT : undefined;
@@ -479,7 +478,7 @@ export function CommandPalette({
                     tabIndex={-1}
                     aria-selected={index === activeIndex}
                     aria-disabled={notification?.availability === "deleted" || undefined}
-                    aria-description={t(groupLabels[kind], locale)}
+                    aria-describedby={resultsId + "-group-" + index}
                     data-index={index}
                     data-session-search-hit={entry.hit?.sessionId}
                     data-pending-action={entry.pending?.kind}
@@ -497,6 +496,9 @@ export function CommandPalette({
                         : "hover:bg-accent/60",
                     )}
                   >
+                    <span hidden id={resultsId + "-group-" + index}>
+                      {t(groupLabels[kind], locale)}
+                    </span>
                     <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", tone)} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className={cn("truncate", tone)}>{entry.label}</span>

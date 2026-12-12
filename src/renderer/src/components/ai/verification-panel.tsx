@@ -449,11 +449,11 @@ export function VerificationPanel({
             className="grid gap-2 border-b border-border pb-3"
             onSubmit={(event) => {
               event.preventDefault();
-              const workingDirectory = state.workingDirectory;
-              if (workingDirectory && command.trim() && !busy) {
+              const directory = state.workingDirectory;
+              if (directory && command.trim() && !busy) {
                 void perform(() =>
                   window.pi.sessionStartVerification(composerId, {
-                    workingDirectory,
+                    workingDirectory: directory,
                     kind,
                     command,
                     projectRevision,

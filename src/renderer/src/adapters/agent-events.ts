@@ -23,6 +23,7 @@ export interface AgentUiState {
   interruptedRun: InterruptedRun | null;
   failedRun: FailedRun | null;
   messages: UiMessage[];
+  streamingLayout?: UiMessage[];
   sessionId: string | null;
   error: string | null;
   usage: UsageTotals & { costTotal: number };
@@ -60,6 +61,27 @@ export function initialAgentUiState(): AgentUiState {
 }
 
 export function applyAgentEvent(state: AgentUiState, event: UiAgentEvent): AgentUiState {
+  const next = reduceAgentEvent(state, event);
+  if (next === state) return state;
+  if (
+    (event.type === "assistant_delta" || event.type === "thinking_delta") &&
+    state.status !== "idle" &&
+    state.messages.at(-1)?.streaming &&
+    state.messages.at(-1)?.id === event.id
+  ) {
+    return { ...next, streamingLayout: state.streamingLayout ?? state.messages };
+  }
+  if (
+    state.streamingLayout &&
+    (next.sessionId !== state.sessionId ||
+      next.messages !== state.messages ||
+      next.status === "idle")
+  )
+    return { ...next, streamingLayout: undefined };
+  return next;
+}
+
+function reduceAgentEvent(state: AgentUiState, event: UiAgentEvent): AgentUiState {
   if (event.type === "run_started") {
     const belongsToSelection = event.run.sessionId === state.sessionId;
     return {

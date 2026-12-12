@@ -25,10 +25,10 @@ import {
   CONTEXT_COMPACTION_RATIO,
   CONTEXT_RETAIN_RATIO,
 } from "./constants";
-import { messageText } from "./session-store";
 import { readSubtaskTrace } from "./subtask-record";
 import { PLAN_TOOL_NAME } from "./tools/constants";
 import { readPlanSteps } from "./tools/plan";
+import { messageText } from "./transcript-messages";
 import type { ReferencedUserMessage, SavedCompaction, TextModelRequest } from "./types";
 
 export function compactionMarker({

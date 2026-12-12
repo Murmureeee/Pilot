@@ -166,8 +166,8 @@ export function GitDiffPreview({
     if (area === "staged") onSelect(next.length ? { path, revision, hunks: next } : undefined);
     else setStageHunks(next);
   };
-  const stage = (hunks?: number[]): void => {
-    if (area !== "staged" && revision) onStage({ path, area, revision, hunks });
+  const stage = (hunkIndexes?: number[]): void => {
+    if (area !== "staged" && revision) onStage({ path, area, revision, hunks: hunkIndexes });
   };
   return (
     <div className="min-w-0 border-t" data-git-diff>
@@ -206,7 +206,7 @@ export function GitDiffPreview({
                     )
                   : undefined
               }
-              hunkAction={(index) => (
+              renderHunkAction={(index) => (
                 <>
                   {revision && data.selectableHunks && (
                     <label className="flex items-center gap-1.5 font-sans text-xs text-foreground">
@@ -395,7 +395,7 @@ export function GitCheckpointFilePreview({
                   }
                 : undefined
             }
-            hunkAction={(index) =>
+            renderHunkAction={(index) =>
               data.hunks[index] ? (
                 <label className="flex items-center gap-1.5 font-sans text-xs text-foreground">
                   <input

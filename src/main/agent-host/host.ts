@@ -1,9 +1,8 @@
 // @env node
 // Agent 宿主负责会话选择、Agent 缓存和工作区审查。
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
-import { basename, relative } from "node:path";
-import { isDeepStrictEqual } from "node:util";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
 
 import { Agent, type AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
@@ -48,7 +47,6 @@ import type {
   MessageRollbackPreview,
   NewSessionTarget,
   NextTurnQueueEntry,
-  NextTurnQueuePause,
   NextTurnQueueReceipt,
   PermissionDecision,
   QuestionResponse,
@@ -80,18 +78,12 @@ import type { UsageReport } from "@shared/usage";
 import { compactFocus } from "../../shared/compact-command";
 import { APP_NAME, MAX_CONCURRENT_RUNS, PLAN_PROPOSAL_MAX_LENGTH } from "../../shared/constants";
 import { imagesFromMessageParts } from "../../shared/image-attachments";
-import {
-  draftFromMessageParts,
-  promptFromDraft,
-  trimPrompt,
-  visibleMessageText,
-} from "../../shared/mentions";
+import { draftFromMessageParts, promptFromDraft, visibleMessageText } from "../../shared/mentions";
 import { applyMessageEvent } from "../../shared/message-events";
 import { effectiveModelCapabilities } from "../../shared/model-capabilities";
 import { hasSavedModel, resolveComposerModel, selectedCatalogModel } from "../../shared/providers";
 import { effectiveModelThinkingLevels } from "../../shared/thinking";
 import {
-  WORKER_ASSIGNMENT_LIMIT,
   WORKER_HANDOFF_LIMIT,
   type WorkerSessionEvidence,
   type WorkerSessionLink,
@@ -111,9 +103,9 @@ import type { ProviderConfig, Settings } from "../settings/types";
 import { NewerFormatError } from "../storage-format";
 import { backgroundContinuationPrompt } from "../terminal/continuation";
 import type { VerificationManager } from "../verification";
-import { EDITOR_LINE_UNAVAILABLE, WORKTREE_UNAVAILABLE } from "../workspace/constants";
+import { WORKTREE_UNAVAILABLE } from "../workspace/constants";
 import { readFileChange, restoreFileChange } from "../workspace/file-changes";
-import { readGit, relativeGitPath } from "../workspace/git";
+import { relativeGitPath } from "../workspace/git";
 import {
   previewGitPush,
   pushGitBranch,
@@ -123,38 +115,23 @@ import {
 import { captureGitSnapshot, compareGitSnapshots } from "../workspace/git-changes";
 import { gitCheckpointDiff, rollbackTarget, verifyGitRollback } from "../workspace/git-checkpoint";
 import {
-  readGitComparison,
-  readGitComparisonDiff,
-  readGitComparisonOptions,
-} from "../workspace/git-comparison";
-import { GitDiffContextCache } from "../workspace/git-diff-context";
-import {
   applyGitCommit,
   gitActionError,
   previewGitCommit,
   stageGitSelection,
 } from "../workspace/git-index-actions";
-import { displayGitPatch, readGitSelection } from "../workspace/git-patch";
-import { exportGitPatch } from "../workspace/git-patch-export";
 import {
   createGitPullRequest,
   previewGitPullRequest,
   readGitPullRequestChecks,
 } from "../workspace/git-pull-request";
-import {
-  gitFileDiff,
-  gitFilePath,
-  readGitWorktreeFile,
-  replaceGitWorktreeFile,
-  sameGitFile,
-} from "../workspace/git-review-files";
+import { replaceGitWorktreeFile } from "../workspace/git-review-files";
 import {
   applyWorktreeAction,
   createGitWorktree,
   gitWorktreeProject,
   inspectGitWorktree,
   planNewWorktree,
-  readWorktreeOptions,
   verifyLinkedWorktree,
   worktreePatch,
 } from "../workspace/git-worktrees";
@@ -165,11 +142,10 @@ import {
   workspacesOverlap,
 } from "../workspace/paths";
 import { getCommandShell } from "../workspace/shell";
-import { buildTextDiff, textLines } from "../workspace/text-diff";
+import { buildTextDiff } from "../workspace/text-diff";
 import type {
   GitCheckpointFile,
   GitRollbackOperation,
-  GitSnapshot,
   GitTaskCheckpoint,
   GitWorktree,
   RecordedFileChange,
@@ -177,13 +153,13 @@ import type {
 import {
   QUESTION_EXPIRED,
   APPROVED_PLAN_INSTRUCTIONS,
-  MAX_CONCURRENT_WORKTREE_PROBES,
   PLAN_REVISION_INSTRUCTIONS,
   PROJECT_INSTRUCTION_PRIORITY,
   SKILL_CATALOG_INSTRUCTIONS,
   SUBTASK_MODEL_UNAVAILABLE,
 } from "./constants";
 import { compactedContext, contextSize, transcriptUsage } from "./context-compaction";
+import { finishedGitView, GitReview, liveGitView, settleGitRollback } from "./git-review";
 import { goalDiff, goalEvidence, recordGoalCommit } from "./goals";
 import { droppedWorkspaceReferences, prepareMentionPrompt } from "./mentions";
 import { messageIndex } from "./message-operations";
@@ -194,17 +170,20 @@ import {
 } from "./message-rollback";
 import { capabilitiesFromModel, selectModelThinkingLevel } from "./model-capabilities";
 import { resolveModel } from "./models";
+import { NextTurnScheduler } from "./next-turn-scheduler";
 import { planAcceptanceDiff, planAcceptanceEvidence } from "./plan-acceptance";
 import { planCriteriaSchema } from "./plan-criteria";
 import { ProjectInstructionScopes, loadProjectInstructions } from "./project-instructions";
 import { failedRunOf, interruptedRunOf } from "./recovery";
-import { AgentRun, finishedGitView } from "./run";
+import { AgentRun } from "./run";
+import { SessionGoals, goalMessage } from "./session-goals";
+import { SessionImages } from "./session-images";
 import { rebaseRelocationDraft, sameProjectPath } from "./session-relocation";
-import { messageParts, toUiMessages } from "./session-store";
 import { firstCompletedReply, requestSessionTitle } from "./session-title";
 import { scanSkills, skillCatalog } from "./skills";
 import { createTools } from "./tools";
 import type { ToolEnvironment } from "./tools/types";
+import { messageParts, toUiMessages } from "./transcript-messages";
 import type {
   AgentInstructions,
   AgentRunOptions,
@@ -226,13 +205,7 @@ import type {
   WorkerPreviewState,
 } from "./types";
 import { readUsageReport } from "./usage-report";
-import {
-  checkWorkerWorktree,
-  rollBackWorkerWorktree,
-  workerLink,
-  workerWorktreeState,
-  workerWouldCycle,
-} from "./worker-links";
+import { WorktreeSessions } from "./worktree-sessions";
 
 const BASE_SYSTEM_PROMPT = `You are a helpful assistant running inside ${APP_NAME}.`;
 
@@ -266,14 +239,11 @@ function thinkingForRun(
 export class AgentHost {
   private cachedAgent?: SessionAgent;
   private readonly runs = new Map<string, RunningSession>();
-  private readonly readyNextTurns = new Set<string>();
-  private nextTurnDrainScheduled = false;
   private gitRollback?: GitRollbackOperation;
   private applyingGitRollback = false;
   private messageRollback?: MessageRollbackOperation;
   private gitCommit?: GitCommitOperation;
   private gitBranchOperation?: GitBranchOperation;
-  private readonly gitDiffContexts = new GitDiffContextCache();
   private gitBranchPreviewRequest = 0;
   private applyingGitSelection = false;
   private worktreePreview?: WorktreeOperationPreview;
@@ -282,14 +252,53 @@ export class AgentHost {
   private readonly sessionRules = new Map<string, ToolRule[]>();
   private readonly deletingSessions = new Set<string>();
   private sessionId: string | null = null;
+  private readonly sessionImages = new SessionImages();
   private newChatDraft: NewChatDraft;
   private readonly projectRelocation: ProjectRelocation;
+  private readonly nextTurns: NextTurnScheduler;
+  private readonly goals: SessionGoals;
+  private readonly gitReview: GitReview;
+  private readonly worktrees: WorktreeSessions;
 
   usageReport(): Promise<UsageReport> {
     return readUsageReport(this.deps.store);
   }
 
   constructor(private readonly deps: HostDeps) {
+    this.nextTurns = new NextTurnScheduler(
+      deps.store,
+      (sessionId) => deps.broadcast({ type: "next_turn_queue", sessionId }),
+      (id) =>
+        !this.applyingGitRollback &&
+        !this.applyingGitSelection &&
+        !this.runs.has(id) &&
+        !this.deletingSessions.has(id),
+      (session, entry) => this.launchNextTurn(session, entry),
+    );
+    this.goals = new SessionGoals(
+      deps.store,
+      () => this.getWorkingDirectory(),
+      (id) => this.runs.has(id),
+      () => this.sendSessions(),
+    );
+    this.gitReview = new GitReview(
+      () => this.getWorkingDirectory(),
+      (id, expected) => {
+        this.checkComposerId(id);
+        if (expected !== undefined) this.checkWorkingDirectory(expected);
+      },
+      (directory) => this.checkWorkspaceAvailable(directory),
+      (id) => this.getGitChanges(id),
+      (directory) =>
+        this.sessionId && !this.currentRun ? this.gitRecord(this.sessionId, directory) : undefined,
+    );
+    this.worktrees = new WorktreeSessions(
+      deps.store,
+      deps.worktreesDir,
+      (id) => this.worktreeProject(id),
+      (id, expected) => this.workerParent(id, expected),
+      (id) => this.deletingSessions.has(id),
+    );
     this.newChatDraft = deps.store.newChatDraft() ?? this.emptyDraft();
     this.projectRelocation = new ProjectRelocation(
       deps.store,
@@ -829,58 +838,12 @@ export class AgentHost {
 
   private sessionGoal(id: string, goalId: string): SessionGoal {
     this.checkComposerId(id);
-    const goal = this.deps.store.getMeta(id)?.goals?.find((record) => record.id === goalId);
-    if (!goal || goal.sessionId !== id) throw new Error("目标已更新，请重新打开会话。");
-    return goal;
+    return this.goals.get(id, goalId);
   }
 
   saveGoal(id: string, proposalId: string): void {
     this.checkComposerId(id);
-    const { store } = this.deps;
-    const session = store.getMeta(id);
-    const plan = session?.planMode;
-    const proposal = plan?.proposal;
-    if (
-      !session ||
-      session.archived ||
-      !plan ||
-      proposal?.id !== proposalId ||
-      this.runs.has(id) ||
-      store.checkpoint(id)
-    )
-      throw new Error("计划已更新，请重新打开会话。");
-    if (session.goals?.some(({ status }) => status !== "completed"))
-      throw new Error("此会话已有进行中或暂停的目标。");
-    if ((this.getWorkingDirectory() ?? null) !== proposal.workingDirectory)
-      throw new Error("计划的工作目录已更改。请放弃此计划并重新规划。");
-    const now = Date.now();
-    store.updateGoals(
-      id,
-      [
-        ...(session.goals ?? []),
-        {
-          id: randomUUID(),
-          sessionId: id,
-          proposalId,
-          workingDirectory: proposal.workingDirectory,
-          markdown: proposal.markdown,
-          criteria: proposal.criteria ?? [],
-          status: "active",
-          executionMode: plan.executionMode,
-          createdAt: now,
-          updatedAt: now,
-          reviews: [],
-        },
-      ],
-      {
-        planMode: undefined,
-        planReviewResults: {
-          ...session.planReviewResults,
-          [proposal.reviewKey ?? proposalId]: "goal",
-        },
-      },
-    );
-    this.sendSessions();
+    this.goals.save(id, proposalId);
   }
 
   continueGoal(id: string, goalId: string, instruction?: string): Promise<void> {
@@ -902,59 +865,17 @@ export class AgentHost {
     }
     if (session?.planMode?.proposal) throw new Error("请先确认或放弃此计划。");
     this.requireRunSlot(directory);
-    const taskId = randomUUID();
-    const criteria = goal.criteria.map(
-      ({ title, verification, path }) =>
-        `- ${title}${verification ? ` (${verification})` : ""}${path ? ` (${path})` : ""}`,
-    );
-    const content = text || goal.markdown;
     return this.beginRun(this.ensureAgent(directory), {
       goalId,
       planning: false,
       approvedPlanMode: this.executionMode(session ?? undefined),
-      initialMessage: {
-        role: "user",
-        content,
-        timestamp: Date.now(),
-        ...(criteria.length && {
-          pilotConfirmedPlan: {
-            proposalId: goal.proposalId,
-            sessionId: id,
-            taskId,
-            workingDirectory: goal.workingDirectory,
-            criteria: goal.criteria,
-          },
-        }),
-        pilotReference: {
-          context: [
-            APPROVED_PLAN_INSTRUCTIONS,
-            "User-confirmed goal:\n" + goal.markdown,
-            ...(criteria.length
-              ? ["User-confirmed acceptance criteria:\n" + criteria.join("\n")]
-              : []),
-          ].join("\n\n"),
-          parts: [{ type: "text", text: content }],
-        },
-      },
+      initialMessage: goalMessage(goal, text),
     });
   }
 
   setGoalStatus(id: string, goalId: string, status: SessionGoalStatus): void {
-    const goal = this.sessionGoal(id, goalId);
-    if (goal.status === status) return;
-    if (goal.status === "completed" || this.deps.store.getMeta(id)?.archived)
-      throw new Error("此目标当前无法更改状态。");
-    if (status === "completed" && this.runs.has(id))
-      throw new Error("请等待当前回合结束后再确认目标完成。");
-    if (status === "completed" && this.deps.store.checkpoint(id)?.task?.goalId === goalId)
-      throw new Error("请先处理尚未完成的目标回合。");
-    const now = Date.now();
-    this.replaceGoal({
-      ...goal,
-      status,
-      updatedAt: now,
-      ...(status === "completed" && { completedAt: now }),
-    });
+    this.checkComposerId(id);
+    this.goals.setStatus(id, goalId, status);
   }
 
   reviewGoalCriterion(
@@ -963,28 +884,8 @@ export class AgentHost {
     criterionIndex: number,
     note: string | null,
   ): void {
-    const goal = this.sessionGoal(id, goalId);
-    if (
-      !goal.criteria[criterionIndex] ||
-      goal.status === "completed" ||
-      this.deps.store.getMeta(id)?.archived
-    )
-      throw new Error("这项验收条件当前无法更改。");
-    const reviews = goal.reviews.filter((entry) => entry.criterionIndex !== criterionIndex);
-    const now = Date.now();
-    if (note !== null)
-      reviews.push({ criterionIndex, note: note.trim() || undefined, reviewedAt: now });
-    this.replaceGoal({ ...goal, reviews, updatedAt: now });
-  }
-
-  private replaceGoal(goal: SessionGoal): void {
-    const { store } = this.deps;
-    const goals = store.getMeta(goal.sessionId)?.goals ?? [];
-    store.updateGoals(
-      goal.sessionId,
-      goals.map((entry) => (entry.id === goal.id ? goal : entry)),
-    );
-    this.sendSessions();
+    this.checkComposerId(id);
+    this.goals.review(id, goalId, criterionIndex, note);
   }
 
   async getGoalEvidence(
@@ -1335,25 +1236,7 @@ export class AgentHost {
   }
 
   nextTurnQueue(id: string): NextTurnQueue {
-    const { store } = this.deps;
-    const queue = store.nextTurnQueue(id);
-    const accepted = queue.entries.length ? store.acceptedNextTurnIds(id) : undefined;
-    const entries = queue.entries.filter((entry) => !accepted?.has(entry.id));
-    if (entries.length !== queue.entries.length) {
-      try {
-        store.saveNextTurnQueue(id, {
-          ...queue,
-          entries,
-          pause: entries.length ? queue.pause : undefined,
-        });
-      } catch (error) {
-        console.warn("无法清理已接收的下一轮消息", error);
-      }
-    }
-    const pause = entries.length
-      ? (queue.pause ?? (this.readyNextTurns.has(id) ? undefined : { kind: "restart" as const }))
-      : undefined;
-    return { ...queue, entries, pause };
+    return this.nextTurns.read(id);
   }
 
   queueNextTurn(
@@ -1363,62 +1246,27 @@ export class AgentHost {
     expectedDirectory: string | null,
   ): NextTurnQueueReceipt {
     this.checkComposerId(id);
-    const { store } = this.deps;
-    const queue = this.nextTurnQueue(id);
-    const previous = queue.received.find((receipt) => receipt.id === submissionId);
-    if (previous) return previous;
-    const run = this.runs.get(id)?.run;
-    if (!run || run.state.status === "stopping")
-      throw new Error("当前回合已结束，请直接发送消息。");
-    this.checkWorkingDirectory(expectedDirectory);
-    const session = store.getMeta(id);
-    if (!session || session.archived) throw new Error("请选择未归档的会话。");
-    if (input.images?.length && !this.supportsImages(session))
-      throw new Error("当前模型仅支持文本。请选择支持图像的模型或移除图片。");
-    const skills = scanSkills(
-      this.deps.skillsDir,
-      this.deps.getSettings().skillsEnabled ?? [],
-      expectedDirectory ?? undefined,
-    );
-    prepareMentionPrompt(input, (directory) => directory === expectedDirectory, skills);
-    const receipt = { id: submissionId, queuedAt: Date.now() };
-    const entry = { ...receipt, workingDirectory: expectedDirectory, input };
-    store.saveNextTurnQueue(id, {
-      entries: [...queue.entries, entry],
-      received: [...queue.received, receipt],
-      pause: queue.pause,
+    return this.nextTurns.enqueue(id, submissionId, input, expectedDirectory, () => {
+      const run = this.runs.get(id)?.run;
+      if (!run || run.state.status === "stopping")
+        throw new Error("当前回合已结束，请直接发送消息。");
+      this.checkWorkingDirectory(expectedDirectory);
+      const session = this.deps.store.getMeta(id);
+      if (!session || session.archived) throw new Error("请选择未归档的会话。");
+      if (input.images?.length && !this.supportsImages(session))
+        throw new Error("当前模型仅支持文本。请选择支持图像的模型或移除图片。");
+      const skills = scanSkills(
+        this.deps.skillsDir,
+        this.deps.getSettings().skillsEnabled ?? [],
+        expectedDirectory ?? undefined,
+      );
+      prepareMentionPrompt(input, (directory) => directory === expectedDirectory, skills);
     });
-    this.clearQueuedDraft(id, input);
-    if (!queue.pause) this.readyNextTurns.add(id);
-    this.sendNextTurnQueue(id);
-    return receipt;
-  }
-
-  private clearQueuedDraft(id: string, input: PromptInput): void {
-    const { store } = this.deps;
-    try {
-      const draft = trimPrompt(promptFromDraft(store.loadDraft(id)));
-      if (input.text === draft.text && isDeepStrictEqual(input.mentions, draft.mentions))
-        store.saveDraft(id, []);
-      if (input.images?.length && isDeepStrictEqual(input.images, store.loadDraftImages(id)))
-        store.saveDraftImages(id, []);
-    } catch (error) {
-      // The queue receipt is already durable even if draft cleanup fails.
-      console.warn("无法清理已入队的草稿", error);
-    }
   }
 
   moveNextTurn(id: string, source: string, target: string, placement: "before" | "after"): void {
     this.checkComposerId(id);
-    if (source === target) return;
-    const queue = this.nextTurnQueue(id);
-    const moved = queue.entries.find((entry) => entry.id === source);
-    const entries = queue.entries.filter((entry) => entry.id !== source);
-    const position = entries.findIndex((entry) => entry.id === target);
-    if (!moved || position < 0) throw new Error("这条待发消息已处理。");
-    entries.splice(position + (placement === "after" ? 1 : 0), 0, moved);
-    this.deps.store.saveNextTurnQueue(id, { ...queue, entries });
-    this.sendNextTurnQueue(id);
+    this.nextTurns.move(id, source, target, placement);
   }
 
   steerNextTurn(ref: RunRef, submissionId: string): void {
@@ -1444,103 +1292,29 @@ export class AgentHost {
       running.run.planning,
     );
     running.run.enqueue({ ...message, pilotNextTurnId: entry.id });
-    const remaining = this.nextTurnQueue(ref.sessionId);
-    if (!remaining.entries.length) this.readyNextTurns.delete(ref.sessionId);
-    this.sendNextTurnQueue(ref.sessionId);
+    this.nextTurns.steered(ref.sessionId);
   }
 
   withdrawNextTurn(id: string, submissionId: string): boolean {
     this.checkComposerId(id);
-    const queue = this.nextTurnQueue(id);
-    const entries = queue.entries.filter((entry) => entry.id !== submissionId);
-    if (entries.length === queue.entries.length) return false;
-    this.deps.store.saveNextTurnQueue(id, {
-      ...queue,
-      entries,
-      pause: entries.length ? queue.pause : undefined,
-    });
-    if (!entries.length) this.readyNextTurns.delete(id);
-    this.sendNextTurnQueue(id);
-    this.scheduleNextTurns();
-    return true;
+    return this.nextTurns.withdraw(id, submissionId);
   }
 
   continueNextTurns(id: string): void {
     this.checkComposerId(id);
-    const { store } = this.deps;
-    const session = store.getMeta(id);
-    const queue = this.nextTurnQueue(id);
-    if (!queue.entries.length || !session || session.archived) return;
-    if (this.runs.has(id) || store.checkpoint(id))
-      throw new Error("请先完成或结束当前任务，再继续发送。");
-    store.saveNextTurnQueue(id, { ...queue, pause: undefined });
-    this.readyNextTurns.add(id);
-    this.sendNextTurnQueue(id);
-    this.scheduleNextTurns();
+    this.nextTurns.resume(id, this.runs.has(id));
   }
 
-  private sendNextTurnQueue(id: string): void {
-    this.deps.broadcast({ type: "next_turn_queue", sessionId: id });
-  }
-
-  private pauseNextTurns(id: string, pause: NextTurnQueuePause): void {
-    if (!this.readyNextTurns.delete(id)) return;
-    try {
-      const store = this.deps.store;
-      const queue = this.nextTurnQueue(id);
-      if (queue.entries.length) store.saveNextTurnQueue(id, { ...queue, pause });
-    } catch (error) {
-      console.warn("无法保存下一轮发送的暂停状态", error);
-    }
-    this.sendNextTurnQueue(id);
-  }
-
-  private scheduleNextTurns(): void {
-    if (!this.readyNextTurns.size || this.nextTurnDrainScheduled) return;
-    this.nextTurnDrainScheduled = true;
-    queueMicrotask(() => {
-      this.nextTurnDrainScheduled = false;
-      if (this.applyingGitRollback || this.applyingGitSelection) return;
-      for (const id of this.readyNextTurns) {
-        if (this.runs.has(id) || this.deletingSessions.has(id)) continue;
-        try {
-          this.startNextTurn(id);
-        } catch (error) {
-          this.pauseNextTurns(id, {
-            kind: "blocked",
-            detail: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-    });
-  }
-
-  private startNextTurn(id: string): void {
-    const { store } = this.deps;
-    const session = store.getMeta(id);
-    const queue = this.nextTurnQueue(id);
-    const [entry, ...entries] = queue.entries;
-    if (!session || session.archived || !entry || queue.pause) {
-      this.readyNextTurns.delete(id);
-      return;
-    }
+  private launchNextTurn(
+    session: SessionMeta,
+    entry: NextTurnQueueEntry,
+  ): Promise<void> | "busy" | "project-trust" {
+    const { id } = session;
     const directory = entry.workingDirectory ?? undefined;
-    if (this.runBlocker(directory, id)) return;
+    if (this.runBlocker(directory, id)) return "busy";
     const message = this.prepareNextTurn(session, entry);
-    if (this.nextTurnNeedsProjectTrust(session)) {
-      this.pauseNextTurns(id, { kind: "blocked", action: "project-trust" });
-      return;
-    }
-    const run = this.beginRun(this.ensureAgent(directory, undefined, id), {
-      initialMessage: message,
-    });
-    void run.catch((error: unknown) => {
-      this.pauseNextTurns(id, { kind: "failed" });
-      console.warn("下一轮消息的运行异常结束", error);
-    });
-    store.saveNextTurnQueue(id, { ...queue, entries });
-    if (!entries.length) this.readyNextTurns.delete(id);
-    this.sendNextTurnQueue(id);
+    if (this.nextTurnNeedsProjectTrust(session)) return "project-trust";
+    return this.beginRun(this.ensureAgent(directory, undefined, id), { initialMessage: message });
   }
 
   private prepareNextTurn(session: SessionMeta, entry: NextTurnQueueEntry): ReferencedUserMessage {
@@ -1737,6 +1511,20 @@ export class AgentHost {
     const run = new AgentRun({
       ...this.deps,
       ...options,
+      broadcast: (event) => {
+        this.deps.broadcast(
+          event.type === "messages"
+            ? {
+                ...event,
+                messages: this.sessionImages.project(
+                  sessionId,
+                  event.messages,
+                  this.sessionId === sessionId,
+                ),
+              }
+            : event,
+        );
+      },
       agent,
       modelProviderId: provider.id,
       auxiliaryModel,
@@ -1759,8 +1547,8 @@ export class AgentHost {
       },
       onFinished: (completedTask) => {
         this.runs.delete(sessionId);
-        if (!completedTask) this.pauseNextTurns(sessionId, { kind: "failed" });
-        this.scheduleNextTurns();
+        if (!completedTask) this.nextTurns.pause(sessionId, { kind: "failed" });
+        this.nextTurns.schedule();
         if (this.sessionId === sessionId) this.cachedAgent = sessionAgent;
         const directory = run.state.workingDirectory;
         if (
@@ -1790,7 +1578,7 @@ export class AgentHost {
   abort(ref: RunRef): void {
     const run = this.selectedRun(ref);
     if (!run) return;
-    this.pauseNextTurns(ref.sessionId, { kind: "stopped" });
+    this.nextTurns.pause(ref.sessionId, { kind: "stopped" });
     run.stop();
   }
 
@@ -1799,7 +1587,7 @@ export class AgentHost {
   }
 
   async stopForExit(): Promise<void> {
-    for (const id of this.readyNextTurns) this.pauseNextTurns(id, { kind: "restart" });
+    this.nextTurns.pauseForExit();
     const results = await Promise.allSettled(
       [...this.runs.values()].map(({ run }) => run.stopForExit()),
     );
@@ -1809,7 +1597,7 @@ export class AgentHost {
   }
 
   private async stopOwnedRun(id: string): Promise<void> {
-    this.pauseNextTurns(id, { kind: "stopped" });
+    this.nextTurns.pause(id, { kind: "stopped" });
     await this.runs.get(id)?.run.stopAndWait();
   }
 
@@ -1853,7 +1641,7 @@ export class AgentHost {
     if (!ids.length) return this.getSnapshot();
 
     const archived = new Set(ids);
-    for (const id of ids) this.pauseNextTurns(id, { kind: "stopped" });
+    for (const id of ids) this.nextTurns.pause(id, { kind: "stopped" });
     store.archiveSessions(archived);
     if (this.sessionId && archived.has(this.sessionId)) {
       this.switchSession(null, this.projectDraft(directory));
@@ -2094,7 +1882,7 @@ export class AgentHost {
         if (!live) return finishedGitView(saved);
         const current = await captureGitSnapshot(directory, true);
         this.checkComposerId(composerId);
-        return this.liveGitView(saved, current);
+        return liveGitView(saved, current);
       }
     }
 
@@ -2112,58 +1900,11 @@ export class AgentHost {
     return view;
   }
 
-  private liveGitView(saved: SavedGitChanges, current: GitSnapshot): GitChangesView {
-    const ended = saved.checkpoint?.snapshot ?? saved.snapshot;
-    const previous = finishedGitView(saved);
-    const paths = new Set(previous.changes?.map((change) => change.path));
-    const original = new Map(
-      previous.changes?.map((change) => [change.area + ":" + change.path, change]),
-    );
-    const view = compareGitSnapshots(undefined, current, "workspace");
-    const unchanged = new Set(
-      (ended &&
-        compareGitSnapshots(ended, current, "finished")
-          ?.changes?.filter((change) => change.origin === "existing")
-          .map((change) => change.area + ":" + change.path)) ||
-        [],
-    );
-    return {
-      phase: "workspace",
-      hasHistory: true,
-      checkpoint: previous.checkpoint,
-      changes:
-        view?.changes?.map((change) => {
-          const key = change.area + ":" + change.path;
-          const recorded = original.get(key);
-          const origin =
-            unchanged.has(key) && recorded
-              ? recorded.origin
-              : paths.has(change.path)
-                ? "mixed"
-                : "existing";
-          return { ...change, origin };
-        }) ?? null,
-    };
-  }
-
-  private settleGitRollback(checkpoint: GitTaskCheckpoint, directory: string): GitTaskCheckpoint {
-    const operation = checkpoint.pending;
-    if (!operation) return checkpoint;
-    const current = readGitWorktreeFile(directory, checkpoint.snapshot.root, operation.path);
-    const files = checkpoint.files.map((file): GitCheckpointFile => {
-      if (file.path !== operation.path) return file;
-      if (sameGitFile(current, operation.after))
-        return { ...file, after: operation.after, revision: operation.revision };
-      return sameGitFile(current, file.after) ? file : { ...file, conflict: "later-edit" };
-    });
-    return { ...checkpoint, files, pending: undefined };
-  }
-
   private gitRecord(id: string, directory: string | undefined): SavedGitChanges | undefined {
     const saved = this.deps.store.lastGitChanges(id);
     if (!saved || saved.workingDirectory !== (directory ?? null)) return;
     if (!saved.checkpoint?.pending || !directory || this.applyingGitRollback) return saved;
-    const checkpoint = this.settleGitRollback(saved.checkpoint, directory);
+    const checkpoint = settleGitRollback(saved.checkpoint, directory);
     const recovered = { ...saved, checkpoint };
     const { messages, checkpoint: running } = this.deps.store.read(id);
     this.deps.store.writeTranscript(id, messages, running, recovered);
@@ -2203,124 +1944,31 @@ export class AgentHost {
     return gitCheckpointDiff(directory, checkpoint, file);
   }
 
-  private async gitDiffContext(
-    composerId: string,
-    request: GitDiffRequest,
-  ): Promise<{
-    snapshot: GitSnapshot;
-    change: NonNullable<GitChangesView["changes"]>[number];
-    saved?: SavedGitChanges;
-  }> {
-    if (request.live) {
-      this.checkComposerId(composerId);
-      const snapshot = await captureGitSnapshot(this.getWorkingDirectory());
-      this.checkComposerId(composerId);
-      const change = compareGitSnapshots(undefined, snapshot, "workspace")?.changes?.find(
-        ({ area, path }) => request.area === area && request.path === path,
-      );
-      if (!change) throw new Error("找不到这条文件变更。");
-      return { snapshot, change };
-    }
-    const view = await this.getGitChanges(composerId);
-    this.checkComposerId(composerId);
-    const change = view?.changes?.find(
-      ({ area, path }) => request.area === area && request.path === path,
-    );
-    if (!change) throw new Error("找不到这条文件变更。");
-    const directory = this.getWorkingDirectory();
-    const saved =
-      this.sessionId && view?.phase === "finished" && !this.currentRun
-        ? this.gitRecord(this.sessionId, directory)
-        : undefined;
-    const snapshot = saved?.checkpoint?.snapshot ?? (await captureGitSnapshot(directory));
-    this.checkComposerId(composerId);
-    return { snapshot, saved, change };
+  getGitFileDiff(composerId: string, request: GitDiffRequest): Promise<GitFileDiff> {
+    return this.gitReview.fileDiff(composerId, request);
   }
 
-  async getGitFileDiff(composerId: string, request: GitDiffRequest): Promise<GitFileDiff> {
-    const { snapshot, saved, change } = await this.gitDiffContext(composerId, request);
-    const directory = this.getWorkingDirectory();
-    if (!directory || !snapshot || !("root" in snapshot)) return { diff: null, canOpen: false };
-    try {
-      const review = request.live ? await readGitSelection(directory, snapshot, change) : undefined;
-      const diff = await gitFileDiff(
-        directory,
-        snapshot,
-        change,
-        saved?.checkpoint?.files.find(({ path }) => path === change.path)?.after,
-        review?.partial?.diff,
-        request.live
-          ? (source) => this.gitDiffContexts.save(composerId, directory, source)
-          : undefined,
-      );
-      return {
-        ...diff,
-        revision: review?.revision,
-        selectableHunks: review?.partial && diff.diff ? true : undefined,
-        patch:
-          !diff.diff?.hunks.length && review?.patch.length
-            ? displayGitPatch(review.patch)
-            : undefined,
-      };
-    } catch (error) {
-      throw gitActionError(error);
-    }
+  getGitComparisonOptions(composerId: string): Promise<GitComparisonOptions> {
+    return this.gitReview.comparisonOptions(composerId);
   }
 
-  private async readGitComparisonInScope<Result>(
-    composerId: string,
-    read: (directory: string) => Promise<Result>,
-  ): Promise<Result> {
-    this.checkComposerId(composerId);
-    const directory = this.getWorkingDirectory();
-    if (!directory) throw new Error("请先选择工作目录。");
-    this.checkWorkspaceAvailable(directory);
-    try {
-      const result = await read(directory);
-      this.checkGitActionSession(composerId, directory);
-      this.checkWorkspaceAvailable(directory);
-      return result;
-    } catch (error) {
-      throw gitActionError(error);
-    }
+  getGitPatch(composerId: string, request: GitPatchRequest): Promise<string> {
+    return this.gitReview.patch(composerId, request);
   }
 
-  async getGitComparisonOptions(composerId: string): Promise<GitComparisonOptions> {
-    return this.readGitComparisonInScope(composerId, readGitComparisonOptions);
+  getGitComparison(composerId: string, request: GitComparisonRequest): Promise<GitComparisonView> {
+    return this.gitReview.comparison(composerId, request);
   }
 
-  async getGitPatch(composerId: string, request: GitPatchRequest): Promise<string> {
-    return this.readGitComparisonInScope(composerId, (directory) =>
-      exportGitPatch(directory, request),
-    );
-  }
-
-  async getGitComparison(
-    composerId: string,
-    request: GitComparisonRequest,
-  ): Promise<GitComparisonView> {
-    return this.readGitComparisonInScope(composerId, (directory) =>
-      readGitComparison(directory, request),
-    );
-  }
-
-  async getGitComparisonDiff(
+  getGitComparisonDiff(
     composerId: string,
     request: GitComparisonDiffRequest,
   ): Promise<GitFileDiff> {
-    return this.readGitComparisonInScope(composerId, (directory) =>
-      readGitComparisonDiff(directory, request, (source) =>
-        this.gitDiffContexts.save(composerId, directory, source),
-      ),
-    );
+    return this.gitReview.comparisonDiff(composerId, request);
   }
 
   getGitDiffContext(composerId: string, request: GitDiffContextRequest): GitDiffContextPage {
-    this.checkComposerId(composerId);
-    const directory = this.getWorkingDirectory();
-    if (!directory) throw new Error("请先选择工作目录。");
-    this.checkWorkspaceAvailable(directory);
-    return this.gitDiffContexts.page(composerId, directory, request);
+    return this.gitReview.contextPage(composerId, request);
   }
 
   private gitActionDirectory(composerId: string): string {
@@ -2392,7 +2040,7 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
@@ -2426,35 +2074,11 @@ export class AgentHost {
     return root;
   }
 
-  private async managedWorktree(composerId: string, id: string): Promise<ManagedWorktree> {
-    const root = await this.worktreeProject(composerId);
-    const worktree = this.deps.store
-      .projectWorktrees(root)
-      .find((record) => record.id === id && !record.removed);
-    const { worktreesDir } = this.deps;
-    if (
-      !worktree ||
-      !worktreesDir ||
-      !existsSync(worktreesDir) ||
-      relative(realpathSync.native(worktreesDir), worktree.directory) !== worktree.id
-    )
-      throw new Error(WORKTREE_UNAVAILABLE);
-    return worktree;
+  gitWorktrees(composerId: string): Promise<GitWorktreeOptions> {
+    return this.worktrees.options(composerId);
   }
 
-  async gitWorktrees(composerId: string): Promise<GitWorktreeOptions> {
-    try {
-      const root = await this.worktreeProject(composerId);
-      return await readWorktreeOptions(
-        root,
-        this.deps.store.projectWorktrees(root).filter(({ removed }) => !removed),
-      );
-    } catch (error) {
-      throw gitActionError(error);
-    }
-  }
-
-  private workerParent(id: string): SessionMeta & { workingDirectory: string } {
+  private workerParent(id: string, expected?: string): SessionMeta & { workingDirectory: string } {
     this.checkComposerId(id);
     const parent = this.deps.store.getMeta(id);
     if (
@@ -2465,98 +2089,19 @@ export class AgentHost {
     )
       throw new Error("请从有工作目录的已保存会话管理工作会话。");
     this.checkWorkingDirectory(parent.workingDirectory);
+    if (expected !== undefined) this.checkWorkingDirectory(expected);
     return { ...parent, workingDirectory: parent.workingDirectory };
   }
 
-  private validateWorkerAttachment(
-    parent: SessionMeta,
-    worker: SessionMeta,
-    tree: ManagedWorktree,
-  ): void {
-    const links = this.deps.store.workerLinks();
-    const parents = new Map(links.map((link) => [link.workerSessionId, link.parentSessionId]));
-    if (parents.has(worker.id) || workerWouldCycle(parents, parent.id, worker.id))
-      throw new Error("此会话已有父会话或会形成循环关联。");
-    if (
-      worker.archived ||
-      worker.standalone ||
-      this.deletingSessions.has(worker.id) ||
-      !worker.workingDirectory ||
-      worker.workingDirectory !== tree.directory ||
-      tree.directory === parent.workingDirectory
-    )
-      throw new Error("请选择同一项目下位于其他工作树的会话。");
-  }
-
-  private workerConflicts(tree: ManagedWorktree, exclude?: string): SessionMeta[] {
-    return this.deps.store
-      .list()
-      .filter(
-        (meta) =>
-          meta.id !== exclude &&
-          !meta.archived &&
-          (meta.workingDirectory === tree.directory ||
-            (meta.worktree?.projectDirectory === tree.projectDirectory &&
-              meta.worktree.branch === tree.branch)),
-      );
-  }
-
-  async workerCandidates(id: string): Promise<SessionMeta[]> {
-    const parent = this.workerParent(id);
-    const root = await this.worktreeProject(id);
-    const candidates = this.deps.store.list().filter((worker) => {
-      const tree = worker.worktree;
-      if (!tree || tree.removed || tree.projectDirectory !== root) return false;
-      try {
-        this.validateWorkerAttachment(parent, worker, tree);
-        return true;
-      } catch {
-        return false;
-      }
-    });
-    this.workerParent(id);
-    return candidates;
+  workerCandidates(id: string): Promise<SessionMeta[]> {
+    return this.worktrees.candidates(id);
   }
 
   async previewWorker(id: string, input: WorkerSessionRequest): Promise<WorkerSessionPreview> {
-    const parent = this.workerParent(id);
-    const assignment = input.assignment.trim();
-    if (!assignment || assignment.length > WORKER_ASSIGNMENT_LIMIT)
-      throw new Error("请输入有效的工作分工。");
-    const request = { ...input, assignment };
-    const { store, worktreesDir } = this.deps;
-    const root = await this.worktreeProject(id);
-    let tree: ManagedWorktree;
-    let conflictingSessions: SessionMeta[];
-    let blocked: WorkerSessionPreview["blocked"];
-    if (request.kind === "create") {
-      if (!worktreesDir) throw new Error(WORKTREE_UNAVAILABLE);
-      tree = await planNewWorktree(root, worktreesDir, request.worktree);
-      const options = await readWorktreeOptions(root, store.projectWorktrees(root));
-      conflictingSessions = this.workerConflicts(tree);
-      if (options.branches.some(({ name }) => name === tree.branch)) blocked = "branch-exists";
-      else if (conflictingSessions.length) blocked = "worktree-conflict";
-    } else {
-      const worker = store.getMeta(request.workerSessionId);
-      const found = store.worktreeAt(worker?.workingDirectory);
-      if (!worker || !found || found.projectDirectory !== root)
-        throw new Error("请选择同一项目下位于其他工作树的会话。");
-      tree = await this.managedWorktree(id, found.id);
-      this.validateWorkerAttachment(parent, worker, tree);
-      await checkWorkerWorktree(tree);
-      conflictingSessions = this.workerConflicts(tree, worker.id);
-      if (
-        store
-          .workerLinks()
-          .some((link) => link.worktreeId === tree.id && store.getMeta(link.workerSessionId))
-      )
-        blocked = "worktree-conflict";
-    }
-    this.workerParent(id);
-    this.checkWorkingDirectory(parent.workingDirectory);
-    const preview = { token: randomUUID(), request, worktree: tree, conflictingSessions, blocked };
-    this.workerPreview = { parentSessionId: id, parentDirectory: parent.workingDirectory, preview };
-    return preview;
+    const state = await this.worktrees.previewWorker(id, input);
+    this.workerParent(id, state.parentDirectory);
+    this.workerPreview = state;
+    return state.preview;
   }
 
   async confirmWorker(id: string, token: string): Promise<WorkerSessionLink> {
@@ -2574,91 +2119,20 @@ export class AgentHost {
       throw new Error("正在更新 Git，请稍后重试。");
     this.workerPreview = undefined;
     this.applyingGitSelection = true;
-    const { store } = this.deps;
-    const { worktree: tree, request } = state.preview;
     try {
-      if ((await this.worktreeProject(id)) !== tree.projectDirectory) throw new Error(stale);
-      if (request.kind === "attach") {
-        const current = await this.managedWorktree(id, tree.id);
-        if (!isDeepStrictEqual(current, tree)) throw new Error(stale);
-        await checkWorkerWorktree(tree);
-        this.workerParent(id);
-        const worker = store.getMeta(request.workerSessionId);
-        if (!worker) throw new Error(stale);
-        this.validateWorkerAttachment(parent, worker, tree);
-        const link = workerLink(parent, worker, tree, request.assignment);
-        store.associateWorker(link);
-        this.sendSessions();
-        return { ...link, worktreeState: "available" };
-      }
-
-      const options = await readWorktreeOptions(
-        tree.projectDirectory,
-        store.projectWorktrees(tree.projectDirectory),
-      );
-      if (
-        options.branches.some(({ name }) => name === tree.branch) ||
-        this.workerConflicts(tree).length
-      )
-        throw new Error(stale);
-      this.workerParent(id);
-      store.saveWorktree(tree);
-      let created = false;
-      let link;
-      try {
-        await createGitWorktree(tree);
-        created = true;
-        await checkWorkerWorktree(tree);
-        this.workerParent(id);
-        this.checkWorkingDirectory(parent.workingDirectory);
-        const now = Date.now();
-        const worker = {
-          id: randomUUID(),
-          title: "新会话",
-          workingDirectory: tree.directory,
-          createdAt: now,
-          updatedAt: now,
-        };
-        link = workerLink(parent, worker, tree, request.assignment);
-        store.associateWorker(link, worker);
-      } catch (error) {
-        if ((!created && !existsSync(tree.directory)) || (await rollBackWorkerWorktree(tree)))
-          store.forgetWorktree(tree.id);
-        throw error;
-      }
+      const link = await this.worktrees.associateWorker(parent, state.preview);
       this.sendSessions();
-      return { ...link, worktreeState: "available" };
+      return link;
     } catch (error) {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
-  async workerLinks(): Promise<WorkerSessionLink[]> {
-    const { store } = this.deps;
-    const states = new Map<string, Promise<WorkerSessionLink["worktreeState"]>>();
-    const links = store.workerLinks();
-    const results: WorkerSessionLink[] = [];
-    for (let start = 0; start < links.length; start += MAX_CONCURRENT_WORKTREE_PROBES) {
-      const batch = links.slice(start, start + MAX_CONCURRENT_WORKTREE_PROBES);
-      results.push(
-        ...(await Promise.all(
-          batch.map(async (link) => {
-            const worktreeState = states.get(link.worktreeId) ?? workerWorktreeState(store, link);
-            states.set(link.worktreeId, worktreeState);
-            return {
-              ...link,
-              parentTitle: store.getMeta(link.parentSessionId)?.title ?? link.parentTitle,
-              workerTitle: store.getMeta(link.workerSessionId)?.title ?? link.workerTitle,
-              worktreeState: await worktreeState,
-            };
-          }),
-        )),
-      );
-    }
-    return results;
+  workerLinks(): Promise<WorkerSessionLink[]> {
+    return this.worktrees.links();
   }
 
   saveWorkerHandoff(id: string, note: string): void {
@@ -2669,56 +2143,12 @@ export class AgentHost {
     this.sendSessions();
   }
 
-  async workerEvidence(
+  workerEvidence(
     id: string,
     linkId: string,
     verification: Pick<VerificationManager, "state">,
   ): Promise<WorkerSessionEvidence> {
-    const { store } = this.deps;
-    const link = store
-      .workerLinks()
-      .find(
-        (entry) =>
-          entry.id === linkId && (entry.parentSessionId === id || entry.workerSessionId === id),
-      );
-    if (!link) throw new Error("找不到该工作会话关联。");
-    const worker = store.getMeta(link.workerSessionId);
-    if (!worker) return { files: [] };
-    const saved = store
-      .messageHistory(worker.id)
-      .tasks.findLast((task) => task.workingDirectory === link.workingDirectory);
-    const files =
-      saved?.workspace.kind === "git" &&
-      sameProjectPath(saved.workspace.snapshot.root, link.workingDirectory)
-        ? saved.workspace.files.flatMap(({ path, before, after }) =>
-            before !== undefined && after !== undefined && !sameGitFile(before, after)
-              ? [{ path }]
-              : [],
-          )
-        : [];
-    const { runs } = await verification.state(worker.id, null);
-    const summary = runs.find(
-      (run) => run.sessionId === worker.id && run.workingDirectory === link.workingDirectory,
-    );
-    let hash = worker.goals
-      ?.flatMap(({ commits }) => commits ?? [])
-      .findLast(({ taskId }) => taskId === saved?.task.taskId)?.hash;
-    if (!hash && (await workerWorktreeState(store, link)) === "available") {
-      hash = await readGit(link.workingDirectory, [
-        "rev-list",
-        "-1",
-        `${link.baseCommit}..refs/heads/${link.branch}`,
-      ]).then(
-        (value) => value.trim() || undefined,
-        () => undefined,
-      );
-    }
-    return {
-      files,
-      verification: summary,
-      lastRunResult: worker.lastRunResult,
-      ...(hash && { commit: { hash } }),
-    };
+    return this.worktrees.evidence(id, linkId, verification);
   }
 
   async createWorktree(composerId: string, request: GitWorktreeCreate): Promise<Snapshot> {
@@ -2749,12 +2179,12 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
   async openWorktree(composerId: string, id: string): Promise<Snapshot> {
-    const worktree = await this.managedWorktree(composerId, id);
+    const worktree = await this.worktrees.managedWorktree(composerId, id);
     await verifyLinkedWorktree(worktree);
     this.checkComposerId(composerId);
     this.checkWorkspaceAvailable(worktree.directory);
@@ -2775,7 +2205,7 @@ export class AgentHost {
 
   async previewWorktree(composerId: string, id: string): Promise<GitWorktreeReview> {
     try {
-      const worktree = await this.managedWorktree(composerId, id);
+      const worktree = await this.worktrees.managedWorktree(composerId, id);
       const inspection = await inspectGitWorktree(worktree);
       const patch = await worktreePatch(inspection);
       this.checkComposerId(composerId);
@@ -2793,15 +2223,8 @@ export class AgentHost {
     }
   }
 
-  async previewWorktreeArchive(sessionId: string): Promise<GitWorktreeRemainder> {
-    const { store } = this.deps;
-    const worktree = store.worktreeAt(store.getMeta(sessionId)?.workingDirectory);
-    if (!worktree) throw new Error(WORKTREE_UNAVAILABLE);
-    try {
-      return (await inspectGitWorktree(worktree)).remainder;
-    } catch {
-      return { worktree, head: "", changes: [], omittedChanges: 0, commits: 0, unavailable: true };
-    }
+  previewWorktreeArchive(sessionId: string): Promise<GitWorktreeRemainder> {
+    return this.worktrees.archiveRemainder(sessionId);
   }
 
   async applyGitWorktree(
@@ -2847,7 +2270,7 @@ export class AgentHost {
     } finally {
       this.worktreeMutation = [];
       this.applyingGitSelection = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
@@ -2938,7 +2361,7 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
@@ -3004,22 +2427,12 @@ export class AgentHost {
       throw gitActionError(error);
     } finally {
       this.applyingGitSelection = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
-  async getGitEditorPath(
-    composerId: string,
-    request: GitDiffRequest,
-    line: number,
-  ): Promise<string> {
-    const { snapshot } = await this.gitDiffContext(composerId, request);
-    const directory = this.getWorkingDirectory();
-    if (!directory || !snapshot || !("root" in snapshot)) throw new Error(EDITOR_LINE_UNAVAILABLE);
-    const current = readGitWorktreeFile(directory, snapshot.root, request.path);
-    if (!current || line > Math.max(1, textLines(current.text).length))
-      throw new Error(EDITOR_LINE_UNAVAILABLE);
-    return gitFilePath(directory, snapshot.root, request.path);
+  getGitEditorPath(composerId: string, request: GitDiffRequest, line: number): Promise<string> {
+    return this.gitReview.editorPath(composerId, request, line);
   }
 
   async previewGitRollback(
@@ -3091,12 +2504,12 @@ export class AgentHost {
       } finally {
         this.deps.store.writeTranscript(composerId, messages, undefined, {
           ...saved,
-          checkpoint: this.settleGitRollback(journal, directory),
+          checkpoint: settleGitRollback(journal, directory),
         });
       }
     } finally {
       this.applyingGitRollback = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
@@ -3130,7 +2543,7 @@ export class AgentHost {
         record = store.read(composerId);
       } finally {
         this.applyingGitRollback = false;
-        this.scheduleNextTurns();
+        this.nextTurns.schedule();
       }
     }
     const plan = await prepareMessageRollback(record, messageId, directory);
@@ -3196,7 +2609,7 @@ export class AgentHost {
       return this.publishSnapshot();
     } finally {
       this.applyingGitRollback = false;
-      this.scheduleNextTurns();
+      this.nextTurns.schedule();
     }
   }
 
@@ -3233,6 +2646,12 @@ export class AgentHost {
     this.deps.broadcast({ ...event, sessionId });
   }
 
+  async readSessionImage(id: string, digest: string): Promise<string | null> {
+    if (id !== this.sessionId) return null;
+    const data = await this.sessionImages.read(this.deps.store, id, digest);
+    return id === this.sessionId ? data : null;
+  }
+
   publishSnapshot(navigation?: SessionNavigation): Snapshot {
     const snapshot = this.getSnapshot();
     // Selection and run updates share a channel so a live delta cannot overtake its snapshot.
@@ -3243,17 +2662,18 @@ export class AgentHost {
   getSnapshot(): Snapshot {
     const sessions = this.deps.store.list();
     const ownRun = this.currentRun?.run;
-    const conflictingRuns = ownRun ? [ownRun] : this.workspaceRuns(this.getWorkingDirectory());
     const view = this.sessionId ? this.sessionAgent(this.sessionId)?.view : undefined;
+    const history = this.sessionId && !view ? this.deps.store.load(this.sessionId) : undefined;
     const checkpoint =
       !ownRun && this.sessionId ? this.deps.store.checkpoint(this.sessionId) : undefined;
+    const conflictingRuns = ownRun ? [ownRun] : this.workspaceRuns(this.getWorkingDirectory());
     const settings = toPublicSettings(this.deps.getSettings());
     const selected = this.catalogModel(settings);
     const configured = selected
       ? effectiveModelCapabilities(selected.automatic, selected.overrides)
       : null;
     const storedMessages =
-      this.sessionId && (!view || checkpoint) ? this.deps.store.load(this.sessionId) : [];
+      history ?? (this.sessionId && checkpoint ? this.deps.store.load(this.sessionId) : []);
     const compactions = this.sessionId ? this.deps.store.compactions(this.sessionId) : [];
     return {
       sessionId: this.sessionId,
@@ -3268,7 +2688,8 @@ export class AgentHost {
       worktree: this.currentWorktree,
       sessions,
       recentProjects: this.deps.store.listRecentProjects(sessions),
-      messages:
+      messages: this.sessionImages.project(
+        this.sessionId,
         view && !checkpoint
           ? view.messages
           : this.sessionId
@@ -3281,6 +2702,7 @@ export class AgentHost {
                 this.sessionId,
               )
             : [],
+      ),
       status: ownRun?.state.status ?? "idle",
       activeRuns: [...this.runs.values()].map(({ run }) => run.state),
       workspaceRunIds: conflictingRuns.map(({ state }) => state.runId),

@@ -49,11 +49,7 @@ import {
   REVIEW_TWO_COLUMN_WIDTH,
 } from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
-import {
-  changesForReply,
-  latestFileChangesReply,
-  summarizeChanges,
-} from "@renderer/lib/file-changes";
+import { fileChangeOverview } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { resolveKeybinding } from "@renderer/lib/keybindings";
 import { listPendingActions, pendingActionFocusSelector } from "@renderer/lib/palette";
@@ -496,14 +492,14 @@ export default function App(): JSX.Element {
   const { status: verificationStatus, byTask: verificationByTask } = useVerificationRuns(
     canReview ? composerId : null,
   );
-  const messages = useAgentStore((state) => (git.view ? null : state.messages));
-  const latestReply = useMemo(
-    () => (messages ? latestFileChangesReply(messages) : undefined),
-    [messages],
-  );
   const toolReview = useFileChangesStore((state) =>
     state.review?.sessionId === sessionId ? state.review.replyId : undefined,
   );
+  const overview = useMemo(
+    () => (git.view ? null : fileChangeOverview(toolReview)),
+    [git.view, toolReview],
+  );
+  const toolChanges = useAgentStore((state) => overview?.(state.streamingLayout ?? state.messages));
   const fileTab = useReviewStore((state) => state.fileTab);
   const reference = useReviewStore((state) =>
     isFileReviewTab(state.fileTab)
@@ -512,18 +508,13 @@ export default function App(): JSX.Element {
   );
   const referenceLoad = useReviewStore((state) => state.referenceLoad);
   const fileScrollPositions = useReviewStore((state) => state.fileScrollPositions);
-  const markdownReading = useReviewStore((state) =>
+  const selectedMarkdownView = useReviewStore((state) =>
     isFileReviewTab(state.fileTab) ? state.markdownFiles.get(state.fileTab) : undefined,
   );
   const changeCount = useMemo(() => {
     if (git.view?.changes) return new Set(git.view.changes.map(({ path }) => path)).size;
-    const replyId = toolReview ?? latestReply;
-    return messages && replyId
-      ? summarizeChanges(changesForReply(messages, replyId)).count
-      : git.view === null
-        ? 0
-        : undefined;
-  }, [git.view, messages, latestReply, toolReview]);
+    return toolChanges?.count ?? (git.view === null ? 0 : undefined);
+  }, [git.view, toolChanges]);
 
   const refreshGit = git.refresh;
   useEffect(() => {
@@ -892,7 +883,7 @@ export default function App(): JSX.Element {
                     sessionId={sessionId}
                     workingDirectory={workingDirectory}
                     active={reviewOpen && tab === "changes"}
-                    latestReply={latestReply}
+                    latestReply={toolChanges?.latestReply}
                     git={git}
                     onAppendAnnotations={
                       workingDirectory && canEdit
@@ -910,7 +901,7 @@ export default function App(): JSX.Element {
                     initialLoad={referenceLoad}
                     tabId={fileTab}
                     scrollPositions={fileScrollPositions}
-                    markdownReading={markdownReading}
+                    markdownView={selectedMarkdownView}
                     onMarkdownViewChange={(markdownView) => {
                       if (isFileReviewTab(fileTab))
                         useReviewStore.getState().setMarkdownView(fileTab, markdownView);

@@ -109,6 +109,20 @@ it("returns workspace-relative paths and old line numbers for a deleted file in 
   ]);
 });
 
+it("rejects a comparison that finishes after switching chats in the same workspace", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-scope-"));
+  const { composerId, host, git, write } = fixture(temp.path);
+  write("notes.md", "Committed\n");
+  git("add", "notes.md");
+  git("commit", "-qm", "Baseline");
+  const comparison = host.getGitComparison(composerId, {
+    kind: "commit",
+    id: git("rev-parse", "HEAD"),
+  });
+  expect(host.newSession().composerId).not.toBe(composerId);
+  await expect(comparison).rejects.toThrow("会话已切换");
+});
+
 it("exports complete Git patches and Markdown for the selected version without updating the index", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-export-"));
   const { project, composerId, host, git, write, index } = fixture(temp.path);

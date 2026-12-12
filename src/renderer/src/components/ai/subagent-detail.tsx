@@ -8,6 +8,7 @@ import {
   LoaderCircleIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type Ref } from "react";
+import { useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -91,9 +92,9 @@ function SubagentActivity({
 }: {
   trace: SubtaskTrace;
   active: boolean;
-  reading: SubagentReading;
+  reading: StoreApi<SubagentReading>;
 }): JSX.Element | null {
-  const [stepsOpen, setStepsOpen] = useState(reading.stepsOpen ?? false);
+  const stepsOpen = useStore(reading, (state) => state.stepsOpen ?? false);
   const [visited, setVisited] = useState(stepsOpen);
   if (!trace.steps.length) {
     if (
@@ -111,9 +112,8 @@ function SubagentActivity({
     <Collapsible
       open={stepsOpen}
       onOpenChange={(next) => {
-        setStepsOpen(next);
+        reading.setState({ stepsOpen: next });
         if (next) setVisited(true);
-        reading.stepsOpen = next;
       }}
     >
       <CollapsibleTrigger asChild>
@@ -144,7 +144,7 @@ export function SubagentDetail({
   tool: DetailTool;
   backRef: Ref<HTMLButtonElement>;
   onBack(): void;
-  reading: SubagentReading;
+  reading: StoreApi<SubagentReading>;
   active: boolean;
   onRetrySubtask?(question: string): void;
 }): JSX.Element {
@@ -160,7 +160,7 @@ export function SubagentDetail({
     conclusion || (trace.status !== "running" && !failed ? tool.error || output : undefined);
 
   useLayoutEffect(() => {
-    if (active && body.current) body.current.scrollTop = reading.scrollTop;
+    if (active && body.current) body.current.scrollTop = reading.getState().scrollTop;
   }, [active, reading]);
 
   function copyConclusion(): void {
@@ -210,7 +210,7 @@ export function SubagentDetail({
         data-subagent-detail-scroll
         className="grid min-h-0 min-w-0 flex-1 scrollbar-thin content-start gap-3 overflow-y-auto overscroll-contain p-3"
         onScroll={(event) => {
-          if (active) reading.scrollTop = event.currentTarget.scrollTop;
+          if (active) reading.setState({ scrollTop: event.currentTarget.scrollTop });
         }}
       >
         <div className="grid min-w-0 gap-1.5">

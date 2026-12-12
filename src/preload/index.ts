@@ -214,6 +214,7 @@ const api: PiApi = {
   sessionSaveWorkspaceFileAs: (composerId, reference, locale) =>
     ipcRenderer.invoke(IPC.sessionSaveWorkspaceFileAs, composerId, reference, locale),
   sessionLoad: (id, record) => ipcRenderer.invoke(IPC.sessionLoad, id, record),
+  sessionReadImage: (id, digest) => ipcRenderer.invoke(IPC.sessionReadImage, id, digest),
   sessionRename: (id: string, title: string) =>
     ipcRenderer.invoke(IPC.sessionRename, id, title) as Promise<SessionMeta[]>,
   sessionDelete: (id: string) => ipcRenderer.invoke(IPC.sessionDelete, id),

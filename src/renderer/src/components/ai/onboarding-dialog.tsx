@@ -98,8 +98,8 @@ export function OnboardingDialog({
     setError(null);
   };
 
-  const kindLabel = (kind: ProviderKind): string =>
-    t(kind === "faux" ? "本地演示（无需 Key）" : PROVIDER_KIND_LABELS[kind], locale);
+  const kindLabel = (option: ProviderKind): string =>
+    t(option === "faux" ? "本地演示（无需 Key）" : PROVIDER_KIND_LABELS[option], locale);
   const draft = (): ProviderInput => {
     const selectedId = modelId.trim() || (kind === "faux" ? "faux-default" : "");
     const entry = catalog.entries.find(({ id }) => id === selectedId);

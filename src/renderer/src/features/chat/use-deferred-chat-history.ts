@@ -6,15 +6,19 @@ export function useDeferredChatHistory(
   contentRef: RefObject<HTMLDivElement | null>,
   sessionId: string | null,
   initialDeferredCount: number,
+  searchTarget: string | undefined,
 ): { deferredCount: number; mounted: ReadonlySet<string> } {
   const [history, setHistory] = useState(() => ({
     sessionId,
     initialDeferredCount,
     mounted: new Set<string>(),
   }));
-  if (history.sessionId !== sessionId)
+  if (history.sessionId !== sessionId) {
     setHistory({ sessionId, initialDeferredCount, mounted: new Set() });
-  // Newly appended messages and previously visible rows stay mounted.
+  } else if (searchTarget && initialDeferredCount && !history.mounted.has(searchTarget)) {
+    setHistory({ ...history, mounted: new Set([...history.mounted, searchTarget]) });
+  }
+  // Appended and previously visible messages must keep their position as the reply grows.
   const deferredCount = Math.min(history.initialDeferredCount, initialDeferredCount);
 
   useEffect(() => {

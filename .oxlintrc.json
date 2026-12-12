@@ -16,12 +16,54 @@
     "unicorn/no-array-sort": "off",
     "unicorn/no-confusing-array-with": "off"
   },
+  "overrides": [
+    {
+      "files": [
+        "src/renderer/src/components/ai/{chat-find-bar,command-palette,composer,composer-suggestions,diff-jump,external-import-dialog,file-changes-navigator,file-diff-preview}.tsx",
+        "src/renderer/src/components/ai/{git-annotations,git-branch-actions,git-changes-panel,git-commit-dialog,git-comparison-dialog,git-comparison-diff,git-pull-request-checks,git-worktree-dialog}.tsx",
+        "src/renderer/src/components/ai/{instruction-sources,mcp-connection-status,mcp-oauth-control,mcp-settings,memory-dialog,message-actions,message-rewind-dialog,next-turn-queue,page-preview-panel}.tsx",
+        "src/renderer/src/components/ai/{permission-preview,plan-acceptance,plan-review-card,plugin-package-dialog,project-config-details,project-drop-target,question-card,review-changes,review-file-search,review-panel}.tsx",
+        "src/renderer/src/components/ai/{terminal-panel,tool-trace,verification-panel,verification-settings-dialog,worker-worktree-dialog,working-line,workspace-file-tree,workspace-reference-panel,workspace-search-status}.tsx"
+      ],
+      "rules": { "jsx-a11y/prefer-tag-over-role": "off" }
+    },
+    {
+      "files": ["src/renderer/src/components/ai/{composer,goal-dialog,worker-sessions-dialog}.tsx"],
+      "rules": { "jsx-a11y/no-autofocus": "off" }
+    },
+    {
+      "files": ["src/renderer/src/components/ai/{chat-find-bar,next-turn-queue,question-card,review-file-search,review-panel}.tsx"],
+      "rules": { "jsx-a11y/no-noninteractive-element-interactions": "off" }
+    },
+    {
+      "files": [
+        "src/renderer/src/components/ai/{composer-request-card,file-diff-preview,git-comparison-diff,git-diff-preview,instruction-sources,memory-dialog,message-rewind-dialog,model-feedback}.tsx",
+        "src/renderer/src/components/ai/{permission-preview,plan-acceptance,plan-review-card,project-config-details,project-controls,question-card,workspace-reference-panel}.tsx"
+      ],
+      "rules": { "jsx-a11y/no-noninteractive-tabindex": "off" }
+    },
+    {
+      "files": ["src/renderer/src/components/ai/{file-changes-panel,git-comparison-dialog,terminal-viewport}.tsx"],
+      "rules": { "jsx-a11y/no-static-element-interactions": "off" }
+    },
+    {
+      "files": [
+        "src/renderer/src/components/ai/{command-palette,composer,external-import-dialog,file-diff-preview,git-comparison-dialog,git-comparison-diff,git-diff-context-gap,git-diff-preview,git-worktree-dialog}.tsx",
+        "src/renderer/src/components/ai/{instruction-sources,mcp-oauth-control,mcp-settings,message-rewind-dialog,next-turn-queue,plan-acceptance,project-config-details,question-card,review-panel}.tsx",
+        "src/renderer/src/components/ai/{subagents-panel,terminal-panel,terminal-viewport,verification-panel,worker-worktree-dialog,workspace-file-breadcrumb,workspace-file-tree,workspace-reference-panel}.tsx"
+      ],
+      "rules": { "react/exhaustive-effect-dependencies": "off" }
+    },
+    {
+      "files": ["src/renderer/src/components/ai/{command-palette,composer,git-changes-panel,project-config-details,subagent-detail,subagents-panel,verification-panel,workspace-file-tree}.tsx"],
+      "rules": { "react/set-state-in-effect": "off" }
+    }
+  ],
   "ignorePatterns": [
     "out/**",
     "dist/**",
     "coverage/**",
     "node_modules/**",
-    "src/renderer/src/components/**",
-    "src/renderer/src/lib/**"
+    "src/renderer/src/components/ui/**"
   ]
 }

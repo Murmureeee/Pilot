@@ -9,7 +9,7 @@ import {
   SESSION_TITLE_PROMPT,
   SESSION_TITLE_TIMEOUT,
 } from "./constants";
-import { messageText } from "./session-store";
+import { messageText } from "./transcript-messages";
 import type { TextModelRequest } from "./types";
 
 function hasCompletedText(reply: AssistantMessage): boolean {

@@ -360,6 +360,14 @@ export interface SessionRecord {
   messageHistory: MessageHistory;
 }
 
+export type UsageEntry = [string, number, TranscriptUsageSource, Snapshot["usage"]];
+
+export interface CachedTranscriptUsage {
+  version: string;
+  project: string | null;
+  entries: UsageEntry[];
+}
+
 export interface AgentInstructions {
   appPrompt: string;
   contextPrompt: string;
@@ -414,6 +422,7 @@ export interface WorkerPreviewState {
 }
 
 export interface SessionIndex {
+  pendingSessionDeletes?: string[];
   worktrees?: ManagedWorktree[];
   workerLinks?: WorkerSessionRecord[];
   sessions: SessionMeta[];

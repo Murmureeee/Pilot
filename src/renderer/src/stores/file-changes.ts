@@ -1,5 +1,5 @@
 // @env browser
-import { create } from "zustand";
+import { create, createStore } from "zustand";
 
 import type { FileChangesStore } from "@renderer/lib/types";
 
@@ -33,13 +33,15 @@ export const useFileChangesStore = create<FileChangesStore>((set) => ({
           selectedId: changeId ?? previous?.selectedId,
           jump: { changeId },
           undoChangeId: confirmUndo && changeId ? changeId : null,
-          viewer: previous?.viewer ?? {
-            scrollTop: 0,
-            treeScrollTop: 0,
-            filter: "",
-            wideTreeOpen: true,
-            narrowTreeOpen: false,
-          },
+          viewer:
+            previous?.viewer ??
+            createStore(() => ({
+              scrollTop: 0,
+              treeScrollTop: 0,
+              filter: "",
+              wideTreeOpen: true,
+              narrowTreeOpen: false,
+            })),
         },
       };
     }),

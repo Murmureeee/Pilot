@@ -174,8 +174,8 @@ export function GitBranchActions({
     <>
       <div data-git-branch-actions className="min-w-0">
         <DropdownMenu
-          onOpenChangeComplete={(open) => {
-            if (open) return;
+          onOpenChangeComplete={(isOpen) => {
+            if (isOpen) return;
             const next = nextDialog.current;
             nextDialog.current = undefined;
             if (next === "worktree") setWorktreeActivation((value) => value + 1);
@@ -309,18 +309,18 @@ export function GitBranchActions({
                       aria-label={t("本地分支", locale)}
                       className="max-h-44 overflow-y-auto rounded-lg border"
                     >
-                      {preview.data.branches.map((branch) => {
+                      {preview.data.branches.map((name) => {
                         const current =
-                          currentHead && "branch" in currentHead && currentHead.branch === branch;
+                          currentHead && "branch" in currentHead && currentHead.branch === name;
                         return (
-                          <li key={branch} className="border-b last:border-b-0">
+                          <li key={name} className="border-b last:border-b-0">
                             {current ? (
                               <div
                                 aria-current="true"
                                 className="flex min-w-0 items-start justify-between gap-2 px-2 py-1.5 text-sm"
                               >
                                 <span dir="auto" className="font-mono wrap-anywhere">
-                                  {branch}
+                                  {name}
                                 </span>
                                 <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                               </div>
@@ -329,12 +329,12 @@ export function GitBranchActions({
                                 type="button"
                                 variant="ghost"
                                 className="h-auto min-h-7 w-full justify-start text-left font-normal whitespace-normal"
-                                aria-label={t("切换到 {0}", locale, [branch])}
+                                aria-label={t("切换到 {0}", locale, [name])}
                                 disabled={disabled || applying || Boolean(error)}
-                                onClick={() => void apply({ kind: "switch", branch })}
+                                onClick={() => void apply({ kind: "switch", branch: name })}
                               >
                                 <span dir="auto" className="min-w-0 font-mono wrap-anywhere">
-                                  {branch}
+                                  {name}
                                 </span>
                               </Button>
                             )}

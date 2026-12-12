@@ -22,7 +22,6 @@ import { GoalHistoryButton, GoalSummary } from "@renderer/components/ai/goal-sum
 import { HomeStart } from "@renderer/components/ai/home-start";
 import { ImageAttachments } from "@renderer/components/ai/image-attachments";
 import { MessageActions } from "@renderer/components/ai/message-actions";
-import { MessageJump } from "@renderer/components/ai/message-jump";
 import { ModelFailureCard } from "@renderer/components/ai/model-feedback";
 import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
@@ -53,10 +52,12 @@ import {
   useMessageScroller,
 } from "@renderer/components/ui/message-scroller";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@renderer/components/ui/trace";
+import { chatRows } from "@renderer/features/chat/chat-rows";
+import { completedGoalOrigins } from "@renderer/features/chat/goal-origins";
+import { MessageJump } from "@renderer/features/chat/message-jump";
+import { useDeferredChatHistory } from "@renderer/features/chat/use-deferred-chat-history";
+import { useTranscriptLocation } from "@renderer/features/chat/use-transcript-location";
 import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
-import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
-import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
-import { chatRows } from "@renderer/lib/chat-rows";
 import {
   CHAT_HISTORY_EAGER_ROW_LIMIT,
   CHAT_HISTORY_INITIAL_ROWS,
@@ -65,7 +66,6 @@ import {
   PERMISSION_ATTENTION_TEXT,
   PROJECT_TRUST_RESULTS,
 } from "@renderer/lib/constants";
-import { completedGoalOrigins } from "@renderer/lib/goal-origins";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
   ChatReadingPosition,
@@ -207,12 +207,16 @@ export function ChatView({
   onOpenGoal(id: string, opener: HTMLButtonElement): void;
 }): JSX.Element {
   const locale = useLocale();
-  const messages = useAgentStore((s) => s.messages);
   const sessionId = useAgentStore((s) => s.sessionId);
   const find = useAgentStore((state) =>
     state.chatFind?.sessionId === state.sessionId ? state.chatFind : null,
   );
   const setFind = useAgentStore((state) => state.setChatFind);
+  const term = find?.query ?? "";
+  const searching = Boolean(term.trim());
+  const messages = useAgentStore((state) =>
+    searching ? state.messages : (state.streamingLayout ?? state.messages),
+  );
   const composerId = useAgentStore((s) => s.composerId);
   const backgroundByRun = useBackgroundCommandResults(sessionId);
   const busy = useAgentStore((s) => s.status !== "idle");
@@ -240,8 +244,6 @@ export function ChatView({
     () => completedGoalOrigins(rows, goals, sessionId, workingDirectory),
     [rows, goals, sessionId, workingDirectory],
   );
-  const term = find?.query ?? "";
-  const searching = Boolean(term.trim());
   const segments = useMemo(
     () => (searching ? transcriptSegments(messages) : []),
     [messages, searching],
@@ -259,6 +261,13 @@ export function ChatView({
     ),
   );
   const match = matches[matchIndex];
+  const searchRow =
+    match &&
+    rows.find((row) =>
+      row.role === "assistant"
+        ? row.messages.some(({ id }) => id === match.location.messageId)
+        : row.id === match.location.messageId,
+    );
   const isEmpty = rows.length === 0 && !projectTrust;
   // run_started 先于新的用户消息到达。这段间隙里上一回合仍是最后一行，但它已经结束，
   // 不能当作进行中，否则收起的轨迹会闪开。可继续的中断回合除外。
@@ -268,7 +277,12 @@ export function ChatView({
   const [finishedRowKey, setFinishedRowKey] = useState<string | null>(null);
   if (!busy && finishedRowKey !== idleRowKey) setFinishedRowKey(idleRowKey);
   const liveRow =
-    busy && lastRow && sessionId + "/" + lastRow.id !== finishedRowKey ? lastRow : undefined;
+    busy &&
+    lastRow &&
+    (sessionId + "/" + lastRow.id !== finishedRowKey ||
+      (lastRow.role === "assistant" && lastRow.messages.at(-1)?.streaming))
+      ? lastRow
+      : undefined;
   const needsSetup =
     isEmpty &&
     settings !== null &&
@@ -283,6 +297,7 @@ export function ChatView({
     contentRef,
     sessionId,
     initialDeferredCount,
+    searchRow?.id,
   );
   useTranscriptLocation(viewportRef, contentRef, term, match?.location);
   const composerColumn = useRef<HTMLDivElement>(null);
@@ -414,22 +429,17 @@ export function ChatView({
                       !row.messages.some((message) => message.parts.length > 0)
                     )
                       return null;
-                    const findLocation =
-                      match &&
-                      (isUser
-                        ? row.id === match.location.messageId
-                        : row.messages.some(({ id }) => id === match.location.messageId))
-                        ? match.location
-                        : undefined;
+                    const findLocation = row === searchRow ? match?.location : undefined;
                     const deferred = rowIndex < deferredCount && !mountedHistory.has(row.id);
                     if (deferred && !findLocation) {
                       return (
-                        <MessageScrollerItem
+                        <div
                           key={row.id}
                           id={"msg-" + row.id}
-                          messageId={row.id}
+                          data-slot="message-scroller-item"
+                          data-message-id={row.id}
                           data-deferred-chat-row={row.id}
-                          className={cn("min-h-40", isUser && "message-scroller-user-item")}
+                          className={cn("h-40 shrink-0", isUser && "message-scroller-user-item")}
                         />
                       );
                     }

@@ -82,7 +82,7 @@ function workspaceTarget(
   const lineValue = Number(/^L(\d+)(?:-L?\d+)?$/i.exec(fragment ?? "")?.[1]);
   const line = Number.isSafeInteger(lineValue) && lineValue > 0 ? lineValue : undefined;
   const relativePath = decodeURIComponent(name).replaceAll("\\", "/");
-  if (/[:?\u0000-\u001f\u007f]/.test(relativePath) || relativePath.startsWith("//")) return;
+  if (/[:?\p{Cc}]/u.test(relativePath) || relativePath.startsWith("//")) return;
 
   const segments = relativePath.startsWith("/") ? [] : path.split("/").slice(0, -1);
   for (const part of relativePath.split("/")) {

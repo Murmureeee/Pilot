@@ -527,6 +527,7 @@ const inputs = {
     z.enum(SUPPORTED_LOCALES),
   ]),
   [IPC.sessionLoad]: z.tuple([z.uuid(), z.boolean().optional()]),
+  [IPC.sessionReadImage]: z.tuple([z.uuid(), z.string().regex(/^[a-f0-9]{64}$/)]),
   [IPC.sessionRename]: z.tuple([z.uuid(), nonBlank]),
   [IPC.sessionDelete]: session,
   [IPC.sessionPin]: sessionFlag,

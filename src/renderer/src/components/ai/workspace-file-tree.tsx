@@ -9,6 +9,7 @@ import {
   SearchIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type Ref } from "react";
+import { useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -377,15 +378,15 @@ export function WorkspaceFileTree({
   compact: boolean;
   hidden: boolean;
   filterRef: Ref<HTMLInputElement>;
-  state: WorkspaceFileTreeState;
+  state: StoreApi<WorkspaceFileTreeState>;
   id: string;
   composerId: string;
   selectedPath?: string;
 }): JSX.Element {
   const locale = useLocale();
   const title = referenceName(workingDirectory);
-  const [query, setQuery] = useState(state.filter);
-  const [expanded, setExpanded] = useState(state.expanded);
+  const query = useStore(state, (tree) => tree.filter);
+  const expanded = useStore(state, (tree) => tree.expanded);
   const [collapsedMatches, setCollapsedMatches] = useState(() => new Set<string>());
   const [location, setLocation] = useState<FileTreeLocation>();
   const [unavailable, setUnavailable] = useState<string>();
@@ -424,7 +425,7 @@ export function WorkspaceFileTree({
   useLayoutEffect(() => {
     if (hidden || !viewport.current || !contents.current || didRestore.current) return;
     const scroll = viewport.current;
-    const target = state.scrollTop;
+    const target = state.getState().scrollTop;
     const restore = (): void => {
       if (didRestore.current) return;
       scroll.scrollTop = target;
@@ -438,8 +439,7 @@ export function WorkspaceFileTree({
   }, [hidden, state]);
 
   function updateFilter(next: string): void {
-    state.filter = next;
-    setQuery(next);
+    state.setState({ filter: next });
     setCollapsedMatches(new Set());
     setUnavailable(undefined);
   }
@@ -458,8 +458,7 @@ export function WorkspaceFileTree({
     } else {
       didRestore.current = true;
       if (filter) updateFilter("");
-      state.expanded = new Set([...expanded, ...parents]);
-      setExpanded(state.expanded);
+      state.setState({ expanded: new Set([...expanded, ...parents]) });
     }
     setLocation({
       path: selectedPath,
@@ -535,7 +534,7 @@ export function WorkspaceFileTree({
         ref={viewport}
         hidden={Boolean(filter)}
         onScroll={(event) => {
-          if (didRestore.current) state.scrollTop = event.currentTarget.scrollTop;
+          if (didRestore.current) state.setState({ scrollTop: event.currentTarget.scrollTop });
         }}
         onPointerDown={() => {
           didRestore.current = true;
@@ -563,8 +562,7 @@ export function WorkspaceFileTree({
               const next = new Set(expanded);
               if (open) next.add(path);
               else next.delete(path);
-              state.expanded = next;
-              setExpanded(next);
+              state.setState({ expanded: next });
             }}
             location={filter ? undefined : activeLocation}
           />

@@ -239,7 +239,7 @@ export function PlanAcceptance({ plan }: { plan: ConfirmedPlan }): JSX.Element {
               </p>
             )
           )}
-          <ol role="list" className="grid min-w-0 divide-y rounded-md border px-2">
+          <ol className="grid min-w-0 divide-y rounded-md border px-2">
             {plan.criteria.map(({ title, verification, path }, index) => {
               const item = evidence?.rows[index];
               const check = item?.verification;

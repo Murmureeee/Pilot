@@ -1,6 +1,7 @@
 // @env node
 import type { IpcMainInvokeEvent } from "electron";
 
+import type { PiApi } from "../../shared/api";
 import type { BackupRestoreResult } from "../../shared/backup";
 import type {
   AGENT_EVENT_CHANNEL,
@@ -29,6 +30,29 @@ import type { parseIpcArgs } from "./validation";
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
 
+interface ApiAliases {
+  appInfo: "getAppInfo";
+  agentNextTurnQueue: "getNextTurnQueue";
+  sessionImportPreview: "previewSessionImport";
+  sessionImportApply: "applySessionImport";
+  sessionImportCancel: "cancelSessionImport";
+  sessionImportPickProject: "pickSessionImportProject";
+  sessionPlanAcceptance: "getPlanAcceptance";
+  sessionPlanAcceptanceDiff: "getPlanAcceptanceDiff";
+}
+
+type ApiMethod<Key extends string> = Key extends keyof ApiAliases
+  ? ApiAliases[Key]
+  : Key extends keyof PiApi
+    ? Key
+    : Key extends `${"app" | "agent" | "session" | "settings" | "tool"}${infer Method}`
+      ? Uncapitalize<Method>
+      : Key;
+
+type InvokeResults = {
+  [Key in keyof typeof IPC as (typeof IPC)[Key]]: Awaited<ReturnType<PiApi[ApiMethod<Key>]>>;
+};
+
 export interface RendererContext {
   locale: Locale;
   conversationVisible: boolean;
@@ -37,7 +61,7 @@ export interface RendererContext {
 export type InvokeHandler<C extends IpcChannel> = (
   event: IpcMainInvokeEvent,
   ...args: ReturnType<typeof parseIpcArgs<C>>
-) => unknown;
+) => InvokeResults[C] | Promise<InvokeResults[C]>;
 
 export type RendererEvents = {
   [AGENT_EVENT_CHANNEL]: UiAgentEvent;

@@ -43,10 +43,20 @@ describe("interface language", () => {
     expect(t("退出 {0}", "en", ["$5 {0}"])).toBe("Quit $5 {0}");
   });
 
+  it("keeps both translation catalogs complete and preserves numbered placeholders", () => {
+    expect(Object.keys(EN_MESSAGES).sort()).toEqual(Object.keys(ZH_TW_MESSAGES).sort());
+    const placeholders = (text: string): string => (text.match(/\{\d+\}/g) ?? []).sort().join();
+    for (const catalog of [EN_MESSAGES, ZH_TW_MESSAGES]) {
+      expect(
+        Object.entries(catalog).filter(
+          ([key, translation]) =>
+            !translation.trim() || placeholders(key) !== placeholders(translation),
+        ),
+      ).toEqual([]);
+    }
+  });
+
   it("uses the shared language for native prompts and Traditional Chinese UI copy", () => {
-    expect(Object.keys(EN_MESSAGES).filter((key) => !Object.hasOwn(ZH_TW_MESSAGES, key))).toEqual(
-      [],
-    );
     expect(LOCALE_DETAILS["zh-TW"].htmlLang).toBe("zh-TW");
     expect(parseIpcArgs(IPC.appSetLocale, ["zh-TW"])).toEqual(["zh-TW"]);
     expect(NATIVE_DIALOG_TITLES["zh-TW"].openProject).toBe("開啟專案");

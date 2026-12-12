@@ -1,5 +1,6 @@
 // @env browser
 import { useEffect, useRef, useState, type JSX } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
@@ -19,7 +20,7 @@ import { GitChangesPanel } from "./git-changes-panel";
 import { GitComparisonDialog } from "./git-comparison-dialog";
 import { GitWorktreeDialog } from "./git-worktree-dialog";
 
-const savedScopes = new Map<string, GitReviewNavigation>();
+const savedScopes = new Map<string, StoreApi<GitReviewNavigation>>();
 
 export function ReviewChanges({
   composerId,
@@ -42,16 +43,16 @@ export function ReviewChanges({
   const panel = useRef<HTMLDivElement>(null);
   const pickerTrigger = useRef<HTMLElement | null>(null);
   const [picker, setPicker] = useState<GitComparisonRequest["kind"]>();
-  const [navigation] = useState<GitReviewNavigation>(() => {
+  const [navigation] = useState(() => {
     const key = JSON.stringify([composerId, workingDirectory]);
     const saved = savedScopes.get(key);
     if (saved) return saved;
-    const initial = { gitRange: "live" as const };
+    const initial = createStore<GitReviewNavigation>(() => ({ gitRange: "live" }));
     savedScopes.set(key, initial);
     return initial;
   });
-  const [range, setRange] = useState<GitChangesRange>(navigation.gitRange);
-  const [comparison, setComparison] = useState(navigation.comparison);
+  const range = useStore(navigation, (state) => state.gitRange);
+  const comparison = useStore(navigation, (state) => state.comparison);
   const review = useFileChangesStore((state) =>
     state.review?.sessionId === sessionId ? state.review : null,
   );
@@ -64,9 +65,10 @@ export function ReviewChanges({
   const gitRange = options.includes(range) ? range : "live";
 
   useEffect(() => {
-    if (review) navigation.turnReplyId = review.replyId;
+    if (review) navigation.setState({ turnReplyId: review.replyId });
     else if (active && sessionId) {
-      const replyId = navigation.turnReplyId ?? (git.view === null ? latestReply : undefined);
+      const replyId =
+        navigation.getState().turnReplyId ?? (git.view === null ? latestReply : undefined);
       if (replyId) useFileChangesStore.getState().open({ sessionId, replyId });
     }
   }, [active, git.view, latestReply, navigation, review, sessionId]);
@@ -77,9 +79,7 @@ export function ReviewChanges({
       if (!review && sessionId && latestReply)
         useFileChangesStore.getState().open({ sessionId, replyId: latestReply });
     } else {
-      navigation.gitRange = next;
-      navigation.turnReplyId = undefined;
-      setRange(next);
+      navigation.setState({ gitRange: next, turnReplyId: undefined });
       if (review) useFileChangesStore.getState().close();
     }
     if (switchedPanel)
@@ -120,8 +120,7 @@ export function ReviewChanges({
           }
           onCancel={() => setPicker(undefined)}
           onCompare={(request) => {
-            navigation.comparison = request;
-            setComparison(request);
+            navigation.setState({ comparison: request });
             changeRange(request.kind === "branch" ? "compare-branch" : "compare-commit");
             setPicker(undefined);
           }}

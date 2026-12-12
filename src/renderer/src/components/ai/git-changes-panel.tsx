@@ -511,8 +511,8 @@ export function GitChangesPanel({
       if (!areaRange || areaRange === destination)
         expanded.add(gitFileKey({ path: selection.path, area: destination }));
       updateReading({ expanded });
-    } catch (error) {
-      setStageError(String(error));
+    } catch (cause) {
+      setStageError(String(cause));
     } finally {
       refresh();
       setStaging(false);
@@ -863,7 +863,7 @@ export function GitChangesPanel({
                 <ul aria-label={t("任务检查点", locale)} data-git-checkpoint>
                   {matchingCheckpoint?.map((file) => {
                     const key = checkpointKey(file.path);
-                    const selected = reading.expanded.has(key);
+                    const isExpanded = reading.expanded.has(key);
                     const change =
                       changes?.find((item) => item.path === file.path && item.area !== "staged") ??
                       changes?.find((item) => item.path === file.path);
@@ -877,7 +877,7 @@ export function GitChangesPanel({
                         name={
                           <button
                             type="button"
-                            aria-expanded={selected}
+                            aria-expanded={isExpanded}
                             data-git-diff-toggle
                             title={file.path}
                             onClick={() => toggle(key)}
@@ -885,7 +885,9 @@ export function GitChangesPanel({
                           >
                             <ChevronRightIcon
                               aria-hidden="true"
-                              className={selected ? "size-4 shrink-0 rotate-90" : "size-4 shrink-0"}
+                              className={
+                                isExpanded ? "size-4 shrink-0 rotate-90" : "size-4 shrink-0"
+                              }
                             />
                             <span dir="auto" className="truncate font-mono">
                               {name}
@@ -914,7 +916,7 @@ export function GitChangesPanel({
                           </div>
                         }
                       >
-                        {selected && change && (
+                        {isExpanded && change && (
                           <GitCheckpointFilePreview
                             key={checkpoint.id + ":" + revision}
                             composerId={composerId}
@@ -1052,7 +1054,7 @@ export function GitChangesPanel({
                                       request={{ path: change.path, area: change.area, live }}
                                       blocked={blocked}
                                       selection={selection}
-                                      onSelect={(selected) => select(change.path, selected)}
+                                      onSelect={(checked) => select(change.path, checked)}
                                       onStage={(stageSelection) => void stage(stageSelection)}
                                       workingDirectory={workingDirectory}
                                       onAnnotate={setAnnotation}

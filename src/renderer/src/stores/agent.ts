@@ -33,6 +33,7 @@ import type {
 import type { ProjectTrustDecision } from "@shared/project-config";
 
 import { applyAgentEvent, initialAgentUiState, type AgentUiState } from "../adapters/agent-events";
+import { batchStreamEvents } from "../adapters/stream-events";
 import { showFeedback, showFeedbackError } from "../lib/feedback";
 import { currentLocale } from "../lib/i18n";
 import { initialNavState, moveNav, peekNav, pushNav, type NavState } from "../lib/nav";
@@ -281,6 +282,7 @@ function sessionSnapshot(
     sessions: snapshot.sessions,
     recentProjects: snapshot.recentProjects,
     messages: snapshot.messages,
+    streamingLayout: undefined,
     status: snapshot.status,
     activeRuns: snapshot.activeRuns,
     workspaceRunIds: snapshot.workspaceRunIds,
@@ -372,7 +374,7 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
   init: async () => {
     if (get().initialized) return;
     set({ initialized: true });
-    window.pi.onAgentEvent((event: UiAgentEvent) => {
+    const publish = (event: UiAgentEvent): void => {
       set((state) => {
         if (event.type === "snapshot") {
           const { snapshot, navigation } = event;
@@ -429,7 +431,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
           ? { ...next, nav: pushNav(state.nav, next.sessionId) }
           : next;
       });
-    });
+    };
+    window.pi.onAgentEvent(batchStreamEvents(publish, window));
     await window.pi.getSnapshot();
   },
 
@@ -530,8 +533,8 @@ export const useAgentStore = create<AgentStore>((set, get) => ({
 
   loadSession: async (id, record = true, focus = false, feedback) => {
     try {
-      const snapshot = await window.pi.sessionLoad(id, record);
-      if (snapshot.sessionId !== id) {
+      const receipt = await window.pi.sessionLoad(id, record);
+      if (receipt.sessionId !== id) {
         if (feedback) showFeedbackError(feedback.title, feedback.unavailable);
         return false;
       }

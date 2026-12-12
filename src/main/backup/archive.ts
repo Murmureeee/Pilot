@@ -8,7 +8,6 @@ import { createGunzip, createGzip } from "node:zlib";
 
 import type { BackupCredentials } from "../../shared/backup";
 import { STORAGE_UPGRADE_REQUIRED } from "../constants";
-import { SETTINGS_FILE_NAME } from "../constants";
 import { formatVersion, parseStoredJson } from "../storage-format";
 import {
   BACKUP_BYTES_LIMIT,
@@ -20,25 +19,26 @@ import {
   BACKUP_READ_FAILED,
   BACKUP_TOO_LARGE,
   BACKUP_VERSION,
-  WORKBENCH_TABS_FILE,
 } from "./constants";
 import { validArchivePath } from "./files";
-import type { ArchiveEntry, BackupExportSettings } from "./types";
+import type { ArchiveEntry, BackupOverrides } from "./types";
 
 export async function writeArchive(
   directory: string,
   files: readonly ArchiveEntry[],
   target: string,
   recheck: () => void,
-  settings?: BackupExportSettings,
-  workbench?: Buffer,
+  overrides: BackupOverrides = new Map(),
+  omitted?: BackupCredentials,
 ): Promise<void> {
-  const entries = workbench
-    ? [
-        ...files.filter(({ path }) => path !== WORKBENCH_TABS_FILE),
-        { path: WORKBENCH_TABS_FILE, size: workbench.length, mode: 0o600 },
-      ]
-    : files;
+  const entries: (ArchiveEntry & { contents?: Buffer })[] = files.filter(
+    ({ path }) => !overrides.has(path),
+  );
+  for (const [path, text] of overrides) {
+    if (text === null) continue;
+    const contents = Buffer.from(text);
+    entries.push({ path, size: contents.length, mode: 0o600, contents });
+  }
   if (
     entries.length > BACKUP_FILE_LIMIT ||
     entries.reduce((bytes, { size }) => bytes + size, 0) > BACKUP_BYTES_LIMIT
@@ -50,17 +50,10 @@ export async function writeArchive(
       JSON.stringify({
         type: "pilot-backup",
         formatVersion: BACKUP_VERSION,
-        omitted: settings?.omitted,
+        omitted,
       }) + "\n"
     );
-    for (const { path, size: originalSize, mode } of entries) {
-      const contents =
-        path === SETTINGS_FILE_NAME
-          ? settings?.contents
-          : path === WORKBENCH_TABS_FILE
-            ? workbench
-            : undefined;
-      const size = contents?.length ?? originalSize;
+    for (const { path, size, mode, contents } of entries) {
       yield JSON.stringify({ path, size, mode }) + "\n";
       if (contents) {
         for (let offset = 0; offset < size; offset += BACKUP_CHUNK_BYTES)

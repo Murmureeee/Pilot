@@ -2,6 +2,7 @@
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
+import { useStore } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -128,7 +129,7 @@ export function FileChangesPanel({
   workingDirectory?: string | null;
 }): JSX.Element {
   const locale = useLocale();
-  const messages = useAgentStore((state) => state.messages);
+  const messages = useAgentStore((state) => state.streamingLayout ?? state.messages);
   const busy = useAgentStore((state) => state.status !== "idle");
   const collapseFiles = useFileChangesStore((state) => state.collapseFiles);
   const { jump, replyId, viewer } = review;
@@ -150,9 +151,10 @@ export function FileChangesPanel({
   const navigatorId = useId();
   const [wide, setWide] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [wideNavigatorOpen, setWideNavigatorOpen] = useState(viewer.wideTreeOpen);
-  const [narrowNavigatorOpen, setNarrowNavigatorOpen] = useState(viewer.narrowTreeOpen);
-  const showNavigator = changes.length > 0 && (wide ? wideNavigatorOpen : narrowNavigatorOpen);
+  const navigatorOpen = useStore(viewer, (state) =>
+    wide ? state.wideTreeOpen : state.narrowTreeOpen,
+  );
+  const showNavigator = changes.length > 0 && navigatorOpen;
   const navigatorLabel = t(showNavigator ? "隐藏文件目录" : "显示文件目录", locale);
 
   useLayoutEffect(() => {
@@ -184,7 +186,7 @@ export function FileChangesPanel({
       return;
     }
 
-    const position = viewer.scrollTop;
+    const position = viewer.getState().scrollTop;
     const restore = (): void => {
       if (!restoreScroll.current) return;
       viewport.scrollTop = position;
@@ -205,20 +207,14 @@ export function FileChangesPanel({
   }, [active, jump, viewer]);
 
   function setNavigatorOpen(open: boolean): void {
-    if (wide) {
-      viewer.wideTreeOpen = open;
-      setWideNavigatorOpen(open);
-    } else {
-      viewer.narrowTreeOpen = open;
-      setNarrowNavigatorOpen(open);
-    }
+    viewer.setState(wide ? { wideTreeOpen: open } : { narrowTreeOpen: open });
   }
 
   function keepScrollPosition(): void {
     if (!restoreScroll.current) return;
     restoreScroll.current = false;
     lastJump.current = jump;
-    if (scrollArea.current) viewer.scrollTop = scrollArea.current.scrollTop;
+    if (scrollArea.current) viewer.setState({ scrollTop: scrollArea.current.scrollTop });
   }
 
   const selectFile = (change: FileChangeSummary): void => {
@@ -314,7 +310,7 @@ export function FileChangesPanel({
             onWheel={keepScrollPosition}
             onScroll={(event) => {
               if (active && !restoreScroll.current)
-                viewer.scrollTop = event.currentTarget.scrollTop;
+                viewer.setState({ scrollTop: event.currentTarget.scrollTop });
             }}
             className={cn(
               "col-start-1 row-start-1 min-h-0 min-w-0 scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain",

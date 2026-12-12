@@ -1,7 +1,6 @@
 // @env browser
+import type { ChatRow } from "@renderer/lib/types";
 import type { SessionGoal } from "@shared/goals";
-
-import type { ChatRow } from "./types";
 
 export function completedGoalOrigins(
   rows: readonly ChatRow[],

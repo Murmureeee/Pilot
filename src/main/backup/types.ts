@@ -8,10 +8,7 @@ export interface ArchiveEntry {
   mode: number;
 }
 
-export interface BackupExportSettings {
-  contents: Buffer;
-  omitted: BackupCredentials;
-}
+export type BackupOverrides = Map<string, string | null>;
 
 export interface ProfileFile extends ArchiveEntry {
   modified: number;

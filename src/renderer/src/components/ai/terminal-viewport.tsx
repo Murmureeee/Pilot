@@ -56,7 +56,7 @@ export function terminalText(view: Terminal): string {
 
 export function TerminalViewport({
   record,
-  view,
+  view: viewRef,
   focus,
   onCopy,
 }: {
@@ -78,8 +78,8 @@ export function TerminalViewport({
 
   useLayoutEffect(() => {
     input.current = interactive;
-    if (view.current) view.current.options.disableStdin = !interactive;
-  }, [interactive, view]);
+    if (viewRef.current) viewRef.current.options.disableStdin = !interactive;
+  }, [interactive, viewRef]);
 
   useEffect(() => {
     const host = element.current;
@@ -105,7 +105,7 @@ export function TerminalViewport({
     terminal.loadAddon(fit);
     terminal.open(host);
     terminal.element?.querySelector('[aria-live="assertive"]')?.setAttribute("aria-live", "polite");
-    view.current = terminal;
+    viewRef.current = terminal;
     terminal.attachCustomKeyEventHandler(
       (event) => resolveKeybinding(event, useKeybindingStore.getState().overrides) !== "terminal",
     );
@@ -184,21 +184,21 @@ export function TerminalViewport({
       write.dispose();
       resize.dispose();
       terminal.dispose();
-      view.current = null;
+      viewRef.current = null;
       window.removeEventListener("pilot-theme-change", applyTheme);
     };
-  }, [attempt, composerId, id, source, view]);
+  }, [attempt, composerId, id, source, viewRef]);
 
   useEffect(() => {
-    const field = view.current?.textarea;
+    const field = viewRef.current?.textarea;
     field?.setAttribute("aria-label", label);
     if (interactive) field?.setAttribute("aria-describedby", hint);
     else field?.removeAttribute("aria-describedby");
-  }, [attempt, hint, interactive, label, view]);
+  }, [attempt, hint, interactive, label, viewRef]);
 
   useEffect(() => {
-    if (ready && focus) view.current?.focus();
-  }, [focus, ready, view]);
+    if (ready && focus) viewRef.current?.focus();
+  }, [focus, ready, viewRef]);
 
   return (
     <>

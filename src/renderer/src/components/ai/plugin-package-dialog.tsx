@@ -6,7 +6,6 @@ import {
   useState,
   type ComponentProps,
   type JSX,
-  type ReactNode,
   type Ref,
 } from "react";
 
@@ -79,7 +78,7 @@ function Inventory({
           </p>
           {preview.previous.changes.map(({ path, kind, before, after }) => {
             const label = { added: "新增文件", modified: "已修改文件", removed: "移除文件" }[kind];
-            const heading = (
+            const changeHeading = (
               <>
                 {t(label, locale)} <code className="wrap-anywhere">{path}</code>
               </>
@@ -87,7 +86,7 @@ function Inventory({
             return before !== undefined || after !== undefined ? (
               <details key={path} className="min-w-0">
                 <summary className="cursor-pointer text-xs focus-visible:ring-2 focus-visible:ring-ring">
-                  {heading}
+                  {changeHeading}
                 </summary>
                 {before !== undefined && (
                   <div className="mt-1">
@@ -108,7 +107,7 @@ function Inventory({
               </details>
             ) : (
               <p key={path} className="text-xs">
-                {heading}
+                {changeHeading}
               </p>
             );
           })}
@@ -172,7 +171,6 @@ export function PluginPackageDialog({
   source,
   resolveSkillSource,
   projectExtension,
-  renderTrigger,
   finalFocus,
   disabled,
   triggerLabel,
@@ -184,7 +182,6 @@ export function PluginPackageDialog({
   source?: PluginPackageSource;
   resolveSkillSource?(): Promise<PluginPackageSource>;
   projectExtension?: { composerId: string; id: string; skill: boolean };
-  renderTrigger?(open: () => void): ReactNode;
   finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
   disabled: boolean;
   triggerLabel?: string;
@@ -210,14 +207,14 @@ export function PluginPackageDialog({
   }, [open, preview]);
 
   const load = async (
-    source: PluginPackageSource | string | (() => Promise<PluginPackageSource>),
+    input: PluginPackageSource | string | (() => Promise<PluginPackageSource>),
   ): Promise<void> => {
     const ticket = ++request.current;
     setPreview(undefined);
     setBusy("preview");
     setError("");
     try {
-      const resolved = typeof source === "function" ? await source() : source;
+      const resolved = typeof input === "function" ? await input() : input;
       if (request.current !== ticket) return;
       const result = projectExtension
         ? await window.pi.sessionPreviewProjectExtension(
@@ -296,25 +293,21 @@ export function PluginPackageDialog({
         onInstalled(pending.items, pending.updated);
       }}
     >
-      {renderTrigger ? (
-        renderTrigger(() => changeOpen(true))
-      ) : (
-        <DialogTrigger
-          render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
-        >
-          {triggerLabel ??
-            t(
-              projectExtension
-                ? "预览扩展…"
-                : pluginId
-                  ? "检查更新"
-                  : suppliedSource
-                    ? "预览安装"
-                    : "安装插件…",
-              locale,
-            )}
-        </DialogTrigger>
-      )}
+      <DialogTrigger
+        render={<Button size="sm" variant={pluginId ? "ghost" : "outline"} disabled={disabled} />}
+      >
+        {triggerLabel ??
+          t(
+            projectExtension
+              ? "预览扩展…"
+              : pluginId
+                ? "检查更新"
+                : suppliedSource
+                  ? "预览安装"
+                  : "安装插件…",
+            locale,
+          )}
+      </DialogTrigger>
       <DialogContent
         layout="scrollable"
         className="max-h-[calc(100dvh-1rem)] gap-3 p-4 sm:max-w-xl"

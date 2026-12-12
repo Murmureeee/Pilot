@@ -1,15 +1,7 @@
 // @env browser
 import type { WebviewTag } from "electron";
 import { CameraIcon, EllipsisIcon, RotateCwIcon, TerminalIcon } from "lucide-react";
-import {
-  createElement,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type JSX,
-} from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type FormEvent, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -306,15 +298,16 @@ export function PagePreviewPanel({
           {t("打开页面失败（{0}）。请检查开发服务器后重新加载。", locale, [loadError])}
         </p>
       )}
-      {opened &&
-        createElement("webview", {
-          key: opened,
-          ref: bindView,
-          className: "min-h-0 min-w-0 flex-1",
-          title: t("开发页面预览", locale),
-          "aria-label": t("开发页面预览", locale),
-          hidden: Boolean(loadError),
-        })}
+      {opened && (
+        <webview
+          key={opened}
+          ref={bindView}
+          className="min-h-0 min-w-0 flex-1"
+          title={t("开发页面预览", locale)}
+          aria-label={t("开发页面预览", locale)}
+          hidden={Boolean(loadError)}
+        />
+      )}
     </div>
   );
 }

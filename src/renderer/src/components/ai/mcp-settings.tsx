@@ -1,6 +1,6 @@
 // @env browser
 import { CableIcon, CompassIcon, EllipsisIcon, PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 
 import {
   ExternalImportDialog,
@@ -120,8 +120,9 @@ export function McpSettings({
   const [registryJson, setRegistryJson] = useState<string | null>(null);
   const registryTrigger = useRef<HTMLButtonElement>(null);
   const registryChoice = useRef<HTMLButtonElement>(null);
-  const lastRegistryChoice = useRef<string>(undefined);
+  const [lastRegistryChoice, setLastRegistryChoice] = useState<string>();
   const nameField = useRef<HTMLInputElement>(null);
+  const urlId = useId();
   const registryForm = useRef<HTMLDivElement>(null);
   const managementRow = useRef<HTMLLIElement>(null);
   const hasFocusRow = servers.some((server) => server.id === focusId);
@@ -245,7 +246,7 @@ export function McpSettings({
     trigger: HTMLButtonElement,
   ): void => {
     registryTrigger.current = trigger;
-    lastRegistryChoice.current = undefined;
+    setLastRegistryChoice(undefined);
     setError(null);
     const [connection] = entry.connections;
     if (connection && !connection.unavailableReason && entry.connections.length === 1)
@@ -665,7 +666,7 @@ export function McpSettings({
               ? (registryChoice.current ?? registryForm.current)
               : nameField.current
           }
-          finalFocus={registryTrigger.current ? () => registryTrigger.current : undefined}
+          finalFocus={() => registryTrigger.current}
         >
           <DialogHeader>
             <DialogTitle>{t(registry ? "预览安装 MCP 服务" : "配置 MCP 服务", locale)}</DialogTitle>
@@ -716,7 +717,7 @@ export function McpSettings({
                     : installedMarketplaceMcp(marketplaceServers, connection);
                   const { transport } = connection;
                   const focusedKey =
-                    lastRegistryChoice.current ??
+                    lastRegistryChoice ??
                     registry.entry.connections.find((item) => !item.unavailableReason)?.key;
                   const launch =
                     transport.type === "http"
@@ -743,7 +744,7 @@ export function McpSettings({
                           onClick={() => {
                             if (server && onManage) onManage(server.id);
                             else {
-                              lastRegistryChoice.current = connection.key;
+                              setLastRegistryChoice(connection.key);
                               useRegistryConnection(registry.entry, connection, registry.source);
                             }
                           }}
@@ -833,9 +834,10 @@ export function McpSettings({
                   </>
                 ) : (
                   <>
-                    <label className="grid gap-1 text-xs">
+                    <label htmlFor={urlId} className="grid gap-1 text-xs">
                       URL
                       <Input
+                        id={urlId}
                         value={draft.transport.url}
                         onChange={(event) =>
                           setDraft({

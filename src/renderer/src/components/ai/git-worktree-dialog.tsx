@@ -2,6 +2,7 @@
 import { ArrowLeftIcon, ChevronRightIcon, GitForkIcon, PlusIcon } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -217,10 +218,11 @@ export function GitWorktreeDialog({
     }
   };
 
+  const openFromMenu = useEffectEvent(() => changeOpen(true));
   useEffect(() => {
     if (!menuActivation || pending || openedFromMenu.current === menuActivation) return;
     openedFromMenu.current = menuActivation;
-    changeOpen(true);
+    openFromMenu();
   }, [menuActivation, pending]);
 
   useLayoutEffect(() => {

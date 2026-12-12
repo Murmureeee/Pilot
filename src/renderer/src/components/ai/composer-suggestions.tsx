@@ -42,6 +42,7 @@ export function ComposerSuggestions({
   id,
   label,
   options,
+  onSelect,
   activeIndex,
   setActiveIndex,
   feedback,
@@ -52,6 +53,7 @@ export function ComposerSuggestions({
   id: string;
   label: string;
   options: readonly ComposerSuggestion[];
+  onSelect(action: ComposerSuggestion["action"]): void;
   activeIndex: number;
   setActiveIndex(index: number): void;
   feedback: string;
@@ -61,13 +63,14 @@ export function ComposerSuggestions({
 }): JSX.Element {
   const active = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const activeId = options[activeIndex]?.id;
   useLayoutEffect(() => {
-    if (!active.current || !list.current) return;
+    if (activeIndex < 0 || activeId === undefined || !active.current || !list.current) return;
     const row = active.current.getBoundingClientRect();
     const viewport = list.current.getBoundingClientRect();
     list.current.scrollTop +=
       row.top < viewport.top ? row.top - viewport.top : Math.max(0, row.bottom - viewport.bottom);
-  }, [activeIndex, options[activeIndex]?.id]);
+  }, [activeIndex, activeId]);
 
   return (
     <div
@@ -87,7 +90,7 @@ export function ComposerSuggestions({
               attached,
               pagination,
               disabled,
-              select,
+              action,
             },
             index,
           ) => (
@@ -104,9 +107,10 @@ export function ComposerSuggestions({
                 id={id + "-" + index}
                 ref={index === activeIndex ? active : undefined}
                 role="option"
+                tabIndex={-1}
                 aria-selected={index === activeIndex}
                 aria-disabled={disabled || undefined}
-                aria-description={group}
+                aria-describedby={group ? id + "-group-" + index : undefined}
                 data-workspace-search-more={pagination || undefined}
                 className={cn(
                   "flex min-h-7 cursor-pointer gap-2 rounded-md px-2.5 py-1 text-[13px] leading-5",
@@ -115,8 +119,18 @@ export function ComposerSuggestions({
                 )}
                 onMouseMove={() => setActiveIndex(index)}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={disabled ? undefined : select}
+                onClick={disabled ? undefined : () => onSelect(action)}
+                onKeyDown={(event) => {
+                  if (disabled || (event.key !== "Enter" && event.key !== " ")) return;
+                  event.preventDefault();
+                  onSelect(action);
+                }}
               >
+                {group && (
+                  <span hidden id={id + "-group-" + index}>
+                    {group}
+                  </span>
+                )}
                 <span
                   aria-hidden="true"
                   className={cn(

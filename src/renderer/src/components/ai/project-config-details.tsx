@@ -76,11 +76,11 @@ export function ProjectConfigSource({
 export function ProjectConfigEntries({
   config,
   section = "all",
-  mcpActions,
+  renderMcpActions,
 }: {
   config: ProjectConfigSummary;
   section?: ConfigSection;
-  mcpActions?(name: string): JSX.Element | undefined;
+  renderMcpActions?(name: string): JSX.Element | undefined;
 }): JSX.Element {
   const locale = useLocale();
   const verification = VERIFICATION_KINDS.filter((kind) => config.verification[kind]);
@@ -104,7 +104,7 @@ export function ProjectConfigEntries({
                       {t(policy === "confirm" ? "确认工具调用" : "沿用会话权限", locale)}
                     </span>
                   }
-                  actions={mcpActions?.(name)}
+                  actions={renderMcpActions?.(name)}
                 />
               ))}
             </InstalledExtensionList>
@@ -138,7 +138,7 @@ export function ProjectConfigEntries({
                   <p className="text-xs text-muted-foreground">
                     {t(policy === "confirm" ? "确认工具调用" : "沿用会话权限", locale)}
                   </p>
-                  {mcpActions?.(name)}
+                  {renderMcpActions?.(name)}
                 </li>
               ))}
             </ul>
@@ -503,7 +503,7 @@ function ProjectConfigDialogBody({
             </div>
             <ProjectConfigEntries
               config={config}
-              mcpActions={(name) => (
+              renderMcpActions={(name) => (
                 <ProjectMcpControls
                   key={composerId + config.directory + config.revision + name}
                   name={name}
@@ -642,7 +642,7 @@ export function ProjectConfigSettingsSection({
       <ProjectConfigEntries
         config={config}
         section={section}
-        mcpActions={(name) => (
+        renderMcpActions={(name) => (
           <ProjectMcpControls
             key={composerId + config.directory + config.revision + name}
             name={name}

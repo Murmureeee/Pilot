@@ -105,7 +105,7 @@ function WorkerWorktreeReview({
 
 function WorkerWorktreeForm({
   parentSessionId,
-  operation,
+  operation: operationRef,
   onCancel,
   onConfirmed,
 }: {
@@ -201,8 +201,8 @@ function WorkerWorktreeForm({
   }
 
   const perform = async (action: () => Promise<void>): Promise<void> => {
-    if (operation.current) return;
-    operation.current = true;
+    if (operationRef.current) return;
+    operationRef.current = true;
     setPending(true);
     setError("");
     try {
@@ -211,7 +211,7 @@ function WorkerWorktreeForm({
       setPreview(undefined);
       setError(String(reason));
     } finally {
-      operation.current = false;
+      operationRef.current = false;
       setPending(false);
     }
   };

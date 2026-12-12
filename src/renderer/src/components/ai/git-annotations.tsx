@@ -125,7 +125,7 @@ export function GitAnnotationEditor({
               <DiffLines
                 diff={source.diff}
                 path={source.paths.path}
-                lineAction={(line, index) => {
+                renderLineAction={(line, index) => {
                   const selected =
                     Math.min(anchor, endpoint) <= index && index <= Math.max(anchor, endpoint);
                   const label = t(
@@ -203,7 +203,8 @@ export function GitAnnotationQueue({
 }): JSX.Element {
   const locale = useLocale();
   const notes = useGitAnnotationStore((state) => gitAnnotations(scope, state.drafts));
-  const { save, remove } = useGitAnnotationStore.getState();
+  const save = useGitAnnotationStore((state) => state.save);
+  const remove = useGitAnnotationStore((state) => state.remove);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<GitAnnotation>();
   const trigger = useRef<HTMLButtonElement>(null);

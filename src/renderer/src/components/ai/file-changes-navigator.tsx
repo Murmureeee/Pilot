@@ -9,7 +9,8 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState, type JSX, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, type JSX, type RefObject } from "react";
+import { useStore } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import {
@@ -132,7 +133,7 @@ export function FileChangesNavigator({
 }): JSX.Element {
   const locale = useLocale();
   const { jump, selectedId, viewer } = review;
-  const [query, setQuery] = useState(viewer.filter);
+  const query = useStore(viewer, (state) => state.filter);
   const normalizedQuery = query.trim();
   const entries = useMemo(
     () => fileChangesTree(filterFileChanges(changes, normalizedQuery)),
@@ -142,8 +143,7 @@ export function FileChangesNavigator({
   const restored = useRef(false);
 
   function changeFilter(value: string): void {
-    viewer.filter = value;
-    setQuery(value);
+    viewer.setState({ filter: value });
   }
 
   useLayoutEffect(() => {
@@ -151,7 +151,7 @@ export function FileChangesNavigator({
     if (hidden || !viewport) return;
     if (!restored.current) {
       restored.current = true;
-      viewport.scrollTop = viewer.treeScrollTop;
+      viewport.scrollTop = viewer.getState().treeScrollTop;
       if (!jump.changeId) return;
     }
     if (!selectedId) return;
@@ -214,7 +214,7 @@ export function FileChangesNavigator({
         ref={scroll}
         data-file-changes-tree-scroll
         onScroll={(event) => {
-          if (!hidden) viewer.treeScrollTop = event.currentTarget.scrollTop;
+          if (!hidden) viewer.setState({ treeScrollTop: event.currentTarget.scrollTop });
         }}
         className="min-h-0 flex-1 scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain p-1.5"
       >

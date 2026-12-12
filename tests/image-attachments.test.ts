@@ -8,12 +8,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { droppedWorkspaceReferences } from "../src/main/agent-host/mentions";
-import { SessionStore, messageParts } from "../src/main/agent-host/session-store";
+import { SessionImages } from "../src/main/agent-host/session-images";
+import { SessionStore } from "../src/main/agent-host/session-store";
+import { messageParts, toUiMessages } from "../src/main/agent-host/transcript-messages";
 import type { ReferencedUserMessage } from "../src/main/agent-host/types";
 import type { ImageAttachment } from "../src/shared/contract";
+import { imagesFromMessageParts } from "../src/shared/image-attachments";
 
 const image: ImageAttachment = {
   type: "image",
@@ -23,6 +26,58 @@ const image: ImageAttachment = {
 };
 
 describe("image attachments", () => {
+  it("projects only older images and never lets another session claim a displayed image", async () => {
+    using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-image-history-"));
+    const store = new SessionStore(scratch.path);
+    const { id } = store.create();
+    const other = store.create();
+    const old = { role: "user" as const, content: [image], timestamp: 1 };
+    const messages = toUiMessages([old, { ...old, timestamp: 2 }], "s");
+    const cache = new SessionImages();
+    const projected = cache.project(id, messages);
+    const part = projected[0].parts.at(-1)!;
+    expect(part).toMatchObject({
+      type: "image",
+      sessionId: id,
+      digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    if (!("digest" in part)) throw new Error("Missing reference");
+    expect(part).not.toHaveProperty("data");
+    expect(imagesFromMessageParts(projected[0].parts)).toEqual([]);
+    expect(imagesFromMessageParts(projected[1].parts)).toMatchObject([{ data: image.data }]);
+    expect(imagesFromMessageParts(messages[0].parts)).toMatchObject([{ data: image.data }]);
+    cache.project(other.id, messages, false);
+    await expect(cache.read(store, id, part.digest)).resolves.toBe(image.data);
+    await expect(cache.read(store, other.id, part.digest)).resolves.toBeNull();
+    await expect(cache.read(store, id, "0".repeat(64))).resolves.toBeNull();
+    store.remove(id);
+    await expect(cache.read(store, id, part.digest)).resolves.toBeNull();
+  });
+
+  it("shares an asynchronous read on cache misses and drops late results after navigation", async () => {
+    using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-image-miss-"));
+    const store = new SessionStore(scratch.path);
+    const { id } = store.create();
+    store.save(id, [
+      { role: "user", content: [image], timestamp: 1 },
+      { role: "user", content: "later", timestamp: 2 },
+    ]);
+    const read = vi.spyOn(store, "readTranscript");
+    const cache = new SessionImages(0);
+    const [first] = cache.project(id, toUiMessages(store.load(id), "s"));
+    const part = first.parts.at(-1)!;
+    if (!("digest" in part)) throw new Error("Missing reference");
+    const fetch = (): Promise<string | null> => cache.read(store, id, part.digest);
+    await expect(Promise.all([fetch(), fetch()])).resolves.toEqual([image.data, image.data]);
+    expect(read).toHaveBeenCalledExactlyOnceWith(id);
+    store.save(id, [{ role: "user", content: [{ ...image, data: "different" }], timestamp: 3 }]);
+    await expect(fetch()).resolves.toBeNull();
+    store.save(id, [{ role: "user", content: [image], timestamp: 4 }]);
+    const pending = fetch();
+    cache.project(null, []);
+    await expect(pending).resolves.toBeNull();
+  });
+
   it("keeps drafts and stored image messages recoverable with separate text saves", async () => {
     using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-image-store-"));
     const store = new SessionStore(scratch.path);

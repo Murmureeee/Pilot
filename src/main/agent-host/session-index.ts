@@ -147,6 +147,7 @@ export function parseNewChatDrafts(raw: unknown): NewChatDraft[] {
 }
 
 const indexFields = z.looseObject({
+  pendingSessionDeletes: z.unknown().optional(),
   formatVersion: z.number().optional(),
   sessions: z.unknown().optional(),
   recentProjects: z.unknown().optional(),
@@ -202,12 +203,22 @@ export function parseSessionIndex(
   const {
     formatVersion: _formatVersion,
     sessions,
+    pendingSessionDeletes,
     recentProjects,
     worktrees,
     workerLinks,
     ...otherFields
   } = result.data;
   let damaged = !Array.isArray(sessions);
+  const pending = new Set<string>();
+  if (pendingSessionDeletes !== undefined) {
+    if (!Array.isArray(pendingSessionDeletes)) damaged = true;
+    else
+      for (const id of pendingSessionDeletes) {
+        if (typeof id === "string" && SESSION_FILE_ID.test(id)) pending.add(id);
+        else damaged = true;
+      }
+  }
   const valid = new Map<string, SessionMeta>();
   for (const candidate of Array.isArray(sessions) ? sessions : []) {
     const entry = sessionMeta.safeParse(candidate);
@@ -272,6 +283,7 @@ export function parseSessionIndex(
     index: {
       ...otherFields,
       sessions: [...valid.values()],
+      ...(pending.size && { pendingSessionDeletes: [...pending] }),
       recentProjects: projects,
       ...(worktrees !== undefined && { worktrees: [...records.values()] }),
       ...(workerLinks !== undefined && { workerLinks: [...links.values()] }),

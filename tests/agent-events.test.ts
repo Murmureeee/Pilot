@@ -570,6 +570,26 @@ describe("agent-events adapter", () => {
     expect(state.steerCount).toBe(2);
   });
 
+  it("retains historical image references when a run replaces its visible messages", () => {
+    const state = initialRunUiState();
+    const messages: UiMessage[] = [
+      {
+        id: "s-0",
+        role: "user",
+        parts: [
+          {
+            type: "image",
+            name: "old.png",
+            mimeType: "image/png",
+            sessionId: state.sessionId!,
+            digest: "a".repeat(64),
+          },
+        ],
+      },
+    ];
+    expect(applyRunEvent(state, { type: "messages", messages }).messages).toEqual(messages);
+  });
+
   it("places compression markers between transcript messages without changing their IDs", () => {
     const messages: UiMessage[] = [
       { id: "first", role: "user", parts: [] },

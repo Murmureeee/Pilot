@@ -23,6 +23,7 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@renderer/components/ui/code-block";
@@ -49,7 +50,6 @@ import { showFeedback, showFeedbackError } from "@renderer/lib/feedback";
 import { highlightCode } from "@renderer/lib/highlighter";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type {
-  MarkdownFileReading,
   MarkdownFileView,
   WorkspaceLink,
   WorkspaceReferenceLoad,
@@ -83,7 +83,7 @@ interface DirectoryTrail {
 }
 
 interface WorkspaceReadingState {
-  tree: WorkspaceFileTreeState;
+  tree: StoreApi<WorkspaceFileTreeState>;
   appliedLines: WeakSet<WorkspaceReferenceTab>;
   lineOverrides: WeakMap<WorkspaceReferenceTab, number>;
   directories: WeakMap<WorkspaceReferenceTab, DirectoryTrail>;
@@ -97,7 +97,7 @@ interface WorkspaceReferencePanelProps {
   tabId: string;
   scrollPositions: Map<string, number>;
   initialLoad?: WorkspaceReferenceLoad;
-  markdownReading?: MarkdownFileReading;
+  markdownView?: MarkdownFileView;
   onMarkdownViewChange(view: MarkdownFileView): void;
   onOpenReference(reference: WorkspaceLink, workingDirectory?: string): void;
   onAppendFile?(mention: PromptMention): void;
@@ -118,7 +118,12 @@ function getReadingState(scrollPositions: Map<string, number>): WorkspaceReading
   const existing = readingStates.get(scrollPositions);
   if (existing) return existing;
   const state: WorkspaceReadingState = {
-    tree: { expanded: new Set(), filter: "", open: true, scrollTop: 0 },
+    tree: createStore<WorkspaceFileTreeState>(() => ({
+      expanded: new Set(),
+      filter: "",
+      open: true,
+      scrollTop: 0,
+    })),
     appliedLines: new WeakSet(),
     lineOverrides: new WeakMap(),
     directories: new WeakMap(),
@@ -230,14 +235,14 @@ function WorkspaceFiles({
   tabId,
   scrollPositions,
   initialLoad,
-  markdownReading,
+  markdownView: selectedMarkdownView,
   onMarkdownViewChange,
   onOpenReference,
   onAppendFile,
 }: WorkspaceReferencePanelProps & { workingDirectory: string }): JSX.Element {
   const locale = useLocale();
   const [reading] = useState(() => getReadingState(scrollPositions));
-  const [treeOpen, setTreeOpen] = useState(reading.tree.open);
+  const treeOpen = useStore(reading.tree, (state) => state.open);
   const [compact, setCompact] = useState(true);
   const [compactTree, setCompactTree] = useState<{ reference: WorkspaceReferenceTab | null }>();
   const [treeAllowedEmpty, setTreeAllowedEmpty] = useState(true);
@@ -301,7 +306,7 @@ function WorkspaceFiles({
   const text = preview?.kind === "file" ? preview.text : null;
   const lines = useMemo(() => (text ? text.replace(/\r\n?/g, "\n").split("\n") : []), [text]);
   const canRenderMarkdown = Boolean(text && path && /\.(?:md|markdown)$/i.test(path));
-  const markdownView = canRenderMarkdown ? (markdownReading?.view ?? "source") : "source";
+  const markdownView = canRenderMarkdown ? (selectedMarkdownView ?? "source") : "source";
   const showSource = markdownView !== "preview";
   const showMarkdown = markdownView !== "source";
   const referenceDirectory = reference?.workingDirectory;
@@ -330,13 +335,13 @@ function WorkspaceFiles({
         line: reference.validateLine ? reference.line : undefined,
       })
       .then(
-        (preview) => {
+        (result) => {
           if (obsolete) return;
-          if (reference.restored && preview.kind !== "file") {
+          if (reference.restored && result.kind !== "file") {
             rejectRestoredWorkspaceReference(reference, "路径已变为文件夹。");
             return;
           }
-          setLoaded({ data: { reference, preview }, count: reloadCount });
+          setLoaded({ data: { reference, preview: result }, count: reloadCount });
         },
         (cause: unknown) => {
           if (obsolete) return;
@@ -387,9 +392,9 @@ function WorkspaceFiles({
   useLayoutEffect(() => {
     const viewport = markdownScroll.current;
     if (!active || treeOnly || !viewport || restoredMarkdown.current === viewport) return;
-    viewport.scrollTop = markdownReading?.scrollTop ?? 0;
+    viewport.scrollTop = scrollPositions.get(`markdown:${tabId}`) ?? 0;
     restoredMarkdown.current = viewport;
-  }, [active, treeOnly, current, markdownReading, showMarkdown]);
+  }, [active, treeOnly, current, selectedMarkdownView, showMarkdown, scrollPositions, tabId]);
 
   useLayoutEffect(() => {
     if (
@@ -409,9 +414,9 @@ function WorkspaceFiles({
     (entry ?? heading.current)?.focus({ preventScroll: true });
   }, [active, preview, trail, treeOnly]);
 
-  function openFile(path: string): void {
+  function openFile(filePath: string): void {
     setCompactTree(undefined);
-    onOpenReference({ path, kind: "file" });
+    onOpenReference({ path: filePath, kind: "file" });
   }
 
   function toggleTree(): void {
@@ -419,8 +424,7 @@ function WorkspaceFiles({
       if (root) setCompactTree(treeOnly ? undefined : { reference: root });
       else setTreeAllowedEmpty(!treeOnly);
     } else {
-      reading.tree.open = !treeOpen;
-      setTreeOpen(reading.tree.open);
+      reading.tree.setState({ open: !treeOpen });
     }
     if (!showTree) requestAnimationFrame(() => filterInput.current?.focus({ preventScroll: true }));
   }
@@ -802,10 +806,10 @@ function WorkspaceFiles({
                       if (
                         active &&
                         !treeOnly &&
-                        markdownReading &&
-                        markdownReading.scrollTop !== event.currentTarget.scrollTop
+                        selectedMarkdownView &&
+                        scrollPositions.get(`markdown:${tabId}`) !== event.currentTarget.scrollTop
                       ) {
-                        markdownReading.scrollTop = event.currentTarget.scrollTop;
+                        scrollPositions.set(`markdown:${tabId}`, event.currentTarget.scrollTop);
                         rememberWorkspaceFileReading(scrollPositions);
                       }
                     }}

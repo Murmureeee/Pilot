@@ -66,8 +66,8 @@ export function DiffLines({
   onOpenFile,
   onOpenLine,
   lineTargets,
-  hunkAction,
-  lineAction,
+  renderHunkAction,
+  renderLineAction,
   hunkGap,
 }: {
   review?: boolean;
@@ -76,8 +76,8 @@ export function DiffLines({
   onOpenFile?(line: number): void;
   onOpenLine?(line: number): void;
   lineTargets?: Record<number, number>;
-  hunkAction?(index: number): ReactNode;
-  lineAction?(line: FileDiffLine, index: number): ReactNode;
+  renderHunkAction?(index: number): ReactNode;
+  renderLineAction?(line: FileDiffLine, index: number): ReactNode;
   hunkGap?(index: number): ReactNode;
 }): JSX.Element {
   const locale = useLocale();
@@ -134,10 +134,10 @@ export function DiffLines({
                 visible[index] && (
                   <Fragment key={index}>
                     {preferences.fullFile && hunkGap?.(index)}
-                    {(hunkAction || !preferences.fullFile) && (
+                    {(renderHunkAction || !preferences.fullFile) && (
                       <div className="flex flex-wrap items-center gap-x-3 bg-secondary/65 px-3 py-0.5 text-muted-foreground">
                         {hunkHeader(diff.hunks[index])}
-                        {hunkAction?.(index)}
+                        {renderHunkAction?.(index)}
                       </div>
                     )}
                     <ReviewDiffRows
@@ -147,7 +147,7 @@ export function DiffLines({
                       lineTargets={lineTargets}
                       onOpenFile={onOpenFile}
                       onOpenLine={onOpenLine}
-                      lineAction={lineAction}
+                      lineAction={renderLineAction}
                     />
                   </Fragment>
                 ),
@@ -170,10 +170,10 @@ export function DiffLines({
           <Fragment key={hunkIndex}>
             {hunkGap?.(hunkIndex)}
             <tr className="bg-secondary/65 text-muted-foreground">
-              <td colSpan={lineAction ? 5 : 4} className="px-3 py-0.5">
+              <td colSpan={renderLineAction ? 5 : 4} className="px-3 py-0.5">
                 <div className="flex flex-wrap items-center gap-x-3">
                   {hunkHeader(hunk)}
-                  {hunkAction?.(hunkIndex)}
+                  {renderHunkAction?.(hunkIndex)}
                 </div>
               </td>
             </tr>
@@ -187,8 +187,8 @@ export function DiffLines({
                   locale={locale}
                   target={target}
                   highlighted={highlighted?.[hunkIndex]?.[lineIndex]}
-                  withAction={Boolean(lineAction)}
-                  lineAction={lineAction?.(line, lineIndex)}
+                  withAction={Boolean(renderLineAction)}
+                  lineAction={renderLineAction?.(line, lineIndex)}
                   onOpenFile={onOpenFile}
                   onOpenLine={onOpenLine}
                 />

@@ -1,7 +1,6 @@
 // @env browser
+import type { ChatRow } from "@renderer/lib/types";
 import type { UiMessage } from "@shared/contract";
-
-import type { ChatRow } from "./types";
 
 type AssistantRow = Extract<ChatRow, { role: "assistant" }>;
 

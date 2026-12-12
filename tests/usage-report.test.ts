@@ -11,6 +11,35 @@ import type { SavedCompaction, TimedAssistantMessage } from "../src/main/agent-h
 import { readUsageReport } from "../src/main/agent-host/usage-report";
 
 describe("saved usage statistics", () => {
+  it("reuses unchanged transcripts, invalidates rewrites and skips deleted sessions", async () => {
+    using temporary = mkdtempDisposableSync(join(tmpdir(), "pilot-usage-cache-"));
+    const store = new SessionStore(temporary.path);
+    const first = store.create();
+    const second = store.create();
+    const message = fauxAssistantMessage("Cached");
+    message.usage.input = 6;
+    store.save(first.id, [message]);
+    store.save(second.id, [message]);
+    const read = vi.spyOn(store, "readTranscript");
+    expect((await readUsageReport(store)).total.input).toBe(6);
+    expect((await readUsageReport(store)).total.input).toBe(6);
+    expect(read).toHaveBeenCalledTimes(2);
+    message.usage.input = 9;
+    store.save(second.id, [message]);
+    expect((await readUsageReport(store)).total.input).toBe(15);
+    expect(read).toHaveBeenCalledTimes(3);
+    store.remove(first.id);
+    expect((await readUsageReport(store)).total.input).toBe(9);
+    writeFileSync(
+      join(temporary.path, second.id + ".jsonl"),
+      '{"type":"pilot_transcript","formatVersion":500}\n',
+    );
+    expect(await readUsageReport(store)).toMatchObject({
+      unreadableSessions: 1,
+      total: { input: 0 },
+    });
+  });
+
   it("counts copied transcripts once and keeps recorded dates, projects and models", async () => {
     using temporary = mkdtempDisposableSync(join(tmpdir(), "pilot-usage-"));
     const store = new SessionStore(temporary.path);

@@ -21,7 +21,8 @@ import { MAX_SUBTASK_REQUESTS, SUBTASK_REQUESTS_EXHAUSTED } from "../src/main/ag
 import { AgentHost } from "../src/main/agent-host/host";
 import { McpManager } from "../src/main/agent-host/mcp";
 import * as models from "../src/main/agent-host/models";
-import { messageText, SessionStore } from "../src/main/agent-host/session-store";
+import { SessionStore } from "../src/main/agent-host/session-store";
+import { messageText } from "../src/main/agent-host/transcript-messages";
 import * as secrets from "../src/main/settings/secrets";
 import type { Settings } from "../src/main/settings/types";
 import { RUN_SUBTASK_TOOL_NAME } from "../src/shared/constants";

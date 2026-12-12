@@ -19,6 +19,7 @@ import { t, useLocale } from "@renderer/lib/i18n";
 import { messagePreview, turnPreviews } from "@renderer/lib/message-preview";
 import { popupOwnsShortcut } from "@renderer/lib/shortcut-overlays";
 import type { VisibleTurns } from "@renderer/lib/types";
+import { useAgentStore } from "@renderer/stores/agent";
 import type { UiMessage } from "@shared/contract";
 
 function turnAt(anchors: HTMLCollectionOf<Element>, position: number): number {
@@ -68,11 +69,14 @@ export function MessageJump({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [keyboardIndex, setKeyboardIndex] = useState<number | null>(null);
   const [previewCenter, setPreviewCenter] = useState<number | null>(null);
-  const turns = useMemo(() => turnPreviews(messages), [messages]);
+  const selectedIndex = hoveredIndex ?? keyboardIndex;
+  const previewMessages = useAgentStore((state) =>
+    selectedIndex !== null && state.streamingLayout === messages ? state.messages : messages,
+  );
+  const turns = useMemo(() => turnPreviews(previewMessages), [previewMessages]);
   const activeIndex = reading.current;
   const turnCount = turns.length;
   const hasEnoughTurns = turnCount >= MESSAGE_JUMP.minTurns;
-  const selectedIndex = hoveredIndex ?? keyboardIndex;
   const selectedTurn = selectedIndex === null ? undefined : turns[selectedIndex];
 
   const {
@@ -142,14 +146,13 @@ export function MessageJump({
     };
   }, [contentRef, hasEnoughTurns, viewportRef]);
 
-  useEffect(() => {
-    if (show) return;
+  if (!show && selectedIndex !== null) {
     setHoveredIndex(null);
     setKeyboardIndex(null);
-  }, [show]);
+  }
 
   useLayoutEffect(() => {
-    followTurn(trackRef.current, activeIndex);
+    if (show && layout.height && turnCount) followTurn(trackRef.current, activeIndex);
   }, [activeIndex, layout.height, show, turnCount]);
 
   const measurePreview = useCallback((): void => {

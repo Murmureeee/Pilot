@@ -6,7 +6,8 @@ import { join } from "node:path";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { messageText, SessionStore } from "../src/main/agent-host/session-store";
+import { SessionStore } from "../src/main/agent-host/session-store";
+import { messageText } from "../src/main/agent-host/transcript-messages";
 import { SESSION_PENDING_IMPORT_FILE } from "../src/main/constants";
 import { SessionImportManager } from "../src/main/session-import";
 

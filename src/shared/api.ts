@@ -368,7 +368,8 @@ export interface PiApi {
     reference: WorkspaceReferenceRequest,
     locale: Locale,
   ): Promise<boolean>;
-  sessionLoad(id: string, record?: boolean): Promise<Snapshot>;
+  sessionLoad(id: string, record?: boolean): Promise<Pick<Snapshot, "sessionId">>;
+  sessionReadImage(id: string, digest: string): Promise<string | null>;
   sessionRename(id: string, title: string): Promise<SessionMeta[]>;
   sessionDelete(id: string): Promise<Snapshot>;
   /** 置顶/取消置顶，返回刷新后的会话列表 */

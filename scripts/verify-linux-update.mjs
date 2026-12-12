@@ -365,7 +365,10 @@ async function verifyPublicAppImage() {
     try {
       await verifyPackagedVersion(restarted.page, profile, expectedVersion);
       await verifyPublicImage(executable, newImage);
-      const restored = await restarted.page.evaluate((id) => window.pi.sessionLoad(id), sessionId);
+      const restored = await restarted.page.evaluate(async (id) => {
+        await window.pi.sessionLoad(id);
+        return window.pi.getSnapshot();
+      }, sessionId);
       assert.equal(restored.sessionId, sessionId);
       assert.equal(
         await restarted.page.evaluate((id) => window.pi.sessionCopy(id), sessionId),
@@ -452,7 +455,10 @@ async function verifyAppImage() {
     try {
       assert.equal((await restarted.page.evaluate(() => window.pi.getAppInfo())).version, version);
       const restored = await restarted.page.evaluate(
-        (id) => (id ? window.pi.sessionLoad(id) : window.pi.getSnapshot()),
+        async (id) => {
+          if (id) await window.pi.sessionLoad(id);
+          return window.pi.getSnapshot();
+        },
         saved.sessionId,
       );
       assert.ok(restored.composerDraft.includes(draft));

@@ -46,7 +46,7 @@ function BreadcrumbListing({
   segment,
   workingDirectory,
   currentPath,
-  viewport,
+  viewport: viewportRef,
   onOpenFile,
 }: {
   segment: BreadcrumbSegment;
@@ -62,7 +62,7 @@ function BreadcrumbListing({
   const revealCurrent = Boolean(segment.expanded || (currentPath && parent === segment.listing));
 
   useEffect(() => {
-    const container = viewport.current;
+    const container = viewportRef.current;
     if (!container || !revealCurrent) return;
     const reveal = (): void => {
       const row = container.querySelector<HTMLElement>("[data-workspace-breadcrumb-current]");
@@ -89,7 +89,7 @@ function BreadcrumbListing({
     size.observe(container);
     reveal();
     return stop;
-  }, [revealCurrent, viewport]);
+  }, [revealCurrent, viewportRef]);
 
   return (
     <WorkspaceDirectoryTree
@@ -133,27 +133,32 @@ export function WorkspaceFileBreadcrumb({
   const relative = path.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
   const { root, middle, file, safePath } = useMemo(() => {
     const parts = relative.split("/");
-    const safePath =
+    const validPath =
       !/^(?:\/|[a-z]:)/i.test(relative) &&
       parts.every((part) => part.length > 0 && part !== "." && part !== "..");
-    const root: BreadcrumbSegment = {
+    const base: BreadcrumbSegment = {
       name: referenceName(workingDirectory),
       path: ".",
       listing: ".",
     };
-    let parent = ".";
-    const segments = (safePath ? parts : [referenceName(path)]).map((name, index, names) => {
-      const listing = parent;
-      const segmentPath = parent === "." ? name : parent + "/" + name;
-      parent = segmentPath;
-      return {
+    const names = validPath ? parts : [referenceName(path)];
+    const segments: BreadcrumbSegment[] = [];
+    for (const [index, name] of names.entries()) {
+      const listing = segments.at(-1)?.path ?? ".";
+      const segmentPath = listing === "." ? name : listing + "/" + name;
+      segments.push({
         name,
         path: segmentPath,
         listing,
         expanded: index < names.length - 1 ? segmentPath : undefined,
-      };
-    });
-    return { root, middle: segments.slice(0, -1), file: segments.at(-1)!, safePath };
+      });
+    }
+    return {
+      root: base,
+      middle: segments.slice(0, -1),
+      file: segments.at(-1)!,
+      safePath: validPath,
+    };
   }, [relative, path, workingDirectory]);
 
   useLayoutEffect(() => {

@@ -430,7 +430,7 @@ export function Composer({
       shortcut,
       icon,
       attached: attached.has(id),
-      select: () => chooseMention(mention),
+      action: { kind: "mention", mention },
     });
   };
   const matchedCommands =
@@ -467,7 +467,7 @@ export function Composer({
         shortcut: "/" + name,
         icon: <Icon />,
         attached: command.checked,
-        select: () => void runCommand(command, trigger.range.cloneRange()),
+        action: { kind: "command", command },
       });
     }
   }
@@ -500,7 +500,7 @@ export function Composer({
           id: "working-directory",
           label: t(sessionId ? "关联项目…" : "打开项目…", locale),
           icon: <FolderIcon />,
-          select: () => void pickDirectory(),
+          action: { kind: "directory" },
         });
     } else {
       for (const { path, kind } of workspace.entries) {
@@ -520,11 +520,29 @@ export function Composer({
           icon: <FolderIcon />,
           pagination: true,
           disabled: workspace.paging,
-          select: workspace.error ? workspace.retry : workspace.loadMore,
+          action: { kind: "page" },
         });
       }
     }
   }
+  function selectSuggestion(action: ComposerSuggestion["action"]): void {
+    switch (action.kind) {
+      case "command":
+        if (trigger?.kind === "command")
+          void runCommand(action.command, trigger.range.cloneRange());
+        return;
+      case "mention":
+        chooseMention(action.mention);
+        return;
+      case "directory":
+        void pickDirectory();
+        return;
+      case "page":
+        if (workspace.error) workspace.retry();
+        else workspace.loadMore();
+    }
+  }
+
   const exactShortcut =
     trigger?.kind === "command" ? "/" + trigger.query.normalize("NFKC").toLowerCase() : null;
   const exactIndex = options.findIndex(({ shortcut }) => shortcut?.toLowerCase() === exactShortcut);
@@ -602,7 +620,7 @@ export function Composer({
       const images = attachments.images;
       const input = trimPrompt(images.length ? { ...draft, images } : draft);
       let submissionId: string | undefined;
-      const focus = document.activeElement;
+      const previousFocus = document.activeElement;
       if (queueing) {
         const previous = nextTurn.current;
         submissionId =
@@ -621,7 +639,7 @@ export function Composer({
         setSelection(null);
         if (
           queueing &&
-          (document.activeElement === focus || document.activeElement === document.body)
+          (document.activeElement === previousFocus || document.activeElement === document.body)
         )
           editor.current?.focus({ preventScroll: true });
       } else if (result) {
@@ -716,7 +734,7 @@ export function Composer({
     ) {
       event.preventDefault();
       const selected = options[activeIndex];
-      if (selected && !selected.disabled) selected.select();
+      if (selected && !selected.disabled) selectSuggestion(selected.action);
       return true;
     }
     return false;
@@ -865,6 +883,7 @@ export function Composer({
             id={inlineId}
             label={t(trigger.kind === "command" ? "快捷操作" : "提及资源", locale)}
             options={options}
+            onSelect={selectSuggestion}
             activeIndex={activeIndex}
             setActiveIndex={setHighlighted}
             feedback={feedback}
@@ -953,6 +972,7 @@ export function Composer({
         <div
           ref={attachEditor}
           contentEditable
+          tabIndex={0}
           role="textbox"
           aria-multiline="true"
           data-slot="input-group-control"
@@ -1096,6 +1116,7 @@ export function Composer({
                   id={pickerId}
                   label={t("引用文件和文件夹", locale)}
                   options={options}
+                  onSelect={selectSuggestion}
                   activeIndex={activeIndex}
                   setActiveIndex={setHighlighted}
                   feedback={feedback}
@@ -1116,6 +1137,7 @@ export function Composer({
                 render={
                   <button
                     type="button"
+                    aria-label={t(modeMeta.label, locale)}
                     className={cn(
                       "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       TONE_BADGE[modeMeta.tone],

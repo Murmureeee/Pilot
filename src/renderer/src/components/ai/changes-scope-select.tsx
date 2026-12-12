@@ -84,8 +84,8 @@ export function ChangesScopeSelect({
       </SelectTrigger>
       <SelectContent align="start" alignItemWithTrigger={false}>
         <SelectGroup>
-          {items.map(({ value, label }) => (
-            <SelectItem key={value} value={value} data-changes-range-option={value}>
+          {items.map(({ value: option, label }) => (
+            <SelectItem key={option} value={option} data-changes-range-option={option}>
               {label}
             </SelectItem>
           ))}

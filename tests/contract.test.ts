@@ -53,6 +53,7 @@ describe("IPC contract", () => {
   it("declares separate routes for resolving drops and saving draft images", () => {
     expect(IPC.agentResolveDroppedPaths).toBe("agent:resolve-dropped-paths");
     expect(IPC.sessionSaveDraftImages).toBe("session:save-draft-images");
+    expect(IPC.sessionReadImage).toBe("session:read-image");
   });
 
   it("keeps next-turn operations separate from steering and stopping a run", () => {

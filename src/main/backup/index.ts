@@ -1,11 +1,11 @@
 // @env node
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { safeStorage } from "electron";
 
-import type { BackupPreview, BackupWorkbenchScope } from "../../shared/backup";
+import type { BackupCredentials, BackupPreview, BackupWorkbenchScope } from "../../shared/backup";
 import type { Locale } from "../../shared/contract";
 import { SETTINGS_FILE_NAME, STORAGE_UPGRADE_REQUIRED } from "../constants";
 import type { DesktopExit } from "../desktop-exit";
@@ -38,7 +38,7 @@ import {
   writeRestoredSettings,
 } from "./profile";
 import { armRestore, clearRestore } from "./restore";
-import type { BackupExportSettings, StagedBackup } from "./types";
+import type { StagedBackup } from "./types";
 import { backupWorkbenchJson } from "./workbench";
 
 function backupError(error: unknown, fallback: string): Error {
@@ -84,8 +84,9 @@ export class ProfileBackup {
       const target = checkExportDestination(this.profile, destination);
       const files = collectProfileFiles(this.profile);
       const signature = profileSignature(files);
-      const { workbench } = inspectProfile(this.profile, files, false, tabs);
-      let settings: BackupExportSettings | undefined;
+      const { workbench, overrides } = inspectProfile(this.profile, files, false, tabs);
+      overrides.set(WORKBENCH_TABS_FILE, backupWorkbenchJson(workbench));
+      let omitted: BackupCredentials | undefined;
       if (
         process.platform === "linux" &&
         safeStorage.getSelectedStorageBackend() === "basic_text" &&
@@ -94,8 +95,8 @@ export class ProfileBackup {
         const path = join(this.profile, SETTINGS_FILE_NAME);
         const stored = parseSettings(readFileSync(path), path);
         if (!stored) throw new Error(BACKUP_INVALID);
-        const omitted = await prepareRestoredCredentials(stored, async () => false);
-        settings = { contents: Buffer.from(restoredSettingsJson(stored)), omitted };
+        omitted = await prepareRestoredCredentials(stored, async () => false);
+        overrides.set(SETTINGS_FILE_NAME, restoredSettingsJson(stored));
       }
       await writeArchive(
         this.profile,
@@ -105,8 +106,8 @@ export class ProfileBackup {
           if (profileSignature(collectProfileFiles(this.profile)) !== signature)
             throw new Error(BACKUP_EXPORT_CHANGED);
         },
-        settings,
-        Buffer.from(backupWorkbenchJson(workbench)),
+        overrides,
+        omitted,
       );
     } catch (error) {
       throw backupError(error, BACKUP_EXPORT_FAILED);
@@ -125,6 +126,11 @@ export class ProfileBackup {
       mkdirSync(incoming, { mode: 0o700 });
       const omitted = await unpackArchive(path, incoming);
       const backup = inspectProfile(incoming, collectProfileFiles(incoming), true);
+      for (const [relativePath, text] of backup.overrides) {
+        const target = join(incoming, relativePath);
+        if (text === null) rmSync(target, { force: true });
+        else writeStorageAtomic(target, text, 0o600);
+      }
       const current = collectProfileFiles(this.profile);
       const local = inspectProfile(this.profile, current, false, tabs);
       const lost =

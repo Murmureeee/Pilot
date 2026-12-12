@@ -130,6 +130,7 @@ export const IPC = {
   sessionRevealWorkspaceFile: "session:reveal-workspace-file",
   sessionSaveWorkspaceFileAs: "session:save-workspace-file-as",
   sessionLoad: "session:load",
+  sessionReadImage: "session:read-image",
   sessionRename: "session:rename",
   sessionDelete: "session:delete",
   sessionPin: "session:pin",
@@ -291,6 +292,11 @@ export interface ImageAttachment {
   name: string;
   mimeType: ImageAttachmentMimeType;
   data: string;
+}
+
+export interface SessionImageReference extends Omit<ImageAttachment, "data"> {
+  sessionId: string;
+  digest: string;
 }
 
 export type MessageBranchAction = "fork" | "edit" | "retry";
@@ -495,6 +501,7 @@ export type UiUserPart =
 
 export type UiPart =
   | { type: "compaction"; compaction: ContextCompaction }
+  | SessionImageReference
   | UiUserPart
   | {
       type: "thinking";

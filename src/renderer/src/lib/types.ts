@@ -1,6 +1,7 @@
 // @env browser
 import type { LucideIcon } from "lucide-react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { StoreApi } from "zustand";
 
 import type {
   ComposerDraft,
@@ -143,7 +144,10 @@ export interface ComposerSuggestion {
   attached?: boolean;
   pagination?: boolean;
   disabled?: boolean;
-  select(): void;
+  action:
+    | { kind: "mention"; mention: PromptMention }
+    | { kind: "command"; command: WorkbenchCommand }
+    | { kind: "directory" | "page" };
 }
 
 export type ComposerToolbarMenu = "permissions" | "model" | "thinking";
@@ -259,7 +263,7 @@ export type WorkspaceReferenceLoad =
   | { reference: WorkspaceReferenceTab; preview: WorkspaceReferencePreview }
   | { reference: WorkspaceReferenceTab; error: string };
 
-export type WorkspaceDirectoryPreview = Extract<WorkspaceReferencePreview, { kind: "directory" }>;
+type WorkspaceDirectoryPreview = Extract<WorkspaceReferencePreview, { kind: "directory" }>;
 
 export type WorkspaceDirectoryLoad = { preview: WorkspaceDirectoryPreview } | { error: string };
 
@@ -400,13 +404,13 @@ export interface FileChangesReview {
   selectedId?: string;
   jump: { changeId?: string };
   undoChangeId: string | null;
-  viewer: {
+  viewer: StoreApi<{
     scrollTop: number;
     treeScrollTop: number;
     filter: string;
     wideTreeOpen: boolean;
     narrowTreeOpen: boolean;
-  };
+  }>;
 }
 
 export type FileChangeNode =
@@ -452,7 +456,7 @@ export interface WorkbenchFilePreference {
   markdown?: MarkdownFileReading;
 }
 
-export interface WorkbenchPreference {
+interface WorkbenchPreference {
   sessionId: string;
   workingDirectory: string;
   selectedPath?: string;
@@ -473,7 +477,7 @@ export interface ReviewTabSet {
   fileReferences: ReadonlyMap<FileReviewTab, WorkspaceReferenceTab>;
   directoryReference: WorkspaceReferenceTab | null;
   fileScrollPositions: Map<string, number>;
-  markdownFiles: ReadonlyMap<FileReviewTab, MarkdownFileReading>;
+  markdownFiles: ReadonlyMap<FileReviewTab, MarkdownFileView>;
   fullWidth: boolean;
 }
 

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
@@ -19,22 +19,12 @@ import type {
   SessionSearchResults,
   SessionSettings,
   StorageUpgrade,
-  UiMessage,
-  UiPart,
 } from "@shared/contract";
 
-import {
-  HOOK_TRACE_TOOL,
-  RUN_SUBTASK_TOOL_NAME,
-  TURN_HOOK_TRACE_TOOL,
-} from "../../shared/constants";
 import { visibleMessageText } from "../../shared/mentions";
-import { insertCompactionMarker } from "../../shared/message-events";
-import { applyPlanUpdate } from "../../shared/plan";
 import type { ProjectTrustResult } from "../../shared/project-config";
 import type { SessionImportOrigin } from "../../shared/session-import";
 import { findTranscript, transcriptSegments } from "../../shared/transcript-search";
-import { isWebTool, webSources } from "../../shared/web";
 import {
   NEW_CHAT_DRAFTS_FILE,
   PROJECT_RELOCATION_CONFLICT,
@@ -52,7 +42,6 @@ import {
 } from "../constants";
 import { backupCorruptFile } from "../corrupt-file";
 import type { ParsedImportSession } from "../session-import/types";
-import { toolRuleSchema } from "../settings/schema";
 import {
   formatVersion,
   NewerFormatError,
@@ -60,14 +49,9 @@ import {
   readStoredText,
   writeStorageAtomic,
 } from "../storage-format";
-import { readFileChange } from "../workspace/file-changes";
-import { gitDiffReferenceSchema } from "../workspace/reference";
 import { CONVERSATION_INDEX_CACHE_SIZE, CONVERSATION_SEARCH_LIMIT } from "./constants";
-import { savedHookTraces } from "./hooks";
-import { imageAttachmentsSchema, messageImages } from "./image-attachments";
-import { legacyMentionParts } from "./mentions";
+import { imageAttachmentsSchema } from "./image-attachments";
 import { readNextTurnQueue } from "./next-turn-storage";
-import { confirmedPlanOf } from "./plan-acceptance";
 import { completeToolResults } from "./recovery";
 import {
   headerVersion,
@@ -75,24 +59,19 @@ import {
   transcriptHeader,
   transcriptPrefix,
 } from "./session-format";
-import { parseNewChatDrafts, parseSessionIndex, sessionImportOriginSchema } from "./session-index";
+import { parseNewChatDrafts, parseSessionIndex } from "./session-index";
 import {
   readRelocationJournal,
   rebaseRelocationDraft,
   recoverRelocationJournal,
   sameProjectPath,
 } from "./session-relocation";
-import { readSubtaskTrace } from "./subtask-record";
-import { labelOf } from "./tools";
-import { PLAN_TOOL_NAME, PROPOSE_MEMORY_TOOL_NAME } from "./tools/constants";
-import { readMemoryProposal } from "./tools/memory";
-import { readPlanSteps } from "./tools/plan";
 import { transcriptFilename, transcriptMarkdown } from "./transcript-markdown";
+import { messageParts, messageText, toUiMessages } from "./transcript-messages";
+import { parseTranscript } from "./transcript-parser";
 import type {
-  ApprovedToolResult,
   CheckpointAppend,
   MessageHistory,
-  MessageRollbackJournal,
   NewChatDraft,
   NextTurnQueue,
   ReferencedUserMessage,
@@ -102,214 +81,25 @@ import type {
   RunCheckpoint,
   SavedCompaction,
   SavedGitChanges,
-  SavedMessageTask,
   SessionIndex,
   SessionRecord,
   SessionRunSettings,
   SessionRunSettlement,
-  TimedAssistantMessage,
   TranscriptWriteState,
   WorkerSessionRecord,
 } from "./types";
 import { workerWouldCycle } from "./worker-links";
-
-export function messageText(message: AgentMessage): string {
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((block) =>
-        block && typeof block === "object" && "text" in block
-          ? String((block as { text: unknown }).text)
-          : "",
-      )
-      .join("");
-  }
-  return "";
-}
-
-export function messageParts(message: AgentMessage, getToolLabel = labelOf): UiPart[] {
-  if (message.role === "user") {
-    const user = message as ReferencedUserMessage;
-    const parts = user.pilotReference?.parts;
-    const images = messageImages(user);
-    if (
-      Array.isArray(parts) &&
-      parts.length &&
-      parts.every((part) =>
-        part?.type === "text"
-          ? typeof part.text === "string"
-          : part?.type === "mention" &&
-            (part.kind === "directory" || part.kind === "file" || part.kind === "skill") &&
-            typeof part.label === "string" &&
-            typeof part.id === "string" &&
-            (part.workingDirectory === undefined || typeof part.workingDirectory === "string") &&
-            (part.line === undefined ||
-              (part.kind === "file" &&
-                Boolean(part.workingDirectory) &&
-                part.diff === undefined &&
-                Number.isSafeInteger(part.line) &&
-                part.line > 0)) &&
-            (part.diff === undefined ||
-              (part.kind === "file" && gitDiffReferenceSchema.safeParse(part.diff).success)),
-      )
-    ) {
-      return images.length ? [...parts, ...images] : parts;
-    }
-    const text = messageText(message);
-    return [...(legacyMentionParts(text) ?? [{ type: "text" as const, text }]), ...images];
-  }
-  const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") return [{ type: "text", text: content }];
-  if (!Array.isArray(content)) return [];
-  const timings =
-    message.role === "assistant"
-      ? (message as TimedAssistantMessage).pilotThinkingDurations
-      : undefined;
-  const parts: UiPart[] = [];
-  for (const [blockIndex, block] of content.entries()) {
-    if (!block || typeof block !== "object") continue;
-    if (block.type === "text" && typeof block.text === "string") {
-      parts.push({ type: "text", text: block.text });
-    } else if (block.type === "thinking" && typeof block.thinking === "string") {
-      const durationMs = timings?.[blockIndex];
-      parts.push({
-        type: "thinking",
-        text: block.thinking,
-        blockIndex,
-        ...(typeof durationMs === "number" && durationMs >= 0 ? { durationMs } : {}),
-      });
-    } else if (
-      message.role === "assistant" &&
-      block.type === "toolCall" &&
-      typeof block.id === "string" &&
-      typeof block.name === "string" &&
-      block.name !== PLAN_TOOL_NAME
-    ) {
-      parts.push({
-        type: "tool",
-        callId: block.id,
-        toolName: block.name,
-        label: getToolLabel(block.name),
-        inputSummary: JSON.stringify(block.arguments) ?? "{}",
-        state: "pending",
-      });
-    }
-  }
-  if (message.role === "assistant")
-    parts.push(...savedHookTraces((message as TimedAssistantMessage).pilotHooks));
-  return parts;
-}
-
-export function toUiMessages(
-  messages: AgentMessage[],
-  prefix: string,
-  getToolLabel = labelOf,
-  compactions: readonly SavedCompaction[] = [],
-  tasks: readonly SavedMessageTask[] = [],
-  sessionId?: string,
-): UiMessage[] {
-  const taskEnds = new Map<number, string>();
-  for (const { task, startIndex, endIndex } of tasks) {
-    for (let index = Math.min(endIndex, messages.length) - 1; index >= startIndex; index--) {
-      if (messages[index]?.role === "assistant") {
-        taskEnds.set(index, task.taskId);
-        break;
-      }
-    }
-  }
-  let uiMessages: UiMessage[] = [];
-  const calls = new Map<string, Extract<UiPart, { type: "tool" }>>();
-  for (const [index, message] of messages.entries()) {
-    if (message.role === "user" || message.role === "assistant") {
-      const parts = messageParts(message, getToolLabel);
-      const timing =
-        message.role === "assistant" ? (message as TimedAssistantMessage).pilotTiming : undefined;
-      const validTiming =
-        timing &&
-        typeof timing.runId === "string" &&
-        Number.isFinite(timing.startedAt) &&
-        Number.isFinite(timing.endedAt) &&
-        timing.endedAt >= timing.startedAt;
-      const taskId = taskEnds.get(index);
-      const projectTrustTaskId =
-        message.role === "user" ? (message as ReferencedUserMessage).pilotTaskId : undefined;
-      const confirmedPlan = confirmedPlanOf(message, sessionId);
-      uiMessages.push({
-        id: prefix + "-" + uiMessages.length,
-        role: message.role,
-        parts,
-        ...(taskId && { taskId }),
-        ...(typeof projectTrustTaskId === "string" && { projectTrustTaskId }),
-        ...(confirmedPlan && { confirmedPlan }),
-        ...(validTiming && {
-          timing: { runId: timing.runId, startedAt: timing.startedAt, endedAt: timing.endedAt },
-        }),
-      });
-      for (const part of parts) {
-        if (
-          part.type === "tool" &&
-          part.toolName !== HOOK_TRACE_TOOL &&
-          part.toolName !== TURN_HOOK_TRACE_TOOL
-        )
-          calls.set(part.callId, part);
-      }
-    } else if (message.role === "toolResult") {
-      if (message.toolName === PLAN_TOOL_NAME) {
-        const steps = message.isError ? undefined : readPlanSteps(message.details);
-        if (steps) uiMessages = applyPlanUpdate(uiMessages, steps);
-        continue;
-      }
-      const part = calls.get(message.toolCallId);
-      if (!part) continue;
-      calls.delete(message.toolCallId);
-      const { details } = message;
-      if (
-        details &&
-        typeof details === "object" &&
-        "toolLabel" in details &&
-        typeof details.toolLabel === "string"
-      ) {
-        part.label = details.toolLabel;
-      }
-      const output = messageText(message);
-      part.output = output;
-      part.state = message.isError ? "error" : "success";
-      part.error = message.isError ? output || "工具执行失败" : undefined;
-      if (!message.isError && isWebTool(message.toolName)) part.sources = webSources(details);
-      if (!message.isError && message.toolName === PROPOSE_MEMORY_TOOL_NAME)
-        part.memory = readMemoryProposal(details);
-      if (message.toolName === RUN_SUBTASK_TOOL_NAME) part.subtask = readSubtaskTrace(details);
-      if (typeof message.durationMs === "number") part.durationMs = message.durationMs;
-      const { pilotApproval } = message as ApprovedToolResult;
-      if (
-        pilotApproval &&
-        ["once", "deny", "session", "global", "interrupted"].includes(pilotApproval.decision)
-      ) {
-        const rule = toolRuleSchema.safeParse(pilotApproval.rule);
-        part.approval = {
-          decision: pilotApproval.decision,
-          ...(rule.success && { rule: rule.data }),
-        };
-      }
-      const change = readFileChange(message.toolName, details);
-      if (change) part.fileChange = change.summary;
-    }
-  }
-  for (const part of calls.values()) {
-    part.state = "error";
-    part.error = "工具未执行。";
-  }
-  return compactions.reduce(insertCompactionMarker, uiMessages);
-}
 
 export class SessionStore {
   private indexBackupPending = false;
   private relocationRecoveryBlocked = false;
   private uncommittedRelocation?: RelocationJournal;
   private index: SessionIndex = { sessions: [] };
+  private readonly sessionsById = new Map<string, SessionMeta>();
+  private readonly worktreesByPath = new Map<string, ManagedWorktree>();
   private indexUpgrade?: NewerFormatError;
   private draftsUpgrade?: NewerFormatError;
+  private draftReadFailure?: Error;
   private newChatDrafts: NewChatDraft[];
   private readonly checkpoints = new Map<string, RunCheckpoint | null>();
   private readonly gitChanges = new Map<string, SavedGitChanges | null>();
@@ -320,8 +110,9 @@ export class SessionStore {
 
   constructor(private readonly dir: string) {
     mkdirSync(dir, { recursive: true });
-    this.index = this.readIndex();
+    this.setIndex(this.readIndex());
     this.newChatDrafts = this.readNewChatDrafts();
+    this.finishPendingDeletes();
   }
 
   private readIndex(): SessionIndex {
@@ -391,7 +182,13 @@ export class SessionStore {
       );
       if (!extension) continue;
       const id = entry.name.slice(0, -extension.length);
-      if (SESSION_FILE_ID.test(id) && !sessions.has(id) && id !== pendingImportId) ids.add(id);
+      if (
+        SESSION_FILE_ID.test(id) &&
+        !sessions.has(id) &&
+        id !== pendingImportId &&
+        !index.pendingSessionDeletes?.includes(id)
+      )
+        ids.add(id);
     }
     for (const id of ids) {
       const file =
@@ -445,7 +242,27 @@ export class SessionStore {
       path,
       JSON.stringify({ ...index, formatVersion: SESSION_FORMAT_VERSION }, null, 2),
     );
+    this.setIndex(index);
+  }
+
+  private setIndex(index: SessionIndex): void {
+    if (index.sessions !== this.index.sessions) {
+      this.sessionsById.clear();
+      for (const session of index.sessions) this.sessionsById.set(session.id, session);
+    }
+    if (index.worktrees !== this.index.worktrees) {
+      this.worktreesByPath.clear();
+      for (const worktree of index.worktrees ?? []) {
+        const key = this.worktreeKey(worktree.directory);
+        if (!this.worktreesByPath.has(key)) this.worktreesByPath.set(key, worktree);
+      }
+    }
     this.index = index;
+  }
+
+  private worktreeKey(directory: string): string {
+    const path = resolve(directory);
+    return process.platform === "win32" ? path.toLowerCase() : path;
   }
 
   private checkIndexFormat(): void {
@@ -489,8 +306,11 @@ export class SessionStore {
   private recoverPendingImport(index: SessionIndex, id: string | undefined): void {
     if (!id) return;
     if (!index.sessions.some((session) => session.id === id)) {
-      rmSync(this.filePath(id), { force: true });
-      rmSync(this.filePath(id) + ".tmp", { force: true });
+      this.assertSessionFormat(id);
+      for (const path of [this.filePath(id), this.draftPath(id), this.draftImagesPath(id)]) {
+        rmSync(path, { force: true });
+        rmSync(path + ".tmp", { force: true });
+      }
       rmSync(this.indexPath() + ".tmp", { force: true });
     }
     rmSync(join(this.dir, SESSION_PENDING_IMPORT_FILE), { force: true });
@@ -508,7 +328,6 @@ export class SessionStore {
     this.checkIndexFormat();
     const existing = this.importedSession(importedFrom.identity);
     if (existing) return { sessionId: existing.id, duplicate: true };
-    this.recoverPendingImport(this.index, this.pendingImportId());
     const id = randomUUID();
     const createdAt =
       source.timestamp ??
@@ -529,16 +348,27 @@ export class SessionStore {
       standalone: workingDirectory ? undefined : true,
       importedFrom,
     };
+    this.commitNewSession(meta, () => {
+      this.writeTranscript(id, messages, undefined, null, [], { tasks: [] }, importedFrom);
+    });
+    return { sessionId: id, duplicate: false };
+  }
+
+  private commitNewSession(meta: SessionMeta, writeFiles: () => void): void {
+    this.checkIndexFormat();
+    this.recoverPendingImport(this.index, this.pendingImportId());
+    const { id, workingDirectory } = meta;
     const journal = join(this.dir, SESSION_PENDING_IMPORT_FILE);
     try {
       writeStorageAtomic(journal, JSON.stringify(id), 0o600);
-      this.writeTranscript(id, messages, undefined, null, [], { tasks: [] }, importedFrom);
+      writeFiles();
       this.writeIndex({
         ...this.index,
         sessions: [...this.index.sessions, meta],
-        recentProjects: workingDirectory
-          ? this.projectOpened(this.projectOf(workingDirectory) ?? workingDirectory)
-          : this.index.recentProjects,
+        recentProjects:
+          workingDirectory && !meta.standalone
+            ? this.projectOpened(this.projectOf(workingDirectory) ?? workingDirectory)
+            : this.index.recentProjects,
       });
     } catch (error) {
       try {
@@ -547,11 +377,7 @@ export class SessionStore {
       } catch {
         // The journal remains available for the next startup or import attempt.
       }
-      this.checkpoints.delete(id);
-      this.gitChanges.delete(id);
-      this.contextCompactions.delete(id);
-      this.messageHistories.delete(id);
-      this.transcriptWrites.delete(id);
+      this.forgetTranscript(id);
       throw error;
     }
     try {
@@ -559,7 +385,6 @@ export class SessionStore {
     } catch {
       // The committed index lets startup recognize that this import finished.
     }
-    return { sessionId: id, duplicate: false };
   }
 
   private hasCheckpointHeader(id: string): boolean {
@@ -614,9 +439,15 @@ export class SessionStore {
   private readNewChatDrafts(): NewChatDraft[] {
     if (this.indexUpgrade) return [];
     try {
-      return parseNewChatDrafts(this.readDraftEntries(join(this.dir, NEW_CHAT_DRAFTS_FILE)));
+      const path = join(this.dir, NEW_CHAT_DRAFTS_FILE);
+      const text = this.readDraftText(path);
+      if (text === undefined) return [];
+      const entries = sessionEntries(parseStoredJson(text), path);
+      if (!Array.isArray(entries)) throw new Error("草稿文件无法读取，请检查后重新打开应用。");
+      return parseNewChatDrafts(entries);
     } catch (error) {
       if (error instanceof NewerFormatError) this.draftsUpgrade = error;
+      this.draftReadFailure = error instanceof Error ? error : new Error(String(error));
       return [];
     }
   }
@@ -625,6 +456,7 @@ export class SessionStore {
     return this.newChatDrafts.findLast(
       (draft) =>
         !this.getMeta(draft.id) &&
+        !this.index.pendingSessionDeletes?.includes(draft.id) &&
         !this.worktreeAt(draft.workingDirectory)?.removed &&
         (directory === undefined ||
           ((draft.workingDirectory ?? null) === directory && draft.standalone === standalone)),
@@ -644,7 +476,7 @@ export class SessionStore {
   private checkDraftCollection(): void {
     this.checkRelocationRecovery();
     if (this.indexUpgrade) throw this.indexUpgrade;
-    if (this.draftsUpgrade) throw this.draftsUpgrade;
+    if (this.draftReadFailure) throw this.draftReadFailure;
     this.readDraftEntries(join(this.dir, NEW_CHAT_DRAFTS_FILE));
   }
 
@@ -925,8 +757,8 @@ export class SessionStore {
   }
 
   worktreeAt(directory: string | undefined): ManagedWorktree | undefined {
-    return directory !== undefined
-      ? this.index.worktrees?.find((worktree) => relative(worktree.directory, directory) === "")
+    return directory !== undefined && this.worktreesByPath.size
+      ? this.worktreesByPath.get(this.worktreeKey(directory))
       : undefined;
   }
 
@@ -1058,7 +890,7 @@ export class SessionStore {
 
   /** 单个会话元数据（host 组装 systemPrompt 时读会话级人设覆盖） */
   getMeta(id: string): SessionMeta | null {
-    return this.index.sessions.find((s) => s.id === id) ?? null;
+    return this.sessionsById.get(id) ?? null;
   }
 
   setRunResult(id: string, lastRunResult: SessionRunResult): void {
@@ -1225,20 +1057,35 @@ export class SessionStore {
     return meta;
   }
 
-  /** 分叉：复制整个转录为新会话（标题 = 分叉：原名，titleCustom 保护），返回新会话元数据 */
+  private forkMeta(origin: SessionMeta): SessionMeta {
+    this.checkDraftCollection();
+    const now = Date.now();
+    return {
+      id: randomUUID(),
+      title: "分叉：" + origin.title.slice(0, 21),
+      titleCustom: true,
+      createdAt: now,
+      updatedAt: now,
+      workingDirectory: origin.workingDirectory,
+      standalone: origin.standalone,
+    };
+  }
+
   fork(id: string): SessionMeta | null {
-    const origin = this.index.sessions.find((s) => s.id === id);
+    const origin = this.getMeta(id);
     if (!origin) return null;
     const { messages, checkpoint, gitChanges, compactions } = this.read(id);
     const transcript = checkpoint
       ? [...completeToolResults(messages, checkpoint.approvals), ...checkpoint.pending]
       : messages;
-    const meta = this.create(origin.workingDirectory, undefined, undefined, {
-      standalone: origin.standalone,
+    const meta = this.forkMeta(origin);
+    this.commitNewSession(meta, () => {
+      if (transcript.length)
+        this.writeTranscript(meta.id, transcript, undefined, gitChanges ?? null, compactions, {
+          tasks: [],
+        });
     });
-    if (transcript.length > 0)
-      this.save(meta.id, transcript, undefined, gitChanges, undefined, compactions);
-    return this.rename(meta.id, `分叉：${origin.title.slice(0, 21)}`);
+    return meta;
   }
 
   branchFromMessage(
@@ -1248,11 +1095,15 @@ export class SessionStore {
     planMode?: SessionSettings["planMode"],
     images?: ImageAttachment[],
   ): string {
-    const settings = { model: origin.model, approvalMode: origin.approvalMode, planMode };
-    const { id } = this.create(origin.workingDirectory, undefined, settings, {
-      standalone: origin.standalone,
-    });
-    try {
+    const meta = {
+      ...this.forkMeta(origin),
+      model: origin.model,
+      approvalMode: origin.approvalMode,
+      planMode,
+      personaOverride: origin.personaOverride,
+    };
+    const { id } = meta;
+    this.commitNewSession(meta, () => {
       const compactions = this.compactions(origin.id).filter(
         ({ cutoff }) => cutoff <= messages.length,
       );
@@ -1261,20 +1112,15 @@ export class SessionStore {
       );
       if (messages.length)
         this.writeTranscript(id, messages, undefined, null, compactions, { tasks });
-      if (origin.personaOverride) this.setPersonaOverride(id, origin.personaOverride);
-      this.rename(id, "分叉：" + origin.title.slice(0, 21));
-      this.saveDraft(id, draft);
+      if (draft.length) this.saveDraft(id, draft);
       if (images?.length) this.saveDraftImages(id, images);
-      return id;
-    } catch (error) {
-      this.remove(id);
-      throw error;
-    }
+    });
+    return id;
   }
 
   /** 会话全文（复制用）：user/assistant 逐条带角色标签 */
   transcriptText(id: string): string | null {
-    const meta = this.index.sessions.find((s) => s.id === id);
+    const meta = this.getMeta(id);
     if (!meta) return null;
     const messages = this.load(id);
     return messages
@@ -1346,7 +1192,7 @@ export class SessionStore {
       },
     );
     signal?.throwIfAborted();
-    const { messages, checkpoint, compactions } = this.parseTranscript(id, text);
+    const { messages, checkpoint, compactions } = parseTranscript(id, this.filePath(id), text);
     const searchable = checkpoint
       ? [...completeToolResults(messages, checkpoint.approvals), ...checkpoint.pending]
       : messages;
@@ -1383,23 +1229,69 @@ export class SessionStore {
   /** 删除：移除转录文件与索引项（文件不存在也照常清索引） */
   remove(id: string): void {
     this.checkIndexFormat();
+    if (!SESSION_FILE_ID.test(id)) throw new Error("无效的会话标识。");
     this.assertSessionFormat(id);
     const queuePath = this.nextTurnQueuePath(id);
     formatVersion(parseStoredJson(readStoredText(queuePath)), SESSION_FORMAT_VERSION, queuePath);
     if (this.newChatDrafts.some((draft) => draft.id === id)) this.checkDraftCollection();
-    this.backUpIndexIfNeeded();
-    const path = this.filePath(id);
-    if (existsSync(path)) rmSync(path, { force: true });
-    this.clearDraft(id);
-    rmSync(queuePath, { force: true });
-    rmSync(queuePath + ".tmp", { force: true });
+    this.writeIndex({
+      ...this.index,
+      sessions: this.index.sessions.filter((session) => session.id !== id),
+      pendingSessionDeletes: [...new Set([...(this.index.pendingSessionDeletes ?? []), id])],
+    });
+    this.forgetTranscript(id);
+    this.finishPendingDeletes();
+  }
+
+  private forgetTranscript(id: string): void {
     this.checkpoints.delete(id);
     this.gitChanges.delete(id);
     this.contextCompactions.delete(id);
     this.messageHistories.delete(id);
     this.transcriptWrites.delete(id);
     this.transcriptIndex.delete(id);
-    this.writeIndex({ ...this.index, sessions: this.index.sessions.filter((s) => s.id !== id) });
+  }
+
+  private finishPendingDeletes(): void {
+    const pending = this.index.pendingSessionDeletes;
+    if (
+      !pending?.length ||
+      this.indexUpgrade ||
+      this.draftReadFailure ||
+      this.relocationRecoveryBlocked
+    )
+      return;
+    const remaining: string[] = [];
+    for (const id of pending) {
+      if (this.getMeta(id)) continue;
+      try {
+        this.assertSessionFormat(id);
+        const queue = this.nextTurnQueuePath(id);
+        formatVersion(parseStoredJson(readStoredText(queue)), SESSION_FORMAT_VERSION, queue);
+        this.removeNewChatDraft(id);
+        for (const path of [
+          this.filePath(id),
+          this.draftPath(id),
+          this.draftImagesPath(id),
+          queue,
+        ]) {
+          rmSync(path, { force: true });
+          rmSync(path + ".tmp", { force: true });
+        }
+      } catch {
+        remaining.push(id);
+        console.warn("[session] 会话清理将在下次启动时重试。");
+      }
+    }
+    if (remaining.length === pending.length) return;
+    try {
+      this.writeIndex({
+        ...this.index,
+        pendingSessionDeletes: remaining.length ? remaining : undefined,
+      });
+    } catch {
+      console.warn("[session] 下次启动时将重新核对会话清理状态。");
+    }
   }
 
   load(id: string): AgentMessage[] {
@@ -1441,6 +1333,17 @@ export class SessionStore {
     return this.messageHistories.get(id) ?? this.read(id).messageHistory;
   }
 
+  transcriptVersion(id: string): string {
+    if (this.indexUpgrade) throw this.indexUpgrade;
+    const stat = statSync(this.filePath(id), { bigint: true, throwIfNoEntry: false });
+    return stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.ctimeNs}:${stat.mtimeNs}` : "";
+  }
+
+  async readTranscript(id: string): Promise<SessionRecord> {
+    if (this.indexUpgrade) throw this.indexUpgrade;
+    return parseTranscript(id, this.filePath(id), await readFile(this.filePath(id), "utf8"));
+  }
+
   addCompaction(
     id: string,
     messages: AgentMessage[],
@@ -1456,7 +1359,7 @@ export class SessionStore {
   read(id: string): SessionRecord & Pick<SessionMeta, "importedFrom"> {
     if (this.indexUpgrade) throw this.indexUpgrade;
     const text = readStoredText(this.filePath(id)) ?? "";
-    const record = this.parseTranscript(id, text);
+    const record = parseTranscript(id, this.filePath(id), text);
     this.checkpoints.set(id, record.checkpoint ?? null);
     this.gitChanges.set(id, record.gitChanges ?? null);
     this.contextCompactions.set(id, record.compactions);
@@ -1466,72 +1369,6 @@ export class SessionStore {
       appendable: text.length === 0 || text.endsWith("\n"),
     });
     return record;
-  }
-
-  private parseTranscript(
-    id: string,
-    text: string,
-  ): SessionRecord & Pick<SessionMeta, "importedFrom"> {
-    const lines = text.split("\n");
-    const start = headerVersion(text, this.filePath(id)) ? 1 : 0;
-    const messages: AgentMessage[] = [];
-    let checkpoint: RunCheckpoint | undefined;
-    let gitChanges: SavedGitChanges | undefined;
-    let importedFrom: SessionImportOrigin | undefined;
-    const compactions: SavedCompaction[] = [];
-    const messageHistory: MessageHistory = { tasks: [] };
-    const completedTools = new Map<string, ToolResultMessage>();
-    for (const [index, line] of lines.entries()) {
-      if (index < start || !line.trim()) continue;
-      try {
-        const value = JSON.parse(line) as
-          | RunCheckpoint
-          | CheckpointAppend
-          | SavedGitChanges
-          | SavedCompaction
-          | SavedMessageTask
-          | { type: "pilot_session_import"; origin: unknown }
-          | MessageRollbackJournal
-          | AgentMessage;
-        if ("role" in value) messages.push(value);
-        else if (value.type === "pilot_run_checkpoint") checkpoint = value;
-        else if (value.type === "pilot_checkpoint_append") {
-          // A partial write can leave valid JSON without its final newline.
-          if (index === lines.length - 1 || !validCheckpointAppend(value))
-            throw new Error("Invalid checkpoint append");
-          for (const message of value.messages) {
-            if (message.role === "toolResult") completedTools.delete(message.toolCallId);
-            messages.push(message);
-          }
-          if (value.completedTool)
-            completedTools.set(value.completedTool.toolCallId, value.completedTool);
-          checkpoint = value.checkpoint;
-        } else if (value.type === "pilot_git_changes") gitChanges = value;
-        else if (value.type === "pilot_session_import") {
-          importedFrom = sessionImportOriginSchema.safeParse(value.origin).data;
-        } else if (value.type === "pilot_message_task" && validMessageTask(value))
-          messageHistory.tasks.push(value);
-        else if (value.type === "pilot_message_rollback" && Array.isArray(value.files))
-          messageHistory.rollback = value;
-        else if (value.type === "pilot_context_compaction" && validCompaction(value))
-          compactions.push(value);
-      } catch {
-        console.error(`[session] 跳过损坏行: ${id}`);
-      }
-    }
-    for (const tool of completedTools.values()) messages.push(tool);
-    const saved = compactions.filter(({ cutoff }) => cutoff <= messages.length);
-    messageHistory.tasks = messageHistory.tasks.filter(
-      ({ endIndex }) => endIndex <= messages.length,
-    );
-    return {
-      messages,
-      checkpoint,
-      gitChanges,
-      compactions: saved,
-      messageHistory,
-      ...(importedFrom && { importedFrom }),
-    };
   }
 
   startCheckpoint(
@@ -1734,66 +1571,6 @@ export class SessionStore {
 
 function checkpointResult(checkpoint: RunCheckpoint | undefined): SessionRunResult | undefined {
   if (checkpoint) return checkpoint.failure ? "failed" : "interrupted";
-}
-
-function hasMessageRole(value: unknown): value is AgentMessage {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    "role" in value &&
-    (value.role === "system" ||
-      value.role === "user" ||
-      value.role === "assistant" ||
-      value.role === "toolResult")
-  );
-}
-
-function validCheckpointAppend(value: CheckpointAppend): boolean {
-  const { checkpoint, messages, completedTool } = value;
-  return (
-    checkpoint?.type === "pilot_run_checkpoint" &&
-    typeof checkpoint.runId === "string" &&
-    Number.isSafeInteger(checkpoint.startIndex) &&
-    checkpoint.startIndex >= 0 &&
-    (checkpoint.workingDirectory === null || typeof checkpoint.workingDirectory === "string") &&
-    Array.isArray(checkpoint.pending) &&
-    checkpoint.pending.every((message) => hasMessageRole(message) && message.role === "user") &&
-    Array.isArray(checkpoint.actions) &&
-    checkpoint.actions.every((action) => typeof action === "string") &&
-    Array.isArray(messages) &&
-    messages.every(hasMessageRole) &&
-    (completedTool === undefined ||
-      (completedTool?.role === "toolResult" && typeof completedTool.toolCallId === "string"))
-  );
-}
-
-function validCompaction(value: SavedCompaction): boolean {
-  return (
-    typeof value.id === "string" &&
-    typeof value.summary === "string" &&
-    [value.position, value.cutoff, value.trimBefore, value.trimmedTools, value.timestamp].every(
-      (n) => Number.isSafeInteger(n) && n >= 0,
-    ) &&
-    Number.isSafeInteger(value.toolOutputLimit) &&
-    value.toolOutputLimit > 0
-  );
-}
-
-function validMessageTask(value: SavedMessageTask): boolean {
-  return (
-    Number.isSafeInteger(value.startIndex) &&
-    value.startIndex >= 0 &&
-    Number.isSafeInteger(value.endIndex) &&
-    value.endIndex > value.startIndex &&
-    typeof value.task?.agentRunId === "string" &&
-    typeof value.task.taskId === "string" &&
-    (value.workspace?.kind === "folder" ||
-      value.workspace?.kind === "unknown" ||
-      (value.workspace?.kind === "git" &&
-        typeof value.workspace.snapshot?.root === "string" &&
-        typeof value.workspace.snapshot.head === "string" &&
-        Array.isArray(value.workspace.files)))
-  );
 }
 
 function sessionTitle(messages: AgentMessage[], checkpoint?: RunCheckpoint): string {

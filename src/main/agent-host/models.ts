@@ -43,9 +43,9 @@ import {
   withBundledModelCapabilities,
 } from "./model-capabilities";
 import { fetchNativeProviderCatalog, nativeProviderBaseUrl } from "./provider-catalog";
-import { messageText } from "./session-store";
 import { PLAN_TOOL_NAME } from "./tools/constants";
 import { readPlanSteps } from "./tools/plan";
+import { messageText } from "./transcript-messages";
 
 export interface ResolvedModel {
   model: Model<Api>;

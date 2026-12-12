@@ -31,11 +31,9 @@ import type {
   QuestionRequest,
   QuestionResponse,
   ScopedProjectInstructionSource,
-  SkillMeta,
   ToolRule,
   Snapshot,
   ToolApproval,
-  UiUserPart,
   VerificationTask,
 } from "@shared/contract";
 import type { ProjectTrustDecision, ProjectTrustRequest } from "@shared/project-config";
@@ -64,7 +62,7 @@ import { sameToolRule } from "../settings/tool-rules";
 import { readFileChange } from "../workspace/file-changes";
 import { relativeGitPath } from "../workspace/git";
 import { captureGitSnapshot, compareGitSnapshots } from "../workspace/git-changes";
-import { createGitTaskCheckpoint, describeGitCheckpoint } from "../workspace/git-checkpoint";
+import { createGitTaskCheckpoint } from "../workspace/git-checkpoint";
 import { captureGitCheckpointBase } from "../workspace/git-review-files";
 import type {
   GitCheckpointBase,
@@ -94,6 +92,7 @@ import {
   contextSize,
 } from "./context-compaction";
 import { previewFileApproval, verifyApprovedFile } from "./file-approval";
+import { finishedGitView } from "./git-review";
 import type { McpToolSession } from "./mcp/types";
 import { capabilitiesFromModel } from "./model-capabilities";
 import { withModelRetry } from "./model-retry";
@@ -106,23 +105,20 @@ import {
   failedRunOf,
   interruptedRunOf,
 } from "./recovery";
-import { messageParts, messageText, toUiMessages } from "./session-store";
-import { skillCatalog } from "./skills";
+import { proposedPlan } from "./run-plan";
+import { RunRequest } from "./run-request";
 import { finishSubtaskTrace, readSubtaskTrace } from "./subtask-record";
 import { isReadOnly, labelOf } from "./tools";
 import { createBackgroundTools } from "./tools/background";
 import { createBashTool } from "./tools/bash";
-import {
-  PLAN_TOOL_NAME,
-  PROPOSE_MEMORY_TOOL_NAME,
-  PROPOSE_PLAN_TOOL_NAME,
-} from "./tools/constants";
+import { PLAN_TOOL_NAME, PROPOSE_MEMORY_TOOL_NAME } from "./tools/constants";
 import { proposeMemoryTool, readMemoryProposal } from "./tools/memory";
-import { proposePlanTool, readPlanProposal, readPlanSteps } from "./tools/plan";
+import { proposePlanTool, readPlanSteps } from "./tools/plan";
 import { createQuestionTool } from "./tools/question";
 import { createReadSkillTool } from "./tools/read-skill";
 import { createSubtaskTool } from "./tools/subtask";
 import { createWebTools } from "./tools/web";
+import { messageParts, toUiMessages } from "./transcript-messages";
 import type {
   AgentRunOptions,
   ApprovedToolResult,
@@ -133,7 +129,6 @@ import type {
   RunCheckpoint,
   SessionRunSettlement,
   SavedCompaction,
-  SavedGitChanges,
   ScopedProjectInstruction,
   SubtaskProgress,
   TimedAssistantMessage,
@@ -162,8 +157,7 @@ export class AgentRun {
   private readonly subtaskControllers = new Map<string, AbortController>();
   private readonly previewedFiles = new Map<string, FileApprovalBaseline>();
   private readonly commandObservations: GitCommandObservation[] = [];
-  private readonly listedSkills: ReadonlyMap<string, SkillMeta>;
-  private readonly selectedSkillIds = new Set<string>();
+  private readonly request: RunRequest;
   private readonly thinkingStarts = new Map<number, number>();
   private thinkingDurations: Record<number, number> = {};
   private turnStartedAt = Date.now();
@@ -184,7 +178,7 @@ export class AgentRun {
   constructor(private readonly deps: AgentRunOptions) {
     const { agent, sessionId, environment, store, initialMessage, clearDraftFor, instructions } =
       deps;
-    this.listedSkills = new Map(instructions.skills.map((skill) => [skill.id, skill]));
+    this.request = new RunRequest(instructions.skills);
     const previous = store.checkpoint(sessionId);
     this.projectScopes = new ProjectInstructionScopes(instructions.projectDirectory);
     if (previous && previous.workingDirectory === instructions.projectDirectory)
@@ -911,13 +905,8 @@ export class AgentRun {
           }),
         );
       }
-      if (this.listedSkills.size) {
-        localTools.push(
-          createReadSkillTool((id) => {
-            const skill = this.listedSkills.get(id);
-            return skill?.enabled || this.selectedSkillIds.has(id) ? skill : undefined;
-          }),
-        );
+      if (this.request.hasSkills) {
+        localTools.push(createReadSkillTool((id) => this.request.skill(id)));
       }
       agent.state.tools = [...localTools, ...externalTools];
       started = true;
@@ -1034,7 +1023,12 @@ export class AgentRun {
     const instructions = this.planning
       ? PLAN_MODE_INSTRUCTIONS + "\n\n" + systemPrompt
       : systemPrompt;
-    const prepared = this.prepareRequestMessages(messages, instructions);
+    const prepared = this.request.prepare(
+      messages,
+      instructions,
+      this.checkpoint,
+      this.deps.agent.state.model.input.includes("image"),
+    );
     const projected = compactedContext(prepared, this.latestCompaction, messages);
     const { contextWindow } = this.deps.agent.state.model;
     if (
@@ -1062,7 +1056,12 @@ export class AgentRun {
   ): Promise<boolean> {
     signal.throwIfAborted();
     const { agent, store } = this.deps;
-    const prepared = this.prepareRequestMessages(messages, systemPrompt);
+    const prepared = this.request.prepare(
+      messages,
+      systemPrompt,
+      this.checkpoint,
+      this.deps.agent.state.model.input.includes("image"),
+    );
     this.currentState = { ...this.state, compacting: true };
     this.send({ type: "context_compacting", compacting: true });
     try {
@@ -1155,67 +1154,6 @@ export class AgentRun {
     this.saveCheckpoint(this.checkpoint, progress);
     this.send({ type: "subtask_progress", callId, trace });
     if (usageDelta) this.addUsage(usageDelta);
-  }
-
-  private prepareRequestMessages(messages: AgentMessage[], systemPrompt: string): AgentMessage[] {
-    this.selectedSkillIds.clear();
-    const supportsImages = this.deps.agent.state.model.input.includes("image");
-    return messages.map((message, index) => {
-      if (index === 0 && message.role === "system") {
-        return { ...message, content: systemPrompt };
-      }
-      if (
-        message.role === "toolResult" &&
-        (message.toolName === RUN_SUBTASK_TOOL_NAME ||
-          readFileChange(message.toolName, message.details))
-      ) {
-        return { ...message, details: undefined };
-      }
-      if (message.role !== "user") return message;
-      const {
-        pilotReference,
-        pilotImageNames: _names,
-        ...providerMessage
-      } = message as ReferencedUserMessage;
-      const images = Array.isArray(message.content)
-        ? message.content.filter((block) => block.type === "image")
-        : [];
-      if (!pilotReference && !images.length) return message;
-      const content = [messageText(message)].filter(Boolean);
-      if (typeof pilotReference?.context === "string") content.push(pilotReference.context);
-      if (pilotReference && index >= this.checkpoint.startIndex) {
-        const selected = this.collectSelectedSkills(pilotReference.parts ?? []);
-        if (selected.length)
-          content.push("## Skills selected for this request", skillCatalog(selected));
-      }
-      if (images.length && !supportsImages)
-        content.push("[Image attachment omitted for this text model.]");
-      const text = content.join("\n\n");
-      return {
-        ...providerMessage,
-        content:
-          images.length && supportsImages
-            ? [...(text ? [{ type: "text" as const, text }] : []), ...images]
-            : text,
-      };
-    });
-  }
-
-  private collectSelectedSkills(parts: readonly UiUserPart[]): SkillMeta[] {
-    const selected: SkillMeta[] = [];
-    for (const part of parts) {
-      if (part.type !== "mention" || part.kind !== "skill" || this.selectedSkillIds.has(part.id))
-        continue;
-      const skill = this.listedSkills.get(part.id);
-      if (
-        !skill ||
-        (skill.source !== "installed" && part.workingDirectory !== this.state.workingDirectory)
-      )
-        continue;
-      this.selectedSkillIds.add(part.id);
-      if (!skill.enabled) selected.push(skill);
-    }
-    return selected;
   }
 
   private reportTool(
@@ -1581,7 +1519,9 @@ export class AgentRun {
     const stoppedByUser = this.preparation.signal.aborted;
     const { planRevision } = this.checkpoint;
     const proposal =
-      this.planning && !failure && !stoppedByUser ? this.proposedPlan(messages) : undefined;
+      this.planning && !failure && !stoppedByUser
+        ? proposedPlan(messages, this.state, this.checkpoint, this.deps.store.getMeta(sessionId))
+        : undefined;
     const revisionError =
       planRevision && !stoppedByUser && !proposal
         ? (failure?.detail ?? PLAN_REVISION_MISSING)
@@ -1632,67 +1572,9 @@ export class AgentRun {
     }
   }
 
-  private proposedPlan(messages: AgentMessage[]): SessionRunSettlement["settings"] {
-    const { runId, sessionId, workingDirectory } = this.state;
-    const session = this.deps.store.getMeta(sessionId);
-    const planMode = session?.planMode;
-    if (!planMode) return undefined;
-    const revision = this.checkpoint.planRevision;
-    if (revision && planMode.proposal?.id !== revision.fromProposalId) return undefined;
-    const lastUser = messages.findLastIndex(({ role }) => role === "user");
-    const turn = messages.slice(Math.max(this.checkpoint.startIndex, lastUser + 1));
-    const proposal = turn.findLast(
-      (message) =>
-        message.role === "toolResult" &&
-        message.toolName === PROPOSE_PLAN_TOOL_NAME &&
-        !message.isError,
-    );
-    if (proposal?.role !== "toolResult") return undefined;
-    const content = readPlanProposal(proposal.details);
-    if (!content) return undefined;
-    const previous = planMode.proposal;
-    return {
-      ...(previous && {
-        planReviewResults: {
-          ...session.planReviewResults,
-          [previous.reviewKey ?? previous.id]: "revised",
-        },
-      }),
-      planMode: {
-        ...planMode,
-        revisionError: undefined,
-        proposal: {
-          id: runId,
-          reviewKey: runId + "/" + proposal.toolCallId,
-          ...content,
-          workingDirectory,
-          revision,
-        },
-      },
-    };
-  }
-
   private toolLabel(name: string): string {
     return this.mcpSession?.policyOf(name)?.label ?? labelOf(name);
   }
-}
-
-export function finishedGitView(saved: SavedGitChanges): GitChangesView {
-  if (!saved.checkpoint || !saved.checkpoint.files.length) return saved.view;
-  const checkpoint = describeGitCheckpoint(saved.checkpoint);
-  const reverted = new Set(
-    checkpoint.files.filter((file) => file.reverted).map((file) => file.path),
-  );
-  return {
-    ...saved.view,
-    checkpoint,
-    changes:
-      saved.view.changes?.map((change) =>
-        change.area !== "staged" && reverted.has(change.path)
-          ? { ...change, taskReverted: true }
-          : change,
-      ) ?? null,
-  };
 }
 
 /** 从工具结果 / 部分结果提取纯文本 */

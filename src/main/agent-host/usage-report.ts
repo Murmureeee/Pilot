@@ -6,10 +6,18 @@ import { setImmediate } from "node:timers/promises";
 import { RUN_SUBTASK_TOOL_NAME } from "../../shared/constants";
 import type { Snapshot } from "../../shared/contract";
 import type { UsageBreakdown, UsageReport } from "../../shared/usage";
+import { USAGE_CACHE_ENTRY_LIMIT } from "./constants";
 import { accumulateUsage, assistantUsage } from "./context-compaction";
 import type { SessionStore } from "./session-store";
 import { readSubtaskTrace } from "./subtask-record";
-import type { TimedAssistantMessage, TranscriptUsageSource } from "./types";
+import type {
+  CachedTranscriptUsage,
+  TimedAssistantMessage,
+  TranscriptUsageSource,
+  UsageEntry,
+} from "./types";
+
+const usageCache = new WeakMap<SessionStore, Map<string, CachedTranscriptUsage>>();
 
 function emptyUsage(): Snapshot["usage"] {
   return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0 };
@@ -61,6 +69,9 @@ function assistantKey(message: TimedAssistantMessage): string {
 }
 
 export async function readUsageReport(store: SessionStore): Promise<UsageReport> {
+  const cached = usageCache.get(store);
+  const refreshed = new Map<string, CachedTranscriptUsage>();
+  let available = USAGE_CACHE_ENTRY_LIMIT;
   const total = emptyUsage();
   const days = new Map<string, UsageBreakdown>();
   const projects = new Map<string, UsageBreakdown>();
@@ -103,7 +114,7 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
     const current = store.getMeta(session.id);
     if (!current) continue;
     // A damaged transcript must not reserve deduplication keys or contribute partial totals.
-    const entries: Parameters<typeof record>[] = [];
+    const entries: UsageEntry[] = [];
     const collect: typeof record = (...entry) => {
       const [, , source] = entry;
       if (Object.values(source).some((value) => value !== null && typeof value !== "string"))
@@ -111,8 +122,20 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
       entries.push(entry);
     };
     try {
-      const saved = store.read(current.id);
       const project = store.projectOf(current.workingDirectory) ?? null;
+      const version = store.transcriptVersion(current.id);
+      if (!version) continue;
+      const previous = cached?.get(current.id);
+      if (previous?.version === version && previous.project === project) {
+        for (const entry of previous.entries) record(...entry);
+        if (previous.entries.length <= available) {
+          refreshed.set(current.id, previous);
+          available -= previous.entries.length;
+        }
+        continue;
+      }
+      const saved = await store.readTranscript(current.id);
+      if (!store.getMeta(current.id)) continue;
       const callers = new Map<string, TranscriptUsageSource>();
       for (const message of saved.messages) {
         if (message.role === "assistant") {
@@ -159,6 +182,10 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
           item.usage,
         );
       }
+      if (entries.length <= available && store.transcriptVersion(current.id) === version) {
+        refreshed.set(current.id, { version, project, entries });
+        available -= entries.length;
+      }
     } catch {
       unreadableSessions++;
       continue;
@@ -166,6 +193,7 @@ export async function readUsageReport(store: SessionStore): Promise<UsageReport>
     for (const entry of entries) record(...entry);
   }
 
+  usageCache.set(store, refreshed);
   return {
     total,
     days: [...days.values()].sort((a, b) => b.key.localeCompare(a.key)),
