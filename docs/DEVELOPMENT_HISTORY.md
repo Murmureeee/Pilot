@@ -8,13 +8,19 @@
 
 ## 近期交付
 
+### 2026-12-13
+
+<a name="queue-narrow-window"></a>
+
+- **窄窗待发队列。** [2280ae4](https://github.com/Murmureeee/Pilot/commit/2280ae4) 复用 IconButton，队列内容宽度不足 16rem 时「引导」只显示图标，保留提示和可访问名称。Linux Electron 在 480 × 320 视口将队列固定为 147 CSS 像素，修复前内容宽 159，修复后展开和收起均为 147。复验了拖柄排序、菜单、图片预览和 Esc 返回焦点。[Windows 集成场景](https://github.com/Murmureeee/Pilot/actions/runs/48995262478/job/150698830348)通过，覆盖英文暗色、720 × 480、150% 缩放下的图文队列、撤回、跨工作树、暂停和重启恢复。[Windows 八步检查](https://github.com/Murmureeee/Pilot/actions/runs/48995262478/job/150698830116)通过，Vitest 960 项通过、3 项跳过，冒烟返回 `ok: true`，开发版成功挂载。
+
 ### 2026-12-12
 
 <a name="changes-reading-and-export"></a>
 
 - **变更页阅读与导出。** [dabe92c](https://github.com/Murmureeee/Pilot/commit/dabe92c) 按 Codex 实机图调整范围和比较对象、紧凑工具栏与单行文件标题，复用 IconButton、DropdownMenu、DiffLines、Shiki 和 Markdown 预览。支持键盘跳转、全部折叠与展开、换行、自动或固定布局、词级高亮、空白和导入筛选、按文件标记与批注，以及复制整组或单文件 `git apply` 命令。[显示与导出规格](./spec/workbench-tabs.md#差异阅读与导出) · [桌面场景](../scripts/windows-ui/scenarios.mjs)
 - **本机验收。** Linux 本地前六步通过，91 个 Vitest 文件共 957 项通过、4 项按环境跳过。隔离 Git 仓库用 `git apply --check --reverse` 核对二进制、新增和重命名补丁，复验过期比较与目录隔离。Electron 复验简中、英文和亮暗主题；1120 × 900 的 794 像素正文自动统一，1340 × 900 的 1014 像素正文自动拆分，720 × 480、150% 缩放下操作组换行。验证同路径两版跳转与 Markdown 内容、上下文、批注、提交选择及 Esc 返回。另验收过滤后原行定位、带比较对象的文件批注加入草稿，以及重启后保留分栏、换行和筛选设置。测试配置、工作树和进程均已清理。
-- **Windows 验收。** [运行 48991432883](https://github.com/Murmureeee/Pilot/actions/runs/48991432883) 八步检查通过，Vitest 960 项通过、3 项按环境跳过，冒烟 `ok: true`，开发模式成功挂载。分支与提交比较、切换分支和提交预览、差异批注与外部编辑器行定位均通过。完整桌面套件在 75 项通过后停在聊天队列窄窗检查：英文暗色、720 × 480、150% 缩放下队列横向溢出 9 CSS 像素。该场景此前的拖拽和方向键排序断言已通过，[后续复验](./PLAN.md#11-会话与工作台改进)仍待处理。
+- **Windows 验收。** [运行 48991432883](https://github.com/Murmureeee/Pilot/actions/runs/48991432883) 八步检查通过，Vitest 960 项通过、3 项按环境跳过，冒烟 `ok: true`，开发模式成功挂载。分支与提交比较、切换分支和提交预览、差异批注与外部编辑器行定位均通过。完整桌面套件在 75 项通过后停在聊天队列窄窗检查：英文暗色、720 × 480、150% 缩放下队列横向溢出 9 CSS 像素。该场景此前的拖拽和方向键排序断言已通过，溢出问题[随后修复并复验](#queue-narrow-window)。
 
 <a name="queue-and-questions"></a>
 
