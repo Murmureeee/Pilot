@@ -10,6 +10,7 @@ import {
   APPROVAL_ACTIONS,
   APPROVAL_DECISIONS,
   APPROVAL_SUMMARY_LIMIT,
+  REVIEW_APPROVAL_LABELS,
   TASK_NOTICE_TITLES,
 } from "./constants";
 import { notificationTitle, TaskNotificationHistory } from "./history";
@@ -204,7 +205,11 @@ export class TaskNotifications {
       const title = TASK_NOTICE_TITLES[locale][kind];
       const sessionTitle = notificationTitle(session);
       const body = action ? `${sessionTitle}\n${action.summary}` : sessionTitle;
-      const actions = action ? APPROVAL_ACTIONS[locale] : undefined;
+      const actions = action
+        ? APPROVAL_ACTIONS[locale]
+        : kind === "approval"
+          ? [{ type: "button" as const, text: REVIEW_APPROVAL_LABELS[locale] }]
+          : undefined;
       const notification = new Notification({
         title,
         body,
@@ -224,8 +229,18 @@ export class TaskNotifications {
         forget();
         this.options.reportError("show");
       });
-      if (action) {
+      const reveal = (): void => {
+        if (this.notices.get(id) !== notice) return;
+        this.closeNotice(id);
+        this.stopFlash();
+        this.openSession(id, command);
+      };
+      if (kind === "approval") {
         notification.on("action", ({ actionIndex }) => {
+          if (!action) {
+            if (actionIndex === 0) reveal();
+            return;
+          }
           const decision = APPROVAL_DECISIONS[actionIndex];
           if (
             !decision ||
@@ -243,12 +258,7 @@ export class TaskNotifications {
           }
         });
       }
-      notification.once("click", () => {
-        if (this.notices.get(id) !== notice) return;
-        this.closeNotice(id);
-        this.stopFlash();
-        this.openSession(id, command);
-      });
+      notification.once("click", reveal);
       notification.show();
     } catch {
       this.notices.delete(id);

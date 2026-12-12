@@ -87,40 +87,44 @@ export async function verifyInstalledNotification(executable, version, scratch, 
       await window.evaluate((browserWindow) => browserWindow.minimize());
       assert.equal(await window.evaluate((browserWindow) => browserWindow.isMinimized()), true);
 
-      try {
-        const { stdout, stderr } = await execute(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            helper,
-            "-Title",
-            "Waiting for approval",
-            "-BodyMarker",
-            marker,
-            "-TimeoutSeconds",
-            "30",
-            "-ScreenshotPath",
-            join(process.env.RUNNER_TEMP, "pilot-toast-center.png"),
-          ],
-          { windowsHide: true, timeout: 40_000 },
-        );
-        if (stdout.trim()) console.log(stdout.trim());
-        if (stderr.trim()) console.error(stderr.trim());
-      } catch (error) {
-        if (error.stdout?.trim()) console.log(error.stdout.trim());
-        if (error.stderr?.trim()) console.error(error.stderr.trim());
-        const logs = join(profile, "logs");
-        for (const file of readdirSync(logs)) {
-          const events = readFileSync(join(logs, file), "utf8").split(/\r?\n/);
-          for (const line of events.filter((event) => event.includes("task-notification-")))
-            console.error(line);
+      async function clickToast(bodyMarker, action) {
+        try {
+          const { stdout, stderr } = await execute(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              helper,
+              "-Title",
+              "Waiting for approval",
+              "-BodyMarker",
+              bodyMarker,
+              ...(action ? ["-ActionLabel", action] : []),
+              "-TimeoutSeconds",
+              "30",
+              "-ScreenshotPath",
+              join(process.env.RUNNER_TEMP, "pilot-toast-center.png"),
+            ],
+            { windowsHide: true, timeout: 40_000 },
+          );
+          if (stdout.trim()) console.log(stdout.trim());
+          if (stderr.trim()) console.error(stderr.trim());
+        } catch (error) {
+          if (error.stdout?.trim()) console.log(error.stdout.trim());
+          if (error.stderr?.trim()) console.error(error.stderr.trim());
+          const logs = join(profile, "logs");
+          for (const file of readdirSync(logs)) {
+            const events = readFileSync(join(logs, file), "utf8").split(/\r?\n/);
+            for (const line of events.filter((event) => event.includes("task-notification-")))
+              console.error(line);
+          }
+          throw error;
         }
-        throw error;
       }
+      await clickToast(marker);
       await card.and(page.locator(":focus")).waitFor();
       const restored = await page.evaluate(() => globalThis.pi.getSnapshot());
       assert.equal(restored.sessionId, original);
@@ -132,11 +136,36 @@ export async function verifyInstalledNotification(executable, version, scratch, 
         ),
       );
       await card.getByRole("button", { name: "Deny", exact: true }).click();
+      await card.waitFor({ state: "hidden" });
+      await page.getByRole("button", { name: "Send", exact: true }).waitFor();
       await page.waitForFunction(async () => {
         const snapshot = await globalThis.pi.getSnapshot();
         return snapshot.activeRuns.length === 0 && snapshot.pendingPermissions.length === 0;
       });
       assert.equal(existsSync(join(project, "pilot-demo.txt")), false);
+      for (const action of ["Deny", "Allow once"]) {
+        const title = "Pilot native approval " + randomUUID().slice(0, 8);
+        await page.evaluate(({ id, title }) => globalThis.pi.sessionRename(id, title), {
+          id: original,
+          title,
+        });
+        await page.evaluate(() => globalThis.pi.agentPrompt("Run the write-file demo."));
+        await card.waitFor();
+        await window.evaluate((browserWindow) => browserWindow.minimize());
+        await clickToast(title, action);
+        await card.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "Send", exact: true }).waitFor();
+        await page.waitForFunction(async () => {
+          const snapshot = await globalThis.pi.getSnapshot();
+          return snapshot.activeRuns.length === 0 && snapshot.pendingPermissions.length === 0;
+        });
+        assert.equal(existsSync(join(project, "pilot-demo.txt")), action === "Allow once");
+        await window.evaluate((browserWindow) => {
+          browserWindow.restore();
+          browserWindow.focus();
+        });
+        await page.waitForFunction(() => document.hasFocus());
+      }
       console.log(
         "NATIVE_NOTIFICATION_RESULT " +
           JSON.stringify({ ok: true, version, marker, original, requestId }),

@@ -27,6 +27,7 @@ import { NextTurnQueue } from "@renderer/components/ai/next-turn-queue";
 import { OnboardingDialog } from "@renderer/components/ai/onboarding-dialog";
 import { PermissionCard } from "@renderer/components/ai/permission-card";
 import { PlanAcceptance } from "@renderer/components/ai/plan-acceptance";
+import { PlanBar } from "@renderer/components/ai/plan-card";
 import { PlanReviewCard } from "@renderer/components/ai/plan-review-card";
 import { ProjectTrustCard } from "@renderer/components/ai/project-trust-card";
 import { QuestionCard } from "@renderer/components/ai/question-card";
@@ -55,7 +56,7 @@ import { Trace, TraceIcon, TraceLine, TraceTitle } from "@renderer/components/ui
 import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
 import { useDeferredChatHistory } from "@renderer/hooks/use-deferred-chat-history";
 import { useTranscriptLocation } from "@renderer/hooks/use-transcript-location";
-import { chatRows } from "@renderer/lib/chat-rows";
+import { activePlan, chatRows } from "@renderer/lib/chat-rows";
 import {
   CHAT_HISTORY_EAGER_ROW_LIMIT,
   CHAT_HISTORY_INITIAL_ROWS,
@@ -268,6 +269,7 @@ export function ChatView({
   if (!busy && finishedRowKey !== idleRowKey) setFinishedRowKey(idleRowKey);
   const liveRow =
     busy && lastRow && sessionId + "/" + lastRow.id !== finishedRowKey ? lastRow : undefined;
+  const dockPlan = liveRow?.role === "assistant" ? activePlan(messages) : undefined;
   const needsSetup =
     isEmpty &&
     settings !== null &&
@@ -536,6 +538,7 @@ export function ChatView({
                                 projectDirectory={projectDirectory}
                                 workingDirectory={workingDirectory}
                                 live={live}
+                                dockPlan={dockPlan}
                                 busy={busy}
                                 hasActiveRun={workspaceBusy}
                                 hasLaterMessages={row !== lastRow}
@@ -589,9 +592,6 @@ export function ChatView({
           isEmpty ? "my-auto gap-6 pt-7 pb-[clamp(1.5rem,12vh,6rem)]" : "gap-2 pt-1.5 pb-4",
         )}
       >
-        {currentGoal && (
-          <GoalSummary goal={currentGoal} evidence={goalEvidence} onOpen={onOpenGoal} />
-        )}
         {isEmpty && !composerUnavailable && (
           <h1 className="text-center text-[clamp(1.375rem,2.5vw,1.75rem)] leading-tight font-semibold tracking-tight text-balance">
             {t("我们要做什么？", locale)}
@@ -688,6 +688,10 @@ export function ChatView({
             }
           />
         )}
+        {currentGoal && (
+          <GoalSummary goal={currentGoal} evidence={goalEvidence} onOpen={onOpenGoal} />
+        )}
+        {dockPlan && <PlanBar key={sessionId} steps={dockPlan} />}
         {permission && activeRun && (
           <PermissionCard key={permission.requestId} request={permission} run={activeRun} />
         )}

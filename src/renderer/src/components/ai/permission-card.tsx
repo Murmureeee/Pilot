@@ -2,7 +2,7 @@
 import {
   AlertTriangleIcon,
   CornerDownLeftIcon,
-  EllipsisIcon,
+  ChevronDownIcon,
   FilePenLineIcon,
   GlobeIcon,
   PlugIcon,
@@ -64,6 +64,7 @@ export function PermissionCard({
   const index = request.position?.index ?? 1;
   const total = Math.max(request.position?.total ?? 1, index + pendingCount - 1);
   const scope = request.rule && describeToolScope(request.rule, locale);
+  const showOptions = Boolean(scope && !retryUnknown && !request.danger);
   const dangerReason = request.commandDanger
     ? COMMAND_DANGER_DESCRIPTIONS[request.commandDanger]
     : "检测到可能造成破坏的操作";
@@ -118,6 +119,7 @@ export function PermissionCard({
       data-permission-card
       data-mcp-retry-unknown={retryUnknown || undefined}
       icon={Icon}
+      tool={shell ? t("终端", locale) : (request.mcp?.server ?? t(request.label, locale))}
       danger={request.danger || retryUnknown}
       heading={
         retryUnknown
@@ -187,47 +189,10 @@ export function PermissionCard({
         )
       }
       secondaryActions={
-        <>
-          <Button type="button" variant="ghost" size="sm" onClick={() => abort(run)}>
-            <SquareIcon data-icon="inline-start" />
-            {t("停止", locale)}
-          </Button>
-          {scope && !retryUnknown && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild disabled={responding}>
-                <IconButton label={t("更多授权选项", locale)}>
-                  <EllipsisIcon aria-hidden="true" />
-                </IconButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="top"
-                align="start"
-                sideOffset={8}
-                className="max-w-[min(25rem,calc(100vw-1.5rem))]"
-              >
-                <DropdownMenuGroup>
-                  {(
-                    [
-                      ["session", "本会话始终允许"],
-                      ["global", "总是允许"],
-                    ] as const
-                  ).map(([decision, title]) => (
-                    <DropdownMenuItem
-                      key={decision}
-                      className="items-start"
-                      onClick={() => void respond(decision)}
-                    >
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="whitespace-nowrap">{t(title, locale)}</span>
-                        <span className="text-xs wrap-anywhere text-muted-foreground">{scope}</span>
-                      </span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </>
+        <Button type="button" variant="ghost" size="sm" onClick={() => abort(run)}>
+          <SquareIcon data-icon="inline-start" />
+          {t("停止", locale)}
+        </Button>
       }
       actions={
         <>
@@ -235,7 +200,7 @@ export function PermissionCard({
             type="button"
             variant="outline"
             size="sm"
-            className="text-destructive hover:text-destructive"
+            className="rounded-full"
             disabled={responding}
             aria-keyshortcuts="Escape"
             onClick={() => void respond("deny")}
@@ -248,19 +213,63 @@ export function PermissionCard({
               Esc
             </kbd>
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={responding}
-            aria-keyshortcuts={retryUnknown ? undefined : "Enter"}
-            data-mcp-confirm-retry={retryUnknown || undefined}
-            onClick={() => void respond("once")}
-          >
-            {t(retryUnknown ? "重试一次" : "本次允许", locale)}
-            {!retryUnknown && (
-              <CornerDownLeftIcon aria-hidden="true" className="size-3.5 opacity-70" />
+          <div className="flex items-center">
+            <Button
+              type="button"
+              size="sm"
+              className={showOptions ? "rounded-l-full rounded-r-none" : "rounded-full"}
+              disabled={responding}
+              aria-keyshortcuts={retryUnknown ? undefined : "Enter"}
+              data-mcp-confirm-retry={retryUnknown || undefined}
+              onClick={() => void respond("once")}
+            >
+              {t(retryUnknown ? "重试一次" : "本次允许", locale)}
+              {!retryUnknown && (
+                <CornerDownLeftIcon aria-hidden="true" className="size-3.5 opacity-70" />
+              )}
+            </Button>
+            {showOptions && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild disabled={responding}>
+                  <IconButton
+                    label={t("更多授权选项", locale)}
+                    variant="default"
+                    className="rounded-l-none rounded-r-full border-l-primary-foreground/25"
+                  >
+                    <ChevronDownIcon aria-hidden="true" />
+                  </IconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="top"
+                  align="end"
+                  sideOffset={8}
+                  className="max-w-[min(25rem,calc(100vw-1.5rem))]"
+                >
+                  <DropdownMenuGroup>
+                    {(
+                      [
+                        ["session", "本会话始终允许"],
+                        ["global", "总是允许"],
+                      ] as const
+                    ).map(([decision, title]) => (
+                      <DropdownMenuItem
+                        key={decision}
+                        className="items-start"
+                        onClick={() => void respond(decision)}
+                      >
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="whitespace-nowrap">{t(title, locale)}</span>
+                          <span className="text-xs wrap-anywhere text-muted-foreground">
+                            {scope}
+                          </span>
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-          </Button>
+          </div>
         </>
       }
     >

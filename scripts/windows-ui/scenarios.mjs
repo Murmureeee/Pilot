@@ -868,6 +868,12 @@ export async function verifyConversationDisplay(page, window, { sessionId }) {
   await trigger.and(page.locator('[aria-expanded="true"]')).waitFor();
   await waitForConversationLayout(page);
   await waitForConversationPart(page, answerPart);
+  const note = viewport.locator('[data-thinking-state="complete"]');
+  await note.getByText("思考摘要", { exact: true }).waitFor();
+  await note.getByRole("button").press("Enter");
+  await thinking.waitFor({ state: "hidden" });
+  await note.getByRole("button").press("Space");
+  await thinking.waitFor();
 
   await resize(page, window, narrow);
   await page.locator('[data-slot="message-scroller-button"][data-direction="end"]').press("Enter");
@@ -10403,13 +10409,16 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
     steps: goalPlanSteps.map((title, index) => ({ title, status: index === 0 ? "in_progress" : "pending" })),
   });
   const planned = await model.nextCompletion();
-  const plan = page.locator('main [data-slot="message-scroller-viewport"] [data-turn-plan]');
-  const planTrigger = button(plan, /^Task plan/);
-  await planTrigger.and(page.locator('[aria-expanded="true"]')).waitFor();
-  await planTrigger.getByText("0 of 2 done", { exact: true }).waitFor();
+  const planTrigger = page.locator("[data-plan-bar]");
+  await planTrigger.getByText(goalPlanSteps[0], { exact: true }).waitFor();
+  await planTrigger.getByText("0/2", { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-turn-plan]").count(), 0);
+  await planTrigger.press("Enter");
+  const plan = page.getByRole("dialog", { name: "Task plan" });
   await plan.getByRole("listitem").filter({ hasText: goalPlanSteps[0] }).getByText("In progress", { exact: true }).waitFor();
   await plan.getByRole("listitem").filter({ hasText: goalPlanSteps[1] }).getByText("Pending", { exact: true }).waitFor();
-  const planLocation = (await goalTurnPlanPosition(plan)).location;
+  await page.keyboard.press("Escape");
+  await planTrigger.and(page.locator(":focus")).waitFor();
   planned.write({ content: goalPlanProgress });
   sendTool(planned, "goal-first-round-file", "write_file", { path: acceptanceFile, content: "Goal evidence\n" });
   const approval = page.locator("[data-permission-card]");
@@ -10418,6 +10427,8 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   const dockBounds = await dock.boundingBox();
   const approvalBounds = await approval.boundingBox();
   assert.ok(dockBounds.y + dockBounds.height <= approvalBounds.y, "The goal dock stays above approval");
+  const planBounds = await planTrigger.boundingBox();
+  assert.ok(planBounds.y + planBounds.height <= approvalBounds.y, "The plan stays above approval");
   await assertFits(button(approval, "Allow once"));
   await button(approval, "Allow once").press("Enter");
   const written = await model.nextCompletion();
@@ -10425,7 +10436,7 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
     steps: goalPlanSteps.map((title) => ({ title, status: "completed" })),
   });
   const firstResult = await model.nextCompletion();
-  assert.equal(await expectCompletedGoalTurnPlan(page), planLocation);
+  const planLocation = await expectCompletedGoalTurnPlan(page);
   firstResult.write({ content: "The first goal round saved the fixture." });
   firstResult.finish();
   await button(page, "Send").waitFor();

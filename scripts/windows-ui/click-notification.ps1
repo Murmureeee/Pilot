@@ -9,6 +9,10 @@ param(
     [string] $Title = 'Waiting for approval',
 
     [Parameter(ParameterSetName = 'Click')]
+    [ValidateSet('Deny', 'Allow once')]
+    [string] $ActionLabel,
+
+    [Parameter(ParameterSetName = 'Click')]
     [ValidateRange(5, 45)]
     [int] $TimeoutSeconds = 30,
 
@@ -183,6 +187,27 @@ function Find-ToastBody {
                 continue
             }
             $shellWindows++
+            if ($ActionLabel) {
+                $actionCondition = [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::NameProperty, $ActionLabel)
+                foreach ($button in $window.FindAll($descendants, $actionCondition)) {
+                    if ($button.Current.IsOffscreen -or $button.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button) { continue }
+                    $region = $walker.GetParent($button)
+                    for ($depth = 0; $region -and $depth -lt 8 -and !$region.Equals($window); $depth++) {
+                        $rect = $region.Current.BoundingRectangle
+                        if ($rect.Width -gt 700 -or $rect.Height -gt 360) { break }
+                        $names = @($region.Current.Name) + @($region.FindAll($descendants, $textCondition) | ForEach-Object { $_.Current.Name })
+                        $text = $names -join ' '
+                        if ($text.Contains($BodyMarker) -and $text.Contains($Title)) {
+                            $point = [System.Windows.Point]::new()
+                            if ($button.TryGetClickablePoint([ref] $point) -and !$points.Contains($point)) { $points.Add($point) }
+                            break
+                        }
+                        $region = $walker.GetParent($region)
+                    }
+                }
+                continue
+            }
             # The notification center may expose the full card as one accessible name.
             foreach ($node in $window.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
                 $name = $node.Current.Name
@@ -289,7 +314,7 @@ foreach ($phase in $phases.GetEnumerator()) {
         if ($result.Points.Length -eq 1) {
             $point = $result.Points[0]
             [PilotNativeToastInput]::Click($point.X, $point.Y)
-            Write-Output "Clicked the Windows toast body using $($phase.Key)."
+            Write-Output "Clicked the Windows toast target '$ActionLabel' using $($phase.Key)."
             return
         }
         Start-Sleep -Milliseconds 180
@@ -336,6 +361,17 @@ if ($ScreenshotPath) {
                 if ([Math]::Abs($titleBounds.Left - $markerBounds.Left) -le 10 -and
                     $markerBounds.Top -gt $titleBounds.Top -and $markerBounds.Top -le ($titleBounds.Bottom + 36) -and
                     $markerBounds.Left -gt ($screen.Width / 2)) {
+                    if ($ActionLabel) {
+                        $words = @($lines | ForEach-Object { $_.Words } | Where-Object {
+                            $_.Text -eq ($ActionLabel -split ' ')[0] -and
+                            $_.BoundingRect.Top -gt $markerBounds.Bottom -and
+                            $_.BoundingRect.Top -lt ($markerBounds.Bottom + 130) -and
+                            $_.BoundingRect.Left -gt ($markerBounds.Left - 20) -and
+                            $_.BoundingRect.Left -lt ($markerBounds.Left + 400)
+                        })
+                        if ($words.Count -ne 1) { throw "Expected exactly one $ActionLabel button on the fixture notification." }
+                        $markerBounds = $words[0].BoundingRect
+                    }
                     [PilotNativeToastInput]::Click(
                         ($screen.X + $markerBounds.Left + $markerBounds.Width / 2),
                         ($screen.Y + $markerBounds.Top + $markerBounds.Height / 2)

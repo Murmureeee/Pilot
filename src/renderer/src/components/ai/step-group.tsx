@@ -1,5 +1,4 @@
 // @env browser
-import { ListTreeIcon } from "lucide-react";
 import { Activity, useState, type JSX, type ReactNode } from "react";
 
 import {
@@ -8,7 +7,6 @@ import {
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceDescription,
-  TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@renderer/components/ui/trace";
@@ -46,11 +44,10 @@ export function StepGroup({
   return (
     <TraceCollapsible open={expanded} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger className={detailed ? "hidden" : undefined}>
-        <TraceLine>
-          <TraceIcon>
-            <ListTreeIcon />
-          </TraceIcon>
-          <TraceTitle title={title}>{title}</TraceTitle>
+        <TraceLine className="flex-wrap gap-x-2 gap-y-0.5 text-[13px]">
+          <TraceTitle className="whitespace-normal" title={title}>
+            {title}
+          </TraceTitle>
           {failed > 0 && (
             <TraceDescription className="text-destructive">
               {t("{0} 步失败", locale, [failed])}
@@ -63,10 +60,10 @@ export function StepGroup({
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent
         keepMounted={hasShownDetails}
-        className={detailed ? "m-0 border-l-0 p-0" : undefined}
+        className={detailed ? "m-0 border-l-0 p-0" : "mt-1.5 ml-1 pl-3"}
       >
         <Activity mode={hasShownDetails && !expanded ? "hidden" : "visible"}>
-          <Trace>{children}</Trace>
+          <Trace className="gap-1.5 [&_[data-slot=trace-line]]:text-[13px]">{children}</Trace>
         </Activity>
       </TraceCollapsibleContent>
     </TraceCollapsible>

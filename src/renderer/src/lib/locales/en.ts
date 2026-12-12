@@ -1535,6 +1535,7 @@ export const EN_MESSAGES: Record<string, string> = {
   搜索内容: "Search file contents",
   "思考中…": "Thinking…",
   思考过程: "Thought process",
+  思考摘要: "Thinking summary",
   已完成思考: "Finished thinking",
   "已完成思考，用时 {0} 秒": "Thought for {0} s",
   没有工具输出: "No tool output",

@@ -10,6 +10,10 @@
 
 ### 2026-12-12
 
+<a name="chat-live-progress"></a>
+
+- **执行进度和审批。** 输入区固定当前步骤和进度，点开查看计划，结束后回到原回合。复用 Button、Popover、Trace 和审批卡，调整思考摘要、工具组、预览与授权菜单。Linux Electron 实测简中亮色 1100 × 750 的普通任务计划、Enter 打开、Esc 返回、完成回看与英文文件审批。切换三档对话显示后核对草稿、阅读位置和键盘开合。隔离 D-Bus 通知服务收到 Electron 发出的两枚按钮，模拟点击后分别核对写入与拒绝结果。本机前六步、Linux 冒烟和 dev 挂载通过，Vitest 935 项通过、4 项跳过。Windows 验收见[路线图](./PLAN.md#11-会话与工作台改进)。
+
 <a name="linux-package-coverage-delivery"></a>
 
 - **Linux ARM64 与 Fedora 安装包。** Ubuntu 24.04 的原生 x64、ARM64 runner 分别启动 AppImage 和 `.deb`，验证 AppImage 差分失败后全量下载、替换失败时保留原包、升级重启后恢复草稿。验证 `.deb` 下载、APT 安装与升级、终端和原生目录选择。Fedora 44 x86_64 容器用 DNF 安装与升级 RPM，核对桌面项、终端、应用下载新版、草稿恢复、卸载和重装。两份更新清单的版本、文件列表和 SHA-512 已校验，混入另一架构文件或改动摘要时发布脚本会拒绝。Windows 八步验证和两组桌面场景通过。新版公开后复验两种架构的公开更新源。[规格](./spec/linux-packages.md) · [PR #52](https://github.com/Murmureeee/Pilot/pull/52) · [Linux 包验收](https://github.com/Murmureeee/Pilot/actions/runs/48823974688) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48823974729)

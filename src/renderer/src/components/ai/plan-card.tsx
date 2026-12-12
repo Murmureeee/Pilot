@@ -1,8 +1,16 @@
 // @env browser
 import { cn } from "cn";
-import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, ListChecksIcon } from "lucide-react";
+import {
+  ChevronUpIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleDotIcon,
+  ListChecksIcon,
+} from "lucide-react";
+import { Popover } from "radix-ui";
 import { useState, type JSX } from "react";
 
+import { Button } from "@renderer/components/ui/button";
 import {
   Trace,
   TraceCollapsible,
@@ -29,16 +37,29 @@ function PlanSteps({ steps }: { steps: PlanStep[] }): JSX.Element {
       {steps.map((step, index) => {
         const { label, Icon } = STATUS[step.status];
         return (
-          <li key={index}>
-            <TraceLine className={cn("items-start", step.status !== "pending" && "text-success")}>
-              <TraceIcon className="mt-0.5">
-                <Icon />
-              </TraceIcon>
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="wrap-anywhere">{step.title}</span>
-                <span className="text-xs text-muted-foreground">{t(label, locale)}</span>
-              </span>
-            </TraceLine>
+          <li
+            key={index}
+            className="flex min-w-0 items-start gap-2 text-[13px] leading-5 text-muted-foreground"
+            aria-current={step.status === "in_progress" ? "step" : undefined}
+          >
+            <Icon
+              aria-hidden="true"
+              className={cn(
+                "mt-0.5 size-4 shrink-0",
+                step.status === "completed" && "text-success",
+                step.status === "in_progress" && "text-foreground",
+              )}
+            />
+            <span
+              className={cn(
+                "min-w-0 wrap-anywhere",
+                step.status === "in_progress" && "font-medium text-foreground",
+                step.status === "completed" && "line-through",
+              )}
+            >
+              {step.title}
+            </span>
+            <span className="sr-only">{t(label, locale)}</span>
           </li>
         );
       })}
@@ -48,6 +69,57 @@ function PlanSteps({ steps }: { steps: PlanStep[] }): JSX.Element {
 
 function progress(steps: PlanStep[]): [number, number] {
   return [steps.filter((step) => step.status === "completed").length, steps.length];
+}
+
+export function PlanBar({ steps }: { steps: PlanStep[] }): JSX.Element {
+  const locale = useLocale();
+  const [done, total] = progress(steps);
+  const current =
+    steps.find((step) => step.status === "in_progress") ??
+    steps.find((step) => step.status === "pending");
+  const title = t("任务计划", locale);
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button
+          variant="ghost"
+          data-plan-bar
+          className="group/plan w-full min-w-0 justify-start gap-2 rounded-xl bg-muted/60 px-3 text-[13px] font-normal"
+        >
+          <ListChecksIcon aria-hidden="true" className="text-muted-foreground" />
+          <span className="sr-only">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-left" title={current?.title}>
+            {current?.title}
+          </span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {done}/{total}
+          </span>
+          <ChevronUpIcon
+            aria-hidden="true"
+            className="text-muted-foreground group-aria-expanded/plan:rotate-180"
+          />
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          sideOffset={6}
+          collisionPadding={8}
+          aria-label={title}
+          tabIndex={0}
+          className="z-50 grid max-h-[min(45dvh,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width) gap-3 overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-4 text-popover-foreground shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <div className="flex items-center justify-between gap-2 text-sm font-medium">
+            {title}
+            <span className="text-xs font-normal text-muted-foreground">
+              {t("已完成 {0}/{1}", locale, [done, total])}
+            </span>
+          </div>
+          <PlanSteps steps={steps} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 export function PlanCard({

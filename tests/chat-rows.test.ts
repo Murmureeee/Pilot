@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chatRows } from "../src/renderer/src/lib/chat-rows";
+import { activePlan, chatRows } from "../src/renderer/src/lib/chat-rows";
 import { completedGoalOrigins } from "../src/renderer/src/lib/goal-origins";
 import type { UiMessage } from "../src/shared/contract";
 import type { SessionGoal } from "../src/shared/goals";
@@ -11,6 +11,31 @@ function textMessage(id: string, role: UiMessage["role"]): UiMessage {
 }
 
 describe("chatRows", () => {
+  it("pins only unfinished steps in the current turn, including across compaction", () => {
+    const steps = [{ title: "Review the change", status: "pending" as const }];
+    const planned = applyMessageEvent([textMessage("reply", "assistant")], { type: "plan", steps });
+    const continued = [
+      ...planned,
+      textMessage("tool", "toolResult"),
+      textMessage("more", "assistant"),
+    ];
+    const compacted = applyMessageEvent(continued, {
+      type: "context_compacted",
+      compaction: { id: "split", position: 1, summary: "Earlier work", trimmedTools: 0 },
+      contextTokens: 1,
+    });
+    expect(activePlan(compacted)).toEqual(steps);
+    expect(activePlan([...compacted, textMessage("next", "user")])).toBeUndefined();
+    expect(
+      activePlan(
+        applyMessageEvent(compacted, {
+          type: "plan",
+          steps: [{ ...steps[0], status: "completed" }],
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
   it("reuses historical assistant rows when a later reply streams", () => {
     const messages = [
       textMessage("prompt", "user"),

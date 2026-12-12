@@ -28,6 +28,7 @@ import { ASK_QUESTION_TOOL_NAME, TURN_HOOK_TRACE_TOOL } from "@shared/constants"
 import type {
   ConversationDisplayMode,
   PermissionRequest,
+  PlanStep,
   QuestionRequest,
   SessionMeta,
   TerminalRecord,
@@ -56,6 +57,7 @@ export const AssistantReply = memo(function AssistantReply({
   projectDirectory,
   workingDirectory,
   live,
+  dockPlan,
   busy,
   hasActiveRun,
   hasLaterMessages,
@@ -74,6 +76,7 @@ export const AssistantReply = memo(function AssistantReply({
   projectDirectory: string | null;
   workingDirectory: string | null;
   live: boolean;
+  dockPlan?: PlanStep[];
   busy: boolean;
   hasActiveRun: boolean;
   hasLaterMessages: boolean;
@@ -194,7 +197,7 @@ export const AssistantReply = memo(function AssistantReply({
         }
         if (segment.kind === "plan") {
           const { key, location, part } = segment.entry;
-          return part.type === "plan" ? (
+          return part.type === "plan" && (part.steps !== dockPlan || location === target) ? (
             <PlanCard
               key={key}
               location={location}
@@ -222,7 +225,11 @@ export const AssistantReply = memo(function AssistantReply({
           const { key, location, part } = segment.entry;
           const showContent = display !== "standard";
           const reveal = location === target;
-          if (part.type !== "thinking" || (!showContent && !reveal && !part.streaming)) return null;
+          if (
+            part.type !== "thinking" ||
+            (!part.streaming && (!part.text.trim() || (!showContent && !reveal)))
+          )
+            return null;
           return (
             <Trace key={key} data-transcript-part={location}>
               <ThinkingBlock part={part} showContent={showContent} reveal={reveal} />

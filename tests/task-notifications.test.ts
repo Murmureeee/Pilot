@@ -306,7 +306,7 @@ it("opens an uncertain MCP call in the app without a desktop retry action", () =
     mcp: { server: "Fixture", tool: "record", retryUnknown: true },
   });
   const [notice] = native.items;
-  expect(notice.options.actions ?? []).toEqual([]);
+  expect(notice.options.actions).toEqual([{ type: "button", text: "Review request" }]);
   notice.emit("action", { actionIndex: 0 });
   notice.emit("click");
   expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
@@ -583,7 +583,11 @@ it("routes Windows toast body and approval buttons through the same per-notice t
   expect(replacement.id).not.toBe(options.id);
   const next = load(replacement.toastXml!, { xmlMode: true }, false);
   expect(next("toast").attr("launch")).toBe(`type=click&tag=${replacement.id}`);
-  expect(next("actions action")).toHaveLength(0);
+  expect(next("actions action")).toHaveLength(1);
+  expect(next("actions action").attr("content")).toBe("Review request");
+  expect(next("actions action").attr("arguments")).toBe(
+    `type=action&action=0&tag=${replacement.id}`,
+  );
 });
 
 it.each(["darwin", "linux"] as const)(
@@ -630,15 +634,18 @@ it.each([
     view.visible = null;
     controller.handleEvent(event);
     const notice = native.items[0];
-    expect(notice.options.actions ?? []).toEqual([]);
+    expect(notice.options.actions).toEqual([{ type: "button", text: "Review request" }]);
+    notice.emit("action", { actionIndex: 1 });
+    expect(openSession).not.toHaveBeenCalled();
     notice.emit("action", { actionIndex: 0 });
+    expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
     notice.emit("click");
     expect(respondPermission).not.toHaveBeenCalled();
     expect(openSession).toHaveBeenCalledExactlyOnceWith(run.sessionId);
   },
 );
 
-it("replaces quick actions with a plain notice when a second approval arrives", () => {
+it("replaces quick actions with review only when a second approval arrives", () => {
   const { controller, view, openSession, respondPermission } = fixture();
   view.visible = null;
   controller.handleEvent(request("one"));
@@ -647,7 +654,7 @@ it("replaces quick actions with a plain notice when a second approval arrives", 
   controller.handleEvent(request("two"));
   expect(original.close).toHaveBeenCalledOnce();
   const replacement = native.items[1];
-  expect(replacement.options.actions ?? []).toEqual([]);
+  expect(replacement.options.actions).toHaveLength(1);
   original.emit("action", { actionIndex: 0 });
   replacement.emit("action", { actionIndex: 0 });
   expect(respondPermission).not.toHaveBeenCalled();

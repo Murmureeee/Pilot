@@ -9,6 +9,7 @@ export function ComposerRequestCard({
   heading,
   description,
   icon: Icon,
+  tool,
   danger,
   position,
   error,
@@ -21,6 +22,7 @@ export function ComposerRequestCard({
   heading: string;
   description?: ReactNode;
   icon: LucideIcon;
+  tool?: string;
   danger?: boolean;
   position?: ReactNode;
   error?: ReactNode;
@@ -43,40 +45,72 @@ export function ComposerRequestCard({
       {...props}
     >
       <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
-        <header className="flex min-w-0 shrink-0 items-start gap-2.5">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-lg [&>svg]:size-4",
-              danger
-                ? "bg-destructive/10 text-destructive"
-                : "bg-warning/10 " + PERMISSION_ATTENTION_TEXT,
-            )}
-          >
-            <Icon />
-          </span>
-          <div role="alert" className="grid min-w-0 flex-1 gap-0.5">
-            <h2
-              id={titleId}
+        {tool ? (
+          <header className="grid min-w-0 gap-1.5" role="alert">
+            <div
               className={cn(
-                "text-sm font-medium wrap-anywhere",
+                "flex items-center gap-1.5 text-xs",
                 danger ? "text-destructive" : PERMISSION_ATTENTION_TEXT,
               )}
             >
+              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 wrap-anywhere">{tool}</span>
+              {position}
+            </div>
+            <h2
+              id={titleId}
+              className={cn("text-sm font-medium wrap-anywhere", danger && "text-destructive")}
+            >
               {heading}
             </h2>
-            {description && (
-              <div
-                id={descriptionId}
-                className="grid gap-0.5 text-xs wrap-anywhere text-muted-foreground"
+          </header>
+        ) : (
+          <header className="flex min-w-0 shrink-0 items-start gap-2.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "grid size-8 shrink-0 place-items-center rounded-lg [&>svg]:size-4",
+                danger
+                  ? "bg-destructive/10 text-destructive"
+                  : "bg-warning/10 " + PERMISSION_ATTENTION_TEXT,
+              )}
+            >
+              <Icon />
+            </span>
+            <div role="alert" className="grid min-w-0 flex-1 gap-0.5">
+              <h2
+                id={titleId}
+                className={cn(
+                  "text-sm font-medium wrap-anywhere",
+                  danger ? "text-destructive" : PERMISSION_ATTENTION_TEXT,
+                )}
               >
-                {description}
-              </div>
-            )}
-          </div>
-          {position}
-        </header>
+                {heading}
+              </h2>
+              {description && (
+                <div
+                  id={descriptionId}
+                  className="grid gap-0.5 text-xs wrap-anywhere text-muted-foreground"
+                >
+                  {description}
+                </div>
+              )}
+            </div>
+            {position}
+          </header>
+        )}
         {children}
+        {tool && description && (
+          <div
+            id={descriptionId}
+            className={cn(
+              "flex flex-wrap gap-x-4 gap-y-1 text-xs wrap-anywhere text-muted-foreground",
+              danger && "text-destructive",
+            )}
+          >
+            {description}
+          </div>
+        )}
       </div>
       {error && (
         <p
