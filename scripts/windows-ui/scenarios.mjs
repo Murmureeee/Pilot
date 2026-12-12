@@ -410,6 +410,10 @@ export async function verifySendScrollRequests(page, window, model, project) {
   assert.equal(await editor(page).innerText(), sendScrollDraft);
   const questionTurn = await model.nextCompletion();
   assert.equal(readFileSync(join(project, "chat-request.txt"), "utf8"), "Checked note.\n");
+  const liveChanges = page.locator("[data-live-changes]");
+  await liveChanges.getByText("变更了 1 个文件", { exact: true }).waitFor();
+  await assertFits(liveChanges);
+  assert.equal(await viewport.locator("[data-file-changes]").count(), 0);
   await jump.press("Enter");
   await bottom();
   questionTurn.write({ content: "\n\nI need your preference before finishing the fixture." });
@@ -421,6 +425,7 @@ export async function verifySendScrollRequests(page, window, model, project) {
   });
   const question = page.locator("[data-question-card]");
   await question.waitFor();
+  await liveChanges.waitFor({ state: "hidden" });
   await status("等待回答").waitFor();
   await bottom();
   await resize(page, window, narrow, 1.5);
@@ -440,6 +445,7 @@ export async function verifySendScrollRequests(page, window, model, project) {
   await bottom();
 
   const changes = viewport.locator("[data-file-changes]");
+  assert.equal(await liveChanges.count(), 0);
   await changes.locator("[data-slot=trace-collapsible-trigger]").press("Enter");
   const evidence = changes.locator("[data-review-file]");
   await assertFits(evidence);
@@ -10429,7 +10435,11 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   assert.ok(dockBounds.y + dockBounds.height <= approvalBounds.y, "The goal dock stays above approval");
   const planBounds = await planTrigger.boundingBox();
   assert.ok(planBounds.y + planBounds.height <= approvalBounds.y, "The plan stays above approval");
+  await resize(page, window, narrow, 1.5);
+  await assertFits(dock);
+  await assertFits(planTrigger);
   await assertFits(button(approval, "Allow once"));
+  await resize(page, window, narrow);
   await button(approval, "Allow once").press("Enter");
   const written = await model.nextCompletion();
   sendTool(written, "goal-first-round-plan-complete", "update_plan", {

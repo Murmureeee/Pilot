@@ -47,7 +47,7 @@ export function ThinkingBlock({
     >
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="m-0 mt-1 border-0 p-0">
-        <div className="min-w-0 text-[13px] leading-5 wrap-anywhere [&_h1,&_h2,&_h3]:text-[13px]">
+        <div className="min-w-0 text-[13px] leading-5 wrap-anywhere [&_:is(h1,h2,h3)]:text-[13px]">
           <Response content={part.text} />
         </div>
       </TraceCollapsibleContent>

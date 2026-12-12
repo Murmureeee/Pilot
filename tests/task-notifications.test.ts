@@ -555,7 +555,7 @@ it("routes Windows toast body and approval buttons through the same per-notice t
     xml("visual text")
       .map((_index, node) => xml(node).text())
       .get(),
-  ).toEqual(["Waiting for approval", `${session.title}\nWrite <fixture> & 'notes'`]);
+  ).toEqual(["Approval: expand for actions", `${session.title}\nWrite <fixture> & 'notes'`]);
   expect(xml("files, fixture")).toHaveLength(0);
   expect(
     xml("actions action")

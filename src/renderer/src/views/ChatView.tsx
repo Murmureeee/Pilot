@@ -17,6 +17,7 @@ import { AssistantReply } from "@renderer/components/ai/assistant-reply";
 import { ChatFindBar } from "@renderer/components/ai/chat-find-bar";
 import { CompactionMarker } from "@renderer/components/ai/compaction-marker";
 import { Composer } from "@renderer/components/ai/composer";
+import { LiveFileChanges } from "@renderer/components/ai/file-changes-card";
 import { GoalHistoryButton, GoalSummary } from "@renderer/components/ai/goal-summary";
 import { HomeStart } from "@renderer/components/ai/home-start";
 import { ImageAttachments } from "@renderer/components/ai/image-attachments";
@@ -589,6 +590,7 @@ export function ChatView({
         ref={composerColumn}
         className={cn(
           "workspace-column flex shrink-0 flex-col",
+          dockBlocked && "max-h-full min-h-0 shrink",
           isEmpty ? "my-auto gap-6 pt-7 pb-[clamp(1.5rem,12vh,6rem)]" : "gap-2 pt-1.5 pb-4",
         )}
       >
@@ -687,6 +689,9 @@ export function ChatView({
                 ?.focus({ preventScroll: true })
             }
           />
+        )}
+        {!dockBlocked && sessionId && liveRow?.role === "assistant" && (
+          <LiveFileChanges sessionId={sessionId} messages={liveRow.messages} />
         )}
         {currentGoal && (
           <GoalSummary goal={currentGoal} evidence={goalEvidence} onOpen={onOpenGoal} />

@@ -13,12 +13,44 @@ import {
   TraceLine,
   TraceTitle,
 } from "@renderer/components/ui/trace";
-import { summarizeChanges } from "@renderer/lib/file-changes";
+import { changesForReply, summarizeChanges } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { showFileChanges } from "@renderer/stores/review";
-import type { FileChangeSummary } from "@shared/contract";
+import type { FileChangeSummary, UiMessage } from "@shared/contract";
 
 import { DiffStats } from "./diff-stats";
+
+export function LiveFileChanges({
+  sessionId,
+  messages,
+}: {
+  sessionId: string;
+  messages: readonly UiMessage[];
+}): JSX.Element | null {
+  const locale = useLocale();
+  const replyId = messages[0].id;
+  const changes = changesForReply(messages, replyId);
+  const { count, stats } = summarizeChanges(changes);
+  if (!count) return null;
+  const single = changes.length === 1 ? changes[0] : undefined;
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="max-w-full self-center rounded-full px-3 font-normal shadow-xs"
+      data-live-changes
+      onClick={(event) =>
+        showFileChanges(
+          { sessionId, replyId, changeId: single?.id, changePath: single?.path },
+          event.currentTarget,
+        )
+      }
+    >
+      <span className="truncate">{t("变更了 {0} 个文件", locale, [count])}</span>
+      {stats && <DiffStats stats={stats} />}
+    </Button>
+  );
+}
 
 export function FileChangesCard({
   changes,

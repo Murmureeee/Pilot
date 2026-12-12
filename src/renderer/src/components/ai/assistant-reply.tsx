@@ -355,7 +355,7 @@ export const AssistantReply = memo(function AssistantReply({
           ))}
         </div>
       )}
-      {changes.length > 0 && (
+      {!live && changes.length > 0 && (
         <FileChangesCard changes={changes} sessionId={sessionId} replyId={replyId} busy={busy} />
       )}
       {composerId &&

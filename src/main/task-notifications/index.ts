@@ -12,6 +12,7 @@ import {
   APPROVAL_SUMMARY_LIMIT,
   REVIEW_APPROVAL_LABELS,
   TASK_NOTICE_TITLES,
+  WINDOWS_APPROVAL_TITLES,
 } from "./constants";
 import { notificationTitle, TaskNotificationHistory } from "./history";
 import type {
@@ -214,7 +215,12 @@ export class TaskNotifications {
         title,
         body,
         actions,
-        ...(process.platform === "win32" && windowsToastOptions(title, body, actions)),
+        ...(process.platform === "win32" &&
+          windowsToastOptions(
+            kind === "approval" ? WINDOWS_APPROVAL_TITLES[locale] : title,
+            body,
+            actions,
+          )),
       });
       const notice: ActiveNotice = { kind, notification, action };
       this.notices.set(id, notice);

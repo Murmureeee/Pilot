@@ -6,7 +6,7 @@ param(
 
     [Parameter(ParameterSetName = 'Click')]
     [ValidateNotNullOrEmpty()]
-    [string] $Title = 'Waiting for approval',
+    [string] $Title = 'Approval: expand for actions',
 
     [Parameter(ParameterSetName = 'Click')]
     [ValidateSet('Deny', 'Allow once')]
@@ -328,7 +328,8 @@ try {
     $toastManager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
     $notifierSetting = $toastManager::CreateToastNotifier('dev.pilot.app').Setting
     $pilotToasts = @($toastManager::History.GetHistory('dev.pilot.app'))
-    $fixtureToasts = @($pilotToasts | Where-Object { $_.Content.GetXml().Contains($BodyMarker) }).Count
+    $fixtures = @($pilotToasts | Where-Object { $_.Content.GetXml().Contains($BodyMarker) })
+    $fixtureToasts = $fixtures.Count
     Write-Output "Pilot Start entries $registered. Toast setting $notifierSetting. Native history matches $fixtureToasts of $($pilotToasts.Count)."
 } catch {
     Write-Output "Windows native toast history query failed with $($_.Exception.GetType().Name)."
@@ -336,17 +337,23 @@ try {
 if ($ScreenshotPath) {
     Add-Type -AssemblyName System.Drawing, System.Windows.Forms
     $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-    $graphics = [Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $graphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-        $bitmap.Save($ScreenshotPath, [Drawing.Imaging.ImageFormat]::Png)
-    } finally {
-        $graphics.Dispose()
-        $bitmap.Dispose()
-    }
-    if ($fixtureToasts -eq 1) {
+    function Save-Desktop([string] $Path) {
+        $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
         try {
+            $graphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+            $bitmap.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $graphics.Dispose()
+            $bitmap.Dispose()
+        }
+    }
+    Save-Desktop $ScreenshotPath
+    for ($attempt = 0; $fixtureToasts -eq 1 -and $attempt -lt 2; $attempt++) {
+        try {
+            if ($ActionLabel -and !$fixtures[0].Content.SelectSingleNode("//action[@content='$ActionLabel']")) {
+                throw "Windows did not receive the $ActionLabel action."
+            }
             $lines = (Read-ScreenshotText $ScreenshotPath).Lines
             # WinRT confirms the full message, while screen OCR locates its unique suffix.
             $titleSuffix = ($Title -split ' ', 2)[-1]
@@ -369,6 +376,12 @@ if ($ScreenshotPath) {
                             $_.BoundingRect.Left -gt ($markerBounds.Left - 20) -and
                             $_.BoundingRect.Left -lt ($markerBounds.Left + 400)
                         })
+                        if (!$words.Count -and !$attempt) {
+                            [PilotNativeToastInput]::Click(($screen.X + $titleBounds.Left + 55), ($screen.Y + $titleBounds.Top - 30))
+                            Start-Sleep -Milliseconds 700
+                            Save-Desktop $ScreenshotPath
+                            continue
+                        }
                         if ($words.Count -ne 1) { throw "Expected exactly one $ActionLabel button on the fixture notification." }
                         $markerBounds = $words[0].BoundingRect
                     }
@@ -377,15 +390,7 @@ if ($ScreenshotPath) {
                         ($screen.Y + $markerBounds.Top + $markerBounds.Height / 2)
                     )
                     Start-Sleep -Milliseconds 500
-                    $after = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-                    $afterGraphics = [Drawing.Graphics]::FromImage($after)
-                    try {
-                        $afterGraphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-                        $after.Save($ScreenshotPath.Replace('.png', '-after.png'), [Drawing.Imaging.ImageFormat]::Png)
-                    } finally {
-                        $afterGraphics.Dispose()
-                        $after.Dispose()
-                    }
+                    Save-Desktop $ScreenshotPath.Replace('.png', '-after.png')
                     $retained = @($toastManager::History.GetHistory('dev.pilot.app') | Where-Object {
                         $_.Content.GetXml().Contains($BodyMarker)
                     }).Count
@@ -395,8 +400,10 @@ if ($ScreenshotPath) {
                 }
             }
             Write-Output "Screenshot matches. Title $($titleLines.Count), marker $($markerLines.Count)."
+            break
         } catch {
             Write-Output "Windows screenshot recognition failed with $($_.Exception.Message)."
+            break
         }
     }
 }
