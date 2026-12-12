@@ -12,6 +12,7 @@
 
 每个小版本围绕一个用户能完成的流程，模块按各自的验收条件分批提交，能独立合并的改动各开 PR。发布前用同一项目跑通该版本的完整流程，公开更新复验通过后进入下一版。参考 PI Desktop 稳定版 `v0.24.0`，在线指南中标为未发布的能力用于评估方向。[开发与分支流程](./FEATURE_WORKFLOW.md#分支与发版) · [PI Desktop 稳定版](https://github.com/vastsa/PI-Desktop/releases/tag/v0.24.0) · [PI Desktop 用户文档](https://docs.aiuo.net/guide/)
 
+- [x] **Pilot 应用图标。** 蓝底白翼雨燕用于窗口、托盘、侧栏和打包资源。Windows 免安装包已验，已安装应用随下一次版本更新。[视觉规范](./design/foundations.md#应用图标) · [验收记录](./history/2026-12.md#pilot-swift-icon)
 - [x] **目标交接摘要。** 在「目标与验收」预览、修改并复制 Markdown，区分待核对项、人工核对及最近验证。[交接规格](./spec/plan-acceptance.md#目标交接摘要) · [交付记录](./history/2026-12.md#goal-handoff)
 
 ## 工程优化

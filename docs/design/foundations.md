@@ -30,6 +30,12 @@
 
 ## 4. 视觉规范
 
+### 应用图标
+
+Pilot 用向右上方飞行的白色雨燕作应用标识。蓝色圆角底、分叉尾羽和浅蓝下翼保持固定，亮暗主题共用同一图形。小尺寸依靠轮廓区分方向。标识用于应用入口与名称，界面里的终端操作仍使用原有功能图标。
+
+以 [icon.svg](../../resources/icon.svg) 为唯一设计源。修改后运行 `node scripts/make-icons.mjs` 生成 [512px PNG](../../resources/icon.png) 和 [Windows ICO](../../resources/icon.ico)。核对 16、24、32、48、64、128、256px 七档，20px 托盘和[侧栏标题](./layout.md#24-侧栏)。开发窗口、文档页首及 Linux 和 macOS 打包引用 PNG，Windows 可执行文件使用 ICO。[生成脚本](../../scripts/make-icons.mjs) · [打包配置](../../electron-builder.yml)
+
 ### 4.1 颜色
 
 颜色只用主题变量，不在组件里写色值。[主题变量](../../src/renderer/src/assets/main.css)

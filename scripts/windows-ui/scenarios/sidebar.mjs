@@ -118,6 +118,12 @@ export async function verifySidebarOrganization(page, window, project) {
   await region("Recent").waitFor({ state: "hidden" });
   await region("Pinned").waitFor({ state: "hidden" });
   const sidebarPanel = page.locator("#sidebar-panel");
+  const brand = sidebarPanel.getByRole("heading", { name: "Pilot", exact: true }).locator("img");
+  await assertFits(brand);
+  assert.deepEqual(await brand.evaluate(async (image) => {
+    await image.decode();
+    return [image.width, image.height, image.alt, image.draggable];
+  }), [24, 24, "", false]);
   for (const label of ["Open project…", "New chat"]) {
     await assertSidebarIconSize(button(sidebarPanel, label).locator("svg"));
   }
