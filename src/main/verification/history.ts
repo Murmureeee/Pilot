@@ -1,5 +1,5 @@
 // @env node
-import { existsSync, mkdirSync, readdirSync, rmSync, rmdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -155,7 +155,7 @@ export class VerificationHistory {
     return [...session.runs.values()].sort((a, b) => b.startedAt - a.startedAt);
   }
 
-  async recent(): Promise<VerificationRun[]> {
+  async recent(include?: (id: string) => boolean): Promise<VerificationRun[]> {
     const entries = await readdir(this.directory, { withFileTypes: true }).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error;
@@ -173,7 +173,12 @@ export class VerificationHistory {
     const recent: VerificationRun[] = [];
     const active: VerificationRun[] = [];
     for (let offset = 0; offset < ids.length; offset += 8) {
-      const histories = await Promise.all(ids.slice(offset, offset + 8).map((id) => this.list(id)));
+      const histories = await Promise.all(
+        ids
+          .slice(offset, offset + 8)
+          .filter((id) => !include || include(id))
+          .map((id) => this.list(id)),
+      );
       for (const run of histories.flat()) {
         if (run.status === "running" || run.status === "stopping") active.push(run);
         else recent.push(run);
@@ -230,13 +235,17 @@ export class VerificationHistory {
   }
 
   remove(sessionId: string): void {
+    this.sessions.delete(sessionId);
+    if (!VERIFICATION_RECORD_ID.test(sessionId)) return;
     const directory = join(this.directory, sessionId);
-    if (existsSync(directory)) {
+    if (
+      lstatSync(this.directory, { throwIfNoEntry: false })?.isDirectory() &&
+      lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()
+    ) {
       for (const name of readdirSync(directory)) {
         if (VERIFICATION_RECORD_NAME.test(name)) rmSync(join(directory, name), { force: true });
       }
-      rmdirSync(directory);
+      if (!readdirSync(directory).length) rmdirSync(directory);
     }
-    this.sessions.delete(sessionId);
   }
 }

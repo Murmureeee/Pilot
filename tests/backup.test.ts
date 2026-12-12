@@ -317,6 +317,10 @@ it.each(["export", "legacy restore"])(
       put(join(sessions, name), "[]");
       put(join(sessions, name + ".tmp"), "private attachment");
     }
+    for (const domain of ["background-commands", "verification"]) {
+      put(join(sessions, domain, deleted, randomUUID() + ".json"), "private output");
+      put(join(sessions, domain, kept.id, "saved.json"), "kept output");
+    }
     const deletedDraft = {
       id: deleted,
       draft: ["removed"],
@@ -344,6 +348,8 @@ it.each(["export", "legacy restore"])(
     expect(collectProfileFiles(filtered).map(({ path }) => path)).toEqual(
       [
         `sessions/${kept.id}${SESSION_TRANSCRIPT_EXTENSION}`,
+        `sessions/background-commands/${kept.id}/saved.json`,
+        `sessions/verification/${kept.id}/saved.json`,
         "sessions/index.json",
         `sessions/${NEW_CHAT_DRAFTS_FILE}`,
         WORKBENCH_TABS_FILE,

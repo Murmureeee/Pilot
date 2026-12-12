@@ -64,11 +64,7 @@ export function registerSessionRoutes({
   handle(IPC.sessionRename, (_event, id, title) =>
     host.renameSession(id, title.trim().slice(0, 100)),
   );
-  handle(IPC.sessionDelete, async (_event, id) => {
-    const snapshot = await host.deleteSession(id);
-    await verification.remove(id);
-    return snapshot;
-  });
+  handle(IPC.sessionDelete, (_event, id) => host.deleteSession(id));
   handle(IPC.sessionPin, (_event, id, pinned) => host.pinSession(id, pinned));
   handle(IPC.sessionArchive, (_event, id, archived) => host.archiveSession(id, archived));
   handle(IPC.sessionArchiveProject, (_event, directory) => host.archiveProjectChats(directory));

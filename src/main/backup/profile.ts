@@ -12,7 +12,7 @@ import type { ScheduledTask } from "../../shared/scheduled-tasks";
 import type { NotificationHistoryEntry } from "../../shared/task-notifications";
 import { readNextTurnQueue } from "../agent-host/next-turn-storage";
 import { headerVersion, sessionEntries, transcriptPrefix } from "../agent-host/session-format";
-import { parseNewChatDrafts, parseSessionIndex } from "../agent-host/session-index";
+import { parseNewChatDrafts, parseSessionIndex, sessionFileKey } from "../agent-host/session-index";
 import { sameProjectPath } from "../agent-host/session-relocation";
 import {
   NEW_CHAT_DRAFTS_FILE,
@@ -60,7 +60,8 @@ function excludedSessionFile(name: string, deleted: ReadonlySet<string>): boolea
     SESSION_NEXT_TURN_QUEUE_EXTENSION,
   ].some(
     (extension) =>
-      original.endsWith(extension) && deleted.has(original.slice(0, -extension.length)),
+      original.endsWith(extension) &&
+      deleted.has(sessionFileKey(original.slice(0, -extension.length))),
   );
 }
 
@@ -106,7 +107,10 @@ export function inspectProfile(
   const parsed = indexText === undefined ? undefined : parseSessionIndex(indexText, indexFile);
   if (strict && parsed?.damaged) throw new Error(BACKUP_INVALID);
   const chats = new Set(parsed?.index.sessions.map(({ id }) => id));
-  const deleted = new Set(parsed?.index.pendingSessionDeletes?.filter((id) => !chats.has(id)));
+  const owners = new Set([...chats].map(sessionFileKey));
+  const deleted = new Set(
+    parsed?.index.pendingSessionDeletes?.map(sessionFileKey).filter((key) => !owners.has(key)),
+  );
   const overrides: BackupOverrides = new Map();
   if (deleted.size) {
     const raw = parseStoredJson(indexText);
@@ -128,7 +132,15 @@ export function inspectProfile(
   for (const file of paths) {
     if (/^skills\/[^/]+\/SKILL\.md$/.test(file)) skills++;
     const [root, name, nested] = file.split("/");
-    if (root !== "sessions" || !name || nested) continue;
+    if (root !== "sessions" || !name) continue;
+    if (nested) {
+      if (
+        (name === "verification" || name === "background-commands") &&
+        deleted.has(sessionFileKey(nested))
+      )
+        overrides.set(file, null);
+      continue;
+    }
     if (excludedSessionFile(name, deleted)) {
       overrides.set(file, null);
       continue;
@@ -162,7 +174,9 @@ export function inspectProfile(
         continue;
       }
       if (name === NEW_CHAT_DRAFTS_FILE) {
-        const kept = entries.filter((entry) => !deleted.has(entry?.id));
+        const kept = entries.filter(
+          (entry) => typeof entry?.id !== "string" || !deleted.has(sessionFileKey(entry.id)),
+        );
         if (kept.length !== entries.length) {
           const contents = Array.isArray(raw) ? kept : { ...(raw as object), entries: kept };
           overrides.set(file, JSON.stringify(contents));
@@ -197,7 +211,7 @@ export function inspectProfile(
   const fileTabs: BackupOwnership["fileTabs"] = [];
   const restoredScopes = new Set<string>();
   for (const entry of requestedTabs) {
-    if (deleted.has(entry.sessionId)) continue;
+    if (deleted.has(sessionFileKey(entry.sessionId))) continue;
     const owner = scopes.get(entry.sessionId);
     if (
       !owner ||

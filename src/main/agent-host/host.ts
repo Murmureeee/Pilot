@@ -757,7 +757,8 @@ export class AgentHost {
   }
 
   checkComposerId(id: string): void {
-    if (id !== this.composerId) throw new Error("会话已切换，请重试。");
+    if (id !== this.composerId || this.deletingSessions.has(id))
+      throw new Error("会话已切换，请重试。");
   }
 
   prepareTerminal(composerId: string, expectedDirectory: string): string {
@@ -1641,8 +1642,8 @@ export class AgentHost {
     if (!ids.length) return this.getSnapshot();
 
     const archived = new Set(ids);
-    for (const id of ids) this.nextTurns.pause(id, { kind: "stopped" });
     store.archiveSessions(archived);
+    for (const id of ids) this.nextTurns.pause(id, { kind: "stopped" });
     if (this.sessionId && archived.has(this.sessionId)) {
       this.switchSession(null, this.projectDraft(directory));
       return this.publishSnapshot("reset");
@@ -1731,11 +1732,13 @@ export class AgentHost {
 
   /** 删除会话；删除当前会话时回到草稿态（不新建会话文件） */
   async deleteSession(id: string): Promise<Snapshot> {
-    if (this.deletingSessions.has(id)) return this.getSnapshot();
+    if (!this.deps.store.getMeta(id)) return this.getSnapshot();
+    if (this.deletingSessions.has(id)) throw new Error("此会话正在删除。请切换到其他会话。");
     this.deletingSessions.add(id);
     try {
       await this.stopOwnedRun(id);
-      await this.deps.terminal?.removeComposer(id, true);
+      await this.deps.stopVerification?.(id);
+      await this.deps.terminal?.removeComposer(id);
       const session = this.deps.store.getMeta(id);
       this.deps.store.remove(id);
       this.sessionRules.delete(id);

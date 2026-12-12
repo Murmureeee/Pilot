@@ -93,6 +93,7 @@ export interface HostDeps {
   skillsDir: string;
   mcp: McpManager;
   terminal?: TerminalManager;
+  stopVerification?: (id: string) => Promise<void>;
   worktreesDir?: string;
   hasWorkspaceProcesses?: (directory: string) => boolean;
   request?: typeof globalThis.fetch;

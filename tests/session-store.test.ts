@@ -21,6 +21,7 @@ import type {
   ReferencedUserMessage,
   RunCheckpoint,
 } from "../src/main/agent-host/types";
+import { workerLink } from "../src/main/agent-host/worker-links";
 import {
   SESSION_FORMAT_VERSION,
   SESSION_NEXT_TURN_QUEUE_EXTENSION,
@@ -49,6 +50,69 @@ function runningCheckpoint(dir: string, changes: Partial<RunCheckpoint> = {}): R
 }
 
 describe("SessionStore", () => {
+  it("does not delete an unregistered draft or files reached by a differently cased ID", () => {
+    const { store, dir } = makeStore();
+    const active = store.create(undefined, "known-chat");
+    const unsent = crypto.randomUUID();
+    store.saveDraft(active.id, ["Active"]);
+    store.saveNewChatDraft({ id: unsent, draft: ["Not a session"], settings: {} });
+    const before = fs.readFileSync(join(dir, "index.json"));
+    store.remove(unsent);
+    store.remove(active.id.toUpperCase());
+    const reopened = new SessionStore(dir);
+    expect(reopened.loadDraft(active.id)).toEqual(["Active"]);
+    expect(reopened.newChatDraft()?.draft).toEqual(["Not a session"]);
+    expect(fs.readFileSync(join(dir, "index.json"))).toEqual(before);
+  });
+
+  it("recovers the original files when a broken index lists the owner as pending deletion", () => {
+    const { store, dir } = makeStore();
+    const { id } = store.create();
+    store.save(id, [{ role: "user", content: "Original", timestamp: 1 }]);
+    store.saveDraft(id, ["Recover me"]);
+    const index = join(dir, "index.json");
+    writeFileSync(index, JSON.stringify({ sessions: [{ id }], pendingSessionDeletes: [id] }));
+    const reopened = new SessionStore(dir);
+    expect(reopened.getMeta(id)?.title).toBe("Original");
+    expect(reopened.loadDraft(id)).toEqual(["Recover me"]);
+    expect(JSON.parse(fs.readFileSync(index, "utf8"))).not.toHaveProperty("pendingSessionDeletes");
+  });
+
+  it("protects active files from differently cased stale deletion and creation journals", () => {
+    const { store, dir } = makeStore();
+    const id = "1acb3c52-1994-4c4c-9b0b-8586028212af";
+    const session = store.create(undefined, id);
+    const alias = id.toUpperCase();
+    const index = join(dir, "index.json");
+    store.saveDraft(id, ["Keep this"]);
+    if (process.platform === "linux") store.saveDraft(alias, ["Deleted on case-sensitive storage"]);
+    writeFileSync(index, JSON.stringify({ sessions: [session], pendingSessionDeletes: [alias] }));
+    const reopened = new SessionStore(dir);
+    expect(reopened.loadDraft(id)).toEqual(["Keep this"]);
+    expect(fs.readdirSync(dir)).not.toContain(alias + ".draft.json");
+    expect(JSON.parse(fs.readFileSync(index, "utf8"))).not.toHaveProperty("pendingSessionDeletes");
+    writeFileSync(join(dir, SESSION_PENDING_IMPORT_FILE), JSON.stringify(alias));
+    expect(new SessionStore(dir).loadDraft(id)).toEqual(["Keep this"]);
+    expect(existsSync(join(dir, SESSION_PENDING_IMPORT_FILE))).toBe(false);
+  });
+
+  it.each([false, true])(
+    "only removes the deleted owner's raw draft entries (valid draft %s)",
+    (valid) => {
+      const { store, dir } = makeStore();
+      const { id } = store.create();
+      const other = { id: crypto.randomUUID(), draft: ["Keep this"], settings: {}, extra: 1 };
+      const unknown = [other, null, { id: "legacy", draft: ["Keep this too"] }];
+      const path = join(dir, "new-chat-drafts.json");
+      const envelope = { formatVersion: SESSION_FORMAT_VERSION, extra: { source: "legacy" } };
+      const deleted = valid ? { id, draft: ["Expired"], settings: {} } : { id, draft: null };
+      writeFileSync(path, JSON.stringify({ ...envelope, entries: [...unknown, deleted] }));
+      new SessionStore(dir).remove(id);
+      expect(JSON.parse(fs.readFileSync(path, "utf8"))).toEqual({ ...envelope, entries: unknown });
+      expect(new SessionStore(dir).newChatDraft()?.id).toBe(other.id);
+    },
+  );
+
   it("preserves the transcript, drafts, images and queue if the deletion cannot commit", () => {
     const { store, dir } = makeStore();
     const { id } = store.create();
@@ -189,6 +253,56 @@ describe("SessionStore", () => {
     const restarted = new SessionStore(dir);
     expect(restarted.list()).toEqual([session]);
     expect(restarted.worktreeAt(worktree.directory)).toBeUndefined();
+  });
+
+  it("recovers a new worker's assignment on either side of the association commit", async () => {
+    const { dir, store } = makeStore();
+    const parent = store.create(dir);
+    store.saveDraft(parent.id, ["Parent draft"]);
+    const tree = {
+      id: crypto.randomUUID(),
+      directory: join(dir, "worker"),
+      projectDirectory: dir,
+      branch: "worker",
+      baseBranch: "main",
+      baseCommit: "b".repeat(40),
+    };
+    store.saveWorktree(tree);
+    const worker = { ...parent, id: crypto.randomUUID(), workingDirectory: tree.directory };
+    const link = workerLink(parent, worker, tree, "Review this");
+    const journal = join(dir, SESSION_PENDING_IMPORT_FILE);
+    const index = join(dir, "index.json");
+    const draft = join(dir, worker.id + ".draft.json");
+    const actual = await vi.importActual<typeof fs>("node:fs");
+    const rename = vi.mocked(fs.renameSync).mockImplementation((source, target) => {
+      if (target === index) throw new Error("index locked");
+      actual.renameSync(source, target);
+    });
+    const remove = vi.mocked(fs.rmSync).mockImplementation((path, options) => {
+      if (path === draft) throw new Error("draft locked");
+      actual.rmSync(path, options);
+    });
+    try {
+      expect(() => store.associateWorker(link, worker)).toThrow("index locked");
+    } finally {
+      remove.mockRestore();
+      rename.mockRestore();
+    }
+    expect(fs.readFileSync(journal, "utf8")).toBe(JSON.stringify(worker.id));
+    expect(existsSync(draft)).toBe(true);
+    const recovered = new SessionStore(dir);
+    expect(recovered.workerLinks()).toEqual([]);
+    expect(recovered.getMeta(worker.id)).toBeNull();
+    expect(recovered.loadDraft(parent.id)).toEqual(["Parent draft"]);
+    expect(existsSync(draft)).toBe(false);
+    expect(existsSync(journal)).toBe(false);
+    recovered.associateWorker(link, worker);
+    writeFileSync(journal, JSON.stringify(worker.id));
+    const committed = new SessionStore(dir);
+    expect(committed.workerLinks()).toEqual([link]);
+    expect(committed.getMeta(worker.id)).toEqual(worker);
+    expect(committed.loadDraft(worker.id)).toEqual([link.assignment]);
+    expect(existsSync(journal)).toBe(false);
   });
 
   it("rolls back a message branch with text and image drafts if its index commit fails", async () => {

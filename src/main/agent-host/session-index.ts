@@ -190,10 +190,15 @@ const workerRecord = z.object({
     .catch(undefined),
 }) satisfies z.ZodType<WorkerSessionRecord>;
 
+// A journal entry must never unlink a live file through an alias on a case-insensitive volume.
+export function sessionFileKey(id: string): string {
+  return process.platform === "win32" || process.platform === "darwin" ? id.toLowerCase() : id;
+}
+
 export function parseSessionIndex(
   text: string,
   path: string,
-): { index: SessionIndex; damaged: boolean } {
+): { index: SessionIndex; damaged: boolean; damagedOwners?: ReadonlySet<string> } {
   const raw = parseStoredJson(text);
   if (formatVersion(raw, SESSION_FORMAT_VERSION, path) === undefined)
     return { index: { sessions: [] }, damaged: true };
@@ -220,9 +225,12 @@ export function parseSessionIndex(
       }
   }
   const valid = new Map<string, SessionMeta>();
+  const damagedOwners = new Set<string>();
   for (const candidate of Array.isArray(sessions) ? sessions : []) {
     const entry = sessionMeta.safeParse(candidate);
     if (!entry.success || valid.has(entry.data.id)) {
+      // A malformed title or timestamp does not surrender ownership of a recoverable transcript.
+      if (typeof candidate?.id === "string") damagedOwners.add(sessionFileKey(candidate.id));
       damaged = true;
       continue;
     }
@@ -239,6 +247,9 @@ export function parseSessionIndex(
       });
     }
     valid.set(id, entry.data);
+  }
+  for (const id of pending) {
+    if (damagedOwners.has(sessionFileKey(id))) pending.delete(id);
   }
 
   const projects = Array.isArray(recentProjects)
@@ -289,5 +300,6 @@ export function parseSessionIndex(
       ...(workerLinks !== undefined && { workerLinks: [...links.values()] }),
     },
     damaged,
+    damagedOwners,
   };
 }
