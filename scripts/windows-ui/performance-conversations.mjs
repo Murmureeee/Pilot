@@ -6,13 +6,9 @@ import { crc32, deflateSync } from "node:zlib";
 
 import { withDesktop } from "./desktop.mjs";
 
-const coldRuns = 6;
-const switches = 8;
 const usageRefreshes = 5;
-const longMessages = 1200;
 const shortMessages = 12;
-const archivedSessions = 6;
-const attachmentCount = 8;
+const maxLongSessions = 7;
 const imageSize = 256;
 const sampleIntervalMs = 25;
 const oldAttachmentName = "old-attachment-1.png";
@@ -59,14 +55,14 @@ function fixtureImage(seed) {
   ]).toString("base64");
 }
 
-function seed(profile) {
+function seed(profile, { sessions = 8, longMessages = 1200, attachmentCount = 8 } = {}) {
   const transcripts = join(profile, "sessions");
   mkdirSync(transcripts, { recursive: true });
   writeFileSync(
     join(profile, "settings.json"),
     JSON.stringify({ formatVersion: 1, providers: [], notificationsEnabled: false }),
   );
-  const chats = Array.from({ length: 2 + archivedSessions }, (_, index) => ({
+  const chats = Array.from({ length: sessions }, (_, index) => ({
     id: `9240810b-0f76-4b8d-bfd0-${String(index + 1).padStart(12, "0")}`,
     title: `Conversation benchmark ${index + 1}`,
     createdAt: epoch + index * 60_000,
@@ -79,8 +75,9 @@ function seed(profile) {
   );
   let decodedAttachmentBytes = 0;
   let totalMessages = 0;
+  const stride = Math.min(100, Math.floor(longMessages / (2 * Math.max(1, attachmentCount))) * 2);
   for (const [chatIndex, chat] of chats.entries()) {
-    const count = chatIndex === 1 ? shortMessages : longMessages;
+    const count = chatIndex === 1 || chatIndex > maxLongSessions ? shortMessages : longMessages;
     totalMessages += count;
     const records = [{ type: "pilot_transcript", formatVersion: 1 }];
     for (let index = 0; index < count; index++) {
@@ -102,13 +99,13 @@ function seed(profile) {
             },
           ],
         });
-      } else if (chatIndex === 0 && index % 100 === 0 && index / 100 < attachmentCount) {
+      } else if (chatIndex === 0 && index % stride === 0 && index / stride < attachmentCount) {
         const data = fixtureImage(index + 1);
         decodedAttachmentBytes += Buffer.byteLength(data, "base64");
         records.push({
           role: "user",
           timestamp,
-          pilotImageNames: [`old-attachment-${index / 100 + 1}.png`],
+          pilotImageNames: [`old-attachment-${index / stride + 1}.png`],
           content: [
             { type: "text", text: label },
             { type: "image", mimeType: "image/png", data },
@@ -161,6 +158,31 @@ async function openOldAttachment(page) {
   await page.keyboard.press("Escape");
   await image.waitFor({ state: "hidden" });
   return elapsed;
+}
+
+async function verifyAttachmentNavigation(page) {
+  await page.keyboard.press("Control+f");
+  const search = page.locator("[data-chat-find-input]");
+  await search.fill(oldAttachmentName);
+  const first = page.locator(viewport).locator("#msg-s-0");
+  await first.locator("[data-chat-find-current]").waitFor();
+  await page.waitForFunction(() => CSS.highlights?.has("pilot-chat-find"));
+  await search.press("Escape");
+  await search.waitFor({ state: "hidden" });
+  const button = first.getByRole("button", { name: `查看图片 ${oldAttachmentName}`, exact: true });
+  await button.waitFor();
+  await page.waitForFunction((selector) => {
+    const container = document.querySelector(selector);
+    const row = container?.querySelector("#msg-s-0");
+    if (!row) return false;
+    const view = container.getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
+    return bounds.bottom > view.top && bounds.top < view.bottom;
+  }, viewport);
+  await button.press("Enter");
+  await page.locator("[data-image-preview]").evaluate((image) => image.decode());
+  await page.keyboard.press("Escape");
+  await button.and(page.locator(":focus")).waitFor();
 }
 
 async function refreshUsage(page, totalMessages) {
@@ -221,9 +243,38 @@ async function collectObservation(app) {
   });
 }
 
-export async function measureConversations(scratch, executable, summarize) {
+async function measureTransfer(page, sessionId) {
+  const result = await page.evaluate(async (id) => {
+    const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+    let snapshotJsonBytes = 0;
+    let snapshots = 0;
+    const unsubscribe = window.pi.onAgentEvent((event) => {
+      if (event.type === "snapshot" && event.snapshot.sessionId === id) {
+        snapshots++;
+        snapshotJsonBytes += bytes(event.snapshot);
+      }
+    });
+    try {
+      const receipt = await window.pi.sessionLoad(id, false);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return {
+        snapshots,
+        snapshotJsonBytes,
+        replyJsonBytes: bytes(receipt),
+        selected: receipt.sessionId === id,
+      };
+    } finally {
+      unsubscribe();
+    }
+  }, sessionId);
+  assert.ok(result.selected && result.snapshots === 1, "A selection must send one ordered snapshot");
+  return result;
+}
+
+export async function measureConversations(scratch, executable, summarize, options) {
+  const { longMessages, attachmentCount, coldRuns, switches } = options;
   const fixtureProfile = join(scratch, "conversation-fixture");
-  const { chats, totalMessages, decodedAttachmentBytes } = seed(fixtureProfile);
+  const { chats, totalMessages, decodedAttachmentBytes } = seed(fixtureProfile, options);
   const metrics = {
     firstOpenLong: [],
     firstOpenShort: [],
@@ -235,6 +286,7 @@ export async function measureConversations(scratch, executable, summarize) {
   const observations = [];
   const rendererHeaps = [];
   let appInfo;
+  let sessionLoad;
   for (let run = 0; run < coldRuns; run++) {
     const profile = join(scratch, `conversation-launch-${run}`);
     cpSync(fixtureProfile, profile, { recursive: true });
@@ -261,7 +313,7 @@ export async function measureConversations(scratch, executable, summarize) {
           );
           await sampleHeap();
           if (first === 1) await waitFor(0);
-          metrics.oldAttachment.push(await openOldAttachment(page));
+          if (attachmentCount > 0) metrics.oldAttachment.push(await openOldAttachment(page));
           if (run === 0) {
             for (let turn = 0; turn < switches; turn++) {
               metrics.switchToShort.push(await waitFor(1));
@@ -285,6 +337,11 @@ export async function measureConversations(scratch, executable, summarize) {
           observations.push(await collectObservation(app));
           await client.detach();
         }
+        if (run === 0) {
+          await page.evaluate((id) => window.pi.sessionLoad(id, false), chats[1].id);
+          sessionLoad = await measureTransfer(page, chats[0].id);
+          if (attachmentCount > 0) await verifyAttachmentNavigation(page);
+        }
       },
       undefined,
       executable,
@@ -296,20 +353,24 @@ export async function measureConversations(scratch, executable, summarize) {
   assert.ok(max("mainRssBytes") > 0 && max("rendererWorkingSetBytes") > 0);
   return {
     version: appInfo.version,
-    artifact: appInfo.isDev ? "electron-vite build" : "packaged Windows app",
+    artifact: appInfo.isDev ? "electron-vite build" : "packaged app",
     platform: process.platform,
     arch: process.arch,
     fixture: {
       sessions: chats.length,
+      longSessions: Math.min(maxLongSessions, chats.length - 1),
       longMessages,
       shortMessages,
-      archivedSessions,
+      archivedSessions: chats.length - 2,
+      coldRuns,
+      switches,
       totalMessages,
       attachmentCount,
       decodedAttachmentBytes,
     },
+    sessionLoad,
     durations: Object.fromEntries(
-      Object.entries(metrics).map(([key, samples]) => [
+      Object.entries(metrics).filter(([, samples]) => samples.length).map(([key, samples]) => [
         key,
         { ...summarize(samples), samplesMs: samples.map(ms) },
       ]),

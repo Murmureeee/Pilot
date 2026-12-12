@@ -21,10 +21,15 @@
     "preview": "electron-vite preview",
     "test": "vitest",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "verify:desktop": "pnpm format && pnpm verify:quick && pnpm build && node scripts/verify-desktop.mjs",
+    "verify:docs": "node scripts/verify-docs.mjs",
+    "verify:linux": "pnpm format && pnpm verify:quick && pnpm build && node scripts/verify-linux.mjs",
+    "verify:performance": "node scripts/verify-windows-performance.mjs",
     "verify:quick": "pnpm format:check && pnpm typecheck && pnpm exec oxlint src tests && pnpm exec vitest --run && pnpm knip",
     "verify:windows": "pnpm format && pnpm verify:quick && pnpm build && node scripts/verify-windows.mjs",
     "verify:windows:performance": "node scripts/verify-windows-performance.mjs",
-    "verify:windows:ui": "node scripts/verify-windows-ui.mjs"
+    "verify:windows:ui": "node scripts/verify-windows-ui.mjs",
+    "verify:workspace": "node scripts/verify-workspace-performance.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "^1.5.2",
@@ -75,6 +80,10 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=24.4.0",
+    "pnpm": "11.x"
   },
   "desktopName": "dev.pilot.app.desktop",
   "productName": "Pilot"

@@ -1,0 +1,133 @@
+name: Pilot · Engineering trends
+
+on:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+    inputs:
+      large_search:
+        description: Also benchmark a 50,000-file workspace
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trends-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  performance:
+    name: Windows · Desktop and workspace metrics
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - &node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.0'
+
+      - &pnpm
+        id: setup_pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '11.21.0'
+          cache: true
+
+      - name: Cache the Electron download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pilot-electron-cache
+          key: pilot-electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pilot-electron-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install locked dependencies
+        env:
+          electron_config_cache: ${{ runner.temp }}/pilot-electron-cache
+        run: |
+          Get-Process -Name electron -ErrorAction SilentlyContinue | Stop-Process -Force
+          pnpm install --frozen-lockfile
+
+      - id: build
+        run: pnpm build
+
+      - name: Cold launch, streaming and scrolling
+        shell: bash
+        run: pnpm verify:performance --report-only | node scripts/report-engineering.mjs performance
+
+      - name: Long and short conversations
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: pnpm verify:performance --conversations --report-only | node scripts/report-engineering.mjs performance
+
+      - name: Search 5,000 files
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: node scripts/verify-workspace-performance.mjs --files 5000 --runs 3 | node scripts/report-engineering.mjs performance
+
+      - name: Search 50,000 files
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.large_search }}
+        shell: bash
+        run: node scripts/verify-workspace-performance.mjs --files 50000 --runs 3 | node scripts/report-engineering.mjs performance
+
+      - name: Preserve available measurements
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-performance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pilot-metrics/*.json
+          if-no-files-found: error
+          retention-days: 60
+
+  maintenance:
+    name: Dependencies and published package sizes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *node
+      - *pnpm
+
+      - name: Read published release metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > "$RUNNER_TEMP/releases.json"
+          unset GH_TOKEN
+          node scripts/report-engineering.mjs releases < "$RUNNER_TEMP/releases.json"
+
+      - name: Install locked dependencies without lifecycle scripts
+        id: install
+        if: ${{ !cancelled() && steps.setup_pnpm.outcome == 'success' }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Production licenses
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: pnpm licenses list --prod --json | node scripts/report-engineering.mjs licenses
+
+      - name: Outdated direct dependencies
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: |
+          status=0
+          pnpm outdated --format json > "$RUNNER_TEMP/outdated.json" || status=$?
+          node scripts/report-engineering.mjs outdated "$status" < "$RUNNER_TEMP/outdated.json"
+
+      - name: Preserve available reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pilot-maintenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pilot-metrics/*.json
+          if-no-files-found: error
+          retention-days: 60

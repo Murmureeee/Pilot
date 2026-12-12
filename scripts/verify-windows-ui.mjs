@@ -156,10 +156,14 @@ if (args.includes("--shard")) {
   shard = args[1];
 }
 
-if (process.platform !== "win32") throw new Error("The desktop UI scenes require Windows");
+const portableScenes = ["--images", "--next-turn-queue", "--plan-acceptance"];
+if (process.platform !== "win32" &&
+    !(process.platform === "linux" && args.length === 1 && portableScenes.includes(args[0]))) {
+  throw new Error(`The full desktop UI suite requires Windows. Linux supports: ${portableScenes.join(", ")}`);
+}
 assert.ok(
   existsSync(join(repository, "out", "renderer", "index.html")),
-  "Run pnpm build before verifying the Windows UI",
+  "Run pnpm build before verifying the desktop UI",
 );
 
 const temp = realpathSync.native(tmpdir());
@@ -308,6 +312,24 @@ async function runParallelSessionScene() {
       verifyParallelSessions(page, window, app, model, parallelProjects, scratch),
     );
   }, parallelProjects[0]);
+}
+
+async function runImageScenes(prepare, initialProject) {
+  await withApp(profile, async (page, window) => {
+    await prepare(page);
+    for (const path of [imageFixture.chosen, imageFixture.dropped])
+      copyFileSync(join(repository, "resources", "icon.png"), path);
+    writeFileSync(imageFixture.reference, "Project context for the image test.");
+    writeFileSync(imageFixture.outside, "Outside the project.");
+    await runScene("Choose, paste and drop images and reference project files", () =>
+      verifyImageDraft(page, window, model, commandProject, imageFixture),
+    );
+  }, initialProject);
+  await withApp(profile, async (page) => {
+    await runScene("Restore an image draft and reopen the multimodal chat", () =>
+      verifyImageConversation(page, model, commandProject),
+    );
+  });
 }
 
 async function runNextTurnQueueScenes() {
@@ -773,23 +795,11 @@ async function runCoreDesktopScenes() {
       verifyCommandsAndTemplates(page, app, model, project, commandProject),
     );
   });
-  await withApp(profile, async (page, window) => {
-    await runScene("Restore, edit, and remove a prompt template", () =>
+  await runImageScenes((page) =>
+    runScene("Restore, edit, and remove a prompt template", () =>
       verifyRestoredPromptTemplates(page),
-    );
-    for (const path of [imageFixture.chosen, imageFixture.dropped])
-      copyFileSync(join(repository, "resources", "icon.png"), path);
-    writeFileSync(imageFixture.reference, "Project context for the image test.");
-    writeFileSync(imageFixture.outside, "Outside the project.");
-    await runScene("Choose, paste and drop images and reference project files", () =>
-      verifyImageDraft(page, window, model, commandProject, imageFixture),
-    );
-  });
-  await withApp(profile, async (page) => {
-    await runScene("Restore an image draft and reopen the multimodal chat", () =>
-      verifyImageConversation(page, model, commandProject),
-    );
-  });
+    ),
+  );
   let terminalPid;
   await withApp(profile, async (page, window, app) => {
     await runScene("Type in PowerShell and Git Bash and check terminal controls", () =>
@@ -1283,6 +1293,23 @@ try {
   }
   else if (process.argv.includes("--composer-workbench")) await runComposerWorkbenchScenes();
   else if (process.argv.includes("--composer-suggestions")) await runComposerSuggestionScene();
+  else if (process.argv.includes("--images")) {
+    model = await startModelFixture();
+    mkdirSync(profile);
+    mkdirSync(commandProject);
+    await runImageScenes(async (page) => {
+      await page.evaluate(async ({ baseUrl, modelId }) => {
+        localStorage.setItem("pilot-locale", "en");
+        await window.pi.settingsSave({
+          providers: [{ id: "image-fixture", kind: "openai-compatible", name: "Images", baseUrl, modelId }],
+          activeProviderId: "image-fixture",
+        });
+        await window.pi.settingsSetNotificationsEnabled(false);
+      }, { baseUrl: model.baseUrl, modelId: model.modelId });
+      await page.reload();
+      await page.waitForFunction(() => document.documentElement.lang === "en");
+    }, commandProject);
+  }
   else if (process.argv.includes("--next-turn-queue")) {
     model = await startModelFixture();
     await runNextTurnQueueScenes();
@@ -1358,7 +1385,7 @@ try {
     assert.equal(realpathSync.native(scratch), scratch);
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     assert.ok(!existsSync(scratch));
-    console.log("Removed the Windows UI test profile and project");
+    console.log("Removed the desktop UI test profile and project");
     if (process.env.GITHUB_STEP_SUMMARY && timings.length) {
       const ranking = timings.sort((a, b) => b.duration - a.duration).slice(0, 10);
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, [

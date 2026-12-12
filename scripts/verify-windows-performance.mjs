@@ -10,11 +10,46 @@ import { repository, withDesktop } from "./windows-ui/desktop.mjs";
 import { startModelFixture } from "./windows-ui/model.mjs";
 import { measureConversations } from "./windows-ui/performance-conversations.mjs";
 
-const coldRuns = 3;
+if (!["linux", "win32"].includes(process.platform)) {
+  throw new Error("The desktop performance check requires Windows or Linux");
+}
+const { values } = parseArgs({
+  options: {
+    executable: { type: "string" },
+    conversations: { type: "boolean" },
+    messages: { type: "string" },
+    sessions: { type: "string" },
+    attachments: { type: "string" },
+    switches: { type: "string" },
+    "cold-runs": { type: "string" },
+    "report-only": { type: "boolean" },
+  },
+});
+
+function countOption(key, fallback, min, max) {
+  if (values[key] === undefined) return fallback;
+  const count = Number(values[key]);
+  assert.ok(
+    /^\d+$/.test(values[key]) && count >= min && count <= max,
+    `--${key} must be an integer from ${min} to ${max}`,
+  );
+  return count;
+}
+
+if (!values.conversations && (values.sessions !== undefined || values.attachments !== undefined)) {
+  throw new Error("--sessions and --attachments require --conversations");
+}
+const coldRuns = countOption(
+  "cold-runs",
+  values.conversations ? 6 : 3,
+  values.conversations ? 2 : 1,
+  20,
+);
 const deltaCount = 120;
-const messageCount = 500;
+const messageCount = countOption("messages", values.conversations ? 1200 : 500, 100, 5000);
+assert.equal(messageCount % 2, 0, "--messages must contain complete user and assistant turns");
 const scrollFrames = 180;
-const switches = 60;
+const switches = countOption("switches", values.conversations ? 8 : 60, 1, 1200);
 const coldLimitMs = 3_000;
 const deltaLimitMs = 100;
 const viewport = '[data-slot="message-scroller-viewport"]';
@@ -279,7 +314,7 @@ async function measureMemory(page, window, app) {
     const samples = [await sample(0)];
     for (let turn = 1; turn <= switches; turn++) {
       await openConversation(page, turn % 2);
-      if (turn % 20 === 0) samples.push(await sample(turn));
+      if (turn % 20 === 0 || turn === switches) samples.push(await sample(turn));
     }
     return samples;
   } finally {
@@ -323,9 +358,11 @@ async function measureStartupAndStreaming(scratch, executable) {
       "PERFORMANCE_RESULT " +
         JSON.stringify({
           version: appInfo.version,
-          artifact: appInfo.isDev ? "electron-vite build" : "packaged Windows app",
+          artifact: appInfo.isDev ? "electron-vite build" : "packaged app",
           platform: process.platform,
           arch: process.arch,
+          reportOnly: Boolean(values["report-only"]),
+          fixture: { messageCount, switches, deltaCount, coldRuns, scrollFrames },
           cold: {
             targetMs: coldLimitMs,
             ...summarize(cold),
@@ -338,32 +375,31 @@ async function measureStartupAndStreaming(scratch, executable) {
           memory,
         }),
     );
-    assert.ok(
-      cold.every((ms) => ms > 0 && ms < coldLimitMs),
-      "Cold launch exceeded 3 s",
-    );
-    assert.ok(
-      stream.every((ms) => ms < deltaLimitMs),
-      "A text delta took 100 ms or longer to render",
-    );
+    assert.ok(cold.every((ms) => ms > 0), "Cold launch timestamps must be monotonic");
+    if (!values["report-only"]) {
+      assert.ok(cold.every((ms) => ms < coldLimitMs), "Cold launch exceeded 3 s");
+      assert.ok(stream.every((ms) => ms < deltaLimitMs), "A text delta took 100 ms or longer to render");
+    }
   } finally {
     await model.close();
   }
 }
 
-if (process.platform !== "win32") throw new Error("The desktop performance check requires Windows");
-const { values } = parseArgs({
-  options: { executable: { type: "string" }, conversations: { type: "boolean" } },
-});
 const executable = values.executable && realpathSync.native(resolve(values.executable));
 if (!executable) {
   assert.ok(existsSync(join(repository, "out", "renderer", "index.html")), "Run pnpm build first");
 }
 const temp = realpathSync.native(tmpdir());
-const scratch = realpathSync.native(mkdtempSync(join(temp, "pilot-windows-performance-")));
+const scratch = realpathSync.native(mkdtempSync(join(temp, "pilot-desktop-performance-")));
 try {
   if (values.conversations) {
-    const results = await measureConversations(scratch, executable, summarize);
+    const results = await measureConversations(scratch, executable, summarize, {
+      coldRuns,
+      switches,
+      longMessages: messageCount,
+      sessions: countOption("sessions", 8, 2, 1000),
+      attachmentCount: countOption("attachments", 8, 0, 32),
+    });
     console.log("CONVERSATION_PERFORMANCE_RESULT " + JSON.stringify(results));
   } else {
     await measureStartupAndStreaming(scratch, executable);
@@ -373,5 +409,5 @@ try {
   assert.equal(realpathSync.native(scratch), scratch);
   rmSync(scratch, { recursive: true, maxRetries: 10, retryDelay: 100 });
   assert.ok(!existsSync(scratch));
-  console.log("Removed the Windows performance profiles");
+  console.log("Removed the desktop performance profiles");
 }
