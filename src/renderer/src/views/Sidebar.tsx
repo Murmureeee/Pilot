@@ -4,7 +4,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useCallback, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 
 import { IconButton } from "@renderer/components/ui/icon-button";
-import { APP_ICON_URL, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@renderer/lib/constants";
+import { SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { useAgentStore } from "@renderer/stores/agent";
 import { SettingsNav } from "@renderer/views/settings/SettingsNav";
@@ -81,9 +81,9 @@ export function SidebarPanel({
       style={{ width }}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 pr-3 pl-4">
-        <h2 className="flex min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-tight">
+        <h2 className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight">
           {inChat && (
-            <img className="size-6 shrink-0" src={APP_ICON_URL} alt="" draggable={false} />
+            <span className="pilot-mark ml-0.5 size-6 shrink-0 bg-current" aria-hidden="true" />
           )}
           <span className="truncate">{inChat ? APP_NAME : t("设置", locale)}</span>
         </h2>

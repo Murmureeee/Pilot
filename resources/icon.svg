@@ -1,23 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
   <title>Pilot</title>
-  <defs>
-    <linearGradient id="sky" x1="116" y1="0" x2="397" y2="512" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#188BFF"/>
-      <stop offset=".48" stop-color="#2458F6"/>
-      <stop offset="1" stop-color="#2921C8"/>
-    </linearGradient>
-    <linearGradient id="wing" x1="261" y1="266" x2="328" y2="397" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#428DFC"/>
-      <stop offset=".32" stop-color="#89D9FF"/>
-      <stop offset="1" stop-color="#C7F6FF"/>
-    </linearGradient>
-    <linearGradient id="light" x1="185" y1="90" x2="239" y2="351" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#E6F5FF"/>
-      <stop offset=".58" stop-color="#FFF"/>
-      <stop offset="1" stop-color="#F5FBFF"/>
-    </linearGradient>
-  </defs>
-  <path fill="url(#sky)" d="M 149 0 H 363 C 466 0 512 46 512 149 V 363 C 512 466 466 512 363 512 H 149 C 46 512 0 466 0 363 V 149 C 0 46 46 0 149 0 Z"/>
-  <path fill="url(#wing)" d="M 173 317 L 391 184 C 374 230 347 264 316 292 C 346 340 398 377 463 398 C 367 404 264 374 173 317 Z"/>
-  <path fill="url(#light)" d="M 58 58 C 104 142 206 200 271 204 C 314 207 360 127 452 150 C 417 162 401 182 378 208 C 345 245 266 263 211 310 L 89 427 L 137 341 L 43 364 C 89 327 156 307 162 276 C 168 242 73 211 58 58 Z"/>
+  <path fill="none" stroke="#547FA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+        d="M4.5 21V7.5A4.5 4.5 0 0 1 9 3h5a6 6 0 0 1 0 12H9v-4a3.5 3.5 0 0 1 3.5-3.5H14"/>
 </svg>

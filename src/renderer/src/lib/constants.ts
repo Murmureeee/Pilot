@@ -42,8 +42,6 @@ import type {
   StepKind,
 } from "./types";
 
-export const APP_ICON_URL = new URL("../../../../resources/icon.svg", import.meta.url).href;
-
 // 首页的起步任务：label 是按钮文字，prompt 是填进输入框的草稿。
 export const STARTER_TASKS: readonly { label: string; prompt: string }[] = [
   {

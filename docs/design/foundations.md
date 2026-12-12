@@ -32,7 +32,7 @@
 
 ### 应用图标
 
-Pilot 用向右上方飞行的白色雨燕作应用标识。蓝色圆角底、分叉尾羽和浅蓝下翼保持固定，亮暗主题共用同一图形。小尺寸依靠轮廓区分方向。标识用于应用入口与名称，界面里的终端操作仍使用原有功能图标。
+Pilot 用单线勾勒首字母 P。保留内侧折回的笔画和开口，线端和转角取圆角。窗口、托盘和安装包使用蓝灰色 `#547FA8`，背景透明，不加底板、渐变或阴影。聊天侧栏以同一 SVG 作遮罩，线条跟随标题前景色，切换主题时同步变化。终端操作沿用功能图标。
 
 以 [icon.svg](../../resources/icon.svg) 为唯一设计源。修改后运行 `node scripts/make-icons.mjs` 生成 [512px PNG](../../resources/icon.png) 和 [Windows ICO](../../resources/icon.ico)。核对 16、24、32、48、64、128、256px 七档，20px 托盘和[侧栏标题](./layout.md#24-侧栏)。开发窗口、文档页首及 Linux 和 macOS 打包引用 PNG，Windows 可执行文件使用 ICO。[生成脚本](../../scripts/make-icons.mjs) · [打包配置](../../electron-builder.yml)
 

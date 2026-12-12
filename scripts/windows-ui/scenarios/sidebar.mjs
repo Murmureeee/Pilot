@@ -118,12 +118,29 @@ export async function verifySidebarOrganization(page, window, project) {
   await region("Recent").waitFor({ state: "hidden" });
   await region("Pinned").waitFor({ state: "hidden" });
   const sidebarPanel = page.locator("#sidebar-panel");
-  const brand = sidebarPanel.getByRole("heading", { name: "Pilot", exact: true }).locator("img");
+  const brand = sidebarPanel.getByRole("heading", { name: "Pilot", exact: true }).locator(".pilot-mark");
   await assertFits(brand);
-  assert.deepEqual(await brand.evaluate(async (image) => {
+  const mark = await brand.evaluate(async (element) => {
+    const style = getComputedStyle(element);
+    const image = new Image();
+    image.src = style.maskImage.match(/^url\("(.*)"\)$/)?.[1] ?? "";
     await image.decode();
-    return [image.width, image.height, image.alt, image.draggable];
-  }), [24, 24, "", false]);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 24;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0, 24, 24);
+    const pixels = context.getImageData(0, 0, 24, 24).data;
+    return {
+      ink: pixels.filter((value, i) => i % 4 === 3 && value > 127).length,
+      size: [element.offsetWidth, element.offsetHeight, style.maskSize],
+      decoration: [element.getAttribute("aria-hidden"), element.draggable, element.tabIndex],
+      matchesTitle: style.backgroundColor === getComputedStyle(element.closest("h2")).color,
+    };
+  });
+  assert.deepEqual(mark.size, [24, 24, "20px 20px"]);
+  assert.deepEqual(mark.decoration, ["true", false, -1]);
+  assert.ok(mark.matchesTitle, "The mark uses the sidebar title color");
+  assert.ok(mark.ink > 0 && mark.ink < 24 * 24 / 2, "The mark has visible strokes without a filled tile");
   for (const label of ["Open project…", "New chat"]) {
     await assertSidebarIconSize(button(sidebarPanel, label).locator("svg"));
   }
