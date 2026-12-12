@@ -88,6 +88,11 @@ export interface SessionImageReference extends Omit<ImageAttachment, "data"> {
   digest: string;
 }
 
+export interface SessionImageThumbnail {
+  data: string;
+  original: boolean;
+}
+
 export type MessageBranchAction = "fork" | "edit" | "retry";
 
 export interface PromptInput {

@@ -1,6 +1,7 @@
 // @env browser
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
+import { useMessageScroller } from "@renderer/components/ui/message-scroller";
 import { useAgentStore } from "@renderer/stores/agent";
 import type { TranscriptLocation } from "@shared/contract";
 import { literalMatches, transcriptPartKey } from "@shared/transcript-search";
@@ -47,6 +48,7 @@ export function useTranscriptLocation(
   query: string,
   location?: TranscriptLocation,
 ): void {
+  const { scrollToStart } = useMessageScroller();
   const request = useAgentStore((state) => state.chatFind);
   const lastCentered = useRef<{ request: typeof request; match: string } | null>(null);
   const key = location && transcriptPartKey(location.messageId, location.partIndex);
@@ -73,6 +75,8 @@ export function useTranscriptLocation(
     let selectionFrame = 0;
     const frame = requestAnimationFrame(() => {
       if (shouldCenter) {
+        // The scroller can still be following the tail when search closes in the next frame.
+        scrollToStart();
         center(viewport, element.getBoundingClientRect());
         lastCentered.current = { request, match };
       }
@@ -105,5 +109,5 @@ export function useTranscriptLocation(
       CSS.highlights?.delete("pilot-chat-find");
       delete element.dataset.chatFindCurrent;
     };
-  }, [viewportRef, contentRef, key, field, occurrence, query, request]);
+  }, [viewportRef, contentRef, key, field, occurrence, query, request, scrollToStart]);
 }

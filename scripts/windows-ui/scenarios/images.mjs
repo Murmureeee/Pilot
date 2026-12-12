@@ -163,6 +163,11 @@ export async function verifyImageConversation(page, model, project) {
   await chooseSlash(page, "/model");
   const textModel = button(models, /^Use global default/);
   await textModel.getByText("Text input only", { exact: true }).waitFor();
+  await textModel.focus();
+  assert.equal(await textModel.evaluate(async (element) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return document.activeElement === element;
+  }), true, "The model list must keep the user's keyboard selection");
   await textModel.press("Enter");
   await page.waitForFunction(async () => {
     const snapshot = await window.pi.getSnapshot();

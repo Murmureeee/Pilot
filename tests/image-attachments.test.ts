@@ -78,6 +78,84 @@ describe("image attachments", () => {
     await expect(pending).resolves.toBeNull();
   });
 
+  it("limits thumbnails by encoded bytes, reuses concurrent results and invalidates withdrawn images", async () => {
+    using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-thumbnails-"));
+    const store = new SessionStore(scratch.path);
+    const { id } = store.create();
+    const other = store.create();
+    const inputs = ["AAAA", "BBBB", "CCCC"].map((text) => ({ ...image, data: text.repeat(3) }));
+    const messages = toUiMessages(
+      [
+        { role: "user", content: inputs, timestamp: 1 },
+        { role: "user", content: "later", timestamp: 2 },
+      ],
+      "s",
+    );
+    // 64 bytes total reserves 8 for thumbnails, or two four-byte results.
+    const cache = new SessionImages(64);
+    const [first] = cache.project(id, messages);
+    const digests = first.parts.flatMap((part) => ("digest" in part ? [part.digest] : []));
+    expect(digests).toHaveLength(3);
+    const resize = vi.fn<(source: string) => string>((source) => source.slice(0, 4));
+    const request = (index: number): ReturnType<SessionImages["thumbnail"]> =>
+      cache.thumbnail(store, id, digests[index], resize);
+    const thumbnail = { data: "AAAA", original: false };
+    await expect(Promise.all([request(0), request(0)])).resolves.toEqual([thumbnail, thumbnail]);
+    expect(resize).toHaveBeenCalledTimes(1);
+    await request(1);
+    cache.project(id, messages);
+    await request(0);
+    await request(2);
+    await request(0);
+    expect(resize).toHaveBeenCalledTimes(3);
+    await request(1);
+    expect(resize).toHaveBeenCalledTimes(4);
+    await expect(cache.read(store, id, digests[1])).resolves.toBe(inputs[1].data);
+    await expect(cache.thumbnail(store, other.id, digests[1], resize)).resolves.toBeNull();
+    await expect(cache.thumbnail(store, id, "0".repeat(64), resize)).resolves.toBeNull();
+    cache.project(id, []);
+    await expect(request(1)).resolves.toBeNull();
+    cache.project(id, messages);
+    await request(1);
+    expect(resize).toHaveBeenCalledTimes(5);
+    store.remove(id);
+    await expect(request(1)).resolves.toBeNull();
+  });
+
+  it("shares misses between previews and thumbnails and discards old replies after switching back", async () => {
+    using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-thumbnail-session-"));
+    const store = new SessionStore(scratch.path);
+    const { id } = store.create();
+    store.save(id, [
+      { role: "user", content: [image], timestamp: 1 },
+      { role: "user", content: "later", timestamp: 2 },
+    ]);
+    const messages = toUiMessages(store.load(id), "s");
+    const cache = new SessionImages(0);
+    const part = cache.project(id, messages)[0].parts.at(-1)!;
+    if (!("digest" in part)) throw new Error("Missing reference");
+    const read = vi.spyOn(store, "readTranscript");
+    const resize = vi.fn<(source: string) => undefined>(() => undefined);
+    const request = (): ReturnType<SessionImages["thumbnail"]> =>
+      cache.thumbnail(store, id, part.digest, resize);
+    await expect(Promise.all([request(), cache.read(store, id, part.digest)])).resolves.toEqual([
+      { data: image.data, original: true },
+      image.data,
+    ]);
+    expect(read).toHaveBeenCalledTimes(1);
+    const pending = request();
+    cache.project(null, []);
+    cache.project(id, messages);
+    await expect(pending).resolves.toBeNull();
+    expect(resize).toHaveBeenCalledTimes(1);
+    await expect(
+      cache.thumbnail(store, id, part.digest, (data) => data + "longer"),
+    ).resolves.toEqual({
+      data: image.data,
+      original: true,
+    });
+  });
+
   it("keeps drafts and stored image messages recoverable with separate text saves", async () => {
     using scratch = mkdtempDisposableSync(join(tmpdir(), "pilot-image-store-"));
     const store = new SessionStore(scratch.path);

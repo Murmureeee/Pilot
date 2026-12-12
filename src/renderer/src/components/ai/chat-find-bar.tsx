@@ -44,6 +44,9 @@ export function ChatFindBar({
       if (!element?.contains(document.activeElement) && document.activeElement !== document.body)
         return;
       requestAnimationFrame(() => {
+        // A newly opened menu or a keyboard action owns focus by the next frame.
+        if (document.activeElement !== document.body && !element?.contains(document.activeElement))
+          return;
         const { sessionId: activeSession, view, chatFind } = useAgentStore.getState();
         if (activeSession !== sessionId || view !== "chat" || chatFind) return;
         const restore =

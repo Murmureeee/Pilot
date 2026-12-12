@@ -59,6 +59,7 @@ describe("IPC contract", () => {
     expect(IPC.agentResolveDroppedPaths).toBe("agent:resolve-dropped-paths");
     expect(IPC.sessionSaveDraftImages).toBe("session:save-draft-images");
     expect(IPC.sessionReadImage).toBe("session:read-image");
+    expect(IPC.sessionReadThumbnail).toBe("session:read-thumbnail");
   });
 
   it("keeps next-turn operations separate from steering and stopping a run", () => {

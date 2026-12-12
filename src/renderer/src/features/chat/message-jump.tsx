@@ -2,6 +2,7 @@
 import { cn } from "cn";
 import { CopyIcon } from "lucide-react";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -52,7 +53,7 @@ function followTurn(track: HTMLElement | null, index: number): void {
   }
 }
 
-export function MessageJump({
+export const MessageJump = memo(function MessageJump({
   messages,
   viewportRef,
   contentRef,
@@ -360,4 +361,4 @@ export function MessageJump({
       )}
     </div>
   );
-}
+});

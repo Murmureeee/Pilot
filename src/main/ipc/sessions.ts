@@ -5,6 +5,7 @@ import { BrowserWindow, dialog, type WebContents } from "electron";
 
 import { IPC } from "../../shared/contract";
 import { NATIVE_DIALOG_TITLES } from "../constants";
+import { createSessionThumbnail } from "./session-thumbnail";
 import { handle } from "./transport";
 import type { IpcContext } from "./types";
 
@@ -61,6 +62,9 @@ export function registerSessionRoutes({
     sessionId: host.loadSession(id, record).sessionId,
   }));
   handle(IPC.sessionReadImage, (_event, id, digest) => host.readSessionImage(id, digest));
+  handle(IPC.sessionReadThumbnail, (_event, id, digest) =>
+    host.readSessionThumbnail(id, digest, createSessionThumbnail),
+  );
   handle(IPC.sessionRename, (_event, id, title) => {
     host.renameSession(id, title.trim().slice(0, 100));
   });

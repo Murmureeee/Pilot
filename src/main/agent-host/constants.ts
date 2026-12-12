@@ -53,6 +53,7 @@ export const PLAN_MODE_INSTRUCTIONS = [
 export const CONVERSATION_SEARCH_LIMIT = 80;
 export const CONVERSATION_INDEX_CACHE_SIZE = 48;
 export const SESSION_IMAGE_CACHE_BYTES = 16 * 1024 * 1024;
+export const SESSION_THUMBNAIL_CACHE_BYTES = 2 * 1024 * 1024;
 export const USAGE_CACHE_ENTRY_LIMIT = 50_000;
 export const NEXT_TURN_QUEUE_DAMAGED = "下一轮待发记录已损坏。请还原文件后重试。";
 export const MAX_CONCURRENT_WORKTREE_PROBES = 4;

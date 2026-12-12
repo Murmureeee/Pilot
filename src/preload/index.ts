@@ -197,6 +197,7 @@ const api: PiApi = {
     invoke(IPC.sessionSaveWorkspaceFileAs, composerId, reference, locale),
   sessionLoad: (id, record) => invoke(IPC.sessionLoad, id, record),
   sessionReadImage: (id, digest) => invoke(IPC.sessionReadImage, id, digest),
+  sessionReadThumbnail: (id, digest) => invoke(IPC.sessionReadThumbnail, id, digest),
   sessionRename: (id: string, title: string) => invoke(IPC.sessionRename, id, title),
   sessionDelete: (id: string) => invoke(IPC.sessionDelete, id),
   sessionPin: (id: string, pinned: boolean) => invoke(IPC.sessionPin, id, pinned),

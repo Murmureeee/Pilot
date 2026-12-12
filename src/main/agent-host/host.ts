@@ -41,6 +41,7 @@ import type {
   GitWorktreeRemainder,
   GitWorktreeReview,
   ImageAttachment,
+  SessionImageThumbnail,
   Locale,
   ManagedWorktree,
   MessageBranchAction,
@@ -2194,6 +2195,16 @@ export class AgentHost {
     if (id !== this.sessionId) return null;
     const data = await this.sessionImages.read(this.deps.store, id, digest);
     return id === this.sessionId ? data : null;
+  }
+
+  async readSessionThumbnail(
+    id: string,
+    digest: string,
+    resize: (data: string) => string | undefined,
+  ): Promise<SessionImageThumbnail | null> {
+    if (id !== this.sessionId) return null;
+    const result = await this.sessionImages.thumbnail(this.deps.store, id, digest, resize);
+    return id === this.sessionId ? result : null;
   }
 
   publishSnapshot(navigation?: SessionNavigation): Snapshot {

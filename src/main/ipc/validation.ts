@@ -83,6 +83,7 @@ const questionAnswer = z.discriminatedUnion("kind", [
 ]);
 const sessionFlag = z.tuple([z.uuid(), z.boolean()]);
 const sessionChange = z.tuple([z.uuid(), z.uuid()]);
+const sessionImage = z.tuple([z.uuid(), z.string().regex(/^[a-f0-9]{64}$/)]);
 const terminalSize = z.strictObject({
   columns: z.number().int().min(2).max(1000),
   rows: z.number().int().min(1).max(500),
@@ -528,7 +529,8 @@ const inputs = {
     z.enum(SUPPORTED_LOCALES),
   ]),
   [IPC.sessionLoad]: z.tuple([z.uuid(), z.boolean().optional()]),
-  [IPC.sessionReadImage]: z.tuple([z.uuid(), z.string().regex(/^[a-f0-9]{64}$/)]),
+  [IPC.sessionReadImage]: sessionImage,
+  [IPC.sessionReadThumbnail]: sessionImage,
   [IPC.sessionRename]: z.tuple([z.uuid(), nonBlank]),
   [IPC.sessionDelete]: session,
   [IPC.sessionPin]: sessionFlag,

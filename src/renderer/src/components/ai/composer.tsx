@@ -2,18 +2,12 @@
 import { cn } from "cn";
 import {
   ArrowUpIcon,
-  BlocksIcon,
   BookmarkPlusIcon,
-  CheckIcon,
   ClipboardListIcon,
-  EyeIcon,
-  FolderIcon,
   ImageOffIcon,
   ImagePlusIcon,
   PlusIcon,
-  ShieldCheckIcon,
   SquareIcon,
-  ZapIcon,
 } from "lucide-react";
 import {
   useCallback,
@@ -38,25 +32,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@renderer/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { Input } from "@renderer/components/ui/input";
 import { InputGroup, InputGroupAddon } from "@renderer/components/ui/input-group";
+import { ApprovalMenu } from "@renderer/features/composer/approval-menu";
+import { resolveComposerCommand } from "@renderer/features/composer/commands";
+import { suggestionOptions } from "@renderer/features/composer/suggestion-options";
 import { isDroppedImage, useComposerImages } from "@renderer/hooks/use-composer-images";
 import { useWorkspaceSearch } from "@renderer/hooks/use-workspace-search";
 import {
   appendComposerDraft,
   composerRange,
   insertComposerMention,
-  mentionKey,
   readComposerDraft,
   readComposerSelection,
   restoreComposerDraft,
@@ -65,16 +52,11 @@ import {
 import {
   composerEditingShortcut,
   composerEnterAction,
-  matchesComposerQuery,
   nextApprovalMode,
   quickMemoryText,
 } from "@renderer/lib/composer-shortcuts";
 import type { ComposerSelection } from "@renderer/lib/composer/types";
-import {
-  APPROVAL_MODE_OPTIONS,
-  COMPOSER_SURFACE_CLASS,
-  PERMISSION_ATTENTION_TEXT,
-} from "@renderer/lib/constants";
+import { COMPOSER_SURFACE_CLASS, PERMISSION_ATTENTION_TEXT } from "@renderer/lib/constants";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { ariaKeyshortcuts, keybindingsFor } from "@renderer/lib/keybindings";
 import { loadSendKey } from "@renderer/lib/preferences";
@@ -94,7 +76,6 @@ import {
   useAgentStore,
 } from "@renderer/stores/agent";
 import { useKeybindingStore } from "@renderer/stores/keybindings";
-import { compactFocus } from "@shared/compact-command";
 import {
   APP_NAME,
   IMAGE_ATTACHMENT_MIME_TYPES,
@@ -119,41 +100,6 @@ import { ComposerSuggestionPopover, ComposerSuggestions } from "./composer-sugge
 import { ContextUsage } from "./context-usage";
 import { ImageAttachments } from "./image-attachments";
 import { MemoryDialog } from "./memory-dialog";
-import { WorkspaceEntryIcon } from "./workspace-entry-icon";
-
-// 语义色分级（AGENTS.md）：红 = 破坏性动作；amber 橙 = 风险提示（警觉但不吓退）；灰 = 常态
-type ModeTone = "neutral" | "amber";
-
-const MODE_META: Record<
-  ApprovalMode,
-  { label: string; description: string; icon: typeof ShieldCheckIcon; tone: ModeTone }
-> = {
-  standard: {
-    ...APPROVAL_MODE_OPTIONS.standard,
-    icon: ShieldCheckIcon,
-    tone: "neutral",
-  },
-  "read-only": {
-    ...APPROVAL_MODE_OPTIONS["read-only"],
-    icon: EyeIcon,
-    tone: "neutral",
-  },
-  "full-access": {
-    ...APPROVAL_MODE_OPTIONS["full-access"],
-    icon: ZapIcon,
-    tone: "amber",
-  },
-};
-
-const TONE_TEXT: Record<ModeTone, string> = {
-  neutral: "",
-  amber: PERMISSION_ATTENTION_TEXT,
-};
-
-const TONE_BADGE: Record<ModeTone, string> = {
-  neutral: "bg-muted text-foreground hover:bg-accent",
-  amber: "bg-warning/10 text-warning hover:bg-warning/20",
-};
 
 export function Composer({
   composerId,
@@ -224,7 +170,6 @@ export function Composer({
   const clearQueue = useAgentStore((s) => s.clearQueue);
   const loadSession = useAgentStore((s) => s.loadSession);
   const updateSessionSettings = useAgentStore((s) => s.updateSessionSettings);
-  const savedMode = useAgentStore((s) => selectComposerSettings(s).approvalMode);
   const savedModel = useAgentStore((s) => selectComposerSettings(s).model);
   const planning = useAgentStore((s) => Boolean(selectComposerSettings(s).planMode));
   const selectProject = useAgentStore((s) => s.selectProject);
@@ -245,9 +190,6 @@ export function Composer({
     (s) => s.sessions.find(({ id }) => id === noticeRun?.sessionId)?.title,
   );
 
-  const mode = useAgentStore(selectApprovalMode);
-  const modeMeta = MODE_META[mode];
-  const ModeIcon = modeMeta.icon;
   const isDismissed =
     dismissed &&
     selection?.caret.startContainer === dismissed.startContainer &&
@@ -412,119 +354,19 @@ export function Composer({
     }
   };
 
-  const options: ComposerSuggestion[] = [];
-  const attached = new Set(draft.mentions.map(mentionKey));
-  const addMention = (
-    mention: PromptMention,
-    detail: string | undefined,
-    icon: ComposerSuggestion["icon"],
-    group?: string,
-    shortcut?: string,
-  ): void => {
-    const id = mentionKey(mention);
-    options.push({
-      id,
-      label: mention.label,
-      detail,
-      group,
-      shortcut,
-      icon,
-      attached: attached.has(id),
-      action: { kind: "mention", mention },
-    });
-  };
-  const matchedCommands =
-    rawTrigger?.kind === "command"
-      ? commands.filter((command) => {
-          if (!command.slash) return false;
-          const query = rawTrigger.query;
-          return [
-            command.slash,
-            ...(command.slashAliases ?? []),
-            command.label,
-            t(command.label, locale),
-          ].some((label) => matchesComposerQuery(label, query));
-        })
-      : [];
-  const matchedSkills = rawTrigger
-    ? skills.filter((skill) => {
-        const available = rawTrigger.kind === "command" || skill.enabled;
-        return (
-          available &&
-          [skill.name, skill.id].some((label) => matchesComposerQuery(label, rawTrigger.query))
-        );
-      })
-    : [];
-  if (trigger?.kind === "command") {
-    const term = trigger.query.normalize("NFKC").toLowerCase();
-    for (const command of matchedCommands) {
-      const name = command.slashAliases?.find((alias) => alias === term) ?? command.slash;
-      const Icon = command.icon;
-      options.push({
-        id: command.id,
-        label: t(command.label, locale),
-        detail: command.description && t(command.description, locale),
-        shortcut: "/" + name,
-        icon: <Icon />,
-        attached: command.checked,
-        action: { kind: "command", command },
-      });
-    }
-  }
-  if (trigger) {
-    for (const skill of matchedSkills) {
-      addMention(
-        {
-          type: "skill",
-          id: skill.id,
-          label: skill.name,
-          meta: {
-            description: skill.description,
-            workingDirectory:
-              skill.source === "installed" ? undefined : (workingDirectory ?? undefined),
-          },
-        },
-        [skill.description, skill.source === "installed" ? "" : skill.source]
-          .filter(Boolean)
-          .join(" · "),
-        <BlocksIcon />,
-        t("技能", locale),
-        trigger.kind === "command" ? "/" + (skill.id.split("/").at(-1) ?? skill.id) : undefined,
-      );
-    }
-  }
-  if (workspaceQuery !== null) {
-    if (workingDirectory === null) {
-      if (!choosingProject)
-        options.push({
-          id: "working-directory",
-          label: t(sessionId ? "关联项目…" : "打开项目…", locale),
-          icon: <FolderIcon />,
-          action: { kind: "directory" },
-        });
-    } else {
-      for (const { path, kind } of workspace.entries) {
-        const label = path.split("/").at(-1) ?? path;
-        const detail = path === label && mentionOpen ? "./" + path : path;
-        addMention(
-          { type: kind, id: path, label, meta: { workingDirectory } },
-          detail === label ? undefined : detail,
-          <WorkspaceEntryIcon path={path} kind={kind} className="size-full" />,
-          mentionOpen ? t("工作目录", locale) : undefined,
-        );
-      }
-      if (workspace.canLoadMore || workspace.error) {
-        options.push({
-          id: "workspace-search-more",
-          label: t(workspace.error ? "重试" : workspace.paging ? "加载中…" : "加载更多", locale),
-          icon: <FolderIcon />,
-          pagination: true,
-          disabled: workspace.paging,
-          action: { kind: "page" },
-        });
-      }
-    }
-  }
+  const { options, commandMatch } = suggestionOptions({
+    mentions: draft.mentions,
+    rawTrigger,
+    trigger,
+    commands,
+    locale,
+    skills,
+    workingDirectory,
+    workspace,
+    showWorkspace: workspaceQuery !== null,
+    choosingProject,
+    sessionId,
+  });
   function selectSuggestion(action: ComposerSuggestion["action"]): void {
     switch (action.kind) {
       case "command":
@@ -553,22 +395,12 @@ export function Composer({
     workspaceQuery !== null && !workingDirectory ? projectError : workspace.error;
   const lookupError = workspaceError ?? (skillSearchOpen ? skillError : undefined);
   const localizedLookupError = lookupError ? localizeError(lookupError, locale) : undefined;
-  const commandPending =
-    rawTrigger?.kind === "command" &&
-    (!isDismissed || matchedCommands.length > 0 || matchedSkills.length > 0);
-  const commandText =
-    draft.mentions.length === 0 && !attachments.images.length
-      ? draft.text.trim().normalize("NFKC").toLowerCase()
-      : "";
-  const focus = compactFocus(commandText ? draft.text : "");
-  const standalone = commandText.startsWith("/")
-    ? commands.find(({ id, slash, slashAliases }) =>
-        focus === undefined
-          ? slash && [slash, ...(slashAliases ?? [])].includes(commandText.slice(1))
-          : id === "compact",
-      )
-    : undefined;
-  const shouldRunCommand = Boolean(standalone) || focus !== undefined;
+  const commandPending = rawTrigger?.kind === "command" && (!isDismissed || commandMatch);
+  const { standalone, focus, shouldRunCommand } = resolveComposerCommand(
+    commands,
+    draft,
+    attachments.images.length,
+  );
   const memoryText = attachments.images.length ? undefined : quickMemoryText(draft);
   const sendLabel = t(memoryText ? "审阅记忆…" : "发送", locale);
   const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
@@ -1125,87 +957,12 @@ export function Composer({
                 />
               </DialogContent>
             </Dialog>
-            <DropdownMenu
-              open={toolbarMenu === "permissions"}
-              onOpenChange={(open) =>
-                setToolbarMenu((current) =>
-                  open ? "permissions" : current === "permissions" ? null : current,
-                )
-              }
-            >
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label={t(modeMeta.label, locale)}
-                    className={cn(
-                      "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      TONE_BADGE[modeMeta.tone],
-                    )}
-                  />
-                }
-              >
-                <ModeIcon className="size-3.5" />
-                {t(modeMeta.label, locale)}
-              </DropdownMenuTrigger>
-              <span className="sr-only" role="status">
-                {t("会话权限模式", locale)} {t(modeMeta.label, locale)}
-              </span>
-              <DropdownMenuContent
-                side="top"
-                align="start"
-                sideOffset={8}
-                className="max-w-[min(24rem,var(--available-width))] min-w-64"
-              >
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel className="font-medium text-foreground">
-                    {t("会话权限模式", locale)}
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem
-                    onClick={() => changeApprovalMode(null)}
-                    className="items-start gap-2.5 py-2"
-                  >
-                    <ShieldCheckIcon className="mt-0.5 shrink-0" aria-hidden="true" />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="text-sm leading-5">{t("跟随全局默认", locale)}</span>
-                      <span className="text-xs leading-4 text-muted-foreground">
-                        {t(
-                          APPROVAL_MODE_OPTIONS[settings?.approvalMode ?? "standard"].label,
-                          locale,
-                        )}
-                      </span>
-                    </span>
-                    {!savedMode && <CheckIcon className="mt-0.5 shrink-0" aria-hidden="true" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {(Object.keys(MODE_META) as ApprovalMode[]).map((m) => {
-                    const meta = MODE_META[m];
-                    const Icon = meta.icon;
-                    const current = savedMode === m;
-                    return (
-                      // 规范（AGENTS.md）：主标题 + 上下结构的次级说明行（muted + 小字号）；选中态用右侧 ✓；
-                      // 图标带语义色时，标题文字跟随同色（主次一体）
-                      <DropdownMenuItem
-                        key={m}
-                        onClick={() => changeApprovalMode(m)}
-                        className="items-start gap-2.5 py-2"
-                      >
-                        <Icon className={cn("mt-0.5 size-4 shrink-0", TONE_TEXT[meta.tone])} />
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className={cn("text-sm leading-5", TONE_TEXT[meta.tone])}>
-                            {t(meta.label, locale)}
-                          </span>
-                          <span className="text-xs leading-4 text-muted-foreground">
-                            {t(meta.description, locale)}
-                          </span>
-                        </div>
-                        {current && <CheckIcon className="mt-0.5 size-4 shrink-0" />}
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+
+            <ApprovalMenu
+              menu={toolbarMenu}
+              setMenu={setToolbarMenu}
+              onChange={changeApprovalMode}
+            />
           </div>
 
           <div className="ms-auto flex min-w-0 flex-1 basis-28 items-center justify-end gap-2">

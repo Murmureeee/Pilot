@@ -38,14 +38,14 @@ const settings: Settings = {
   approvalMode: "full-access",
 };
 
-function hostFor(root: string): AgentHost {
+function hostFor(root: string, configuration: Settings = settings): AgentHost {
   return new AgentHost({
     store: new SessionStore(join(root, "sessions")),
-    getSettings: () => settings,
+    getSettings: () => configuration,
     saveSettings: () => {},
     broadcast: () => {},
     skillsDir: join(root, "skills"),
-    mcp: new McpManager(() => settings, "0.0.0"),
+    mcp: new McpManager(() => configuration, "0.0.0"),
   });
 }
 
@@ -107,6 +107,61 @@ it("uses the chosen message boundary for branch, edit, and retry while preservin
   expect(host.getSnapshot().messages[2].parts).toEqual(original.messages[2].parts);
   expect(host.getSnapshot().composerDraft).toEqual([]);
   expect(host.loadSession(id).messages).toEqual(original.messages);
+  expect(model).toHaveBeenCalled();
+});
+
+it("keeps original image data in forks, edits and retries after displaying a thumbnail", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "pilot-image-branch-"));
+  const root = realpathSync(fixture.path);
+  using model = useFixtureModel([
+    fauxAssistantMessage([fauxText("First reply")]),
+    fauxAssistantMessage([fauxText("Second reply")]),
+    fauxAssistantMessage([fauxText("Retried reply")]),
+  ]);
+  const host = hostFor(root, {
+    ...settings,
+    providers: [
+      {
+        ...provider,
+        models: [{ id: provider.modelId, name: "Vision", overrides: { supportsImages: true } }],
+      },
+    ],
+  });
+  const image = {
+    type: "image",
+    name: "original.png",
+    mimeType: "image/png",
+    data: "iVBORw0KGgo=",
+  } as const;
+  host.openProject(root);
+  await host.prompt({ text: "Look", mentions: [], images: [image] });
+  await host.prompt("Follow up");
+  const snapshot = host.getSnapshot();
+  const id = snapshot.sessionId!;
+  const [first, reply, next] = snapshot.messages;
+  const part = first.parts.find((value) => value.type === "image");
+  if (!part || !("digest" in part)) throw new Error("Missing historical image");
+  await expect(host.readSessionThumbnail(id, part.digest, () => "AAAA")).resolves.toEqual({
+    data: "AAAA",
+    original: false,
+  });
+  const fork = host.branchMessage(id, next.id, "fork");
+  expect(fork.sessionId).not.toBe(id);
+  await expect(host.readSessionImage(id, part.digest)).resolves.toBeNull();
+  await expect(host.readSessionThumbnail(id, part.digest, () => "BBBB")).resolves.toBeNull();
+  await expect(host.readSessionImage(fork.sessionId!, part.digest)).resolves.toBe(image.data);
+  host.loadSession(id);
+  const edit = host.branchMessage(id, first.id, "edit");
+  expect(edit.draftImages).toEqual([image]);
+  host.loadSession(id);
+  host.branchMessage(id, reply.id, "retry");
+  await vi.waitFor(() => {
+    const retried = host.getSnapshot();
+    expect(retried.activeRuns).toEqual([]);
+    expect(retried.messages.at(-1)?.parts).toContainEqual({ type: "text", text: "Retried reply" });
+    expect(retried.messages[0].parts).toContainEqual(image);
+  });
+  expect(host.loadSession(id).messages).toEqual(snapshot.messages);
   expect(model).toHaveBeenCalled();
 });
 

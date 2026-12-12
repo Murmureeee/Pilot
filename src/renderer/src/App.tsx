@@ -12,14 +12,14 @@ import {
   type JSX,
 } from "react";
 
+import { useTaskNavigation } from "@renderer/app/navigation/task-navigation";
+import { WorkerDialogs } from "@renderer/app/navigation/worker-dialogs";
+import { useWorkbenchShortcuts } from "@renderer/app/shortcuts/use-workbench-shortcuts";
 import { BackupRestoreResult } from "@renderer/components/ai/backup-restore-result";
 import { ChatHeader } from "@renderer/components/ai/chat-header";
 import { CommandPalette } from "@renderer/components/ai/command-palette";
 import { FeedbackBar } from "@renderer/components/ai/feedback-bar";
-import {
-  GitWorktreeDialog,
-  WorktreeArchiveDialog,
-} from "@renderer/components/ai/git-worktree-dialog";
+import { WorktreeArchiveDialog } from "@renderer/components/ai/git-worktree-dialog";
 import { GoalDialog } from "@renderer/components/ai/goal-dialog";
 import { PagePreviewPanel } from "@renderer/components/ai/page-preview-panel";
 import { ProjectDropTarget } from "@renderer/components/ai/project-drop-target";
@@ -29,30 +29,19 @@ import { ReviewPanel } from "@renderer/components/ai/review-panel";
 import { SubagentsPanel } from "@renderer/components/ai/subagents-panel";
 import { TopBar } from "@renderer/components/ai/top-bar";
 import { VerificationPanel } from "@renderer/components/ai/verification-panel";
-import {
-  WorkerSessionsDialog,
-  type WorkerDestination,
-} from "@renderer/components/ai/worker-sessions-dialog";
-import { WorkerWorktreeDialog } from "@renderer/components/ai/worker-worktree-dialog";
 import { WorkspaceReferencePanel } from "@renderer/components/ai/workspace-reference-panel";
 import { useGitReview } from "@renderer/hooks/use-git-review";
 import { useGoalEvidence } from "@renderer/hooks/use-goal-evidence";
-import { useStopShortcut } from "@renderer/hooks/use-stop-shortcut";
 import { useVerificationRuns } from "@renderer/hooks/use-verification-runs";
 import {
   openWorkbenchSettings,
   useWorkbenchCommands,
 } from "@renderer/hooks/use-workbench-commands";
-import {
-  REVIEW_PANEL_ID,
-  REVIEW_THREE_COLUMN_WIDTH,
-  REVIEW_TWO_COLUMN_WIDTH,
-} from "@renderer/lib/constants";
+import { REVIEW_THREE_COLUMN_WIDTH, REVIEW_TWO_COLUMN_WIDTH } from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import { fileChangeOverview } from "@renderer/lib/file-changes";
 import { t, useLocale } from "@renderer/lib/i18n";
-import { resolveKeybinding } from "@renderer/lib/keybindings";
-import { listPendingActions, pendingActionFocusSelector } from "@renderer/lib/palette";
+import { pendingActionFocusSelector } from "@renderer/lib/palette";
 import {
   loadMarketplaceShortcut,
   loadReviewWidth,
@@ -65,33 +54,24 @@ import {
 } from "@renderer/lib/preferences";
 import { promptParameters } from "@renderer/lib/prompt-templates";
 import { reviewLayout } from "@renderer/lib/review-layout";
-import { popupOwnsShortcut } from "@renderer/lib/shortcut-overlays";
 import { applyTheme, loadTheme, watchSystemTheme } from "@renderer/lib/theme";
 import type {
   ComposerAction,
-  ComposerShortcut,
   ComposerShortcuts,
   PromptTemplateRequest,
   ReviewTab,
 } from "@renderer/lib/types";
-import { windowShortcutAction } from "@renderer/lib/window-shortcuts";
 import { consumeWorkbenchRestore } from "@renderer/lib/workbench-preferences";
 import {
-  selectCurrentRun,
-  selectPlanReview,
   selectProjectDirectory,
   selectWorkingDirectory,
   useAgentStore,
 } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
-import { useKeybindingStore } from "@renderer/stores/keybindings";
 import {
-  activateReview,
-  closeReview,
   isFileReviewTab,
   openWorkspaceReference,
   showTerminalRecord,
-  showVerificationRun,
   useReviewStore,
 } from "@renderer/stores/review";
 import { ChatView } from "@renderer/views/ChatView";
@@ -99,11 +79,9 @@ import { SettingsView } from "@renderer/views/SettingsView";
 import { SidebarPanel } from "@renderer/views/Sidebar";
 import { AppRail } from "@renderer/views/sidebar/AppRail";
 import { TaskOverview } from "@renderer/views/tasks/TaskOverview";
-import type { TaskOverviewRow } from "@renderer/views/tasks/types";
 import type { BackupRestoreResult as RestoreResult } from "@shared/backup";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { TranscriptLocation } from "@shared/contract";
-import type { WorkerSessionLink } from "@shared/workers";
 
 const TerminalPanel = lazy(() => import("@renderer/components/ai/terminal-panel"));
 
@@ -120,7 +98,6 @@ export default function App(): JSX.Element {
   const projectDirectory = useAgentStore(selectProjectDirectory);
   const worktreeArchiveSession = useAgentStore((state) => state.worktreeArchiveSession);
   const locale = useLocale();
-  const setPaletteOpen = useAgentStore((s) => s.setPaletteOpen);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
   const [marketplaceShortcut, setMarketplaceShortcut] = useState(loadMarketplaceShortcut);
   const changeMarketplaceShortcut = (visible: boolean): void => {
@@ -135,17 +112,10 @@ export default function App(): JSX.Element {
   const [composerAction, setComposerAction] = useState<ComposerAction | null>(null);
   const [templateRequest, setTemplateRequest] = useState<PromptTemplateRequest | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
-  const tasksTrigger = useRef<HTMLButtonElement>(null);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const settingsOpener = useRef<HTMLElement | null>(null);
   const workerOpener = useRef<HTMLButtonElement>(null);
   const [workerContext, setWorkerContext] = useState<string>();
-  const [workerCreate, setWorkerCreate] = useState<string>();
-  const [workerPreview, setWorkerPreview] = useState<{
-    owner: string;
-    worktree: string;
-    activation: number;
-  }>();
   const [goalTarget, setGoalTarget] = useState<{
     sessionId: string;
     id: string;
@@ -163,26 +133,6 @@ export default function App(): JSX.Element {
     state.activeRuns.some((run) => run.sessionId === state.sessionId),
   );
   const composerShortcuts = useRef<ComposerShortcuts>(null);
-  const canEdit = useAgentStore((state) =>
-    Boolean(
-      state.composerId &&
-      !state.pendingPermissions.length &&
-      !state.pendingProjectTrust &&
-      !state.pendingQuestion &&
-      !selectPlanReview(state),
-    ),
-  );
-  const canRecall = useAgentStore(
-    (state) =>
-      state.composerDraft.length === 0 &&
-      state.draftImages.length === 0 &&
-      state.messages.some(({ role }) => role === "user"),
-  );
-  const stoppableRunId = useAgentStore((state) =>
-    state.status === "streaming" && state.pendingPermissions.length === 0
-      ? (selectCurrentRun(state)?.runId ?? null)
-      : null,
-  );
   const reviewAttached = useReviewStore(
     (state) =>
       composerId !== null &&
@@ -213,18 +163,6 @@ export default function App(): JSX.Element {
   const reviewCoversChat = reviewAttached && requestedOpen && (layout.overlay || fullWidth);
   const reviewOverlay = reviewOpen && reviewCoversChat;
   const conversationVisible = view === "chat" && !sidebarOverlay && !reviewOverlay;
-  const { showHint, press, clear } = useStopShortcut(conversationVisible ? stoppableRunId : null);
-  const enabledComposerShortcuts = useMemo<Record<ComposerShortcut, boolean>>(
-    () => ({
-      "focus-composer": Boolean(composerId),
-      "find-chat": sessionId !== null,
-      "cycle-approval-mode": canEdit,
-      "recall-message": canEdit && canRecall,
-      "stop-run": stoppableRunId !== null,
-    }),
-    [composerId, canEdit, canRecall, sessionId, stoppableRunId],
-  );
-
   const openChatFind = useCallback(
     (query?: string, location?: TranscriptLocation): void => {
       const store = useAgentStore.getState();
@@ -277,135 +215,9 @@ export default function App(): JSX.Element {
       .show(agent.composerId, target, trigger instanceof HTMLElement ? trigger : undefined);
   };
 
-  const openTaskSession = async (id: string): Promise<void> => {
-    const store = useAgentStore.getState();
-    store.setView("chat");
-    await store.loadSession(id, true, true);
-  };
-
-  const loadWorkerContext = async (id: string): Promise<boolean> => {
-    const store = useAgentStore.getState();
-    store.setView("chat");
-    if (!(await store.loadSession(id)) || useAgentStore.getState().sessionId !== id) return false;
-    setOpenSidebarScope(null);
-    useReviewStore.getState().close();
-    return true;
-  };
-
-  const navigateWorker = async (
-    link: WorkerSessionLink,
-    destination: WorkerDestination,
-  ): Promise<void> => {
-    const id = destination.type === "merge" ? link.parentSessionId : link.workerSessionId;
-    if (!(await loadWorkerContext(id))) return;
-    const opener = workerOpener.current;
-    if (destination.type === "merge") {
-      setWorkerPreview((previous) => ({
-        owner: id,
-        worktree: link.worktreeId,
-        activation: (previous?.activation ?? 0) + 1,
-      }));
-    } else if (destination.type === "verification" && opener) {
-      showVerificationRun(id, destination.runId, opener);
-    } else if (destination.type === "file") {
-      await openWorkspaceReference(
-        { kind: "file", path: destination.path },
-        link.workingDirectory,
-        opener ?? undefined,
-      );
-    }
-  };
-
-  const openTaskRow = async (
-    { sessionId: id, target, recovery, directory }: TaskOverviewRow,
-    settings?: true,
-  ): Promise<void> => {
-    const store = useAgentStore.getState();
-    if (settings && recovery?.kind === "model") {
-      store.openSettings("providers", recovery.providerId && "provider:" + recovery.providerId);
-      return;
-    }
-    if (recovery?.kind === "mcp" && id && (settings || recovery.reason === "unknown")) {
-      if (settings && recovery.scope === "global") {
-        store.openSettings("mcp", "mcp-global:" + recovery.serverId);
-        return;
-      }
-      if (!(await loadWorkerContext(id))) return;
-      const current = useAgentStore.getState();
-      if (selectWorkingDirectory(current) !== directory) {
-        document.querySelector<HTMLElement>("main")?.focus();
-        showFeedbackError("无法打开任务。", "原工作目录已变更。");
-        return;
-      }
-      if (settings) {
-        current.openSettings("mcp", "mcp-project:" + recovery.serverId);
-      } else {
-        const request = current.pendingPermissions[0];
-        const run = selectCurrentRun(current);
-        if (
-          run &&
-          recovery.recoveryId &&
-          request?.mcp?.retryUnknown &&
-          request.mcp.recoveryId === recovery.recoveryId
-        ) {
-          editComposer({
-            pending: {
-              kind: "approval",
-              sessionId: id,
-              id: run.runId,
-              permissionRequestId: request.requestId,
-            },
-          });
-          return;
-        }
-        document.querySelector<HTMLElement>("main")?.focus();
-      }
-      return;
-    }
-    if (target.kind === "notification") {
-      await window.pi.revealTaskNotification(target.id);
-      return;
-    }
-    if (!id || target.kind === "schedule") return;
-    const pending = target.kind === "agent" ? target.pending : undefined;
-    if (
-      pending &&
-      !listPendingActions(store.sessions, store.activeRuns).some(
-        ({ target: current }) =>
-          current.sessionId === id && current.kind === pending.kind && current.id === pending.id,
-      )
-    ) {
-      showFeedbackError("无法打开待处理请求。", "该请求已结束。请重新打开「待处理」。");
-      return;
-    }
-    store.setView("chat");
-    const focusComposer = target.kind === "agent" && !pending;
-    if (!(await store.loadSession(id, true, focusComposer))) return;
-    if (useAgentStore.getState().sessionId !== id) return;
-    if (pending) editComposer({ pending });
-    if (target.kind === "verification" && tasksTrigger.current) {
-      setOpenSidebarScope(null);
-      showVerificationRun(id, target.runId, tasksTrigger.current);
-    }
-  };
-
-  const runComposerShortcut = useCallback(
-    (shortcut: ComposerShortcut): void => {
-      if (!enabledComposerShortcuts[shortcut]) return;
-      if (shortcut === "find-chat") {
-        openChatFind();
-        return;
-      }
-      const store = useAgentStore.getState();
-      if (shortcut === "stop-run") {
-        clear();
-        const run = selectCurrentRun(store);
-        if (run && run.runId === stoppableRunId) store.abort(run);
-        return;
-      }
-      editComposer({ shortcut });
-    },
-    [clear, editComposer, enabledComposerShortcuts, openChatFind, stoppableRunId],
+  const { tasksTrigger, openTaskSession, loadTaskContext, openTaskRow } = useTaskNavigation(
+    editComposer,
+    () => setOpenSidebarScope(null),
   );
 
   useEffect(() => {
@@ -475,6 +287,34 @@ export default function App(): JSX.Element {
       cancelAnimationFrame(focusFrame);
     };
   }, [revealRequest, terminalReveal]);
+  const rememberCollapsed = useCallback((value: boolean): void => {
+    setCollapsed(value);
+    saveSidebarCollapsed(value);
+  }, []);
+
+  const expandSidebar = useCallback((): void => {
+    if (sidebarScope && useAgentStore.getState().view === "chat") setOpenSidebarScope(sidebarScope);
+    else rememberCollapsed(false);
+  }, [sidebarScope, rememberCollapsed]);
+
+  const togglePanel = useCallback((): void => {
+    setDragging(false);
+    if (sidebarScope) setOpenSidebarScope((scope) => (scope ? null : sidebarScope));
+    else rememberCollapsed(!collapsed);
+  }, [collapsed, sidebarScope, rememberCollapsed]);
+
+  const { canEdit, showHint, enabledComposerShortcuts, runComposerShortcut } =
+    useWorkbenchShortcuts({
+      conversationVisible,
+      sidebarOverlay,
+      reviewOverlay,
+      canReview,
+      editComposer,
+      openChatFind,
+      togglePanel,
+      setCollapsed,
+      setOpenSidebarScope,
+    });
   const git = useGitReview(canReview ? composerId : null, workingDirectory);
   const commands = useWorkbenchCommands({
     canEdit,
@@ -521,22 +361,6 @@ export default function App(): JSX.Element {
     if (reviewOpen) refreshGit();
   }, [reviewOpen, refreshGit]);
 
-  const rememberCollapsed = useCallback((value: boolean): void => {
-    setCollapsed(value);
-    saveSidebarCollapsed(value);
-  }, []);
-
-  const expandSidebar = useCallback((): void => {
-    if (sidebarScope && useAgentStore.getState().view === "chat") setOpenSidebarScope(sidebarScope);
-    else rememberCollapsed(false);
-  }, [sidebarScope, rememberCollapsed]);
-
-  const togglePanel = useCallback((): void => {
-    setDragging(false);
-    if (sidebarScope) setOpenSidebarScope((scope) => (scope ? null : sidebarScope));
-    else rememberCollapsed(!collapsed);
-  }, [collapsed, sidebarScope, rememberCollapsed]);
-
   useEffect(() => {
     const resize = (): void => setWindowWidth(window.innerWidth);
     window.addEventListener("resize", resize);
@@ -575,147 +399,6 @@ export default function App(): JSX.Element {
   useEffect(() => {
     document.documentElement.lang = LOCALE_DETAILS[locale].htmlLang;
   }, [locale]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      const store = useAgentStore.getState();
-      if (event.key !== "Escape" || event.defaultPrevented) clear();
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        (event.target instanceof Element && event.target.closest("[data-keybinding-capture]"))
-      )
-        return;
-      if (event.key === "Escape") {
-        if (event.repeat) return;
-        if (
-          event.altKey ||
-          event.ctrlKey ||
-          event.metaKey ||
-          event.shiftKey ||
-          store.view !== "chat" ||
-          store.paletteOpen ||
-          popupOwnsShortcut(event)
-        ) {
-          clear();
-          return;
-        }
-        if (sidebarOverlay) {
-          event.preventDefault();
-          clear();
-          setOpenSidebarScope(null);
-          document.getElementById("sidebar-toggle")?.focus();
-        } else if (reviewOverlay) {
-          event.preventDefault();
-          clear();
-          closeReview();
-        } else if (store.chatFind?.sessionId === store.sessionId) {
-          event.preventDefault();
-          clear();
-          store.setChatFind(null);
-        } else if (store.pendingPermissions.length || store.pendingProjectTrust) {
-          event.preventDefault();
-          clear();
-          document
-            .querySelector<HTMLButtonElement>(
-              '[data-permission-card] button[aria-keyshortcuts="Escape"], [data-project-trust-card] button[aria-keyshortcuts="Escape"]',
-            )
-            ?.click();
-        } else {
-          const run = selectCurrentRun(store);
-          if (run && run.runId === stoppableRunId) {
-            event.preventDefault();
-            press(run);
-          }
-        }
-        return;
-      }
-      const windowAction = windowShortcutAction(event);
-      if (windowAction) {
-        event.preventDefault();
-        void store.menuAction(windowAction);
-        return;
-      }
-      const action = resolveKeybinding(event, useKeybindingStore.getState().overrides);
-      if (!action) return;
-      if (event.repeat) {
-        event.preventDefault();
-        return;
-      }
-      if (action !== "command-palette" && (store.paletteOpen || popupOwnsShortcut(event))) return;
-      if (action === "command-palette" && !store.paletteOpen && popupOwnsShortcut(event)) return;
-      if (action === "find-chat" && (store.view !== "chat" || !store.sessionId)) return;
-      if (
-        (action === "toggle-review" ||
-          action === "changes" ||
-          action === "verification" ||
-          action === "terminal") &&
-        (store.view !== "chat" || !canReview)
-      )
-        return;
-
-      event.preventDefault();
-      switch (action) {
-        case "focus-composer":
-        case "find-chat":
-          runComposerShortcut(action);
-          break;
-        case "command-palette":
-          setPaletteOpen(!store.paletteOpen);
-          break;
-        case "new-chat":
-          store.setView("chat");
-          void store.newSession();
-          break;
-        case "open-project":
-          void store.selectProject();
-          break;
-        case "nav-back":
-          void store.navBack();
-          break;
-        case "nav-forward":
-          void store.navForward();
-          break;
-        case "settings":
-          setCollapsed(false);
-          store.setView("settings");
-          break;
-        case "sidebar":
-          togglePanel();
-          break;
-        case "toggle-review":
-          activateReview();
-          break;
-        case "changes":
-        case "verification":
-          activateReview(action);
-          break;
-        case "terminal": {
-          const trigger = document.activeElement;
-          activateReview(
-            "terminal",
-            trigger instanceof HTMLElement &&
-              !document.getElementById(REVIEW_PANEL_ID)?.contains(trigger)
-              ? trigger
-              : undefined,
-          );
-          break;
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [
-    canReview,
-    clear,
-    press,
-    reviewOverlay,
-    runComposerShortcut,
-    setPaletteOpen,
-    sidebarOverlay,
-    stoppableRunId,
-    togglePanel,
-  ]);
 
   const title = sessions.find((s) => s.id === sessionId)?.title ?? t("新会话", locale);
   const openGoal = (id: string, opener: HTMLButtonElement): void => {
@@ -976,51 +659,14 @@ export default function App(): JSX.Element {
       </div>
 
       {restoreResult && <BackupRestoreResult result={restoreResult} />}
-      {workerContext && workerContext === sessionId && (
-        <WorkerSessionsDialog
-          key={workerContext}
-          contextSessionId={workerContext}
-          opener={() => workerOpener.current}
-          onClose={() => setWorkerContext(undefined)}
-          onAdd={() => setWorkerCreate(workerContext)}
-          onOpenParent={(id) => {
-            void loadWorkerContext(id).then((loaded) => {
-              if (loaded) setWorkerContext(id);
-            });
-          }}
-          onNavigate={(link, destination) =>
-            void navigateWorker(link, destination).catch((cause: unknown) =>
-              showFeedbackError("无法打开工作会话。", cause),
-            )
-          }
-        />
-      )}
-      {workerCreate && workerCreate === sessionId && (
-        <WorkerWorktreeDialog
-          parentSessionId={workerCreate}
-          open
-          onOpenChange={(next) => {
-            if (!next) {
-              setWorkerCreate(undefined);
-              setWorkerContext(workerCreate);
-            }
-          }}
-          onChanged={() => {
-            setWorkerCreate(undefined);
-            setWorkerContext(workerCreate);
-          }}
-          returnFocus={() => workerOpener.current}
-        />
-      )}
-      {workerPreview && workerPreview.owner === sessionId && (
-        <GitWorktreeDialog
-          composerId={workerPreview.owner}
-          onChanged={git.refresh}
-          menuActivation={workerPreview.activation}
-          initialWorktreeId={workerPreview.worktree}
-          returnFocus={workerOpener}
-        />
-      )}
+
+      <WorkerDialogs
+        workerContext={workerContext}
+        setWorkerContext={setWorkerContext}
+        workerOpener={workerOpener}
+        loadTaskContext={loadTaskContext}
+        onChanged={git.refresh}
+      />
       {goal && goalTarget && (
         <GoalDialog
           key={goal.id}
@@ -1051,20 +697,12 @@ export default function App(): JSX.Element {
         onSelect={openTaskRow}
         onOpenSession={openTaskSession}
         onOpenWorkers={async (id) => {
-          if (!(await loadWorkerContext(id))) return;
+          if (!(await loadTaskContext(id))) return;
           workerOpener.current = tasksTrigger.current;
           setWorkerContext(id);
         }}
         onOpenGoal={async (goalSessionId, id) => {
-          const store = useAgentStore.getState();
-          store.setView("chat");
-          if (
-            !(await store.loadSession(goalSessionId)) ||
-            useAgentStore.getState().sessionId !== goalSessionId
-          )
-            return;
-          setOpenSidebarScope(null);
-          useReviewStore.getState().close();
+          if (!(await loadTaskContext(goalSessionId))) return;
           setGoalTarget({ sessionId: goalSessionId, id, opener: tasksTrigger.current });
         }}
         onOpenSettings={() => openWorkbenchSettings("scheduledTasks")}

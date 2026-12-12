@@ -85,6 +85,35 @@ describe("main IPC routes", () => {
     expectTypeOf<InvokeResults[typeof IPC.agentGetSnapshot]>().toEqualTypeOf<Snapshot>();
   });
 
+  it("serves only snapshot-owned image digests without navigating or broadcasting", async () => {
+    using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-ipc-thumbnail-"));
+    const store = new SessionStore(join(profile.path, "sessions"));
+    const { id } = store.create(profile.path);
+    const other = store.create(profile.path);
+    const image = { type: "image", mimeType: "image/gif", data: "R0lGODlh" } as const;
+    store.save(id, [
+      { role: "user", content: [image], timestamp: 1 },
+      { role: "user", content: "later", timestamp: 2 },
+    ]);
+    const broadcast = vi.fn<(event: UiAgentEvent) => void>();
+    const host = createHost(store, profile.path, broadcast);
+    registerIpc({ host } as IpcContext);
+    using client = rendererClient();
+    client.invoke(IPC.sessionLoad, id);
+    const part = host.getSnapshot().messages[0].parts.at(-1);
+    if (!part || !("digest" in part)) throw new Error("Missing image reference");
+    broadcast.mockClear();
+    expect(await client.invoke(IPC.sessionReadThumbnail, id, part.digest)).toEqual({
+      data: image.data,
+      original: true,
+    });
+    expect(await client.invoke(IPC.sessionReadImage, id, part.digest)).toBe(image.data);
+    expect(await client.invoke(IPC.sessionReadThumbnail, other.id, part.digest)).toBeNull();
+    expect(await client.invoke(IPC.sessionReadThumbnail, id, "0".repeat(64))).toBeNull();
+    expect(host.selectedSessionId()).toBe(id);
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+
   it("keeps reads silent and publishes changes only through ordered snapshot and list events", async () => {
     using profile = mkdtempDisposableSync(join(tmpdir(), "pilot-ipc-selections-"));
     const store = new SessionStore(join(profile.path, "sessions"));

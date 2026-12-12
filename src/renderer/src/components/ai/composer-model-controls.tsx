@@ -117,6 +117,11 @@ export function ComposerModelControls({
 
     // Focus moves with the view inside the already-open popover.
     const frame = requestAnimationFrame(() => {
+      if (
+        popup.current?.contains(document.activeElement) &&
+        popup.current !== document.activeElement
+      )
+        return;
       if (!choosingModel) {
         modelLink.current?.focus({ preventScroll: true });
         return;

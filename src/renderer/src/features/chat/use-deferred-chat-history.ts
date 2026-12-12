@@ -13,13 +13,17 @@ export function useDeferredChatHistory(
     initialDeferredCount,
     mounted: new Set<string>(),
   }));
-  if (history.sessionId !== sessionId) {
-    setHistory({ sessionId, initialDeferredCount, mounted: new Set() });
+  const activeHistory =
+    history.sessionId === sessionId
+      ? history
+      : { sessionId, initialDeferredCount, mounted: new Set<string>() };
+  // Appending after a rollback must not turn previously read rows back into placeholders.
+  const deferredCount = Math.min(activeHistory.initialDeferredCount, initialDeferredCount);
+  if (history !== activeHistory || deferredCount !== activeHistory.initialDeferredCount) {
+    setHistory({ ...activeHistory, initialDeferredCount: deferredCount });
   } else if (searchTarget && initialDeferredCount && !history.mounted.has(searchTarget)) {
     setHistory({ ...history, mounted: new Set([...history.mounted, searchTarget]) });
   }
-  // Appended and previously visible messages must keep their position as the reply grows.
-  const deferredCount = Math.min(history.initialDeferredCount, initialDeferredCount);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -47,5 +51,5 @@ export function useDeferredChatHistory(
     return () => observer.disconnect();
   }, [viewportRef, contentRef, sessionId, deferredCount]);
 
-  return { deferredCount, mounted: history.mounted };
+  return { deferredCount, mounted: activeHistory.mounted };
 }

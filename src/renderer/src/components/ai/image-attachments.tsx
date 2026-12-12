@@ -11,7 +11,11 @@ import {
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@renderer/components/ui/dialog";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { t, useLocale } from "@renderer/lib/i18n";
-import type { ImageAttachment, SessionImageReference } from "@shared/contract";
+import type {
+  ImageAttachment,
+  SessionImageReference,
+  SessionImageThumbnail,
+} from "@shared/contract";
 
 function ImageItem({
   image,
@@ -26,7 +30,12 @@ function ImageItem({
   const target = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(false);
-  const [loaded, setLoaded] = useState<{
+  const [thumbnail, setThumbnail] = useState<{
+    sessionId: string;
+    digest: string;
+    result: SessionImageThumbnail | null;
+  }>();
+  const [original, setOriginal] = useState<{
     sessionId: string;
     digest: string;
     data: string | null;
@@ -35,47 +44,75 @@ function ImageItem({
   const digest = "digest" in image ? image.digest : undefined;
   const sessionId = "sessionId" in image ? image.sessionId : undefined;
   const active = visible || open;
+  const current =
+    thumbnail?.sessionId === sessionId && thumbnail?.digest === digest
+      ? thumbnail?.result
+      : undefined;
+  const inline = "data" in image ? image.data : undefined;
+  const data = inline ?? (current === null ? null : current?.data);
+  const requestOriginal = open && current !== undefined && !current?.original;
+  const preview =
+    inline ??
+    (current?.original
+      ? current.data
+      : original?.sessionId === sessionId && original?.digest === digest
+        ? original?.data
+        : undefined);
 
   useEffect(() => {
-    if (!digest || !target.current) return;
+    if (!sessionId || !digest || !target.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         setVisible(entry.isIntersecting);
-        if (!entry.isIntersecting && !open) setLoaded(undefined);
+        if (!entry.isIntersecting && !open) setThumbnail(undefined);
       },
       { rootMargin: "300px 0px" },
     );
     observer.observe(target.current);
     return () => observer.disconnect();
-  }, [digest, open]);
+  }, [sessionId, digest, open]);
 
   useEffect(() => {
     if (!active || !sessionId || !digest) return;
     let cancelled = false;
     void window.pi
-      .sessionReadImage(sessionId, digest)
+      .sessionReadThumbnail(sessionId, digest)
       .catch(() => null)
-      .then((data) => {
-        if (!cancelled) setLoaded({ sessionId, digest, data });
+      .then((result) => {
+        if (!cancelled) setThumbnail({ sessionId, digest, result });
       });
     return () => {
       cancelled = true;
     };
   }, [active, sessionId, digest]);
 
-  const data =
-    "data" in image
-      ? image.data
-      : loaded?.sessionId === image.sessionId && loaded.digest === image.digest
-        ? loaded.data
-        : undefined;
-  const src = data ? "data:" + mimeType + ";base64," + data : undefined;
+  useEffect(() => {
+    if (!requestOriginal || !sessionId || !digest) return;
+    let cancelled = false;
+    void window.pi
+      .sessionReadImage(sessionId, digest)
+      .catch(() => null)
+      .then((result) => {
+        if (!cancelled) setOriginal({ sessionId, digest, data: result });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestOriginal, sessionId, digest]);
+
+  const prefix = "data:" + mimeType + ";base64,";
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setOriginal(undefined);
+      }}
+    >
       <Attachment ref={target} className="w-18" data-transcript-part={location}>
         <AttachmentMedia aria-busy={data === undefined}>
-          {src ? (
-            <img alt="" src={src} draggable={false} className="size-full object-cover" />
+          {data ? (
+            <img alt="" src={prefix + data} draggable={false} className="size-full object-cover" />
           ) : (
             data === null && (
               <ImageOffIcon aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -109,16 +146,16 @@ function ImageItem({
         closeLabel={t("关闭", locale)}
       >
         <DialogTitle className="truncate pe-9 text-sm leading-6">{name}</DialogTitle>
-        {src ? (
+        {preview ? (
           <img
             data-image-preview
             alt={name}
-            src={src}
+            src={prefix + preview}
             className="max-h-[calc(100dvh-7rem)] max-w-full justify-self-center rounded-lg object-contain"
           />
         ) : (
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {data === null ? t("图片无法显示", locale) : t("正在读取图片…", locale)}
+            {preview === null ? t("图片无法显示", locale) : t("正在读取图片…", locale)}
           </p>
         )}
       </DialogContent>

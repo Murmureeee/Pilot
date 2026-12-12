@@ -14,10 +14,10 @@
 
 ## 工程优化
 
-从[逐项跟踪表](./engineering/optimization-tracker.md)接续，保留[换机清单](./engineering/optimization-handoff.md)和[原始实测](./history/2026-12.md#engineering-checkpoint)。P0 关联记录故障注入已通过，下一步处理 Windows 查找及模型弹层焦点、复跑完整桌面并测量长会话。每批独立验收，只有通过[工程验证](../AGENTS.md#验证流水线代码改动后按序全绿缺一不可才能宣布完成)及对应场景才勾选。
+从[逐项跟踪表](./engineering/optimization-tracker.md)接续，保留[换机清单](./engineering/optimization-handoff.md)和[原始实测](./history/2026-12.md#engineering-checkpoint)。P0 关联记录与 Windows 长会话验收通过，继续核对完整桌面、静态检查和持续性能趋势。每批独立验收，只有通过[工程验证](../AGENTS.md#验证流水线代码改动后按序全绿缺一不可才能宣布完成)及对应场景才勾选。
 
 - [x] **P0 · 会话数据可靠性。** [故障注入与 Windows 专项](./history/2026-12.md#engineering-recovery)。 注入索引写入失败、部分文件操作失败和意外退出，重启后索引、正文、草稿、图片及待发队列一致。复核分叉、批量归档、工作树关联、备份恢复的多文件失败路径。[会话测试](../tests/session-store.test.ts) · [备份规格](./spec/backup-migration.md)
-- [ ] **P1 · 会话加载。** 未缓存的历史转录首次打开只解析一次，普通切换只传一次完整快照。验证切换与流式增量的顺序、旧图片打开、搜索、分叉和回退；用相同消息和附件比较耗时、快照大小与内存。[性能规格](./spec/session-performance.md)
+- [x] **P1 · 会话加载。** [Windows 实测](./history/2026-12.md#engineering-render)。 未缓存的历史转录首次打开只解析一次，普通切换只传一次完整快照。验证切换与流式增量的顺序、旧图片打开、搜索、分叉和回退；用相同消息和附件比较耗时、快照大小与内存。[性能规格](./spec/session-performance.md)
 - [ ] **P1 · 静态检查与桌面测试。** 自研组件、工具函数、Hooks 纳入 Oxlint 与 Knip，约束渲染层依赖方向。桌面场景按功能拆分，保持重启组、分片、参数和失败证据可用。明确 Linux 本机与 Windows 验收入口。[桌面验证](./engineering/desktop.md)
 - [x] **P1 · 文档与协作。** [分区治理与更新矩阵验收](./history/2026-12.md#engineering-docs)。 从路线图定位下一步，从设计索引直达页面规范；旧书签可查，月度记录、历史专项与现行规则分开。按目录查工程规则，验证本地链接与锚点。[开发文档](./README.md) · [架构决策](./adr/README.md)
 - [x] **P1 · 模块与契约。** [宿主及存储已验](./history/2026-12.md#engineering-host)。 [IPC 契约与回执已验](./history/2026-12.md#engineering-ipc)。按会话、队列、Git、工作树、目标拆分宿主与存储职责，分离运行阶段；按领域组织 IPC，约束请求和返回类型，检查注册及桥接完整性。保留参数校验、权限门和用量快照语义。[系统边界](./architecture/README.md)

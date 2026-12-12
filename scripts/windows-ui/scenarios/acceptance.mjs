@@ -487,6 +487,11 @@ export async function verifyRestoredPlanAcceptance(page, window, { sessionId, ta
 
   const acceptance = page.locator("[data-plan-acceptance]");
   await viewport.locator("#msg-s-0[data-deferred-chat-row]").waitFor({ state: "attached" });
+  const timeline = viewport.locator('[data-slot="message-scroller-content"]');
+  assert.equal(await timeline.locator(":scope > [data-chat-history]").count(), 1);
+  assert.equal(await timeline.locator(":scope > [data-message-id]").count(), 24);
+  const anchors = await timeline.locator("[data-message-id]").count();
+  assert.ok(anchors >= archivedPlanTurns * 2);
   assert.equal(await acceptance.count(), 0, "The distant plan content should wait for a reveal");
 
   await resize(page, window, narrow, 1.5);
@@ -512,6 +517,16 @@ export async function verifyRestoredPlanAcceptance(page, window, { sessionId, ta
   });
   await find.press("Escape");
 
+  const historicalPlan = timeline.locator("[data-chat-history]").locator("[data-plan-acceptance]");
+  await historicalPlan.waitFor();
+  await viewport.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('main [data-slot="message-scroller-viewport"]');
+    return viewport && Math.abs(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop) <= 3;
+  });
+  assert.equal(await timeline.locator("[data-message-id]").count(), anchors);
+  assert.equal(await historicalPlan.count(), 1, "Reading the tail must keep the search target mounted");
+  await historicalPlan.scrollIntoViewIfNeeded();
   const disclosure = button(acceptance, "Plan acceptance");
   const condition = (index) => acceptance.locator("[data-plan-criterion]").nth(index);
   assert.equal(await acceptance.getAttribute("data-plan-acceptance"), taskId);

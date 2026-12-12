@@ -52,6 +52,7 @@ import type {
   GitWorktreeReview,
   ExternalEditor,
   ImageAttachment,
+  SessionImageThumbnail,
   Locale,
   LogLevel,
   MemoryPreview,
@@ -257,6 +258,7 @@ interface SessionApi {
   ): Promise<FileDiff | null>;
   sessionLoad(id: string, record?: boolean): Promise<SnapshotReceipt<"sessionId">>;
   sessionReadImage(id: string, digest: string): Promise<string | null>;
+  sessionReadThumbnail(id: string, digest: string): Promise<SessionImageThumbnail | null>;
   sessionRename(id: string, title: string): Promise<void>;
   sessionDelete(id: string): Promise<void>;
   /** 置顶/取消置顶 */

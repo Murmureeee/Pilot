@@ -91,6 +91,7 @@ export async function verifySearchAndExport(page, app, model, project) {
   await page.locator("[data-chat-find-snippet] mark").getByText(approvedFile, { exact: true }).waitFor();
   await find.press("Escape");
 
+  await find.waitFor({ state: "hidden" });
   const destination = join(project, "exported-chat.md");
   await verifyChatMarkdownExport(page, app, destination);
   const markdown = readFileSync(destination, "utf8");
@@ -111,8 +112,15 @@ async function verifyChatMarkdownExport(page, app, destination) {
     };
   }, filePath);
   await chooseDestination(null);
+  await trigger.focus();
+  assert.equal(await trigger.evaluate(async (element) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return document.activeElement === element;
+  }), true, "Closing find must not reclaim focus from the menu trigger");
   await trigger.press("Enter");
   await exportItem.press("Enter");
+  await exportItem.waitFor({ state: "hidden" });
+  await page.waitForFunction((element) => document.activeElement === element, await trigger.elementHandle());
   await trigger.press("Enter");
   await exportItem.waitFor();
   assert.equal(await feedback(page).count(), 0);

@@ -65,6 +65,7 @@ const session = {
   sessionGoalDiff: "session:goal-diff",
   sessionLoad: "session:load",
   sessionReadImage: "session:read-image",
+  sessionReadThumbnail: "session:read-thumbnail",
   sessionRename: "session:rename",
   sessionDelete: "session:delete",
   sessionPin: "session:pin",

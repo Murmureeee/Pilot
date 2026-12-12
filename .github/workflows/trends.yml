@@ -86,6 +86,10 @@ jobs:
         shell: bash
         run: pnpm verify:performance --conversations --messages 5000 --report-only | node scripts/report-engineering.mjs performance
 
+      - name: Verify historical thumbnails and original previews
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/verify-image-thumbnails.mjs
+
       - name: No images
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
