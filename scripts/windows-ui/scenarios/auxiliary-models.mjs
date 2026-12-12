@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import {
   assertFits,
@@ -38,12 +39,11 @@ async function chooseUtilityModel(page, option, role = "Auxiliary model") {
 }
 
 async function waitForSessionTitle(page, title) {
-  const result = await page.waitForFunction(async (title) => {
+  return waitForDesktopState(() => page.evaluate(async (title) => {
     const snapshot = await window.pi.getSnapshot();
     const session = snapshot.sessions.find(({ id }) => id === snapshot.sessionId);
     return session?.title === title ? session : false;
-  }, title);
-  return result.jsonValue();
+  }, title));
 }
 
 export async function verifyAuxiliaryModels(page, window, model) {
@@ -179,7 +179,7 @@ export async function verifyAuxiliaryModels(page, window, model) {
   assert.equal(second.input.model, model.modelId);
   second.write({ content: "Second report reply." });
   second.finish();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
   await page.locator("[data-context-usage]").press("Enter");
   await button(page, "Compact context").press("Enter");
   const summary = await model.nextUtilityCompletion();
@@ -194,7 +194,7 @@ export async function verifyAuxiliaryModels(page, window, model) {
   await waitForSessionTitle(page, generatedTitle);
 
   await page.keyboard.press("Control+n");
-  await page.waitForFunction(async () => !(await window.pi.getSnapshot()).sessionId);
+  await waitForDesktopState(() => page.evaluate(async () => !(await window.pi.getSnapshot()).sessionId));
   await send(page, "Prepare a note with a title I will change.");
   const next = await model.nextCompletion();
   assert.equal(next.input.model, model.modelId);
@@ -223,7 +223,7 @@ export async function verifyRestoredAuxiliaryModels(page, model, chats) {
   await chooseUtilityModel(page, "Follow current model");
   assert.equal((await page.evaluate(() => window.pi.settingsGet())).auxiliaryModel, null);
   await page.keyboard.press("Control+n");
-  await page.waitForFunction(async () => !(await window.pi.getSnapshot()).sessionId);
+  await waitForDesktopState(() => page.evaluate(async () => !(await window.pi.getSnapshot()).sessionId));
   await page.evaluate(async modelId => {
     const { composerId } = await window.pi.getSnapshot();
     await window.pi.sessionUpdateSettings(composerId, { model: { providerId: "primary-model-fixture", modelId } });
@@ -233,9 +233,9 @@ export async function verifyRestoredAuxiliaryModels(page, model, chats) {
   assert.equal(reply.input.model, model.visionModelId);
   reply.write({ content: "Reply using this chat model." });
   reply.finish();
-  await page.waitForFunction(async () => {
+  await waitForDesktopState(() => page.evaluate(async () => {
     const snapshot = await window.pi.getSnapshot();
     return snapshot.sessions.some(session => session.id === snapshot.sessionId && session.titleGenerated);
-  });
+  }));
   assert.ok(model.titles.some(title => title.user === "Use this chat model" && title.model === model.visionModelId));
 }

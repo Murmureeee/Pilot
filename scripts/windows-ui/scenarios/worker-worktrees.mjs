@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,7 +33,7 @@ async function loadWorkerFixtureChat(page, id) {
 }
 
 async function waitForSelectedWorkerChat(page, id) {
-  await page.waitForFunction(async (sessionId) => (await window.pi.getSnapshot()).sessionId === sessionId, id);
+  await waitForDesktopState(() => page.evaluate(async (sessionId) => (await window.pi.getSnapshot()).sessionId === sessionId, id));
 }
 
 async function openWorkerFixtureDialog(page) {
@@ -138,8 +139,8 @@ async function createExistingWorkerFixture(page, model, parentId) {
     });
   }, parentId);
   assert.equal(draft.sessionId, null);
-  await page.waitForFunction(async (directory) => (await window.pi.getSnapshot()).worktree?.directory === directory,
-    draft.worktree.directory);
+  await waitForDesktopState(() => page.evaluate(async (directory) => (await window.pi.getSnapshot()).worktree?.directory === directory,
+    draft.worktree.directory));
   await send(page, "Initialize the existing worktree chat.");
   const thread = await model.nextCompletion();
   thread.write({ content: "Existing worktree chat is ready." });
@@ -151,14 +152,14 @@ async function createExistingWorkerFixture(page, model, parentId) {
 }
 
 async function waitForWorkerApprovals(page, workers) {
-  await page.waitForFunction(async (expected) => {
+  await waitForDesktopState(() => page.evaluate(async (expected) => {
     const { activeRuns } = await window.pi.getSnapshot();
     return expected.every(({ id, directory }) =>
       activeRuns.some(({ sessionId, status, workingDirectory }) =>
         sessionId === id && status === "waiting_approval" && workingDirectory === directory,
       ),
     );
-  }, workers);
+  }, workers));
 }
 
 async function verifyWorkerDirectory(page, { workerSessionId, workingDirectory }, expectedContent) {
@@ -219,8 +220,8 @@ async function verifyWorkerFixtureRuns(page, model, project, first, second) {
   assert.equal((await selected()).pendingPermissions[0].callId, "worker-write-b");
   await button(card, "Allow once").click();
   sendTool(await model.nextCompletion(), "worker-stop-b", "write_file", { path: "stopped.txt", content: "Must never be written." });
-  await page.waitForFunction(async () =>
-    (await window.pi.getSnapshot()).pendingPermissions[0]?.callId === "worker-stop-b");
+  await waitForDesktopState(() => page.evaluate(async () =>
+    (await window.pi.getSnapshot()).pendingPermissions[0]?.callId === "worker-stop-b"));
   await button(page, "Stop").click();
   await waitForNextTurnIdle(page, second.workerSessionId);
   await waitForWorkerApprovals(page, [{ id: first.workerSessionId, directory: first.workingDirectory }]);
@@ -429,5 +430,7 @@ export async function verifyRestoredWorkerWorktrees(page, window, project, saved
   assert.ok(await removedRow.locator("[data-worker-merge]").isDisabled());
   await removedRow.locator("[data-worker-open-chat]").click();
   await waitForSelectedWorkerChat(page, second.workerSessionId);
-  await page.getByText(secondWorkerAssignment, { exact: true }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("region", { name: "Chat messages", exact: true })
+    .getByText(secondWorkerAssignment, { exact: true }).waitFor();
 }

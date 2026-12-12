@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
@@ -150,8 +151,15 @@ export async function verifyImageConversation(page, model, project) {
   assert.deepEqual(saved.draftImages, []);
   await page.keyboard.press("Control+n");
   await waitForProjectDraft(page, project);
+  const restoredImage = button(page, "View image image-only.png");
+  await restoredImage.waitFor({ state: "detached" });
   await page.evaluate((id) => window.pi.sessionLoad(id), saved.sessionId);
-  await button(page, "View image image-only.png").press("Enter");
+  await restoredImage.focus();
+  assert.equal(await restoredImage.evaluate(async (element) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return document.activeElement === element;
+  }), true, "A pending draft focus must not steal the restored image selection");
+  await page.keyboard.press("Enter");
   const reopened = page.getByRole("dialog", { name: "image-only.png", exact: true });
   await reopened.locator("[data-image-preview]").waitFor();
   assert.equal(await reopened.locator("[data-image-preview]").evaluate((img) => img.complete && img.naturalWidth > 0), true);
@@ -169,10 +177,10 @@ export async function verifyImageConversation(page, model, project) {
     return document.activeElement === element;
   }), true, "The model list must keep the user's keyboard selection");
   await textModel.press("Enter");
-  await page.waitForFunction(async () => {
+  await waitForDesktopState(() => page.evaluate(async () => {
     const snapshot = await window.pi.getSnapshot();
     return !snapshot.sessions.find(({ id }) => id === snapshot.sessionId)?.model;
-  });
+  }));
   await warning.waitFor();
   await models.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
@@ -190,7 +198,7 @@ export async function verifyImageConversation(page, model, project) {
   await reopened.locator("[data-image-preview]").evaluate((image) => image.decode());
   continuation.write({ content: "The fixture continued in text." });
   continuation.finish();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
   await page.getByText("The fixture continued in text.", { exact: true }).waitFor();
   await reopened.locator("[data-image-preview]").evaluate((image) => image.decode());
   await page.keyboard.press("Escape");

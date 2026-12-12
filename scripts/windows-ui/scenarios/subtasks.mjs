@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,13 +45,13 @@ export async function verifySubtasks(page, window, app, model, project) {
   const trace = page.locator("[data-subtask-trace]");
   const fileEvidence = trace.locator("[data-subtask-evidence]");
   const evidenceLink = button(fileEvidence, "notes.txt:2–3");
-  const waitForUsage = (input, output, contextTokens) => page.waitForFunction(
+  const waitForUsage = (input, output, contextTokens) => waitForDesktopState(() => page.evaluate(
     async ({ input, output, contextTokens }) => {
       const { usage, contextTokens: context } = await window.pi.getSnapshot();
       return usage.input === input && usage.output === output && context === contextTokens;
     },
     { input, output, contextTokens },
-  );
+  ));
   const notesPath = join(project, "notes.txt");
   writeFileSync(notesPath, notes);
   mkdirSync(join(project, "references", "nested"), { recursive: true });
@@ -236,7 +237,7 @@ export async function verifySubtasks(page, window, app, model, project) {
   const stoppedMessage = "The subtask stopped. You can delegate it again in the next turn.";
   await stopped.getByText(/Stopped Subtask Recheck notes.txt/).waitFor();
   await page.getByText(stoppedMessage, { exact: true }).waitFor();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
   await page.reload();
   assert.equal((await snapshot()).sessionId, sessionId);
   assert.deepEqual((await snapshot()).usage, {
@@ -512,8 +513,16 @@ export async function verifySubagentHistory(page, window, fixture) {
   const detail = subagents.locator('[data-subagent-detail="' + fixture.legacyId + '"]');
   const back = detail.locator("[data-subagents-back]");
   const switchChat = async (id) => {
-    await page.locator('[data-session-id="' + id + '"]').press("Enter");
-    await page.waitForFunction(async (sessionId) => (await window.pi.getSnapshot()).sessionId === sessionId, id);
+    const row = page.locator('[data-session-id="' + id + '"]');
+    await row.press("Enter");
+    await waitForDesktopState(() => page.evaluate(async (sessionId) => (await window.pi.getSnapshot()).sessionId === sessionId, id));
+    await row.and(page.locator('[aria-current="page"]')).waitFor();
+    const text = id === fixture.historyId ? "End of archived subtasks." : "No subtasks in this chat.";
+    await page.locator("main").getByText(text, { exact: true }).waitFor();
+  };
+  const showReview = async () => {
+    await reviewTrigger.and(page.locator('[aria-expanded="false"]')).press("Enter");
+    await reviewTrigger.and(page.locator('[aria-expanded="true"]')).waitFor();
   };
 
   await page.evaluate(() => {
@@ -524,7 +533,7 @@ export async function verifySubagentHistory(page, window, fixture) {
   await page.waitForFunction(() => document.documentElement.lang === "en" && document.documentElement.classList.contains("dark"));
   await resize(page, window, wide);
   await switchChat(fixture.historyId);
-  await reviewTrigger.press("Enter");
+  await showReview();
   await review.locator('[data-review-open="subagents"]').press("Enter");
   await active.and(page.locator('[data-subagent-count="0"]')).getByText("No active subtasks", { exact: true }).waitFor();
   await finished.and(page.locator('[data-subagent-count="12"]')).waitFor();
@@ -558,18 +567,20 @@ export async function verifySubagentHistory(page, window, fixture) {
   await back.and(page.locator(":focus")).waitFor();
   await button(review, "Hide tabs").press("Enter");
   await review.waitFor({ state: "hidden" });
+  await reviewTrigger.and(page.locator(":focus")).waitFor();
 
   await resize(page, window, wide);
   await switchChat(fixture.otherId);
-  await reviewTrigger.press("Enter");
+  await showReview();
   await review.locator('[data-review-open="subagents"]').press("Enter");
   await active.and(page.locator('[data-subagent-count="0"]')).waitFor();
   await finished.and(page.locator('[data-subagent-count="0"]')).waitFor();
   assert.equal(await rows.count(), 0);
   await subagentTab.press("Escape");
   await review.waitFor({ state: "hidden" });
+  await reviewTrigger.and(page.locator(":focus")).waitFor();
   await switchChat(fixture.historyId);
-  await reviewTrigger.press("Enter");
+  await showReview();
   await detail.waitFor();
   await back.press("Enter");
   await legacyRow.and(page.locator(":focus")).waitFor();
@@ -651,7 +662,10 @@ export async function verifySubtaskControls(page, model, project) {
   const finished = await snapshot();
 
   await page.reload();
-  await button(page, "Delegated 2 subtasks").press("Enter");
+  const summary = button(page, "Delegated 2 subtasks Interrupted: 1");
+  await summary.getByText("Delegated 2 subtasks", { exact: true }).waitFor();
+  await summary.getByText("Interrupted: 1", { exact: true }).waitFor();
+  await summary.press("Enter");
   await stopped.waitFor();
   await stopped.getByText("Read file evidence.txt").waitFor();
   await button(stopped.locator("[data-subtask-evidence]"), "evidence.txt:1").waitFor();

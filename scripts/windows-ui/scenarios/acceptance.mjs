@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -196,12 +197,12 @@ async function startGoalRound(page, dialog, sessionId, project) {
   const active = dialog.and(page.locator('[data-goal-status="active"]'));
   await active.locator("[data-goal-continue]:enabled").click();
   await dialog.waitFor({ state: "hidden" });
-  await page.waitForFunction(async ({ id, directory }) => {
+  await waitForDesktopState(() => page.evaluate(async ({ id, directory }) => {
     const snapshot = await window.pi.getSnapshot();
     return snapshot.sessionId === id && snapshot.activeRuns.some(
       (run) => run.sessionId === id && run.workingDirectory === directory,
     );
-  }, { id: sessionId, directory: project });
+  }, { id: sessionId, directory: project }));
 }
 
 async function typecheckGoalRound(page, { sessionId, goalId, taskId, project }, command, status) {
@@ -391,12 +392,12 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   resumed.write({ content: "The interrupted goal round is now complete." });
   resumed.finish();
   await button(page, "Send").waitFor();
-  const automaticCheck = await page.waitForFunction(async ({ sessionId, goalId, secondTaskId }) => {
+  const automaticCheck = await waitForDesktopState(() => page.evaluate(async ({ sessionId, goalId, secondTaskId }) => {
     const { rounds } = await window.pi.sessionGoalEvidence(sessionId, goalId);
     const round = rounds.find(({ task }) => task.taskId === secondTaskId);
     return round?.rows[0]?.verification?.runId;
-  }, saved);
-  const automaticResult = await waitForAcceptanceVerification(page, sessionId, await automaticCheck.jsonValue(), "success");
+  }, saved));
+  const automaticResult = await waitForAcceptanceVerification(page, sessionId, automaticCheck, "success");
   assert.equal(automaticResult.task.taskId, secondTaskId);
   assert.equal(automaticResult.task.goalId, goalId);
   assert.equal(automaticResult.workingDirectory, project);
@@ -546,10 +547,10 @@ export async function verifyRestoredPlanAcceptance(page, window, { sessionId, ta
 
   const planId = (await planRow.getAttribute("id")).slice("msg-".length);
   await button(planRow, "Branch from here").press("Enter");
-  await page.waitForFunction(async (original) => {
+  await waitForDesktopState(() => page.evaluate(async (original) => {
     const { sessionId } = await window.pi.getSnapshot();
     return sessionId && sessionId !== original;
-  }, sessionId);
+  }, sessionId));
   const branch = await page.evaluate(() => window.pi.getSnapshot());
   assert.ok(branch.sessionId && branch.sessionId !== sessionId);
   assert.equal(branch.messages.at(-1)?.id, planId);

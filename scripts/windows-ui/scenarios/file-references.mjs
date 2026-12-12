@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -122,12 +123,12 @@ export async function verifyFileLineReferences(page, window, model, project) {
       await searchReviewFile(page, review, referenceFixturePath);
       await button(review, "Add to draft").press("Enter");
       await composer.locator("[data-mention]").getByText(fileName, { exact: true }).waitFor();
-      await page.waitForFunction(
+      await waitForDesktopState(() => page.evaluate(
         async (path) => (await window.pi.getSnapshot()).composerDraft.some(
           (part) => typeof part !== "string" && part.id === path,
         ),
         referenceFixturePath,
-      );
+      ));
       const labels = nextTurnLabels.en;
       await composer.press("Control+Enter");
       const queue = await revealNextTurns(page, labels, 1);
@@ -151,8 +152,8 @@ export async function verifyFileLineReferences(page, window, model, project) {
     records.push({ sessionId, directory, name, response, lineName });
   }
   await composer.fill(referenceFixtureDraft);
-  await page.waitForFunction((value) => window.pi.getSnapshot().then(({ composerDraft }) => composerDraft.includes(value)),
-    referenceFixtureDraft);
+  await waitForDesktopState(() => page.evaluate((value) => window.pi.getSnapshot().then(({ composerDraft }) => composerDraft.includes(value)),
+    referenceFixtureDraft));
   return records;
 }
 

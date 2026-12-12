@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -56,7 +57,7 @@ function scopedModelProviders([first, second]) {
 async function openScopedModelChat(page, { id, title }) {
   await page.evaluate((id) => window.pi.sessionLoad(id), id);
   await page.locator('[data-slot="message-scroller-viewport"]').getByText(title, { exact: true }).waitFor();
-  await page.waitForFunction((id) => window.pi.getSnapshot().then(({ sessionId }) => sessionId === id), id);
+  await waitForDesktopState(() => page.evaluate((id) => window.pi.getSnapshot().then(({ sessionId }) => sessionId === id), id));
 }
 
 async function expectScopedModel(page, fixtures, index, chat, source, topic) {

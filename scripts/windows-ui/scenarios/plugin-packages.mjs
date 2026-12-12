@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -128,7 +129,7 @@ export async function verifyPluginPackages(page, model, fixture) {
   assert.match(JSON.stringify(response.input.messages.find(({ role }) => role === "tool")), /Plugin fixture version 1\.0\.0/);
   response.write({ content: "Verified the plugin fixture." });
   response.finish();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
 
   const unchanged = await page.evaluate((id) => window.pi.previewPluginPackage(id), plugin.id);
   assert.equal(unchanged.current, true);

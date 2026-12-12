@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -122,7 +123,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
     completion.write({ content: link ? reply + "\n\n" + link : reply });
     completion.finish();
     await page.getByText(reply, { exact: true }).waitFor();
-    await page.waitForFunction(async () => (await window.pi.getSnapshot()).status === "idle");
+    await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).status === "idle"));
   };
   sendTool(await approveWrite(), "worktree-b-research", "run_subtask", {
     question: "Read the new result file in this worktree.",
@@ -184,7 +185,7 @@ export async function verifyGitWorktrees(page, window, model, project) {
     await currentTab.press("Escape");
     await reviewPanel.waitFor({ state: "hidden" });
     await page.locator(`[data-session-id="${id}"]`).click();
-    await page.waitForFunction(async (session) => (await window.pi.getSnapshot()).sessionId === session, id);
+    await waitForDesktopState(() => page.evaluate(async (session) => (await window.pi.getSnapshot()).sessionId === session, id));
     await reviewTrigger.press("Enter");
   };
   await reviewTrigger.press("Enter");

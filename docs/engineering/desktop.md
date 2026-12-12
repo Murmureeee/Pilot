@@ -45,6 +45,8 @@ node scripts/verify-windows-ui.mjs --next-turn-queue
 
 构建后，`pnpm verify:windows:ui` 不传参数时运行完整桌面场景。参数拼写错误、重复指定或混用分片与专项时，脚本在创建临时目录和启动应用前报错。需要复现或复核特定场景时，向 `node scripts/verify-windows-ui.mjs` 传入下表的一个参数。桌面场景串行运行，脚本使用独立临时配置并在退出时清理。代码改动仍需完整执行第 1–8 步。[场景入口](../../scripts/verify-windows-ui.mjs)
 
+等待界面变化时使用同步 DOM 谓词或 Locator。等待 IPC 条件时用 [waitForDesktopState](../../scripts/windows-ui/runner.mts) 包住 `page.evaluate`，例如 `await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).status === "idle"))`。它依次检查已解析的结果，未满足时每隔 50 ms 再读，15 秒内未完成则失败。读取抛错立即向上报告。当前 Playwright 的 `page.waitForFunction` 收到 Promise 就结束轮询，异步结果为 false 时也可能提前放行。切换目标还要核对界面选中项、正文及焦点。[测试](../../tests/desktop-runner.test.ts)覆盖先后返回空值、实际证据、异常和悬挂调用。
+
 PR 和 `main` 的自动检查在两台 Windows runner 上并行运行 `pnpm verify:windows:ui --shard core` 和 `pnpm verify:windows:ui --shard integrations`。两组覆盖完整场景，涉及重启和恢复的步骤在同一组执行。日志分别记录各场景和 Electron 启停耗时。[CI 配置](../../.github/workflows/windows.yml)
 
 Actions Summary 列出每组最慢的十个场景。失败时查看 `Pilot-desktop-failure-*` 附件中的错误日志和可用的窗口截图，再按失败日志里的命令重跑。本机可用 `PILOT_DESKTOP_FAILURE_DIR` 指定专项的失败证据目录，验收后清理。[桌面场景](../../scripts/verify-windows-ui.mjs)

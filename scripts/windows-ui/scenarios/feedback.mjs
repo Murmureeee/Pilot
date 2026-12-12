@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -226,8 +227,8 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   const archived = await expectFeedback(page, "Chat archived");
   assert.deepEqual(await noticeStyle(archived), darkStyle);
   await darkNotice.waitFor({ state: "hidden" });
-  await page.waitForFunction(async (id) =>
-    (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && session.archived), sessionId);
+  await waitForDesktopState(() => page.evaluate(async (id) =>
+    (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && session.archived), sessionId));
   await row.waitFor({ state: "detached" });
   assert.equal(await sidebar.getByText("Archived", { exact: true }).count(), 0);
   await sidebar.and(page.locator('[data-open="false"]')).waitFor();
@@ -247,8 +248,8 @@ export async function verifyOperationFeedback(page, window, app, model, project)
   await assertFloatingFeedback(restored);
   await page.locator("main").locator(restored).waitFor();
   assert.deepEqual(await noticeStyle(restored), darkStyle);
-  await page.waitForFunction(async (id) =>
-    (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && !session.archived), sessionId);
+  await waitForDesktopState(() => page.evaluate(async (id) =>
+    (await window.pi.getSnapshot()).sessions.some((session) => session.id === id && !session.archived), sessionId));
   await page.getByText("No archived chats", { exact: true }).waitFor();
 
   await page.keyboard.press("Control+l");

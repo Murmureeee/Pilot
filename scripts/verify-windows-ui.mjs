@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { repository, withDesktop as withApp } from "./windows-ui/desktop.mjs";
-import { selectDesktopRun } from "./windows-ui/runner.mts";
+import { selectDesktopRun, waitForDesktopState } from "./windows-ui/runner.mts";
 import { startModelFixture } from "./windows-ui/model.mjs";
 import { seedScheduleRecovery, verifyRecoveredSchedules, verifyScheduledTasks } from "./windows-ui/scheduled-tasks.mjs";
 import { startMcpOAuthFixture } from "./windows-ui/mcp-oauth.mjs";
@@ -1151,10 +1151,10 @@ async function runNavigationWorkbenchScenes() {
     }, { baseUrl: model.baseUrl, modelId: model.modelId });
     await page.reload();
     await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
-    await page.waitForFunction(async (directory) => {
+    await waitForDesktopState(() => page.evaluate(async (directory) => {
       const { draftWorkingDirectory, sessionId } = await window.pi.getSnapshot();
       return draftWorkingDirectory === directory && !sessionId;
-    }, project);
+    }, project));
     await runScene("Open the file changes summary and return focus from Review", () =>
       verifyApprovals(page, window, model, project),
     );

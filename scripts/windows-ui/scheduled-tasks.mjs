@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "./runner.mts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -109,7 +110,7 @@ async function verifyScheduledOverview(page, model, task) {
     await exactRun.getByText("定时执行", { exact: false }).waitFor();
     await button(exactRun, "打开会话").press("Enter");
     await overview.waitFor({ state: "hidden" });
-    await page.waitForFunction(async (id) => (await window.pi.getSnapshot()).sessionId === id, scheduled.sessionId);
+    await waitForDesktopState(() => page.evaluate(async (id) => (await window.pi.getSnapshot()).sessionId === id, scheduled.sessionId));
     await page.getByText("On-time scheduled chat result.", { exact: true }).waitFor();
   } finally {
     await page.evaluate((id) => window.pi.scheduledTasksDelete(id), other);

@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
@@ -135,10 +136,10 @@ export async function verifySidebarOrganization(page, window, project) {
   }
   await openRecentMenu();
   await menu("New chat without a project").press("Enter");
-  await page.waitForFunction(async () => {
+  await waitForDesktopState(() => page.evaluate(async () => {
     const snapshot = await window.pi.getSnapshot();
     return !snapshot.sessionId && snapshot.draftStandalone;
-  });
+  }));
   await editor(page).and(page.locator(":focus")).waitFor();
   await region("Recent").waitFor({ state: "hidden" });
   await verifySection("Projects", "Sort projects", projectRow(region("Projects")).locator(selector));
@@ -302,10 +303,10 @@ export async function verifySidebarOrganization(page, window, project) {
   await waitForProjectDraft(page, project);
   await editor(page).and(page.locator(":focus")).waitFor();
   await button(region("Recent"), "New chat without a project").press("Enter");
-  await page.waitForFunction(async () => {
+  await waitForDesktopState(() => page.evaluate(async () => {
     const snapshot = await window.pi.getSnapshot();
     return !snapshot.sessionId && snapshot.draftStandalone;
-  });
+  }));
   await editor(page).and(page.locator(":focus")).waitFor();
 
   await openRecentMenu();

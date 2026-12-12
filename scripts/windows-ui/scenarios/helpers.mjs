@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -377,10 +378,10 @@ export async function chooseSlash(page, command) {
 }
 
 export async function waitForProjectDraft(page, directory) {
-  await page.waitForFunction(async (project) => {
+  await waitForDesktopState(() => page.evaluate(async (project) => {
     const snapshot = await window.pi.getSnapshot();
     return !snapshot.sessionId && snapshot.draftWorkingDirectory === project;
-  }, directory);
+  }, directory));
 }
 
 export async function searchReviewFile(page, review, path, iconId) {
@@ -472,12 +473,4 @@ export async function openTaskOverview(page) {
   return overview;
 }
 
-export async function waitForTaskOverviewData(read, description) {
-  const deadline = Date.now() + 15_000;
-  do {
-    const result = await read();
-    if (result) return result;
-    await delay(50);
-  } while (Date.now() < deadline);
-  assert.fail("Timed out waiting for " + description);
-}
+export { waitForDesktopState as waitForTaskOverviewData };

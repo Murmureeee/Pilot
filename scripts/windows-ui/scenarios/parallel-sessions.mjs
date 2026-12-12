@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { assertFixtureExited } from "../runner.mts";
+import { assertFixtureExited, waitForDesktopState } from "../runner.mts";
 import {
   assertFits,
   assertMutedActivity,
@@ -159,7 +159,7 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   finalA.write({ content: "Only A finished." });
   finalA.finish();
   await page.getByText("Only A finished.", { exact: true }).waitFor();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 1);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 1));
   assert.equal(readFileSync(join(projectA, output), "utf8"), "Result A");
   assert.ok(!existsSync(join(projectB, output)));
   const gitA = await page.evaluate((id) => window.pi.sessionGitChanges(id), a);
@@ -189,13 +189,13 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   assert.equal(requestC.input.messages.at(-1).content, "Keep this third draft");
   const c = (await snapshot()).sessionId;
   await button(page, "Stop").press("Enter");
-  await page.waitForFunction(async (id) =>
-    (await window.pi.getSnapshot()).activeRuns.every(({ sessionId }) => sessionId !== id), c);
+  await waitForDesktopState(() => page.evaluate(async (id) =>
+    (await window.pi.getSnapshot()).activeRuns.every(({ sessionId }) => sessionId !== id), c));
   await assertMutedActivity(status(b, "running").locator("svg"), "spin");
   await row(b).click();
   await page.getByText("Only B is still streaming.", { exact: true }).waitFor();
   finalB.finish();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
   assert.equal(readFileSync(join(projectB, output), "utf8"), "Result B");
   const gitB = await page.evaluate((id) => window.pi.sessionGitChanges(id), b);
   assert.ok(gitB.checkpoint.files.some(({ path }) => path === output));

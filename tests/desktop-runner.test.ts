@@ -6,7 +6,11 @@ import { join } from "node:path";
 
 import { expect, it, vi } from "vitest";
 
-import { assertFixtureExited, selectDesktopRun } from "../scripts/windows-ui/runner.mjs";
+import {
+  assertFixtureExited,
+  selectDesktopRun,
+  waitForDesktopState,
+} from "../scripts/windows-ui/runner.mjs";
 
 it("selects the full desktop suite only for an empty Windows invocation", async () => {
   const full = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
@@ -93,3 +97,34 @@ it.runIf(process.platform === "win32")(
     expect(() => assertFixtureExited(marker)).not.toThrow();
   },
 );
+
+it("polls resolved IPC values and returns the first matching evidence", async () => {
+  const evidence = { id: "selected" };
+  const read = vi
+    .fn<() => Promise<false | undefined | typeof evidence>>()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(evidence);
+  await expect(waitForDesktopState(read)).resolves.toBe(evidence);
+  expect(read).toHaveBeenCalledTimes(3);
+});
+
+it("propagates IPC failures without retrying", async () => {
+  const read = vi.fn<() => Promise<never>>().mockRejectedValue(new Error("unavailable"));
+  await expect(waitForDesktopState(read)).rejects.toThrow("unavailable");
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("bounds a pending IPC call by the original desktop deadline", async () => {
+  vi.useFakeTimers();
+  try {
+    const read = vi.fn<() => Promise<never>>(() => new Promise<never>(() => {}));
+    const check = waitForDesktopState(read, "chat selection");
+    vi.advanceTimersByTime(15_000);
+    await expect(check).rejects.toThrow("Timed out waiting for chat selection");
+    expect(read).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

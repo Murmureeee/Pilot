@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -123,7 +124,7 @@ async function verifyMarkdownFileViews(page, window, project, reveal) {
   await searchReviewFile(page, review, doc);
   await checkMode("Source code");
   await page.locator('[data-session-id="' + sessionId + '"]').click();
-  await page.waitForFunction(async (id) => (await window.pi.getSnapshot()).sessionId === id, sessionId);
+  await waitForDesktopState(() => page.evaluate(async (id) => (await window.pi.getSnapshot()).sessionId === id, sessionId));
   await reveal();
   await tab.and(page.getByRole("tab", { selected: true })).waitFor();
   await checkMode("Preview");

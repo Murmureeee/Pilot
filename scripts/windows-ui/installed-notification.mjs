@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "./runner.mts";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -55,14 +56,14 @@ export async function verifyInstalledNotification(executable, version, scratch, 
         project,
       );
       await page.evaluate(() => globalThis.pi.agentPrompt("Prepare the notification fixture."));
-      await page.waitForFunction(async () => {
+      await waitForDesktopState(() => page.evaluate(async () => {
         const snapshot = await globalThis.pi.getSnapshot();
         return (
           snapshot.sessionId &&
           snapshot.status === "idle" &&
           snapshot.messages.some(({ role }) => role === "assistant")
         );
-      });
+      }));
       const original = (await page.evaluate(() => globalThis.pi.getSnapshot())).sessionId;
       assert.ok(original);
       await page.evaluate(({ id, sessionTitle }) => globalThis.pi.sessionRename(id, sessionTitle), {
@@ -138,10 +139,10 @@ export async function verifyInstalledNotification(executable, version, scratch, 
       await card.getByRole("button", { name: "Deny", exact: true }).click();
       await card.waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Send", exact: true }).waitFor();
-      await page.waitForFunction(async () => {
+      await waitForDesktopState(() => page.evaluate(async () => {
         const snapshot = await globalThis.pi.getSnapshot();
         return snapshot.activeRuns.length === 0 && snapshot.pendingPermissions.length === 0;
-      });
+      }));
       assert.equal(existsSync(join(project, "pilot-demo.txt")), false);
       for (const action of ["Deny", "Allow once"]) {
         const title = "Pilot native approval " + randomUUID().slice(0, 8);
@@ -155,10 +156,10 @@ export async function verifyInstalledNotification(executable, version, scratch, 
         await clickToast(title, action);
         await card.waitFor({ state: "hidden" });
         await page.getByRole("button", { name: "Send", exact: true }).waitFor();
-        await page.waitForFunction(async () => {
+        await waitForDesktopState(() => page.evaluate(async () => {
           const snapshot = await globalThis.pi.getSnapshot();
           return snapshot.activeRuns.length === 0 && snapshot.pendingPermissions.length === 0;
-        });
+        }));
         assert.equal(existsSync(join(project, "pilot-demo.txt")), action === "Allow once");
         await window.evaluate((browserWindow) => {
           browserWindow.restore();

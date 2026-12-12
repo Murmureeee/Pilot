@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "./runner.mts";
 import assert from "node:assert/strict";
 
 import { openTaskOverview } from "./scenarios/helpers.mjs";
@@ -101,7 +102,7 @@ export async function measureWorkbench(
       memory.push(await sampleMemory(client, window, app, turn));
     }
     for (const reply of replies) reply.finish();
-    await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+    await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
     for (const index of [0, 1]) {
       await select(index);
       await assertIsolated(index, "Resume-" + index + "-" + switches);

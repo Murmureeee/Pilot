@@ -93,3 +93,22 @@ export function assertFixtureExited(marker: string): void {
   }
   assert.fail("Fixture process " + pid + " is still running");
 }
+
+// Playwright checks the predicate synchronously. A pending Promise is truthy even for a false result.
+export async function waitForDesktopState<T>(
+  read: () => Promise<T>,
+  description = "desktop state",
+): Promise<T> {
+  const expired = Promise.withResolvers<never>();
+  const error = new Error("Timed out waiting for " + description);
+  const timeout = setTimeout(() => expired.reject(error), 15_000);
+  try {
+    for (;;) {
+      const result = await Promise.race([read(), expired.promise]);
+      if (result) return result;
+      await Promise.race([new Promise<void>((resolve) => setTimeout(resolve, 50)), expired.promise]);
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}

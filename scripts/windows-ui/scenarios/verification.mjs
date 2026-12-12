@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -168,7 +169,7 @@ export async function verifyAfterTurnVerification(page, window, app, model, proj
   await openProject(otherProject);
   next.write({ content: "The fixture turn is complete." });
   next.finish();
-  await page.waitForFunction(async () => (await window.pi.getSnapshot()).activeRuns.length === 0);
+  await waitForDesktopState(() => page.evaluate(async () => (await window.pi.getSnapshot()).activeRuns.length === 0));
   const other = await page.evaluate(async () => {
     const { composerId } = await window.pi.getSnapshot();
     return window.pi.sessionVerification(composerId);

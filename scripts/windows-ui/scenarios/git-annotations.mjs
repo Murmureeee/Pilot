@@ -1,4 +1,5 @@
 // @env node
+import { waitForDesktopState } from "../runner.mts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
@@ -174,11 +175,11 @@ export async function verifyGitAnnotations(page, window, app, model, repository)
   assert.deepEqual(receipt, { composerId: opened.composerId });
   assert.equal(opened.draftWorkingDirectory, project);
   await editor(page).fill(existingDraft);
-  await page.waitForFunction(async ([composerId, draft]) => {
+  await waitForDesktopState(() => page.evaluate(async ([composerId, draft]) => {
     const current = await window.pi.getSnapshot();
     return !current.sessionId && current.composerId === composerId &&
       current.composerDraft.join("") === draft;
-  }, [opened.composerId, existingDraft]);
+  }, [opened.composerId, existingDraft]));
 
   const openComment = async (path, locale) => {
     await openReviewChanges(page);
