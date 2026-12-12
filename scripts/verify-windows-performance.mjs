@@ -262,6 +262,17 @@ async function streamLatency(page, model, searching = false) {
       .getEntriesByName("pilot:chat-render", "measure")
       .map(({ duration }) => duration),
   }));
+  if (searching) {
+    assert.equal(await search.inputValue(), prompt);
+    const count = page.locator("[data-chat-find-count]");
+    await search.fill("streaming search probe");
+    reply.write({ content: "streaming search " });
+    reply.write({ content: "probe " });
+    await count.getByText("1 / 1", { exact: true }).waitFor();
+    await page.waitForFunction(() => CSS.highlights?.has("pilot-chat-find"));
+    await search.fill(prompt);
+    await count.getByText("1 / 1", { exact: true }).waitFor();
+  }
   reply.finish();
   await page.getByRole("button", { name: "停止", exact: true }).waitFor({ state: "hidden" });
   if (searching) {

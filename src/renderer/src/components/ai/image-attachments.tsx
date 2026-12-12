@@ -28,7 +28,7 @@ function ImageItem({
 }): JSX.Element {
   const locale = useLocale();
   const target = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [visible, setVisible] = useState(false);
   const [thumbnail, setThumbnail] = useState<{
     sessionId: string;
@@ -43,14 +43,14 @@ function ImageItem({
   const { name, mimeType } = image;
   const digest = "digest" in image ? image.digest : undefined;
   const sessionId = "sessionId" in image ? image.sessionId : undefined;
-  const active = visible || open;
+  const active = visible || previewing;
   const current =
     thumbnail?.sessionId === sessionId && thumbnail?.digest === digest
       ? thumbnail?.result
       : undefined;
   const inline = "data" in image ? image.data : undefined;
   const data = inline ?? (current === null ? null : current?.data);
-  const requestOriginal = open && current !== undefined && !current?.original;
+  const requestOriginal = previewing && current !== undefined && !current?.original;
   const preview =
     inline ??
     (current?.original
@@ -64,13 +64,13 @@ function ImageItem({
     const observer = new IntersectionObserver(
       ([entry]) => {
         setVisible(entry.isIntersecting);
-        if (!entry.isIntersecting && !open) setThumbnail(undefined);
+        if (!entry.isIntersecting && !previewing) setThumbnail(undefined);
       },
       { rootMargin: "300px 0px" },
     );
     observer.observe(target.current);
     return () => observer.disconnect();
-  }, [sessionId, digest, open]);
+  }, [sessionId, digest, previewing]);
 
   useEffect(() => {
     if (!active || !sessionId || !digest) return;
@@ -103,9 +103,9 @@ function ImageItem({
   const prefix = "data:" + mimeType + ";base64,";
   return (
     <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
+      onOpenChangeComplete={(next) => {
+        // Offscreen thumbnails can also supply the preview until the exit animation finishes.
+        setPreviewing(next);
         if (!next) setOriginal(undefined);
       }}
     >

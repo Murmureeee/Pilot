@@ -266,13 +266,20 @@ export default function App(): JSX.Element {
 
   useEffect(() => {
     if (!revealRequest) return;
+    const requestedComposer = useAgentStore.getState().composerId;
+    const previousFocus = document.activeElement;
     useReviewStore.getState().close();
     const openedTerminal = terminalReveal && showTerminalRecord(terminalReveal);
     let focusFrame = 0;
     const revealFrame = requestAnimationFrame(() => {
+      if (useAgentStore.getState().composerId !== requestedComposer) return;
       setOpenSidebarScope(null);
       if (openedTerminal) return;
       focusFrame = requestAnimationFrame(() => {
+        // A new selection or keyboard action can supersede the reveal while the panels close.
+        if (useAgentStore.getState().composerId !== requestedComposer) return;
+        if (document.activeElement !== previousFocus && document.activeElement !== document.body)
+          return;
         const main = document.querySelector("main");
         const target =
           main?.querySelector<HTMLElement>("[data-composer-request]") ??

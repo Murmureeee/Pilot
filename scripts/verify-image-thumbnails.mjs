@@ -73,7 +73,11 @@ function seedProfile(profile, sources) {
     const transcript = [
       { type: "pilot_transcript", formatVersion: 1 },
       ...history,
-      { role: "user", timestamp: history.length + 1, content: "Image fixture ready" },
+      ...Array.from({ length: 32 }, (_, index) => ({
+        role: "user",
+        timestamp: history.length + index + 1,
+        content: "Image fixture ready " + index,
+      })),
     ];
     writeFileSync(
       join(directory, id + ".jsonl"),
@@ -100,6 +104,14 @@ async function measure(page, sources) {
     );
   });
   assert.equal(references.length, fixtures.length);
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('[data-slot="message-scroller-viewport"]');
+    return viewport && viewport.scrollTop > 0 &&
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 3;
+  });
+  const viewport = page.locator('[data-slot="message-scroller-viewport"]');
+  await viewport.hover();
+  await page.mouse.wheel(0, -await viewport.evaluate((element) => element.scrollHeight));
   const preview = page.locator("[data-image-preview]");
   const results = [];
   for (const [index, fixture] of fixtures.entries()) {
@@ -128,8 +140,35 @@ async function measure(page, sources) {
     const full = await renderedImage(preview);
     assert.deepEqual(full.size, expectedSize);
     assert.ok(full.data === original, "The preview must be byte-identical to the fixture");
+    const previewLifetime = await preview.evaluateHandle((image) => {
+      const dialog = image.closest('[data-slot="dialog-content"]');
+      if (!dialog) throw new Error("Missing preview dialog");
+      const result = { clearedDuringExit: false };
+      const observer = new MutationObserver(() => {
+        if (!image.isConnected) {
+          result.clearedDuringExit = dialog.isConnected;
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return result;
+    });
+    if (!values.baseline && fixture.animated) {
+      // Following an active turn can move the attachment off screen while its preview is open.
+      const offscreen = await file.evaluate(async (tile) => {
+        const viewport = tile.closest('[data-slot="message-scroller-viewport"]');
+        viewport.scrollTop = viewport.scrollHeight;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return tile.getBoundingClientRect().bottom < viewport.getBoundingClientRect().top - 300;
+      });
+      assert.equal(offscreen, true, "Move the animated image beyond the thumbnail loading margin");
+      await renderedImage(preview);
+    }
     await page.keyboard.press("Escape");
     await button.and(page.locator(":focus")).waitFor();
+    assert.equal(await previewLifetime.evaluate((state) => state.clearedDuringExit), false,
+      "The original image must remain visible through the dialog exit animation");
+    await previewLifetime.dispose();
     await preview.waitFor({ state: "detached" });
     // Sample the two API replies separately after the UI has already rendered each size.
     const reply = await page.evaluate(

@@ -58,6 +58,7 @@ import { chatRows } from "@renderer/features/chat/chat-rows";
 import { ChatTimeline } from "@renderer/features/chat/chat-timeline";
 import { completedGoalOrigins } from "@renderer/features/chat/goal-origins";
 import { MessageJump } from "@renderer/features/chat/message-jump";
+import { createMatchSelector } from "@renderer/features/chat/search-matches";
 import { useDeferredChatHistory } from "@renderer/features/chat/use-deferred-chat-history";
 import { useTranscriptLocation } from "@renderer/features/chat/use-transcript-location";
 import { useBackgroundCommandResults } from "@renderer/hooks/use-background-command-results";
@@ -87,7 +88,7 @@ import type { TranscriptLocation } from "@shared/contract";
 import type { SessionGoal, SessionGoalEvidence } from "@shared/goals";
 import { visibleMessageText } from "@shared/mentions";
 import { isLocalOpenAiProvider } from "@shared/providers";
-import { findTranscript, transcriptPartKey, transcriptSegments } from "@shared/transcript-search";
+import { transcriptPartKey, transcriptSegments } from "@shared/transcript-search";
 
 function ChatReadingPositionEffects({
   term,
@@ -223,9 +224,7 @@ function ChatContent({
   const setFind = useAgentStore((state) => state.setChatFind);
   const term = find?.query ?? "";
   const searching = Boolean(term.trim());
-  const messages = useAgentStore((state) =>
-    searching ? state.messages : (state.streamingLayout ?? state.messages),
-  );
+  const messages = useAgentStore((state) => state.streamingLayout ?? state.messages);
   const composerId = useAgentStore((s) => s.composerId);
   const backgroundByRun = useBackgroundCommandResults(sessionId);
   const busy = useAgentStore((s) => s.status !== "idle");
@@ -253,11 +252,16 @@ function ChatContent({
     () => completedGoalOrigins(rows, goals, sessionId, workingDirectory),
     [rows, goals, sessionId, workingDirectory],
   );
-  const segments = useMemo(
-    () => (searching ? transcriptSegments(messages) : []),
+  // Only the final message can change while the event reducer keeps the same layout.
+  const historySegments = useMemo(
+    () => (searching ? transcriptSegments(messages.slice(0, -1)) : []),
     [messages, searching],
   );
-  const matches = useMemo(() => [...findTranscript(segments, term)], [segments, term]);
+  const selectMatches = useMemo(
+    () => createMatchSelector(historySegments, term),
+    [historySegments, term],
+  );
+  const matches = useAgentStore((state) => selectMatches(state.messages.at(-1)));
   const requested = find?.location;
   const matchIndex = Math.max(
     0,

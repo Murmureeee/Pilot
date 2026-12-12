@@ -4,7 +4,7 @@ import { toolInput } from "./tool-input";
 
 type TranscriptField = TranscriptLocation["field"];
 type TranscriptSegment = Omit<TranscriptLocation, "occurrence"> & { text: string };
-type TranscriptMatch = { location: TranscriptLocation; snippet: TranscriptSnippet };
+export type TranscriptMatch = { location: TranscriptLocation; snippet: TranscriptSnippet };
 type PartFields = Partial<Record<TranscriptField, string>>;
 
 function partFields(part: UiPart): PartFields {
