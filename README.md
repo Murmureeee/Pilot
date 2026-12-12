@@ -56,14 +56,14 @@
 
 ## 从源码运行
 
-需要 Node.js 26、pnpm 11 和 Git。请先关闭正在运行的 Pilot Electron 开发实例，再在仓库根目录执行。 [工程约定](./AGENTS.md)
+推荐使用与 CI 一致的 Node.js 26.13.0、pnpm 11.21.0 和 Git。项目脚本至少需要 Node.js 24.4.0 和 pnpm 11。请先关闭正在运行的 Pilot Electron 开发实例，再在仓库根目录执行。[工程约定](./AGENTS.md)
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm verify:quick` 运行格式检查、类型检查、lint、测试和未用代码检查。Windows 上可用 `pnpm verify:windows` 执行完整本机验证。构建桌面应用可运行 `pnpm build`，生成安装包可使用 `pnpm package:win` 或 `pnpm package:linux`。 [工程规范](./AGENTS.md) · [构建工作流](./.github/workflows/windows.yml)
+`pnpm verify:quick` 运行格式检查、类型检查、lint、测试和未用代码检查。`pnpm verify:docs` 核对本地文档链接和锚点。Windows 或 Linux 上用 `pnpm verify:desktop` 验证本机桌面，Windows 交付须通过 `pnpm verify:windows`。构建桌面应用可运行 `pnpm build`，生成安装包可使用 `pnpm package:win` 或 `pnpm package:linux`。[桌面验证与基准](./docs/engineering/desktop.md) · [构建工作流](./.github/workflows/windows.yml)
 
 ## 文档与反馈
 

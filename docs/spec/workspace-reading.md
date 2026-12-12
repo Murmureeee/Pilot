@@ -2,7 +2,7 @@
 
 ## 目标与范围
 
-Agent 可用 `read_file` 分段查看大文件并保留行号证据。用户可在「文件」页签浏览当前会话的工作目录，或在输入坞用 `@` 搜索文件与目录。文件树、`@` 文件候选、Glob 和 Grep 共用项目忽略规则。[路线图](../PLAN.md#11-会话与工作台改进) · [文件引用设计](../DESIGN.md#文件引用)
+Agent 可用 `read_file` 分段查看大文件并保留行号证据。用户可在「文件」页签浏览当前会话的工作目录，或在输入坞用 `@` 搜索文件与目录。文件树、`@` 文件候选、Glob 和 Grep 共用项目忽略规则。[路线图](../archive/roadmap-through-0.28.md#11-会话与工作台改进) · [文件引用设计](../design/review.md#文件引用)
 
 ## 行为
 
@@ -45,5 +45,5 @@ Agent 可用 `read_file` 分段查看大文件并保留行号证据。用户可�
 - 分段读取和工具测试。[工具入口](../../src/main/agent-host/tools/file-tools.ts) · [分段读取](../../src/main/agent-host/tools/read-text-page.ts) · [工具测试](../../tests/tools.test.ts)
 - 当前文件树、候选搜索和 Agent 搜索入口。[文件树组件](../../src/renderer/src/components/ai/workspace-file-tree.tsx) · [文件与目录预览](../../src/main/workspace/reference.ts) · [文件候选搜索](../../src/main/workspace/search.ts) · [Agent 搜索工具](../../src/main/agent-host/tools/search-tools.ts) · [工作区测试](../../tests/workspace.test.ts)
 - 主进程为每次扫描读取当前工作目录与子目录的规则，使用 `ignore` 进行模式匹配。[项目发现规则](../../src/main/workspace/discovery.ts) · [匹配库](https://github.com/kaelzhang/node-ignore)
-- 分段读取和文件树的实际验收。[2026-12-04 交付记录](../DEVELOPMENT_HISTORY.md#2026-12-04)
+- 分段读取和文件树的实际验收。[2026-12-04 交付记录](../history/2026-12.md#2026-12-04)
 - 上游读取与扫描范围参考。[PI Desktop 工具结果规格](https://docs.aiuo.net/spec/03-runtime/16-tool-result-limits) · [PI Desktop 工作区忽略规则](https://docs.aiuo.net/spec/03-runtime/15-workspace-ignore-rules)
