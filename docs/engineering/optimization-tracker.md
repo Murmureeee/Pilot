@@ -32,7 +32,7 @@
 | --- | --- | --- | --- | --- |
 | Q1 · 5.1、十 自研代码全覆盖 | P1 部分实现 | [Oxlint](../../.oxlintrc.json)与 [Knip](../../knip.json)只整目录豁免 vendored UI，仍有五项语义、两项 Effect 逐文件例外 | 复查依赖、状态更新、Ref、键盘，缩小例外并注明原因 | 无新增盲区、零诊断、零未用导出 |
 | Q2 · 3.1、6.1、十 桌面拆分 | P1 已实现但待验收 | [兼容入口](../../scripts/windows-ui/scenarios.mjs)与按业务场景替代 11,660 行单文件 | 复跑完整场景和三专项，核对重启组、分片、失败截图与计时 | 原参数和覆盖保留，core 与 integrations 无遗漏 |
-| Q3 · 6.3、八 跨平台 | P1 已实现但待验收 | [命令](../../package.json)有 quick、desktop、linux、windows、performance、docs，Linux 交接记录可查 | 复跑 Windows，核对脚本拒绝错误平台 | 各平台入口清楚，Windows 八步实过 |
+| Q3 · 6.3、八 跨平台 | P1 已实现且已验收 | [命令](../../package.json)有 quick、desktop、linux、windows、performance、docs，Linux 交接实测与 [Windows 八步](../history/2026-12.md)可查 | 保留分平台入口，系统保留 4173 时已实测自动换端口 | 各平台入口清楚，Windows 八步实过 |
 | Q4 · 6.2、十 趋势与 CI | P1 部分实现 | [每周趋势](../../.github/workflows/trends.yml)默认采样，PR 轻量文档检查 | 覆盖完整矩阵、避免报告覆盖，核实 runner 条件与结果 | 周期和发行前可复跑，历史数据可对照，趋势先不设波动门槛 |
 | Q5 · 6.2、补2 可观测性 | P1 部分实现 | [会话夹具](../../scripts/windows-ui/performance-conversations.mjs)记录事件循环、内存、快照与回执 | 分离首轮刷新，核对汇总格式及隐私 | 仅含脱敏规模、计数、耗时和字节，能复核样本 |
 | Q6 · 补6 架构边界 | P1 已实现但待验收 | 编译图、契约及桥接测试 | Windows 复验依赖图，核对类型和间接引入 | 渲染层不能导入主进程或 pi，密钥留在主进程 |
