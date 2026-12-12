@@ -195,10 +195,12 @@ export function ChatHeader({
       {head && <ProjectBranch head={head} />}
       {composerId && (
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          <SessionMenu key={composerId} composerId={composerId} session={session} />
           {session && projectDirectory && (
             <IconButton
               data-worker-trigger
               label={t("工作会话", locale)}
+              side="bottom"
               onClick={(event) => onOpenWorkers(event.currentTarget)}
             >
               <GitForkIcon aria-hidden="true" />
@@ -208,13 +210,13 @@ export function ChatHeader({
             <IconButton
               data-goal-trigger
               label={t("目标与验收", locale)}
+              side="bottom"
               onClick={(event) => onOpenGoal(goal.id, event.currentTarget)}
             >
               <TargetIcon aria-hidden="true" />
             </IconButton>
           )}
           {canReview && <ReviewToggle open={reviewOpen} />}
-          <SessionMenu key={composerId} composerId={composerId} session={session} />
         </div>
       )}
     </header>
