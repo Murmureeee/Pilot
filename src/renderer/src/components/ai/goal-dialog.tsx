@@ -24,6 +24,7 @@ import type { GoalEvidenceState } from "@renderer/lib/types";
 import { showVerificationRun } from "@renderer/stores/review";
 import type { GoalRoundEvidence, SessionGoal } from "@shared/goals";
 
+import { GoalHandoffDialog } from "./goal-handoff-dialog";
 import { PlanAcceptanceDiff } from "./plan-acceptance";
 import { Response } from "./response";
 
@@ -117,6 +118,10 @@ export function GoalDialog({
                 {t("{0}/{1} 已核对", locale, [checked, goal.criteria.length])}
               </span>
             )}
+            <GoalHandoffDialog
+              goal={goal}
+              evidence={loading || fetchError ? undefined : evidence}
+            />
             <span className="wrap-anywhere">
               {goal.workingDirectory ?? t("未关联项目", locale)}
             </span>

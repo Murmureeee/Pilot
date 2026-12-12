@@ -155,6 +155,78 @@ async function openGoal(page, trigger = page.locator("[data-goal-trigger]")) {
   return dialog;
 }
 
+async function verifyGoalHandoff(dialog, project, checked, copied, failFirst = false) {
+  const page = dialog.page();
+  const trigger = dialog.locator("[data-goal-handoff]");
+  const handoff = page.locator("[data-goal-handoff-dialog]");
+  const field = handoff.locator("textarea");
+  const copy = handoff.locator("[data-copy-handoff]");
+  const open = async () => {
+    await trigger.and(page.locator(":enabled")).press("Enter");
+    await field.and(page.locator(":focus")).waitFor();
+    return field.inputValue();
+  };
+  const expectClosed = async () => {
+    await handoff.waitFor({ state: "hidden" });
+    await trigger.and(page.locator(":focus")).waitFor();
+  };
+
+  const clipboard = await page.evaluateHandle((rejectFirst) => {
+    const target = navigator.clipboard;
+    const original = Object.getOwnPropertyDescriptor(target, "writeText");
+    const attempts = [];
+    target.writeText = async (text) => {
+      attempts.push(text);
+      if (rejectFirst && attempts.length === 1) throw new Error("Clipboard unavailable");
+    };
+    return {
+      attempts,
+      restore() {
+        if (original) Object.defineProperty(target, "writeText", original);
+        else delete target.writeText;
+      },
+    };
+  }, failFirst);
+  try {
+    const initial = await open();
+    const titles = [acceptanceCriteria[0].title, acceptanceCriteria[1].title, goalPathCriterion];
+    for (const expected of [revisedGoal, ...titles, checked + "/3"])
+      assert.ok(initial.includes(expected), "Missing from handoff: " + expected);
+    assert.equal(initial.match(/^- \[x\] /gm)?.length ?? 0, checked);
+    assert.equal(initial.match(/^- \[ \] /gm)?.length ?? 0, 3 - checked);
+    for (const privateText of [project, project.replaceAll("\\", "/"), goalManualReview, goalDraft, "First goal round type check failed"])
+      assert.ok(!initial.includes(privateText), "Unexpected private content in handoff");
+    await assertFits(handoff);
+    await assertFits(field);
+    await assertFits(copy);
+    await field.fill("  \n  ");
+    await copy.and(page.locator(":disabled")).waitFor();
+    assert.equal(await clipboard.evaluate(({ attempts }) => attempts.length), 0);
+    const edited = "  " + initial + "\n\nNext step: review the result.  ";
+    await field.fill(edited);
+    if (failFirst) {
+      await copy.and(page.locator(":enabled")).press("Enter");
+      await handoff.getByRole("alert").filter({ hasText: /\S/ }).waitFor();
+      assert.equal(await field.inputValue(), edited);
+    }
+    await copy.and(page.locator(":enabled")).press("Enter");
+    await handoff.getByRole("status").filter({ hasText: copied }).waitFor();
+    await handoff.getByRole("alert").filter({ hasText: /\S/ }).waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await expectClosed();
+    // Each new handoff has its own creation time.
+    const withoutTimestamp = (text) => text.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/, "");
+    assert.equal(withoutTimestamp(await open()), withoutTimestamp(initial));
+    await handoff.getByRole("status").filter({ hasText: copied }).waitFor({ state: "hidden" });
+    await button(handoff.locator('[data-slot="dialog-footer"]'), /^(关闭|關閉|Close)$/).press("Enter");
+    await expectClosed();
+    assert.deepEqual(await clipboard.evaluate(({ attempts }) => attempts), failFirst ? [edited, edited] : [edited]);
+  } finally {
+    await clipboard.evaluate((mock) => mock.restore());
+    await clipboard.dispose();
+  }
+}
+
 function goalDock(page, goalId) {
   return page.locator(`[data-goal-dock="${goalId}"]`);
 }
@@ -265,7 +337,19 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   await selectAppearance(page, locales[1], locales[0], "dark");
   await expectGoalDock(dock, "active", 0, "进行中");
   await assertFits(dock);
-  await selectAppearance(page, locales[0], locales[1], "light");
+  const traditional = { ...locales[0], lang: "zh-TW", name: "繁體中文", settings: "設定", appearance: "外觀", theme: "主題" };
+  await resize(page, window, narrow, 1.5);
+  for (const [locale, copied] of [[locales[0], "已复制"], [traditional, "已複製"]]) {
+    if (locale === traditional) await selectAppearance(page, locales[0], traditional, "light");
+    await openGoal(page, dock);
+    await dialog.getByText(/0\/3/).waitFor();
+    await verifyGoalHandoff(dialog, project, 0, copied);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await dock.and(page.locator(":focus")).waitFor();
+  }
+  await resize(page, window, narrow);
+  await selectAppearance(page, traditional, locales[1], "light");
   await expectGoalDock(dock, "active", 0);
   const actions = page.locator("main > header");
   await button(actions, "More actions").press("Tab");
@@ -345,6 +429,7 @@ export async function verifyGoalAcceptance(page, window, app, model, project) {
   await paused.waitFor();
   assert.equal(await dialog.locator("[data-goal-continue]").count(), 0);
   await expectGoalDock(dock, "paused", 1);
+  await verifyGoalHandoff(paused, project, 1, "Copied", true);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await dock.and(page.locator(":focus")).waitFor();
@@ -432,6 +517,7 @@ export async function verifyRestoredGoalAcceptance(page, window, model, project,
   await page.locator(`[data-goal-detail="${goalId}"][data-goal-status="completed"]`).waitFor();
   assert.equal(await dialog.locator("[data-goal-continue]").count(), 0);
   await dock.waitFor({ state: "hidden" });
+  await verifyGoalHandoff(dialog, project, 3, "Copied");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   const header = page.locator("[data-goal-trigger]");

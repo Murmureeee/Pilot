@@ -34,3 +34,16 @@ export function goalCheckedCount(
   }
   return checked;
 }
+
+export function goalTitle(markdown: string): string {
+  const heading = /^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m.exec(markdown)?.[1];
+  const firstLine = markdown
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^(?:>\s*|(?:[-+*]|\d+\.)\s+)/, ""))
+    .find((line) => /[\p{L}\p{N}]/u.test(line));
+  const sentence = /^.+?(?:[。！？]|[.!?](?=\s|$)|$)/u.exec(firstLine ?? "")?.[0];
+  return (heading ?? sentence ?? "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*\x60]/g, "")
+    .trim();
+}

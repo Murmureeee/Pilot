@@ -2542,6 +2542,18 @@ export const EN_MESSAGES: Record<string, string> = {
   "退出码 {0}": "Exit code {0}",
   后台命令: "Background command",
   目标: "Goals",
+  "交接摘要…": "Handoff…",
+  目标交接摘要: "Goal handoff",
+  交接内容: "Handoff text",
+  "可补充下一步或删去敏感信息。编辑仅用于本次复制。":
+    "Add next steps or remove sensitive details. Edits only affect this copy.",
+  "以下为已保存的验收记录，接手时请核对当前代码。":
+    "These are saved results. Check them against the current code.",
+  暂无验证记录: "No verification recorded",
+  已核对: "Reviewed",
+  关联提交: "Related commits",
+  "复制 Markdown": "Copy Markdown",
+  "复制失败，可重试或手动复制。": "Copy failed. Retry or copy manually.",
   目标与验收: "Goal and acceptance",
   工作目标: "Work goal",
   "{0}/{1} 已核对": "{0}/{1} reviewed",
