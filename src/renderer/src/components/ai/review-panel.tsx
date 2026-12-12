@@ -429,7 +429,9 @@ export function ReviewPanel({
                       <Icon className="size-3.5 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{label}</span>
-                    {value === "changes" && count !== undefined && <ChangeCount count={count} />}
+                    {value === "changes" && !active && count !== undefined && count > 0 && (
+                      <ChangeCount count={count} />
+                    )}
                     {value === "verification" && showStatus && (
                       <VerificationMark status={verificationStatus} />
                     )}

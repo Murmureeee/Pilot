@@ -27,6 +27,8 @@ import type {
   GitStageSelection,
 } from "@shared/contract";
 
+import { DiffMarkdown } from "./diff-markdown";
+import { useDiffView } from "./diff-view-context";
 import { DiffLines } from "./file-diff-preview";
 import { gitDiffContextRows } from "./git-diff-context-gap";
 
@@ -84,6 +86,7 @@ export function GitDiffPreview({
 }): JSX.Element {
   const locale = useLocale();
   const { area, path, live } = request;
+  const view = useDiffView();
   const [data, setData] = useState<GitFileDiff>();
   const [loadedToken, setLoadedToken] = useState<GitChangesView | null>();
   const [error, setError] = useState("");
@@ -168,7 +171,13 @@ export function GitDiffPreview({
   };
   return (
     <div className="min-w-0 border-t" data-git-diff>
-      {data?.patch ? (
+      {view?.preview && data?.markdown !== undefined && workingDirectory ? (
+        <DiffMarkdown
+          text={data.markdown}
+          path={referencePaths?.path ?? path}
+          workingDirectory={workingDirectory}
+        />
+      ) : data?.patch ? (
         <CodeBlock size="sm" className="rounded-none">
           <CodeBlockContent aria-label={t("逐行差异", locale)}>{data.patch}</CodeBlockContent>
         </CodeBlock>
@@ -180,6 +189,7 @@ export function GitDiffPreview({
             aria-label={t("逐行差异", locale)}
           >
             <DiffLines
+              review
               diff={data.diff}
               path={path}
               lineTargets={data.lineTargets}
@@ -363,6 +373,7 @@ export function GitCheckpointFilePreview({
           aria-label={t("逐行差异", locale)}
         >
           <DiffLines
+            review
             diff={data.diff}
             path={path}
             onOpenFile={

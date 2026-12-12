@@ -29,6 +29,7 @@ export const HOOK_TRACE_TOOL = "pilot_hook";
 export const TURN_HOOK_TRACE_TOOL = "pilot_turn_hook";
 
 export const ASK_QUESTION_TOOL_NAME = "ask_question";
+export const QUESTION_GROUP_LIMIT = 3;
 export const QUESTION_RESPONSE_MAX_LENGTH = 2_000;
 export const RUN_SUBTASK_TOOL_NAME = "run_subtask";
 export const MEMORY_TEXT_LIMIT = 12_000;
@@ -114,5 +115,7 @@ export const LOCALE_DETAILS = {
 >;
 export const GIT_BRANCH_NAME_LIMIT = 1024;
 export const GIT_DIFF_CONTEXT_PAGE_LINES = 40;
+export const MAX_DIFF_SEARCH_DISTANCE = 512;
+export const MAX_DIFF_COMPARISONS = 1_000_000;
 export const GIT_PR_TITLE_LIMIT = 180;
 export const GIT_PR_BODY_LIMIT = 65_536;

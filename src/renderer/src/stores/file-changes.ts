@@ -84,6 +84,8 @@ export const useFileChangesStore = create<FileChangesStore>((set) => ({
     set((state) =>
       state.review ? { review: { ...state.review, expanded: [], undoChangeId: null } } : state,
     ),
+  expandFiles: (ids) =>
+    set((state) => (state.review ? { review: { ...state.review, expanded: ids } } : state)),
   confirmUndo: (id) =>
     set((state) => (state.review ? { review: { ...state.review, undoChangeId: id } } : state)),
   cancelUndo: (id) =>

@@ -10,7 +10,6 @@ import {
   FolderIcon,
   ImageOffIcon,
   ImagePlusIcon,
-  ListPlusIcon,
   PlusIcon,
   ShieldCheckIcon,
   SquareIcon,
@@ -163,6 +162,7 @@ export function Composer({
   shortcutRef,
   showStopHint,
   commands,
+  queue,
 }: {
   composerId: string;
   workingDirectory: string | null;
@@ -170,6 +170,7 @@ export function Composer({
   shortcutRef: Ref<ComposerShortcuts>;
   showStopHint: boolean;
   commands: readonly WorkbenchCommand[];
+  queue: JSX.Element | null;
 }): JSX.Element {
   const locale = useLocale();
   const keybindingOverrides = useKeybindingStore((state) => state.overrides);
@@ -552,12 +553,9 @@ export function Composer({
   const shouldRunCommand = Boolean(standalone) || focus !== undefined;
   const memoryText = attachments.images.length ? undefined : quickMemoryText(draft);
   const sendLabel = t(memoryText ? "审阅记忆…" : "发送", locale);
-  const sendBinding =
-    loadSendKey() === "enter"
-      ? "Enter"
-      : navigator.platform.startsWith("Mac")
-        ? "Meta+Enter"
-        : "Control+Enter";
+  const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+  const sendBinding = loadSendKey() === "enter" ? "Enter" : `${modifier}+Enter`;
+  const queueBinding = sendBinding === "Enter" ? `${modifier}+Enter` : `${modifier}+Shift+Enter`;
   const canSubmit =
     status !== "stopping" &&
     !composing &&
@@ -726,7 +724,12 @@ export function Composer({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented || composing || event.nativeEvent.isComposing) return;
-    const action = composerEnterAction(event, loadSendKey());
+    const action = composerEnterAction(event, loadSendKey(), Boolean(ownRun));
+    if (action === "next-turn") {
+      event.preventDefault();
+      if (!event.repeat && canQueue) void send("next-turn");
+      return;
+    }
     if (
       standalone &&
       highlighted === null &&
@@ -876,6 +879,7 @@ export function Composer({
           {localizeError(sendError, locale)}
         </p>
       )}
+      {queue}
       <InputGroup
         ref={composerSurface}
         data-composer-file-drop
@@ -955,7 +959,13 @@ export function Composer({
           data-composer-editor
           className="composer-editor relative max-h-[min(14rem,38dvh)] min-h-15 w-full overflow-y-auto px-4 pt-3.5 pb-2 text-sm leading-6 wrap-anywhere whitespace-pre-wrap outline-none"
           aria-label={t("消息", locale)}
-          aria-keyshortcuts={ariaKeyshortcuts([...focusKeys, "Shift+Tab", "ArrowUp"])}
+          aria-keyshortcuts={ariaKeyshortcuts([
+            ...focusKeys,
+            "Shift+Tab",
+            "ArrowUp",
+            sendBinding,
+            ...(ownRun ? [queueBinding] : []),
+          ])}
           aria-placeholder={placeholder}
           aria-autocomplete="list"
           aria-controls={trigger ? inlineId : undefined}
@@ -1183,19 +1193,6 @@ export function Composer({
               setMenu={setToolbarMenu}
               onError={setSendError}
             />
-
-            {ownRun && (
-              <IconButton
-                variant="outline"
-                size="icon-lg"
-                className="shrink-0 rounded-full"
-                disabled={!canQueue}
-                onClick={() => void send("next-turn")}
-                label={t("下一轮发送", locale)}
-              >
-                <ListPlusIcon aria-hidden="true" className="size-4" />
-              </IconButton>
-            )}
 
             {ownRun ? (
               <IconButton

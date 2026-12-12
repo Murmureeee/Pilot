@@ -26,6 +26,7 @@ import type {
   GitDiffContextRequest,
   GitDiffRequest,
   GitFileDiff,
+  GitPatchRequest,
   GitPatchSelection,
   GitPullRequestDraft,
   GitPullRequestChecks,
@@ -134,6 +135,7 @@ import {
   stageGitSelection,
 } from "../workspace/git-index-actions";
 import { displayGitPatch, readGitSelection } from "../workspace/git-patch";
+import { exportGitPatch } from "../workspace/git-patch-export";
 import {
   createGitPullRequest,
   previewGitPullRequest,
@@ -1335,14 +1337,9 @@ export class AgentHost {
   nextTurnQueue(id: string): NextTurnQueue {
     const { store } = this.deps;
     const queue = store.nextTurnQueue(id);
-    // The first user message can reach disk before the separate queue file is updated.
-    let accepted = 0;
-    for (const entry of queue.entries) {
-      if (!store.runAcceptedNextTurn(id, entry.id)) break;
-      accepted++;
-    }
-    const entries = queue.entries.slice(accepted);
-    if (accepted) {
+    const accepted = queue.entries.length ? store.acceptedNextTurnIds(id) : undefined;
+    const entries = queue.entries.filter((entry) => !accepted?.has(entry.id));
+    if (entries.length !== queue.entries.length) {
       try {
         store.saveNextTurnQueue(id, {
           ...queue,
@@ -1409,6 +1406,47 @@ export class AgentHost {
       // The queue receipt is already durable even if draft cleanup fails.
       console.warn("无法清理已入队的草稿", error);
     }
+  }
+
+  moveNextTurn(id: string, source: string, target: string, placement: "before" | "after"): void {
+    this.checkComposerId(id);
+    if (source === target) return;
+    const queue = this.nextTurnQueue(id);
+    const moved = queue.entries.find((entry) => entry.id === source);
+    const entries = queue.entries.filter((entry) => entry.id !== source);
+    const position = entries.findIndex((entry) => entry.id === target);
+    if (!moved || position < 0) throw new Error("这条待发消息已处理。");
+    entries.splice(position + (placement === "after" ? 1 : 0), 0, moved);
+    this.deps.store.saveNextTurnQueue(id, { ...queue, entries });
+    this.sendNextTurnQueue(id);
+  }
+
+  steerNextTurn(ref: RunRef, submissionId: string): void {
+    this.checkComposerId(ref.sessionId);
+    const running = this.currentRun;
+    if (
+      !running ||
+      running.run.state.runId !== ref.runId ||
+      running.run.state.status !== "streaming" ||
+      !running.run.acceptsPrompts ||
+      running.run.gitChangesAtEnd
+    )
+      throw new Error("当前任务正在收尾，请稍后重试。");
+    const entry = this.nextTurnQueue(ref.sessionId).entries.find(({ id }) => id === submissionId);
+    if (!entry) throw new Error("这条待发消息已处理。");
+    this.checkWorkingDirectory(entry.workingDirectory);
+    if (entry.input.images?.length && !running.agent.agent.state.model.input.includes("image"))
+      throw new Error("当前模型仅支持文本。请选择支持图像的模型或移除图片。");
+    const message = this.preparePromptMessage(
+      entry.input,
+      this.getWorkingDirectory(),
+      running.agent.instructions.skills,
+      running.run.planning,
+    );
+    running.run.enqueue({ ...message, pilotNextTurnId: entry.id });
+    const remaining = this.nextTurnQueue(ref.sessionId);
+    if (!remaining.entries.length) this.readyNextTurns.delete(ref.sessionId);
+    this.sendNextTurnQueue(ref.sessionId);
   }
 
   withdrawNextTurn(id: string, submissionId: string): boolean {
@@ -2249,6 +2287,12 @@ export class AgentHost {
 
   async getGitComparisonOptions(composerId: string): Promise<GitComparisonOptions> {
     return this.readGitComparisonInScope(composerId, readGitComparisonOptions);
+  }
+
+  async getGitPatch(composerId: string, request: GitPatchRequest): Promise<string> {
+    return this.readGitComparisonInScope(composerId, (directory) =>
+      exportGitPatch(directory, request),
+    );
   }
 
   async getGitComparison(

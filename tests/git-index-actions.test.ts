@@ -109,6 +109,131 @@ it("returns workspace-relative paths and old line numbers for a deleted file in 
   ]);
 });
 
+it("exports complete Git patches and Markdown for the selected version without updating the index", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-export-"));
+  const { project, composerId, host, git, write, index } = fixture(temp.path);
+  const path = "notes.md";
+  write(path, "# Committed\n");
+  git("add", path);
+  git("commit", "-qm", "Baseline");
+  const selection = { kind: "commit", id: git("rev-parse", "HEAD") } as const;
+  const { before, after } = await host.getGitComparison(composerId, selection);
+  write(path, "# Staged\n");
+  git("add", path);
+  write(path, "# Working\n");
+  write("-new.bin", Buffer.from([0, 1, 2]));
+  const indexBefore = readFileSync(index);
+  const revision = { selection, before, after, path };
+  expect((await host.getGitComparisonDiff(composerId, revision)).markdown).toBe("# Committed\n");
+  for (const area of ["staged", "unstaged"] as const) {
+    const file = await host.getGitFileDiff(composerId, { area, path, live: true });
+    expect(file.markdown).toBe(area === "staged" ? "# Staged\n" : "# Working\n");
+  }
+  const rootPatch = await host.getGitPatch(composerId, { range: "comparison", ...revision });
+  expect(rootPatch).toContain("+# Committed\n");
+  expect(rootPatch).not.toContain("Working");
+  const staged = await host.getGitPatch(composerId, { range: "staged" });
+  expect(staged).toContain("-# Committed\n+# Staged\n");
+  const unstaged = await host.getGitPatch(composerId, { range: "unstaged" });
+  expect(unstaged).toContain("-# Staged\n+# Working\n");
+  const untracked = await host.getGitPatch(composerId, { range: "untracked" });
+  expect(untracked).toContain("GIT binary patch");
+  const live = await host.getGitPatch(composerId, { range: "live" });
+  expect(live).toContain("-# Committed\n+# Working\n");
+  expect(live).toContain(untracked);
+  expect(await host.getGitPatch(composerId, { range: "live", path })).not.toContain("-new.bin");
+  execFileSync("git", ["apply", "--check", "--reverse", "-"], {
+    cwd: project,
+    input: live,
+    windowsHide: true,
+  });
+  expect(readFileSync(index)).toEqual(indexBefore);
+  await expect(
+    host.getGitPatch(composerId, { range: "live", path: "../notes.md" }),
+  ).rejects.toThrow("没有可复制");
+});
+
+it("limits exported patches to the selected subdirectory and rejects stale base or target IDs", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-export-scope-"));
+  const { project, host, git, write } = fixture(temp.path);
+  mkdirSync(join(project, "inner"));
+  write("outer.txt", "original\n");
+  write("inner/file.txt", "original\n");
+  git("add", ".");
+  git("commit", "-qm", "Baseline");
+  git("branch", "base");
+  git("mv", "inner/file.txt", "inner/renamed.txt");
+  write("outer.txt", "outside\n");
+  git("commit", "-am", "Rename and modify");
+  write("outer.txt", "local outside\n");
+  write("inner/renamed.txt", "local inside\n");
+  write("inner/untracked.txt", "untracked\n");
+  write("untracked.txt", "local outside\n");
+  const { composerId } = host.openProject(join(project, "inner"));
+  const selection = { kind: "branch", ref: "refs/heads/base" } as const;
+  const { before, after } = await host.getGitComparison(composerId, selection);
+  const request = { range: "comparison", selection, before, after } as const;
+  const patch = await host.getGitPatch(composerId, request);
+  expect(patch).toContain("rename from inner/file.txt\nrename to inner/renamed.txt");
+  expect(patch).not.toContain("outside");
+  expect(await host.getGitPatch(composerId, { ...request, path: "inner/renamed.txt" })).toEqual(
+    patch,
+  );
+  await expect(host.getGitPatch(composerId, { ...request, path: "outer.txt" })).rejects.toThrow(
+    "找不到",
+  );
+  await expect(host.getGitPatch(composerId, { ...request, after: before! })).rejects.toThrow(
+    "比较范围已变更",
+  );
+  const live = await host.getGitPatch(composerId, { range: "live" });
+  expect(live).toContain("+local inside\n");
+  expect(live).toContain("+untracked\n");
+  expect(live).not.toContain("outside");
+  git("branch", "-f", "base", "HEAD");
+  await expect(host.getGitPatch(composerId, request)).rejects.toThrow("比较范围已变更");
+});
+
+it("exports unborn branches and inferred worktree renames without adding unrelated untracked files", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-export-new-"));
+  const { project, composerId, host, git, write } = fixture(temp.path);
+  await expect(host.getGitPatch(composerId, { range: "live" })).rejects.toThrow("没有可复制");
+  write("before.markdown", "# Name\n");
+  git("add", "before.markdown");
+  expect(await host.getGitPatch(composerId, { range: "live" })).toContain("+# Name\n");
+  git("commit", "-qm", "Baseline");
+  renameSync(join(project, "before.markdown"), join(project, "after.markdown"));
+  write("other.txt", "unrelated\n");
+  const request = { range: "unstaged", path: "after.markdown" } as const;
+  const patch = await host.getGitPatch(composerId, request);
+  expect(patch).toContain("--- a/before.markdown");
+  expect(patch).toContain("+++ b/after.markdown");
+  expect(patch).not.toContain("unrelated");
+  expect(await host.getGitPatch(composerId, { range: "untracked" })).not.toContain(
+    "after.markdown",
+  );
+  execFileSync("git", ["apply", "--check", "--reverse", "-"], {
+    cwd: project,
+    input: patch,
+    windowsHide: true,
+  });
+});
+
+it("does not copy unrelated descendants when a tracked file becomes a directory", async () => {
+  using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-export-dir-"));
+  const { project, composerId, host, git, write } = fixture(temp.path);
+  write("entry", "old\n");
+  git("add", "entry");
+  git("commit", "-qm", "Baseline");
+  unlinkSync(join(project, "entry"));
+  mkdirSync(join(project, "entry"));
+  write("entry/nested", "new\n");
+  git("add", "-A");
+  await expect(host.getGitPatch(composerId, { range: "staged", path: "entry" })).rejects.toThrow(
+    "无法完整导出",
+  );
+  expect(await host.getGitPatch(composerId, { range: "staged" })).toContain("+++ b/entry/nested");
+});
+
 it("pages unchanged lines around Git hunks while keeping staged, unstaged and committed source separate", async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), "pilot-git-context-"));
   const { composerId, host, git, write, index } = fixture(temp.path);

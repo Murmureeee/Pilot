@@ -6,7 +6,11 @@ param(
 
     [Parameter(ParameterSetName = 'Click')]
     [ValidateNotNullOrEmpty()]
-    [string] $Title = 'Waiting for approval',
+    [string] $Title = 'Approval: expand for actions',
+
+    [Parameter(ParameterSetName = 'Click')]
+    [ValidateSet('Deny', 'Allow once')]
+    [string] $ActionLabel,
 
     [Parameter(ParameterSetName = 'Click')]
     [ValidateRange(5, 45)]
@@ -183,6 +187,27 @@ function Find-ToastBody {
                 continue
             }
             $shellWindows++
+            if ($ActionLabel) {
+                $actionCondition = [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::NameProperty, $ActionLabel)
+                foreach ($button in $window.FindAll($descendants, $actionCondition)) {
+                    if ($button.Current.IsOffscreen -or $button.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button) { continue }
+                    $region = $walker.GetParent($button)
+                    for ($depth = 0; $region -and $depth -lt 8 -and !$region.Equals($window); $depth++) {
+                        $rect = $region.Current.BoundingRectangle
+                        if ($rect.Width -gt 700 -or $rect.Height -gt 360) { break }
+                        $names = @($region.Current.Name) + @($region.FindAll($descendants, $textCondition) | ForEach-Object { $_.Current.Name })
+                        $text = $names -join ' '
+                        if ($text.Contains($BodyMarker) -and $text.Contains($Title)) {
+                            $point = [System.Windows.Point]::new()
+                            if ($button.TryGetClickablePoint([ref] $point) -and !$points.Contains($point)) { $points.Add($point) }
+                            break
+                        }
+                        $region = $walker.GetParent($region)
+                    }
+                }
+                continue
+            }
             # The notification center may expose the full card as one accessible name.
             foreach ($node in $window.FindAll($descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
                 $name = $node.Current.Name
@@ -289,7 +314,7 @@ foreach ($phase in $phases.GetEnumerator()) {
         if ($result.Points.Length -eq 1) {
             $point = $result.Points[0]
             [PilotNativeToastInput]::Click($point.X, $point.Y)
-            Write-Output "Clicked the Windows toast body using $($phase.Key)."
+            Write-Output "Clicked the Windows toast target '$ActionLabel' using $($phase.Key)."
             return
         }
         Start-Sleep -Milliseconds 180
@@ -303,7 +328,8 @@ try {
     $toastManager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
     $notifierSetting = $toastManager::CreateToastNotifier('dev.pilot.app').Setting
     $pilotToasts = @($toastManager::History.GetHistory('dev.pilot.app'))
-    $fixtureToasts = @($pilotToasts | Where-Object { $_.Content.GetXml().Contains($BodyMarker) }).Count
+    $fixtures = @($pilotToasts | Where-Object { $_.Content.GetXml().Contains($BodyMarker) })
+    $fixtureToasts = $fixtures.Count
     Write-Output "Pilot Start entries $registered. Toast setting $notifierSetting. Native history matches $fixtureToasts of $($pilotToasts.Count)."
 } catch {
     Write-Output "Windows native toast history query failed with $($_.Exception.GetType().Name)."
@@ -311,17 +337,23 @@ try {
 if ($ScreenshotPath) {
     Add-Type -AssemblyName System.Drawing, System.Windows.Forms
     $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-    $graphics = [Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $graphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-        $bitmap.Save($ScreenshotPath, [Drawing.Imaging.ImageFormat]::Png)
-    } finally {
-        $graphics.Dispose()
-        $bitmap.Dispose()
-    }
-    if ($fixtureToasts -eq 1) {
+    function Save-Desktop([string] $Path) {
+        $bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
         try {
+            $graphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
+            $bitmap.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $graphics.Dispose()
+            $bitmap.Dispose()
+        }
+    }
+    Save-Desktop $ScreenshotPath
+    for ($attempt = 0; $fixtureToasts -eq 1 -and $attempt -lt 2; $attempt++) {
+        try {
+            if ($ActionLabel -and !$fixtures[0].Content.SelectSingleNode("//action[@content='$ActionLabel']")) {
+                throw "Windows did not receive the $ActionLabel action."
+            }
             $lines = (Read-ScreenshotText $ScreenshotPath).Lines
             # WinRT confirms the full message, while screen OCR locates its unique suffix.
             $titleSuffix = ($Title -split ' ', 2)[-1]
@@ -336,20 +368,29 @@ if ($ScreenshotPath) {
                 if ([Math]::Abs($titleBounds.Left - $markerBounds.Left) -le 10 -and
                     $markerBounds.Top -gt $titleBounds.Top -and $markerBounds.Top -le ($titleBounds.Bottom + 36) -and
                     $markerBounds.Left -gt ($screen.Width / 2)) {
+                    if ($ActionLabel) {
+                        $words = @($lines | ForEach-Object { $_.Words } | Where-Object {
+                            $_.Text -eq ($ActionLabel -split ' ')[0] -and
+                            $_.BoundingRect.Top -gt $markerBounds.Bottom -and
+                            $_.BoundingRect.Top -lt ($markerBounds.Bottom + 130) -and
+                            $_.BoundingRect.Left -gt ($markerBounds.Left - 20) -and
+                            $_.BoundingRect.Left -lt ($markerBounds.Left + 400)
+                        })
+                        if (!$words.Count -and !$attempt) {
+                            [PilotNativeToastInput]::Click(($screen.X + $titleBounds.Left + 55), ($screen.Y + $titleBounds.Top - 30))
+                            Start-Sleep -Milliseconds 700
+                            Save-Desktop $ScreenshotPath
+                            continue
+                        }
+                        if ($words.Count -ne 1) { throw "Expected exactly one $ActionLabel button on the fixture notification." }
+                        $markerBounds = $words[0].BoundingRect
+                    }
                     [PilotNativeToastInput]::Click(
                         ($screen.X + $markerBounds.Left + $markerBounds.Width / 2),
                         ($screen.Y + $markerBounds.Top + $markerBounds.Height / 2)
                     )
                     Start-Sleep -Milliseconds 500
-                    $after = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-                    $afterGraphics = [Drawing.Graphics]::FromImage($after)
-                    try {
-                        $afterGraphics.CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-                        $after.Save($ScreenshotPath.Replace('.png', '-after.png'), [Drawing.Imaging.ImageFormat]::Png)
-                    } finally {
-                        $afterGraphics.Dispose()
-                        $after.Dispose()
-                    }
+                    Save-Desktop $ScreenshotPath.Replace('.png', '-after.png')
                     $retained = @($toastManager::History.GetHistory('dev.pilot.app') | Where-Object {
                         $_.Content.GetXml().Contains($BodyMarker)
                     }).Count
@@ -359,8 +400,10 @@ if ($ScreenshotPath) {
                 }
             }
             Write-Output "Screenshot matches. Title $($titleLines.Count), marker $($markerLines.Count)."
+            break
         } catch {
             Write-Output "Windows screenshot recognition failed with $($_.Exception.Message)."
+            break
         }
     }
 }

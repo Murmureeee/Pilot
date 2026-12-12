@@ -35,6 +35,7 @@ import type {
   GitDiffContextRequest,
   GitDiffRequest,
   GitFileDiff,
+  GitPatchRequest,
   GitPatchSelection,
   GitPullRequestDraft,
   GitPullRequestChecks,
@@ -190,6 +191,13 @@ export interface PiApi {
     expectedDirectory: string | null,
   ): Promise<NextTurnQueueReceipt>;
   withdrawNextTurn(composerId: string, submissionId: string): Promise<boolean>;
+  steerNextTurn(run: RunRef, submissionId: string): Promise<void>;
+  moveNextTurn(
+    composerId: string,
+    source: string,
+    target: string,
+    placement: "before" | "after",
+  ): Promise<void>;
   continueNextTurns(composerId: string): Promise<void>;
   agentResume(run: RunRef, compact?: boolean): Promise<void>;
   agentCompact(composerId: string, focus?: string): Promise<void>;
@@ -275,6 +283,7 @@ export interface PiApi {
   sessionGitHead(directory: string): Promise<ProjectGitHead | null>;
   sessionGitChanges(composerId: string, live?: boolean): Promise<GitChangesView | null>;
   sessionGitDiff(composerId: string, request: GitDiffRequest): Promise<GitFileDiff>;
+  sessionGitPatch(composerId: string, request: GitPatchRequest): Promise<string>;
   sessionGitComparisonOptions(composerId: string): Promise<GitComparisonOptions>;
   sessionGitComparison(
     composerId: string,

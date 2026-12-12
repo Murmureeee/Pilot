@@ -1,5 +1,5 @@
 // @env browser
-import { ChevronsDownIcon, ChevronsUpIcon, LoaderCircleIcon, Minimize2Icon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, LoaderCircleIcon, Minimize2Icon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -7,7 +7,7 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { GIT_DIFF_CONTEXT_PAGE_LINES } from "@shared/constants";
 import type { FileDiffLine, GitDiffContext, GitDiffContextGap } from "@shared/contract";
 
-import { DiffLineRow } from "./diff-line-row";
+import { ReviewDiffRows } from "./diff-line-row";
 
 type Direction = "forward" | "backward";
 
@@ -104,18 +104,23 @@ function GitDiffContextGapRows({
     }
   }
 
-  const rows = (lines: ContextLine[]): JSX.Element[] =>
-    lines.map(({ line, target }) => (
-      <DiffLineRow
-        key={line.after}
-        line={line}
-        locale={locale}
-        target={target}
-        onOpenFile={onOpenFile}
-        onOpenLine={onOpenLine}
-        context
-      />
-    ));
+  const rows = (lines: ContextLine[]): JSX.Element => (
+    <ReviewDiffRows
+      rows={lines.map(({ line }, index) => {
+        const item = { line, index };
+        return { before: item, after: item };
+      })}
+      locale={locale}
+      lineTargets={Object.fromEntries(
+        lines.flatMap(({ line, target }) =>
+          line.after !== undefined && target !== undefined ? [[line.after, target]] : [],
+        ),
+      )}
+      onOpenFile={onOpenFile}
+      onOpenLine={onOpenLine}
+      context
+    />
+  );
   const directions: Direction[] = first
     ? ["backward"]
     : last
@@ -125,68 +130,70 @@ function GitDiffContextGapRows({
   return (
     <>
       {rows(leading)}
-      <tr data-git-context-gap={gap.index} className="bg-secondary/65">
-        <td colSpan={4} className="px-3 py-0.5">
-          <div
-            ref={controls}
-            className="flex flex-wrap items-center gap-x-1 font-sans"
-            aria-busy={Boolean(loading)}
-          >
-            {remaining > 0 &&
-              directions.map((direction) => {
-                const Icon =
-                  loading === direction
-                    ? LoaderCircleIcon
-                    : direction === "forward"
-                      ? ChevronsDownIcon
-                      : ChevronsUpIcon;
-                return (
-                  <Button
-                    key={direction}
-                    variant="ghost"
-                    size="xs"
-                    data-git-context-expand={direction}
-                    aria-disabled={Boolean(loading)}
-                    onClick={(event) => void expand(direction, event.currentTarget)}
-                  >
-                    <Icon
-                      data-icon="inline-start"
-                      aria-hidden="true"
-                      className={loading === direction ? "motion-safe:animate-spin" : undefined}
-                    />
-                    {t(direction === "forward" ? "向下展开 {0} 行" : "向上展开 {0} 行", locale, [
-                      batch,
-                    ])}
-                  </Button>
-                );
-              })}
-            {expanded && (
+      <div
+        ref={controls}
+        data-git-context-gap={gap.index}
+        className="flex min-h-8 flex-wrap items-center bg-secondary/65 font-sans text-muted-foreground"
+        aria-busy={Boolean(loading)}
+      >
+        {remaining > 0 &&
+          directions.map((direction) => {
+            const Icon =
+              loading === direction
+                ? LoaderCircleIcon
+                : direction === "forward"
+                  ? ChevronDownIcon
+                  : ChevronUpIcon;
+            const label = t(
+              direction === "forward" ? "向下展开 {0} 行" : "向上展开 {0} 行",
+              locale,
+              [batch],
+            );
+            return (
               <Button
+                key={direction}
                 variant="ghost"
                 size="xs"
-                data-git-context-collapse
+                aria-label={label}
+                title={label}
+                className="h-8 w-11 rounded-none border-e-2 border-background"
+                data-git-context-expand={direction}
                 aria-disabled={Boolean(loading)}
-                onClick={(event) => {
-                  if (pending.current) return;
-                  if (event.currentTarget === document.activeElement)
-                    restoreFocus.current = "expand";
-                  setLeading([]);
-                  setTrailing([]);
-                  setError(undefined);
-                }}
+                onClick={(event) => void expand(direction, event.currentTarget)}
               >
-                <Minimize2Icon data-icon="inline-start" aria-hidden="true" />
-                {t("收起上下文", locale)}
+                <Icon
+                  data-icon="inline-start"
+                  aria-hidden="true"
+                  className={loading === direction ? "motion-safe:animate-spin" : undefined}
+                />
               </Button>
-            )}
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {localizeError(error, locale)}
-              </p>
-            )}
-          </div>
-        </td>
-      </tr>
+            );
+          })}
+        {remaining > 0 && <span className="px-2">{t("{0} 行未修改", locale, [remaining])}</span>}
+        {expanded && (
+          <Button
+            variant="ghost"
+            size="xs"
+            data-git-context-collapse
+            aria-disabled={Boolean(loading)}
+            onClick={(event) => {
+              if (pending.current) return;
+              if (event.currentTarget === document.activeElement) restoreFocus.current = "expand";
+              setLeading([]);
+              setTrailing([]);
+              setError(undefined);
+            }}
+          >
+            <Minimize2Icon data-icon="inline-start" aria-hidden="true" />
+            {t("收起上下文", locale)}
+          </Button>
+        )}
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {localizeError(error, locale)}
+          </p>
+        )}
+      </div>
       {rows(trailing)}
     </>
   );

@@ -7,6 +7,8 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import { openWorkspaceReference } from "@renderer/stores/review";
 import type { GitComparisonDiffRequest, GitFileDiff } from "@shared/contract";
 
+import { DiffMarkdown } from "./diff-markdown";
+import { useDiffView } from "./diff-view-context";
 import { DiffLines } from "./file-diff-preview";
 import { gitDiffContextRows } from "./git-diff-context-gap";
 
@@ -20,6 +22,7 @@ export function GitComparisonDiff({
   previousPath,
 }: GitComparisonDiffRequest & { composerId: string; workingDirectory: string }): JSX.Element {
   const locale = useLocale();
+  const view = useDiffView();
   const [response, setResponse] = useState<{ data?: GitFileDiff; error?: string }>();
   const [editorError, setEditorError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -60,7 +63,13 @@ export function GitComparisonDiff({
     : undefined;
   return (
     <div className="min-w-0 border-t" data-git-diff>
-      {data?.patch ? (
+      {view?.preview && data?.markdown !== undefined ? (
+        <DiffMarkdown
+          text={data.markdown}
+          path={target ?? path}
+          workingDirectory={workingDirectory}
+        />
+      ) : data?.patch ? (
         <CodeBlock size="sm" className="rounded-none">
           <CodeBlockContent aria-label={t("逐行差异", locale)}>{data.patch}</CodeBlockContent>
         </CodeBlock>
@@ -71,6 +80,7 @@ export function GitComparisonDiff({
           aria-label={t("逐行差异", locale)}
         >
           <DiffLines
+            review
             diff={data.diff}
             path={path}
             lineTargets={data.lineTargets}

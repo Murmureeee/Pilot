@@ -119,6 +119,17 @@ describe("composer shortcuts", () => {
       ...mods,
     });
     expect(composerEnterAction(key(), "enter")).toBe("send");
+    expect(composerEnterAction(key({ ctrlKey: true }), "enter")).toBe("send");
+    expect(composerEnterAction(key(), "enter", true)).toBe("send");
+    expect(composerEnterAction(key({ ctrlKey: true }), "enter", true)).toBe("next-turn");
+    expect(composerEnterAction(key({ metaKey: true }), "enter", true)).toBe("next-turn");
+    expect(composerEnterAction(key({ ctrlKey: true }), "mod-enter", true)).toBe("send");
+    expect(composerEnterAction(key({ ctrlKey: true, shiftKey: true }), "mod-enter", true)).toBe(
+      "next-turn",
+    );
+    expect(composerEnterAction(key({ metaKey: true, shiftKey: true }), "mod-enter", true)).toBe(
+      "next-turn",
+    );
     expect(composerEnterAction(key({ shiftKey: true }), "enter")).toBeNull();
     expect(composerEnterAction(key(), "mod-enter")).toBe("newline");
     expect(composerEnterAction(key({ ctrlKey: true }), "mod-enter")).toBe("send");

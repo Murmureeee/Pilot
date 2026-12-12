@@ -75,6 +75,10 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.agentQueueNextTurn, id, submissionId, input, directory),
   withdrawNextTurn: (id, submissionId) =>
     ipcRenderer.invoke(IPC.agentWithdrawNextTurn, id, submissionId),
+  steerNextTurn: (run, submissionId) =>
+    ipcRenderer.invoke(IPC.agentSteerNextTurn, run, submissionId),
+  moveNextTurn: (id, source, target, placement) =>
+    ipcRenderer.invoke(IPC.agentMoveNextTurn, id, source, target, placement),
   continueNextTurns: (id) => ipcRenderer.invoke(IPC.agentContinueNextTurns, id),
   agentResume: (run, compact) => ipcRenderer.invoke(IPC.agentResume, run, compact),
   agentCompact: (composerId, focus) => ipcRenderer.invoke(IPC.agentCompact, composerId, focus),
@@ -146,6 +150,8 @@ const api: PiApi = {
     ipcRenderer.invoke(IPC.sessionGitChanges, composerId, live),
   sessionGitDiff: (composerId, request) =>
     ipcRenderer.invoke(IPC.sessionGitDiff, composerId, request),
+  sessionGitPatch: (composerId, request) =>
+    ipcRenderer.invoke(IPC.sessionGitPatch, composerId, request),
   sessionGitComparisonOptions: (composerId) =>
     ipcRenderer.invoke(IPC.sessionGitComparisonOptions, composerId),
   sessionGitComparison: (composerId, request) =>

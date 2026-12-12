@@ -26,6 +26,8 @@ import type {
   ModelRetryProgress,
   PermissionDecision,
   PermissionRequest,
+  QuestionAnswer,
+  QuestionItem,
   QuestionRequest,
   QuestionResponse,
   ScopedProjectInstructionSource,
@@ -386,22 +388,31 @@ export class AgentRun {
     if (!request || request.requestId !== requestId || this.preparation.signal.aborted)
       throw new Error(QUESTION_EXPIRED);
 
-    let text: string;
-    switch (response.kind) {
-      case "option": {
-        const option = request.options.find(({ id }) => id === response.optionId);
+    const answerText = (item: QuestionItem, answer: QuestionAnswer): string => {
+      if (answer.kind === "skip") return QUESTION_SKIPPED;
+      if (answer.kind === "option") {
+        const option = item.options.find(({ id }) => id === answer.optionId);
         if (!option) throw new Error("请选择此问题的选项。");
-        text = option.label;
-        break;
+        return option.label;
       }
-      case "text":
-        text = response.text.trim();
-        if (!text) throw new Error("请输入回答。");
-        if (text.length > QUESTION_RESPONSE_MAX_LENGTH) throw new Error("回答过长。");
-        break;
-      case "skip":
-        text = QUESTION_SKIPPED;
-        break;
+      const value = answer.text.trim();
+      if (!value) throw new Error("请输入回答。");
+      if (value.length > QUESTION_RESPONSE_MAX_LENGTH) throw new Error("回答过长。");
+      return value;
+    };
+    const questions = [request, ...(request.followUps ?? [])];
+    let text: string;
+    if (response.kind === "answers") {
+      if (questions.length !== response.answers.length) throw new Error(QUESTION_EXPIRED);
+      text = questions
+        .map(
+          (item, index) =>
+            `${index + 1}. ${item.question}\n${answerText(item, response.answers[index])}`,
+        )
+        .join("\n\n");
+    } else {
+      if (questions.length > 1 && response.kind !== "skip") throw new Error(QUESTION_EXPIRED);
+      text = answerText(request, response);
     }
 
     const result: AgentToolResult = { content: [{ type: "text", text }], details: {} };
@@ -428,7 +439,7 @@ export class AgentRun {
   }
 
   private askQuestion(
-    input: Pick<QuestionRequest, "callId" | "question" | "options">,
+    input: Omit<QuestionRequest, "type" | "requestId">,
   ): Promise<AgentToolResult> {
     this.preparation.signal.throwIfAborted();
     if (this.question) throw new Error("A question is already waiting for an answer.");

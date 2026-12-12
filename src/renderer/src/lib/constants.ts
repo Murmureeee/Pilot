@@ -594,6 +594,10 @@ export const TERMINAL_STATUS_LABELS = {
   stopped: "已停止",
 } as const;
 export const FILE_CHANGES_TREE_MIN_WIDTH = 544;
+export const DIFF_SPLIT_MIN_WIDTH = 900;
+export const DIFF_WORD_LENGTH_LIMIT = 4096;
+export const DIFF_WORD_TOKEN_LIMIT = 256;
+export const DIFF_PREFERENCES_KEY = "pilot-diff-view";
 export const VERIFICATION_LABELS: Record<VerificationKind, string> = {
   test: "测试",
   typecheck: "类型检查",

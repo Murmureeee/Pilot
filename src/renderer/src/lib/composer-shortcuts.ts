@@ -49,10 +49,18 @@ export function quickMemoryText(input: PromptInput): string | undefined {
 }
 
 export function composerEnterAction(
-  event: { key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+  event: { key: string; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey?: boolean },
   sendKey: SendKey,
-): "send" | "newline" | null {
+  running = false,
+): "send" | "next-turn" | "newline" | null {
   if (event.key !== "Enter") return null;
+  if (
+    running &&
+    !event.altKey &&
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey === (sendKey === "mod-enter")
+  )
+    return "next-turn";
   if (sendKey === "enter") return event.shiftKey ? null : "send";
   if (event.ctrlKey || event.metaKey) return "send";
   return event.shiftKey ? null : "newline";

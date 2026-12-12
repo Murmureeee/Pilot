@@ -10,6 +10,23 @@
 
 ### 2026-12-12
 
+<a name="changes-reading-and-export"></a>
+
+- **变更页阅读与导出。** [dabe92c](https://github.com/Murmureeee/Pilot/commit/dabe92c) 按 Codex 实机图调整范围和比较对象、紧凑工具栏与单行文件标题，复用 IconButton、DropdownMenu、DiffLines、Shiki 和 Markdown 预览。支持键盘跳转、全部折叠与展开、换行、自动或固定布局、词级高亮、空白和导入筛选、按文件标记与批注，以及复制整组或单文件 `git apply` 命令。[显示与导出规格](./spec/workbench-tabs.md#差异阅读与导出) · [桌面场景](../scripts/windows-ui/scenarios.mjs)
+- **本机验收。** Linux 本地前六步通过，91 个 Vitest 文件共 957 项通过、4 项按环境跳过。隔离 Git 仓库用 `git apply --check --reverse` 核对二进制、新增和重命名补丁，复验过期比较与目录隔离。Electron 复验简中、英文和亮暗主题；1120 × 900 的 794 像素正文自动统一，1340 × 900 的 1014 像素正文自动拆分，720 × 480、150% 缩放下操作组换行。验证同路径两版跳转与 Markdown 内容、上下文、批注、提交选择及 Esc 返回。另验收过滤后原行定位、带比较对象的文件批注加入草稿，以及重启后保留分栏、换行和筛选设置。测试配置、工作树和进程均已清理。
+- **Windows 验收。** [运行 48991432883](https://github.com/Murmureeee/Pilot/actions/runs/48991432883) 八步检查通过，Vitest 960 项通过、3 项按环境跳过，冒烟 `ok: true`，开发模式成功挂载。分支与提交比较、切换分支和提交预览、差异批注与外部编辑器行定位均通过。完整桌面套件在 75 项通过后停在聊天队列窄窗检查：英文暗色、720 × 480、150% 缩放下队列横向溢出 9 CSS 像素。该场景此前的拖拽和方向键排序断言已通过，[后续复验](./PLAN.md#11-会话与工作台改进)仍待处理。
+
+<a name="queue-and-questions"></a>
+
+- **输入坞队列与问答。** [44cea3b](https://github.com/Murmureeee/Pilot/commit/44cea3b) 取消常驻入队按钮和重复的步骤栏。目标留在输入框上方，计划在原消息中更新。复用 IconButton、DropdownMenu、Button 和 Textarea，实现快捷键入队、拖柄排序、引导及多题问答。[队列规格](./spec/next-turn-queue.md) · [提问规格](./spec/agent-questions.md)
+- **本地验收。** Linux Electron 在 1100 × 750 和 720 × 480（含 150% 缩放）复验简中、英文和亮暗主题。第三条拖到首位、首条拖到末尾后重载保序，Esc 取消不改顺序，方向键连续移动跟随原条目，引导非队首消息保留草稿。另验收图片、撤回、工作树切换、停止和重启；问答覆盖数字选择、空白校验、前后翻题和自填提交。目标场景的验证命令换用 Bash，核对计划原位更新、审批、跨回合证据和重启恢复。本地前六步通过，Vitest 939 项通过、4 项跳过。
+- **Windows 验收。** [八步检查](https://github.com/Murmureeee/Pilot/actions/runs/48984836072)通过，冒烟返回 `ok: true`，开发模式挂载正常。桌面场景中会话问答、请求恢复、跨工作树文件引用和目标原位计划通过。切换回 PowerShell 时未等到「Saved」反馈，完整桌面套件中止，尚未执行[队列专项](./PLAN.md#11-会话与工作台改进)。
+
+<a name="chat-live-progress"></a>
+
+- **执行进度和审批。** 首版复用 Button、Popover、Trace 和审批卡，固定目标与本轮步骤（[后续取消固定步骤](#queue-and-questions)）。按 Codex 实窗调整工具摘要图标和本轮变更入口。Linux Electron 实测简中亮色 1100 × 750、暗色 720 × 480（150% 缩放），覆盖目标与步骤并存、命令拒绝、文件允许、打开差异、Esc 返回、英文审批与三档显示切换。审批和提问前后保留草稿与阅读位置，重启后回看结果。Vitest 935 项通过、4 项跳过。[第一版 Windows 八步与 105 项桌面场景](https://github.com/Murmureeee/Pilot/actions/runs/48978210818)通过，后续调整本机前六步与 Windows 冒烟、dev 挂载通过。
+- **通知审批。** Windows 勿扰模式下通知中心默认折叠，标题增加展开提示。[安装版验收](https://github.com/Murmureeee/Pilot/actions/runs/48979642924)实际点击正文恢复原会话和审批焦点，再分别点击「拒绝」「本次允许」，核对文件没有写入和成功写入。危险、批量等不适用快捷审批的请求只保留「查看审批」。Linux 隔离 D-Bus 服务收到 Electron 的两枚按钮，模拟触发后核对写入与拒绝结果。[桌面外观待验](./PLAN.md#11-会话与工作台改进)。
+
 <a name="linux-package-coverage-delivery"></a>
 
 - **Linux ARM64 与 Fedora 安装包。** Ubuntu 24.04 的原生 x64、ARM64 runner 分别启动 AppImage 和 `.deb`，验证 AppImage 差分失败后全量下载、替换失败时保留原包、升级重启后恢复草稿。验证 `.deb` 下载、APT 安装与升级、终端和原生目录选择。Fedora 44 x86_64 容器用 DNF 安装与升级 RPM，核对桌面项、终端、应用下载新版、草稿恢复、卸载和重装。两份更新清单的版本、文件列表和 SHA-512 已校验，混入另一架构文件或改动摘要时发布脚本会拒绝。Windows 八步验证和两组桌面场景通过。新版公开后复验两种架构的公开更新源。[规格](./spec/linux-packages.md) · [PR #52](https://github.com/Murmureeee/Pilot/pull/52) · [Linux 包验收](https://github.com/Murmureeee/Pilot/actions/runs/48823974688) · [Windows 验收](https://github.com/Murmureeee/Pilot/actions/runs/48823974729)

@@ -75,6 +75,12 @@ export function registerAgentRoutes({
   handle(IPC.agentWithdrawNextTurn, (_event, composerId, submissionId) =>
     host.withdrawNextTurn(composerId, submissionId),
   );
+  handle(IPC.agentSteerNextTurn, (_event, run, submissionId) =>
+    host.steerNextTurn(run, submissionId),
+  );
+  handle(IPC.agentMoveNextTurn, (_event, id, source, target, placement) =>
+    host.moveNextTurn(id, source, target, placement),
+  );
   handle(IPC.agentContinueNextTurns, (_event, composerId) => {
     exit.checkWorkAllowed();
     host.continueNextTurns(composerId);
@@ -223,6 +229,9 @@ export function registerAgentRoutes({
   handle(IPC.sessionGitChanges, (_event, composerId, live) => host.getGitChanges(composerId, live));
   handle(IPC.sessionGitDiff, (_event, composerId, request) =>
     host.getGitFileDiff(composerId, request),
+  );
+  handle(IPC.sessionGitPatch, (_event, composerId, request) =>
+    host.getGitPatch(composerId, request),
   );
   handle(IPC.sessionGitComparisonOptions, (_event, composerId) =>
     host.getGitComparisonOptions(composerId),

@@ -222,7 +222,11 @@ export const AssistantReply = memo(function AssistantReply({
           const { key, location, part } = segment.entry;
           const showContent = display !== "standard";
           const reveal = location === target;
-          if (part.type !== "thinking" || (!showContent && !reveal && !part.streaming)) return null;
+          if (
+            part.type !== "thinking" ||
+            (!part.streaming && (!part.text.trim() || (!showContent && !reveal)))
+          )
+            return null;
           return (
             <Trace key={key} data-transcript-part={location}>
               <ThinkingBlock part={part} showContent={showContent} reveal={reveal} />
@@ -348,7 +352,7 @@ export const AssistantReply = memo(function AssistantReply({
           ))}
         </div>
       )}
-      {changes.length > 0 && (
+      {!live && changes.length > 0 && (
         <FileChangesCard changes={changes} sessionId={sessionId} replyId={replyId} busy={busy} />
       )}
       {composerId &&

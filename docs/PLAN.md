@@ -123,7 +123,13 @@
 
 ### 11. 会话与工作台改进
 
-**P1，已交付。** 前四项随 `v0.28.0` 发布。大文件分段读取、项目文件树和回合验证证据的验收见开发记录。[本版发行](#0280-会话与工作台改进) · [既有验收](./DEVELOPMENT_HISTORY.md#2026-12-04)
+**P1，继续迭代。** 首批四项随 `v0.28.0` 发布。大文件分段读取、项目文件树和回合验证证据的验收见开发记录。[本版发行](#0280-会话与工作台改进) · [既有验收](./DEVELOPMENT_HISTORY.md#2026-12-04)
+
+- [x] **执行进度和审批。** 输入区保留目标和变更入口，本轮步骤在会话中原位更新。思考摘要和工具行按发生顺序展示。Windows 安装版已实测通知正文跳转和两项直接审批操作。[设计](./DESIGN.md#28-输入坞) · [验收记录](./DEVELOPMENT_HISTORY.md#chat-live-progress)
+- [x] **输入坞队列与问答。** 支持快捷键入队、拖柄和键盘排序、引导及多题作答。目标和单轮步骤不重复。[队列](./spec/next-turn-queue.md) · [问答](./spec/agent-questions.md) · [验收记录](./DEVELOPMENT_HISTORY.md#queue-and-questions)
+- [x] **变更页阅读与导出。** 比较工具栏、文件跳转、三种布局、显示选项、文件批注与补丁复制已接入。Linux 和 Windows Electron 复验同路径的不同 Git 区域、分支比较和只读导出。[验收规格](./spec/workbench-tabs.md#差异阅读与导出) · [验收记录](./DEVELOPMENT_HISTORY.md#changes-reading-and-export)
+- [ ] **Windows 队列窄窗。** 上次中断的终端场景已通过。英文暗色、720 × 480、150% 缩放时，三条待发消息含一张图片，队列 `scrollWidth` 为 156、`clientWidth` 为 147。修复横向溢出后重跑 `--next-turn-queue`，复验撤回、跨工作树、暂停和重启恢复。[运行日志](https://github.com/Murmureeee/Pilot/actions/runs/48991432883)
+- [ ] **Linux 通知外观。** 在 KDE、GNOME 的真实通知面板分别核对审批按钮和折叠方式。隔离 D-Bus 测试已覆盖按钮发送和动作回传。[通知规格](./spec/background-tasks.md)
 
 - [x] **对话显示。** 从常规设置全局选择标准、思考或详细。已复验当前和历史回合的正文、工具细节及验证与文件证据，以及重启恢复和返回会话的草稿、阅读位置与焦点。[对话显示规格](./spec/conversation-display.md) · [实际验收](./DEVELOPMENT_HISTORY.md#conversation-display-delivery)
 - [x] **目标与单轮计划。** 输入坞顶部显示当前目标，完成后从可匹配的原回合、页头或任务总览回看。已复验计划原位更新、目标暂停、重启恢复和跨回合证据。[规格](./spec/plan-acceptance.md#跨回合目标) · [实际验收](./DEVELOPMENT_HISTORY.md#goal-and-turn-plan-delivery)

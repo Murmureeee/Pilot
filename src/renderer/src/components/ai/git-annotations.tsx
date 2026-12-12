@@ -23,11 +23,14 @@ import { diffLineLabel } from "@shared/mentions";
 import { DiffLines } from "./file-diff-preview";
 
 function GitAnnotationLocation({
-  reference: { id, meta },
+  reference,
 }: {
   reference: GitAnnotation["reference"];
 }): JSX.Element {
   const locale = useLocale();
+  if (typeof reference === "string")
+    return <p className="font-mono text-sm wrap-anywhere">{reference}</p>;
+  const { id, meta } = reference;
   const diff = meta.diff;
   return (
     <div className="min-w-0">

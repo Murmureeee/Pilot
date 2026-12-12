@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   QUESTION_RESPONSE_MAX_LENGTH,
+  QUESTION_GROUP_LIMIT,
   CONVERSATION_DISPLAY_MODES,
   CONVERSATION_QUERY_LENGTH,
   EXECUTION_APPROVAL_MODES,
@@ -75,6 +76,11 @@ const workspaceReference = z.strictObject({
 const locale = z.tuple([z.enum(SUPPORTED_LOCALES)]);
 const session = z.tuple([z.uuid()]);
 const runRef = z.strictObject({ sessionId: z.uuid(), runId: z.uuid() });
+const questionAnswer = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("option"), optionId: z.string().min(1).max(1) }),
+  z.strictObject({ kind: z.literal("text"), text: z.string().max(QUESTION_RESPONSE_MAX_LENGTH) }),
+  z.strictObject({ kind: z.literal("skip") }),
+]);
 const sessionFlag = z.tuple([z.uuid(), z.boolean()]);
 const sessionChange = z.tuple([z.uuid(), z.uuid()]);
 const terminalSize = z.strictObject({
@@ -94,13 +100,27 @@ const gitComparisonRequest = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("commit"), id: gitObjectId }),
 ]);
-const gitComparisonDiffRequest = z.strictObject({
+const gitComparisonRange = {
   selection: gitComparisonRequest,
   before: gitObjectId.nullable(),
   after: gitObjectId,
+};
+const gitComparisonDiffRequest = z.strictObject({
+  ...gitComparisonRange,
   path: mentionId,
   previousPath: mentionId.optional(),
 });
+const gitPatchRequest = z.union([
+  z.strictObject({
+    range: z.enum(["live", "staged", "unstaged", "untracked"]),
+    path: mentionId.optional(),
+  }),
+  z.strictObject({
+    range: z.literal("comparison"),
+    ...gitComparisonRange,
+    path: mentionId.optional(),
+  }),
+]);
 const gitDiffContextRequest = z.strictObject({
   revision: z.uuid(),
   gapIndex: z.number().int().nonnegative(),
@@ -304,6 +324,8 @@ const inputs = {
     projectDirectory.nullable(),
   ]),
   [IPC.agentWithdrawNextTurn]: sessionChange,
+  [IPC.agentSteerNextTurn]: z.tuple([runRef, z.uuid()]),
+  [IPC.agentMoveNextTurn]: z.tuple([z.uuid(), z.uuid(), z.uuid(), z.enum(["before", "after"])]),
   [IPC.agentContinueNextTurns]: session,
   [IPC.sessionNew]: z.tuple([
     z
@@ -407,6 +429,7 @@ const inputs = {
   [IPC.sessionGitHead]: z.tuple([nonBlank]),
   [IPC.sessionGitChanges]: z.tuple([z.uuid(), z.boolean().optional()]),
   [IPC.sessionGitDiff]: z.tuple([z.uuid(), gitDiffRequest]),
+  [IPC.sessionGitPatch]: z.tuple([z.uuid(), gitPatchRequest]),
   [IPC.sessionGitComparisonOptions]: session,
   [IPC.sessionGitComparison]: z.tuple([z.uuid(), gitComparisonRequest]),
   [IPC.sessionGitComparisonDiff]: z.tuple([z.uuid(), gitComparisonDiffRequest]),
@@ -675,13 +698,12 @@ const inputs = {
   [IPC.toolQuestionRespond]: z.tuple([
     runRef,
     z.uuid(),
-    z.discriminatedUnion("kind", [
-      z.strictObject({ kind: z.literal("option"), optionId: z.string().min(1).max(1) }),
+    z.union([
+      questionAnswer,
       z.strictObject({
-        kind: z.literal("text"),
-        text: z.string().max(QUESTION_RESPONSE_MAX_LENGTH),
+        kind: z.literal("answers"),
+        answers: z.array(questionAnswer).min(2).max(QUESTION_GROUP_LIMIT),
       }),
-      z.strictObject({ kind: z.literal("skip") }),
     ]),
   ]),
   [IPC.toolProjectTrustRespond]: z.tuple([runRef, z.uuid(), z.enum(["trust", "skip"])]),

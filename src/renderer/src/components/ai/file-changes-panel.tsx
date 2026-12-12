@@ -1,6 +1,6 @@
 // @env browser
 import { cn } from "cn";
-import { ChevronRightIcon, ChevronsDownUpIcon, FileDiffIcon, FilePlusIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { Button } from "@renderer/components/ui/button";
@@ -9,7 +9,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@renderer/components/ui/collapsible";
-import { IconButton } from "@renderer/components/ui/icon-button";
 import { FILE_CHANGES_TREE_MIN_WIDTH } from "@renderer/lib/constants";
 import {
   changesForReply,
@@ -24,10 +23,13 @@ import { useFileChangesStore } from "@renderer/stores/file-changes";
 import { LOCALE_DETAILS } from "@shared/constants";
 import type { FileChangeSummary } from "@shared/contract";
 
+import { DiffControls } from "./diff-controls";
 import { DiffStats } from "./diff-stats";
+import { DiffViewProvider } from "./diff-view-context";
 import { FileChangesNavigator } from "./file-changes-navigator";
 import { FileDiffPreview } from "./file-diff-preview";
 import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
+import { WorkspaceEntryIcon } from "./workspace-entry-icon";
 
 function fileChangesInTreeOrder(nodes: readonly FileChangeNode[]): FileChangeSummary[] {
   return nodes.flatMap((node) =>
@@ -41,12 +43,14 @@ function ChangedFile({
   busy,
   active,
   workingDirectory,
+  revision,
 }: {
   change: FileChangeSummary;
   review: FileChangesReview;
   busy: boolean;
   active: boolean;
   workingDirectory: string | null;
+  revision: number;
 }): JSX.Element {
   const locale = useLocale();
   const { directory, name } = fileChangeLabel(change.path);
@@ -54,7 +58,6 @@ function ChangedFile({
   const selected = review.selectedId === change.id;
   const headerId = "change-file-" + change.id;
   const contentId = headerId + "-diff";
-  const Icon = change.kind === "created" ? FilePlusIcon : FileDiffIcon;
 
   return (
     <Collapsible
@@ -64,7 +67,7 @@ function ChangedFile({
       onOpenChange={() => useFileChangesStore.getState().toggleFile(change.id)}
       className="min-w-0 border-b border-border/65 last:border-b-0"
     >
-      <h3 className={cn("min-w-0 bg-muted/25 px-2 py-1", selected && "bg-accent/45")}>
+      <h3 className={cn("min-w-0 px-2 py-1", selected && "bg-accent/45")}>
         <CollapsibleTrigger
           render={<Button variant="ghost" size="sm" />}
           id={headerId}
@@ -72,22 +75,22 @@ function ChangedFile({
           aria-current={selected || undefined}
           aria-controls={contentId}
           title={change.path}
-          className="group h-auto min-h-8 w-full min-w-0 justify-start gap-1.5 px-1.5 py-1 text-start"
+          className="group h-auto min-h-8 w-full min-w-0 justify-start gap-1.5 px-1.5 py-1 text-start aria-expanded:not-hover:bg-transparent"
         >
-          <ChevronRightIcon
-            aria-hidden="true"
-            className="text-muted-foreground transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
-          />
-          <Icon aria-hidden="true" className="text-muted-foreground" />
-          <span className="grid min-w-0 flex-1 font-mono">
+          <WorkspaceEntryIcon path={change.path} />
+          <span className="flex min-w-0 flex-1 items-baseline text-[13px] font-normal">
+            {directory && (
+              <span dir="rtl" className="min-w-0 shrink-4 truncate text-muted-foreground">
+                <bdi dir="ltr">{directory}</bdi>
+              </span>
+            )}
             <span dir="auto" className="truncate">
               {name}
             </span>
-            {directory && (
-              <span dir="auto" className="truncate text-xs font-normal text-muted-foreground">
-                {directory}
-              </span>
-            )}
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="ms-2 self-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-expanded:rotate-90"
+            />
           </span>
           {change.reverted ? (
             <span className="shrink-0 text-xs text-muted-foreground">{t("已撤销", locale)}</span>
@@ -99,6 +102,7 @@ function ChangedFile({
       {expanded && (
         <CollapsibleContent id={contentId} aria-labelledby={headerId}>
           <FileDiffPreview
+            key={revision}
             sessionId={review.sessionId}
             change={change}
             busy={busy}
@@ -145,6 +149,7 @@ export function FileChangesPanel({
   const focusNavigator = useRef(false);
   const navigatorId = useId();
   const [wide, setWide] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [wideNavigatorOpen, setWideNavigatorOpen] = useState(viewer.wideTreeOpen);
   const [narrowNavigatorOpen, setNarrowNavigatorOpen] = useState(viewer.narrowTreeOpen);
   const showNavigator = changes.length > 0 && (wide ? wideNavigatorOpen : narrowNavigatorOpen);
@@ -227,118 +232,127 @@ export function FileChangesPanel({
   };
 
   return (
-    <div
-      ref={panel}
-      data-file-changes-panel
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
-      onKeyDown={(event) => {
-        if (
-          event.key !== "Escape" ||
-          wide ||
-          !showNavigator ||
-          !event.currentTarget.contains(event.target as Node)
-        )
-          return;
-        setNavigatorOpen(false);
-        navigatorToggle.current?.focus({ preventScroll: true });
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-    >
-      <ReviewPageToolbar
-        context={
-          <>
-            {scopeControl}
-            <h2 className="text-xs font-medium">{t("变更了 {0} 个文件", locale, [count])}</h2>
-            {date && (
-              <time dateTime={date.toISOString()} className="text-xs text-muted-foreground">
-                {date.toLocaleString(LOCALE_DETAILS[locale].htmlLang, {
-                  dateStyle: "short",
-                  timeStyle: "short",
-                })}
-              </time>
-            )}
-            {stats && <DiffStats stats={stats} />}
-          </>
-        }
-        actions={
-          <IconButton
-            variant="outline"
-            className="rounded-full"
-            label={t("收起所有差异", locale)}
-            disabled={review.expanded.length === 0}
-            onClick={collapseFiles}
-          >
-            <ChevronsDownUpIcon aria-hidden="true" />
-          </IconButton>
-        }
-        treeToggle={
-          <ReviewFileTreeToggle
-            ref={navigatorToggle}
-            disabled={changes.length === 0}
-            label={navigatorLabel}
-            aria-expanded={showNavigator}
-            aria-controls={changes.length ? navigatorId : undefined}
-            onClick={() => {
-              if (!wide) focusNavigator.current = !showNavigator;
-              setNavigatorOpen(!showNavigator);
-            }}
-          />
-        }
-      />
+    <DiffViewProvider viewport={scrollArea}>
       <div
-        className={cn(
-          "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)]",
-          wide && showNavigator
-            ? "grid-cols-[minmax(0,1fr)_clamp(11rem,32%,15rem)]"
-            : "grid-cols-[minmax(0,1fr)]",
-        )}
+        ref={panel}
+        data-file-changes-panel
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        onKeyDown={(event) => {
+          if (
+            event.key !== "Escape" ||
+            wide ||
+            !showNavigator ||
+            !event.currentTarget.contains(event.target as Node)
+          )
+            return;
+          setNavigatorOpen(false);
+          navigatorToggle.current?.focus({ preventScroll: true });
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
+        <ReviewPageToolbar
+          context={
+            <>
+              {scopeControl}
+              <h2 className="text-xs font-medium">{t("变更了 {0} 个文件", locale, [count])}</h2>
+              {date && (
+                <time dateTime={date.toISOString()} className="text-xs text-muted-foreground">
+                  {date.toLocaleString(LOCALE_DETAILS[locale].htmlLang, {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  })}
+                </time>
+              )}
+              {stats && <DiffStats stats={stats} />}
+            </>
+          }
+          actions={
+            <DiffControls
+              files={changes.map(({ id, path }) => ({ key: id, path }))}
+              expanded={review.expanded.length > 0}
+              onJump={(key) => {
+                const target = changes.find((change) => change.id === key);
+                if (target) selectFile(target);
+              }}
+              onRefresh={() => setRevision((current) => current + 1)}
+              onToggleAll={() =>
+                review.expanded.length
+                  ? collapseFiles()
+                  : useFileChangesStore.getState().expandFiles(changes.map(({ id }) => id))
+              }
+            />
+          }
+          treeToggle={
+            <ReviewFileTreeToggle
+              ref={navigatorToggle}
+              disabled={changes.length === 0}
+              label={navigatorLabel}
+              aria-expanded={showNavigator}
+              aria-controls={changes.length ? navigatorId : undefined}
+              onClick={() => {
+                if (!wide) focusNavigator.current = !showNavigator;
+                setNavigatorOpen(!showNavigator);
+              }}
+            />
+          }
+        />
         <div
-          ref={scrollArea}
-          data-file-changes-scroll
-          inert={!wide && showNavigator}
-          onKeyDown={keepScrollPosition}
-          onPointerDown={keepScrollPosition}
-          onWheel={keepScrollPosition}
-          onScroll={(event) => {
-            if (active && !restoreScroll.current) viewer.scrollTop = event.currentTarget.scrollTop;
-          }}
           className={cn(
-            "col-start-1 row-start-1 min-h-0 min-w-0 scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain",
-            !wide && showNavigator && "invisible",
+            "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)]",
+            wide && showNavigator
+              ? "grid-cols-[minmax(0,1fr)_clamp(11rem,32%,15rem)]"
+              : "grid-cols-[minmax(0,1fr)]",
           )}
         >
-          {changes.length ? (
-            <ol ref={changeSections} className="min-w-0">
-              {changes.map((change) => (
-                <ChangedFile
-                  key={change.id}
-                  change={change}
-                  review={review}
-                  busy={busy}
-                  active={active}
-                  workingDirectory={workingDirectory}
-                />
-              ))}
-            </ol>
-          ) : (
-            <p className="px-3 py-4 text-xs text-muted-foreground">{t("暂无文件变更", locale)}</p>
+          <div
+            ref={scrollArea}
+            data-file-changes-scroll
+            inert={!wide && showNavigator}
+            onKeyDown={keepScrollPosition}
+            onPointerDown={keepScrollPosition}
+            onWheel={keepScrollPosition}
+            onScroll={(event) => {
+              if (active && !restoreScroll.current)
+                viewer.scrollTop = event.currentTarget.scrollTop;
+            }}
+            className={cn(
+              "col-start-1 row-start-1 min-h-0 min-w-0 scrollbar-thin [scrollbar-color:var(--border)_transparent] overflow-x-hidden overflow-y-auto overscroll-contain",
+              !wide && showNavigator && "invisible",
+            )}
+          >
+            {changes.length ? (
+              <ol ref={changeSections} className="min-w-0">
+                {changes.map((change) => (
+                  <ChangedFile
+                    revision={revision}
+                    key={change.id}
+                    change={change}
+                    review={review}
+                    busy={busy}
+                    active={active}
+                    workingDirectory={workingDirectory}
+                  />
+                ))}
+              </ol>
+            ) : (
+              <p className="px-3 py-4 text-xs text-muted-foreground">{t("暂无文件变更", locale)}</p>
+            )}
+          </div>
+          {changes.length > 0 && (
+            <FileChangesNavigator
+              key={replyId}
+              id={navigatorId}
+              changes={changes}
+              review={review}
+              wide={wide}
+              hidden={!showNavigator}
+              filterRef={navigatorFilter}
+              onSelect={selectFile}
+            />
           )}
         </div>
-        {changes.length > 0 && (
-          <FileChangesNavigator
-            key={replyId}
-            id={navigatorId}
-            changes={changes}
-            review={review}
-            wide={wide}
-            hidden={!showNavigator}
-            filterRef={navigatorFilter}
-            onSelect={selectFile}
-          />
-        )}
       </div>
-    </div>
+    </DiffViewProvider>
   );
 }

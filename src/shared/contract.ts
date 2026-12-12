@@ -59,6 +59,8 @@ export const IPC = {
   agentNextTurnQueue: "agent:next-turn-queue",
   agentQueueNextTurn: "agent:queue-next-turn",
   agentWithdrawNextTurn: "agent:withdraw-next-turn",
+  agentSteerNextTurn: "agent:steer-next-turn",
+  agentMoveNextTurn: "agent:move-next-turn",
   agentContinueNextTurns: "agent:continue-next-turns",
   agentGetSnapshot: "agent:get-snapshot",
   sessionNew: "session:new",
@@ -92,6 +94,7 @@ export const IPC = {
   sessionGitHead: "session:git-head",
   sessionGitChanges: "session:git-changes",
   sessionGitDiff: "session:git-diff",
+  sessionGitPatch: "session:git-patch",
   sessionGitComparisonOptions: "session:git-comparison-options",
   sessionGitComparison: "session:git-comparison",
   sessionGitComparisonDiff: "session:git-comparison-diff",
@@ -650,18 +653,24 @@ export interface PermissionRequest {
   rule?: ToolRule;
 }
 
-export interface QuestionRequest {
+export interface QuestionItem {
+  question: string;
+  options: { id: string; label: string; description?: string; recommended?: boolean }[];
+}
+
+export interface QuestionRequest extends QuestionItem {
   type: "question_request";
   requestId: string;
   callId: string;
-  question: string;
-  options: { id: string; label: string }[];
+  followUps?: QuestionItem[];
 }
 
-export type QuestionResponse =
+export type QuestionAnswer =
   | { kind: "option"; optionId: string }
   | { kind: "text"; text: string }
   | { kind: "skip" };
+
+export type QuestionResponse = QuestionAnswer | { kind: "answers"; answers: QuestionAnswer[] };
 
 export type UsageTotals = {
   input: number;
@@ -1063,8 +1072,16 @@ export interface GitComparisonDiffRequest {
   previousPath?: string;
 }
 
+export type GitPatchRequest =
+  | { range: "live" | GitChange["area"]; path?: string }
+  | ({ range: "comparison"; path?: string } & Pick<
+      GitComparisonDiffRequest,
+      "selection" | "before" | "after"
+    >);
+
 export interface GitFileDiff {
   diff: FileDiff | null;
+  markdown?: string;
   context?: GitDiffContext;
   canOpen: boolean;
   lineTargets?: Record<number, number>;

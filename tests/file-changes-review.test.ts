@@ -7,6 +7,7 @@ import {
   fileChangesTree,
   filterFileChanges,
 } from "../src/renderer/src/lib/file-changes";
+import { gitAnnotationDraft } from "../src/renderer/src/lib/git-annotations";
 import { useFileChangesStore } from "../src/renderer/src/stores/file-changes";
 import type { FileChangeSummary } from "../src/shared/contract";
 
@@ -32,8 +33,8 @@ describe("file changes navigation", () => {
     expect(repeated?.jump).not.toBe(second?.jump);
   });
 
-  it("collapses diffs while keeping the selected file and the folder state", () => {
-    const { open, setFolderOpen, collapseFiles } = useFileChangesStore.getState();
+  it("collapses and expands all diffs without changing selection or reopening an undo", () => {
+    const { open, setFolderOpen, collapseFiles, expandFiles } = useFileChangesStore.getState();
     open({ sessionId: "chat", replyId: "reply", changeId: "file", confirmUndo: true });
     setFolderOpen("src", false);
     collapseFiles();
@@ -43,6 +44,23 @@ describe("file changes navigation", () => {
       collapsedFolders: ["src"],
       undoChangeId: null,
     });
+    expandFiles(["first", "file"]);
+    expect(useFileChangesStore.getState().review).toMatchObject({
+      selectedId: "file",
+      expanded: ["first", "file"],
+      collapsedFolders: ["src"],
+      undoChangeId: null,
+    });
+  });
+
+  it("keeps a file comment tied to the comparison without inventing a line reference", () => {
+    const reference = "docs/removed.md (feature → main)";
+    expect(
+      gitAnnotationDraft(
+        [{ id: "note", reference, message: "Explain the deletion", excerpt: "" }],
+        "Review:",
+      ),
+    ).toEqual(["Review:", "\n\n1. ", reference, "\nExplain the deletion"]);
   });
 
   it("filters by directory and filename across slash styles and letter widths", () => {

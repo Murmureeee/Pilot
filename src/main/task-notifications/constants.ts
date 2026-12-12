@@ -10,6 +10,16 @@ export const NOTIFICATION_HISTORY_FILE = "task-notifications.json";
 export const NOTIFICATION_TITLE_LIMIT = 100;
 export const WINDOWS_TOAST_ACTIVATOR_ID = "{089DF803-402E-47D7-944D-889462D7E15A}";
 export const APPROVAL_DECISIONS: readonly NotificationPermissionDecision[] = ["once", "deny"];
+export const WINDOWS_APPROVAL_TITLES = {
+  zh: "等待审批 · 展开通知可操作",
+  "zh-TW": "等待核准 · 展開通知可操作",
+  en: "Approval: expand for actions",
+} satisfies Record<Locale, string>;
+export const REVIEW_APPROVAL_LABELS = {
+  zh: "查看审批",
+  "zh-TW": "查看核准請求",
+  en: "Review request",
+} satisfies Record<Locale, string>;
 export const APPROVAL_ACTIONS = {
   zh: [
     { type: "button", text: "本次允许" },

@@ -1,79 +1,8 @@
 // @env node
 import type { FileChangeSummary, FileDiff, FileDiffLine } from "@shared/contract";
 
-import {
-  DIFF_CONTEXT_LINES,
-  MAX_DIFF_COMPARISONS,
-  MAX_DIFF_PREVIEW_LINES,
-  MAX_DIFF_SEARCH_DISTANCE,
-} from "./constants";
-
-function previousDiagonal(
-  frontier: Int32Array,
-  offset: number,
-  diagonal: number,
-  distance: number,
-): number {
-  return diagonal === -distance ||
-    (diagonal !== distance && frontier[offset + diagonal - 1] < frontier[offset + diagonal + 1])
-    ? diagonal + 1
-    : diagonal - 1;
-}
-
-function reconstruct(
-  history: Int32Array[],
-  offset: number,
-  x: number,
-  y: number,
-): FileDiffLine["kind"][] {
-  const kinds: FileDiffLine["kind"][] = [];
-  for (let distance = history.length - 1; distance >= 0; distance--) {
-    const frontier = history[distance];
-    const diagonal = previousDiagonal(frontier, offset, x - y, distance);
-    const previousX = frontier[offset + diagonal];
-    const previousY = previousX - diagonal;
-    while (x > previousX && y > previousY) {
-      kinds.push("context");
-      x--;
-      y--;
-    }
-    if (distance === 0) break;
-    if (x === previousX) {
-      kinds.push("added");
-      y--;
-    } else {
-      kinds.push("removed");
-      x--;
-    }
-  }
-  return kinds.reverse();
-}
-
-function myers(before: string[], after: string[]): FileDiffLine["kind"][] | undefined {
-  const limit = Math.min(before.length + after.length, MAX_DIFF_SEARCH_DISTANCE);
-  if (Math.abs(before.length - after.length) > limit) return undefined;
-  const offset = limit + 1;
-  const frontier = new Int32Array(2 * offset + 1).fill(-1);
-  const history: Int32Array[] = [];
-  frontier[offset + 1] = 0;
-  let comparisons = 0;
-  for (let distance = 0; distance <= limit; distance++) {
-    history.push(frontier.slice());
-    for (let diagonal = -distance; diagonal <= distance; diagonal += 2) {
-      const previous = previousDiagonal(frontier, offset, diagonal, distance);
-      let x = frontier[offset + previous] + Number(previous < diagonal);
-      let y = x - diagonal;
-      while (x < before.length && y < after.length && before[x] === after[y]) {
-        if (++comparisons > MAX_DIFF_COMPARISONS) return undefined;
-        x++;
-        y++;
-      }
-      frontier[offset + diagonal] = x;
-      if (x >= before.length && y >= after.length) return reconstruct(history, offset, x, y);
-    }
-  }
-  return undefined;
-}
+import { diffSequence } from "../../shared/diff-sequence";
+import { DIFF_CONTEXT_LINES, MAX_DIFF_PREVIEW_LINES } from "./constants";
 
 export function textLines(text: string | null): string[] {
   return text?.match(/[^\n]*\n|[^\n]+$/g) ?? [];
@@ -94,7 +23,7 @@ export function buildTextDiff(
 
   const oldMiddle = original.slice(prefix, original.length - suffix);
   const newMiddle = modified.slice(prefix, modified.length - suffix);
-  const kinds: FileDiffLine["kind"][] = myers(oldMiddle, newMiddle) ?? [
+  const kinds: FileDiffLine["kind"][] = diffSequence(oldMiddle, newMiddle) ?? [
     ...oldMiddle.map(() => "removed" as const),
     ...newMiddle.map(() => "added" as const),
   ];

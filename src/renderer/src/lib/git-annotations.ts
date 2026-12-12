@@ -57,7 +57,11 @@ export function gitAnnotationDraft(
 ): ComposerDraft {
   const draft: ComposerDraft = [introduction];
   for (const [index, { reference, message, excerpt }] of annotations.entries()) {
-    draft.push("\n\n" + (index + 1) + ". ", reference, "\n" + message + "\n" + excerpt);
+    draft.push(
+      "\n\n" + (index + 1) + ". ",
+      reference,
+      "\n" + message + (excerpt ? "\n" + excerpt : ""),
+    );
   }
   return draft;
 }

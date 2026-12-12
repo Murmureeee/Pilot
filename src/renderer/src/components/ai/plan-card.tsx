@@ -29,16 +29,29 @@ function PlanSteps({ steps }: { steps: PlanStep[] }): JSX.Element {
       {steps.map((step, index) => {
         const { label, Icon } = STATUS[step.status];
         return (
-          <li key={index}>
-            <TraceLine className={cn("items-start", step.status !== "pending" && "text-success")}>
-              <TraceIcon className="mt-0.5">
-                <Icon />
-              </TraceIcon>
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="wrap-anywhere">{step.title}</span>
-                <span className="text-xs text-muted-foreground">{t(label, locale)}</span>
-              </span>
-            </TraceLine>
+          <li
+            key={index}
+            className="flex min-w-0 items-start gap-2 text-[13px] leading-5 text-muted-foreground"
+            aria-current={step.status === "in_progress" ? "step" : undefined}
+          >
+            <Icon
+              aria-hidden="true"
+              className={cn(
+                "mt-0.5 size-4 shrink-0",
+                step.status === "completed" && "text-success",
+                step.status === "in_progress" && "text-foreground",
+              )}
+            />
+            <span
+              className={cn(
+                "min-w-0 wrap-anywhere",
+                step.status === "in_progress" && "font-medium text-foreground",
+                step.status === "completed" && "line-through",
+              )}
+            >
+              {step.title}
+            </span>
+            <span className="sr-only">{t(label, locale)}</span>
           </li>
         );
       })}

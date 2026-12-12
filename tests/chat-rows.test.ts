@@ -11,6 +11,35 @@ function textMessage(id: string, role: UiMessage["role"]): UiMessage {
 }
 
 describe("chatRows", () => {
+  it("keeps the updated plan at its original position across compaction", () => {
+    const steps = [{ title: "Review the change", status: "pending" as const }];
+    const planned = applyMessageEvent([textMessage("reply", "assistant")], { type: "plan", steps });
+    const continued = [
+      ...planned,
+      textMessage("tool", "toolResult"),
+      textMessage("more", "assistant"),
+    ];
+    const compacted = applyMessageEvent(continued, {
+      type: "context_compacted",
+      compaction: { id: "split", position: 1, summary: "Earlier work", trimmedTools: 0 },
+      contextTokens: 1,
+    });
+    const completed = applyMessageEvent(compacted, {
+      type: "plan",
+      steps: [{ ...steps[0], status: "completed" }],
+    });
+    const plans = chatRows(completed).flatMap((row) =>
+      row.role === "assistant"
+        ? row.messages.flatMap((message) =>
+            message.parts
+              .filter((part) => part.type === "plan")
+              .map((part) => [row.id, part.steps[0].status]),
+          )
+        : [],
+    );
+    expect(plans).toEqual([["reply", "completed"]]);
+  });
+
   it("reuses historical assistant rows when a later reply streams", () => {
     const messages = [
       textMessage("prompt", "user"),

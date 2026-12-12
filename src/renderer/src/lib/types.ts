@@ -5,6 +5,7 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type {
   ComposerDraft,
   FileDiff,
+  FileDiffLine,
   FileChangeSummary,
   GitBranchOptions,
   GitChange,
@@ -18,6 +19,7 @@ import type {
   PlanCriterion,
   PromptMention,
   PromptTemplate,
+  QuestionAnswer,
   SessionMeta,
   TranscriptLocation,
   UiMessage,
@@ -289,8 +291,8 @@ export type ExtensionManagementTarget = { section: MarketplaceTab; id: string };
 export type SendKey = "enter" | "mod-enter";
 
 export interface QuestionDraft {
-  selection: string;
-  text: string;
+  index: number;
+  entries: { text: string; answer?: QuestionAnswer }[];
 }
 
 export type SessionRowStatus =
@@ -418,6 +420,7 @@ export interface FileChangesStore {
   close(): void;
   toggleFile(id: string): void;
   collapseFiles(): void;
+  expandFiles(ids: string[]): void;
   setFolderOpen(path: string, open: boolean): void;
   confirmUndo(id: string): void;
   cancelUndo(id: string): void;
@@ -513,6 +516,40 @@ export interface GitReview {
   refresh(): void;
 }
 
+export interface DiffPreferences {
+  mode: "auto" | "unified" | "split";
+  wrap: boolean;
+  fullFile: boolean;
+  preview: boolean;
+  wordDiff: boolean;
+  hideWhitespace: boolean;
+  hideImports: boolean;
+}
+
+export interface DiffView extends DiffPreferences {
+  layout: "unified" | "split";
+  update(changes: Partial<DiffPreferences>): void;
+}
+
+export type DiffWordRange = [start: number, end: number];
+
+export interface DiffDisplayLine {
+  line: FileDiffLine;
+  index: number;
+  words?: DiffWordRange[];
+}
+
+export interface DiffDisplayRow {
+  before?: DiffDisplayLine;
+  after?: DiffDisplayLine;
+}
+
+export interface DiffJumpFile {
+  key: string;
+  path: string;
+  detail?: string;
+}
+
 export type GitChangesRange =
   | "live"
   | "staged"
@@ -543,7 +580,7 @@ export interface GitAnnotationSource {
 
 export interface GitAnnotation {
   id: string;
-  reference: Extract<PromptMention, { type: "file" }>;
+  reference: Extract<PromptMention, { type: "file" }> | string;
   message: string;
   excerpt: string;
 }

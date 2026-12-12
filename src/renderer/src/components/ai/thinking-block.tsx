@@ -1,13 +1,10 @@
 // @env browser
-import { cn } from "cn";
-import { BrainIcon } from "lucide-react";
 import { useState, type JSX } from "react";
 
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@renderer/components/ui/trace";
@@ -30,34 +27,27 @@ export function ThinkingBlock({
   const streaming = part.streaming === true;
   const seconds =
     part.durationMs === undefined ? null : Math.max(0.1, Math.round(part.durationMs / 100) / 10);
-  const label = streaming
-    ? t("思考中…", locale)
-    : seconds === null
-      ? t("已完成思考", locale)
-      : t("已完成思考，用时 {0} 秒", locale, [seconds]);
+  const label = streaming ? t("正在思考…", locale) : t("思考摘要", locale);
   const line = (
-    <TraceLine
-      status={streaming ? "running" : undefined}
-      data-thinking-state={streaming ? "streaming" : "complete"}
-    >
-      <TraceIcon>
-        <BrainIcon />
-      </TraceIcon>
+    <TraceLine status={streaming ? "running" : undefined} className="gap-1.5 text-[13px]">
       <TraceTitle>{label}</TraceTitle>
+      {!streaming && seconds !== null && (
+        <span className="text-xs tabular-nums">{t("{0} 秒", locale, [seconds])}</span>
+      )}
     </TraceLine>
   );
-  if (!part.text || (!showContent && !reveal)) return line;
+  if (!part.text.trim() || (!showContent && !reveal)) return line;
 
   return (
-    <TraceCollapsible open={reveal || (open ?? showContent)} onOpenChange={setOpen}>
+    <TraceCollapsible
+      data-thinking-state={streaming ? "streaming" : "complete"}
+      className="border-s ps-3"
+      open={reveal || (open ?? showContent)}
+      onOpenChange={setOpen}
+    >
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <div
-          className={cn(
-            "min-w-0 text-[13px] leading-6",
-            !streaming && "max-h-80 overflow-y-auto overscroll-contain",
-          )}
-        >
+      <TraceCollapsibleContent className="m-0 mt-1 border-0 p-0">
+        <div className="min-w-0 text-[13px] leading-5 wrap-anywhere [&_:is(h1,h2,h3)]:text-[13px]">
           <Response content={part.text} />
         </div>
       </TraceCollapsibleContent>
