@@ -1,15 +1,11 @@
 // @env browser
 import { useEffect, useRef, useState, type JSX } from "react";
-import { createStore, useStore, type StoreApi } from "zustand";
+import { useStore } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
+import { gitReviewCache } from "@renderer/features/git/review-cache";
 import { localizeError, t, useLocale } from "@renderer/lib/i18n";
-import type {
-  AppendGitAnnotations,
-  GitChangesRange,
-  GitReview,
-  GitReviewNavigation,
-} from "@renderer/lib/types";
+import type { AppendGitAnnotations, GitChangesRange, GitReview } from "@renderer/lib/types";
 import { useAgentStore } from "@renderer/stores/agent";
 import { useFileChangesStore } from "@renderer/stores/file-changes";
 import type { GitComparisonRequest } from "@shared/contract";
@@ -19,8 +15,6 @@ import { FileChangesPanel } from "./file-changes-panel";
 import { GitChangesPanel } from "./git-changes-panel";
 import { GitComparisonDialog } from "./git-comparison-dialog";
 import { GitWorktreeDialog } from "./git-worktree-dialog";
-
-const savedScopes = new Map<string, StoreApi<GitReviewNavigation>>();
 
 export function ReviewChanges({
   composerId,
@@ -43,14 +37,8 @@ export function ReviewChanges({
   const panel = useRef<HTMLDivElement>(null);
   const pickerTrigger = useRef<HTMLElement | null>(null);
   const [picker, setPicker] = useState<GitComparisonRequest["kind"]>();
-  const [navigation] = useState(() => {
-    const key = JSON.stringify([composerId, workingDirectory]);
-    const saved = savedScopes.get(key);
-    if (saved) return saved;
-    const initial = createStore<GitReviewNavigation>(() => ({ gitRange: "live" }));
-    savedScopes.set(key, initial);
-    return initial;
-  });
+  const [scope] = useState(() => gitReviewCache.open(composerId, workingDirectory));
+  const { navigation } = scope;
   const range = useStore(navigation, (state) => state.gitRange);
   const comparison = useStore(navigation, (state) => state.comparison);
   const review = useFileChangesStore((state) =>
@@ -129,6 +117,7 @@ export function ReviewChanges({
       {gitAvailable && (
         <div hidden={showFileChanges} className="flex min-h-0 flex-1 flex-col">
           <GitChangesPanel
+            scope={scope}
             key={workingDirectory}
             composerId={composerId}
             workingDirectory={workingDirectory}
@@ -151,9 +140,9 @@ export function ReviewChanges({
         <>
           {!gitAvailable && currentWorktree && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/65 px-3 py-2">
-              <p role="status" className="text-xs text-muted-foreground">
+              <output className="block text-xs text-muted-foreground">
                 {t("工作树当前无法访问。请从原项目检查目录。", locale)}
-              </p>
+              </output>
               <GitWorktreeDialog composerId={composerId} onChanged={git.refresh} />
             </div>
           )}
@@ -180,12 +169,12 @@ export function ReviewChanges({
               {git.view === null && (
                 <div className="shrink-0 border-b border-border/65 px-3 py-1.5">{scopeControl}</div>
               )}
-              <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
+              <output className="block px-3 py-4 text-xs text-muted-foreground">
                 {t(
                   loading ? "加载中…" : workingDirectory ? "暂无文件变更" : "请先选择工作目录。",
                   locale,
                 )}
-              </p>
+              </output>
             </>
           )}
         </>

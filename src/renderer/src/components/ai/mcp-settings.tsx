@@ -169,7 +169,7 @@ export function McpSettings({
   }, [marketplace]);
 
   useEffect(() => {
-    if (hasFocusRow) managementRow.current?.focus();
+    if (focusId && hasFocusRow) managementRow.current?.focus();
   }, [focusId, hasFocusRow]);
 
   const run = async (
@@ -502,9 +502,9 @@ export function McpSettings({
           <ExternalImportResult report={report} locale={locale} />
           <div aria-busy={busy}>
             {servers.length === 0 && busy && (
-              <p role="status" className="py-4 text-sm text-muted-foreground">
+              <output className="block py-4 text-sm text-muted-foreground">
                 {t("正在读取 MCP 状态…", locale)}
-              </p>
+              </output>
             )}
             {servers.length === 0 && !busy && !error && (
               <ListEmpty

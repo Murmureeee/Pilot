@@ -1,6 +1,7 @@
 // @env browser
 import { create } from "zustand";
 
+import { gitReviewCache } from "@renderer/features/git/review-cache";
 import { REVIEW_TRIGGER_ID } from "@renderer/lib/constants";
 import { showFeedbackError } from "@renderer/lib/feedback";
 import type {
@@ -380,7 +381,9 @@ useReviewStore.subscribe((state, previous) => {
 });
 
 useAgentStore.subscribe((state, previous) => {
-  if (!state.settings || state.sessions === previous.sessions) return;
+  if (state.sessions === previous.sessions) return;
+  gitReviewCache.pruneDeleted(previous.sessions, state.sessions);
+  if (!state.settings) return;
   const review = useReviewStore.getState();
   if (review.composerId) {
     const before = previous.sessions.find(({ id }) => id === review.composerId);

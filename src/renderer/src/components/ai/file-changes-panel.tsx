@@ -229,6 +229,7 @@ export function FileChangesPanel({
 
   return (
     <DiffViewProvider viewport={scrollArea}>
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape from any nested control closes the narrow navigator and restores its trigger. */}
       <div
         ref={panel}
         data-file-changes-panel
@@ -301,6 +302,7 @@ export function FileChangesPanel({
               : "grid-cols-[minmax(0,1fr)]",
           )}
         >
+          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Bubbled navigation keys cancel automatic scroll restoration just like wheel movement. */}
           <div
             ref={scrollArea}
             data-file-changes-scroll

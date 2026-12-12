@@ -15,6 +15,7 @@ import { localizeError, t, useLocale } from "@renderer/lib/i18n";
 import type { MessageRollbackPreview } from "@shared/contract";
 
 import { DiffLines } from "./file-diff-preview";
+import { ReadingRegion } from "./reading-region";
 
 export function MessageRewindDialog({
   composerId,
@@ -54,6 +55,7 @@ export function MessageRewindDialog({
     return () => {
       active = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must rebuild the preview for the same message.
   }, [open, composerId, messageId, attempt]);
 
   const close = (): void => {
@@ -114,9 +116,8 @@ export function MessageRewindDialog({
               : t("预览后续消息和任务改动。", locale)}
           </DialogDescription>
         </DialogHeader>
-        <div
-          className="min-h-0 min-w-0 overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          tabIndex={0}
+        <ReadingRegion
+          className="min-h-0 min-w-0 overflow-auto overscroll-contain"
           aria-label={t("预览撤销范围", locale)}
         >
           {error && (
@@ -125,9 +126,7 @@ export function MessageRewindDialog({
             </p>
           )}
           {!preview && !error && (
-            <p role="status" className="text-xs text-muted-foreground">
-              {t("加载中…", locale)}
-            </p>
+            <output className="block text-xs text-muted-foreground">{t("加载中…", locale)}</output>
           )}
           {preview && (
             <div className="grid gap-3">
@@ -173,7 +172,7 @@ export function MessageRewindDialog({
               ))}
             </div>
           )}
-        </div>
+        </ReadingRegion>
         <DialogFooter>
           {(error || Boolean(preview?.conflicts.length)) && (
             <Button variant="ghost" disabled={applying} onClick={refresh}>

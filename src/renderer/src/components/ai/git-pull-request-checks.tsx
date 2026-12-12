@@ -177,14 +177,14 @@ function GitPullRequestChecksPanel({ composerId }: { composerId: string }): JSX.
             </p>
           )}
           {!response && (
-            <p role="status" className="text-xs text-muted-foreground">
+            <output className="block text-xs text-muted-foreground">
               {t("正在读取 PR 检查…", locale)}
-            </p>
+            </output>
           )}
           {result?.kind === "none" && (
-            <p role="status" className="text-xs wrap-anywhere text-muted-foreground">
+            <output className="block text-xs wrap-anywhere text-muted-foreground">
               {t("分支 {0} 暂无打开的 PR。", locale, [result.branch])}
-            </p>
+            </output>
           )}
         </div>
         <CollapsibleContent className="grid max-h-[min(32dvh,18rem)] min-w-0 content-start gap-1.5 overflow-y-auto overscroll-contain px-1 pb-1">

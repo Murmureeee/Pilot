@@ -235,18 +235,20 @@ export function GitBranchActions({
         returnFocus={trigger}
       />
       {feedback?.kind === "push" && (
-        <div role="status" className="flex w-full min-w-0 items-start gap-1.5 text-xs text-warning">
+        <output className="flex w-full min-w-0 items-start gap-1.5 text-xs text-warning">
           <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-          <div className="min-w-0 wrap-anywhere">
+          <span className="min-w-0 wrap-anywhere">
             {t("已推送到 {0}", locale, [feedback.destination])}
-            <p className="text-muted-foreground">{t("可在终端为这个分支设置上游。", locale)}</p>
-          </div>
-        </div>
+            <span className="block text-muted-foreground">
+              {t("可在终端为这个分支设置上游。", locale)}
+            </span>
+          </span>
+        </output>
       )}
       {feedback?.kind === "pull-request" && (
-        <div role="status" className="flex w-full min-w-0 items-start gap-1.5 text-xs text-success">
+        <output className="flex w-full min-w-0 items-start gap-1.5 text-xs text-success">
           <CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-          <div className="min-w-0 wrap-anywhere">
+          <span className="min-w-0 wrap-anywhere">
             <a
               className="text-brand underline underline-offset-2 focus-visible:outline-brand"
               href={feedback.url}
@@ -255,8 +257,8 @@ export function GitBranchActions({
             >
               {t("查看已创建的 PR", locale)}
             </a>
-          </div>
-        </div>
+          </span>
+        </output>
       )}
       <Dialog
         open={open}
@@ -291,9 +293,9 @@ export function GitBranchActions({
               role={push?.commits.length ? "region" : undefined}
             >
               {loading && (
-                <p role="status" className="text-xs text-muted-foreground">
+                <output className="block text-xs text-muted-foreground">
                   {t("加载中…", locale)}
-                </p>
+                </output>
               )}
               {preview?.kind === "branch" && (
                 <>

@@ -161,6 +161,7 @@ function ResizeHandle({
   const label = t("调整标签页区宽度", locale);
   return (
     <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- This keyboard-resizable splitter exposes its current width to assistive technology.
       role="separator"
       aria-label={label}
       title={label}
@@ -314,7 +315,7 @@ export function ReviewPanel({
     "flex min-h-0 min-w-0 flex-1 flex-col focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
   useLayoutEffect(() => {
-    if (!open || inert || !tabList.current) return;
+    if (!open || inert || !tabs.includes(tab) || !tabList.current) return;
     const list = tabList.current;
     const selected = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     if (!selected) return;
@@ -339,6 +340,7 @@ export function ReviewPanel({
   }, [focusRequest, open, overlay, inert, tab, tabs]);
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape from child controls closes the panel after nested overlays have handled the key.
     <aside
       id={REVIEW_PANEL_ID}
       inert={!open || inert}

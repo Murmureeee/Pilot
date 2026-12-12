@@ -56,14 +56,13 @@ export function ProjectDropTarget({ children }: { children: ReactNode }): JSX.El
       {children}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-30 rounded-xl ring-2 ring-ring ring-inset">
-          <p
+          <output
             data-project-drop-hint
-            role="status"
             className="absolute top-2 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover px-3 py-1 text-sm text-popover-foreground shadow-sm"
           >
             <FolderOpenIcon className="size-4 shrink-0" aria-hidden="true" />
             {t("拖入文件夹以打开项目", locale)}
-          </p>
+          </output>
         </div>
       )}
     </div>

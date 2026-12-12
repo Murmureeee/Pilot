@@ -152,6 +152,7 @@ export default function TerminalPanel({
       disposed = true;
       unsubscribe();
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reload terminal state for the same composer.
   }, [composerId, retry]);
 
   const open = async (): Promise<void> => {
@@ -225,9 +226,9 @@ export default function TerminalPanel({
     );
   if (!records)
     return (
-      <p role="status" className="p-3 text-xs text-muted-foreground">
+      <output className="block p-3 text-xs text-muted-foreground">
         {t("正在加载终端…", locale)}
-      </p>
+      </output>
     );
 
   const openLabel = t("打开终端", locale);

@@ -27,6 +27,10 @@ import type { GoalRoundEvidence, SessionGoal } from "@shared/goals";
 import { PlanAcceptanceDiff } from "./plan-acceptance";
 import { Response } from "./response";
 
+function focusReview(input: HTMLTextAreaElement | null): void {
+  input?.focus();
+}
+
 export function GoalDialog({
   goal,
   busy,
@@ -192,7 +196,7 @@ export function GoalDialog({
                     (review?.index === index ? (
                       <div className="grid gap-1.5">
                         <Textarea
-                          autoFocus
+                          ref={focusReview}
                           value={review.note}
                           maxLength={2000}
                           aria-label={t("人工核对备注", locale)}

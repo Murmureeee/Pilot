@@ -61,6 +61,7 @@ export function MessageActions({
     <MessageFooter
       className="gap-0.5 px-0 group-hover/message:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:opacity-0"
       aria-label={t("消息操作", locale)}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The named group identifies message actions in a shared footer outside a form.
       role="group"
       data-message-actions={kind}
     >

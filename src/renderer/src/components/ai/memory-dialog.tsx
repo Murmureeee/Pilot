@@ -26,6 +26,7 @@ import { MEMORY_TEXT_LIMIT } from "@shared/constants";
 import type { MemoryPreview, MemoryProposal, MemoryScope } from "@shared/contract";
 
 import { DiffLines } from "./file-diff-preview";
+import { ReadingRegion } from "./reading-region";
 
 export function MemoryDialog({
   composerId,
@@ -55,7 +56,7 @@ export function MemoryDialog({
   const scopeId = useId();
   const noteId = useId();
   const note = useRef<HTMLTextAreaElement>(null);
-  const diff = useRef<HTMLDivElement>(null);
+  const diff = useRef<HTMLElement>(null);
   const done = useRef<HTMLButtonElement>(null);
   const sendOriginal = useRef(false);
   const items = [
@@ -141,15 +142,13 @@ export function MemoryDialog({
                   {destination}
                 </p>
                 {!outcome && (
-                  <div
+                  <ReadingRegion
                     ref={diff}
-                    role="region"
                     aria-label={diffLabel}
-                    tabIndex={0}
-                    className="max-h-[min(35dvh,16rem)] min-w-0 overflow-auto overscroll-contain rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    className="max-h-[min(35dvh,16rem)] min-w-0 overflow-auto overscroll-contain rounded-lg border"
                   >
                     <DiffLines path={preview.path ?? "memory.md"} diff={preview.diff} />
-                  </div>
+                  </ReadingRegion>
                 )}
               </>
             ) : (

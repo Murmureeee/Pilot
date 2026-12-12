@@ -14,6 +14,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -138,9 +139,6 @@ export function Composer({
   const [toolbarMenu, setToolbarMenu] = useState<ComposerToolbarMenu | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
-  const [skillError, setSkillError] = useState<string | null>(null);
-  const [skills, setSkills] = useState<SkillMeta[]>([]);
-  const [loadingSkills, setLoadingSkills] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [blockedSend, setBlockedSend] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -198,6 +196,23 @@ export function Composer({
   const trigger = focused && !isDismissed ? rawTrigger : null;
   const mentionOpen = trigger?.kind === "mention";
   const skillSearchOpen = trigger?.kind === "command" || mentionOpen;
+  const skillRequest = useMemo(
+    () => (skillSearchOpen ? { composerId, workingDirectory } : null),
+    [composerId, skillSearchOpen, workingDirectory],
+  );
+  const [skillResult, setSkillResult] = useState<{
+    request: NonNullable<typeof skillRequest>;
+    skills: SkillMeta[];
+    error?: string;
+  }>();
+  const loadingSkills = skillResult?.request !== skillRequest;
+  const skillError = loadingSkills ? undefined : skillResult?.error;
+  // Dismissing a completed slash lookup must still suppress sending a matching skill as text.
+  const skills =
+    skillResult?.request.composerId === composerId &&
+    skillResult.request.workingDirectory === workingDirectory
+      ? skillResult.skills
+      : [];
   const workspaceQuery = pickerOpen ? pickerQuery : mentionOpen ? trigger.query : null;
   const workspace = useWorkspaceSearch(composerId, workingDirectory, workspaceQuery);
 
@@ -222,25 +237,29 @@ export function Composer({
   }, [updateSelection]);
 
   useEffect(() => {
-    if (!skillSearchOpen) return;
+    if (!skillRequest) return;
     let cancelled = false;
-    setLoadingSkills(true);
-    setSkillError(null);
-    void window.pi
-      .skillsList(composerId)
-      .then((next) => {
-        if (!cancelled) setSkills(next);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setSkillError(error instanceof Error ? error.message : String(error));
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSkills(false);
-      });
+    void window.pi.skillsList(skillRequest.composerId).then(
+      (next) => {
+        if (!cancelled) setSkillResult({ request: skillRequest, skills: next });
+      },
+      (error: unknown) => {
+        if (!cancelled)
+          setSkillResult((previous) => ({
+            request: skillRequest,
+            skills:
+              previous?.request.composerId === skillRequest.composerId &&
+              previous.request.workingDirectory === skillRequest.workingDirectory
+                ? previous.skills
+                : [],
+            error: error instanceof Error ? error.message : String(error),
+          }));
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [composerId, skillSearchOpen, workingDirectory]);
+  }, [skillRequest]);
 
   const readEditor = (): void => {
     if (!editor.current) return;
@@ -636,6 +655,7 @@ export function Composer({
     <div className="relative flex w-full min-w-0 flex-col gap-2">
       {!ownRun && (noticeRun || capacityBlocked || blockedSend) && (
         <Alert
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- This shared alert contains a task action and should announce the update politely.
           role="status"
           variant={noticeRun?.status === "waiting_approval" ? "warning" : "default"}
           data-run-block
@@ -668,10 +688,10 @@ export function Composer({
           className="flex flex-wrap items-center gap-2 px-2 text-xs text-muted-foreground"
         >
           {planning && (
-            <span role="status" data-plan-mode className="flex items-center gap-1.5">
+            <output data-plan-mode className="flex items-center gap-1.5">
               <ClipboardListIcon className="size-3.5" aria-hidden="true" />
               {t("计划模式", locale)}
-            </span>
+            </output>
           )}
           {(statusLabel || retry) && (
             <output
@@ -693,7 +713,7 @@ export function Composer({
               )}
             </output>
           )}
-          {showStopHint && <span role="status">{t("再按一次 Esc 停止任务。", locale)}</span>}
+          {showStopHint && <output>{t("再按一次 Esc 停止任务。", locale)}</output>}
           {ownRun && steerCount > 0 && (
             <>
               <span>{t("插话排队 {0}", locale, [steerCount])}</span>
@@ -762,9 +782,9 @@ export function Composer({
           }}
         />
         {attachments.pending && (
-          <p role="status" className="px-3 pt-1 text-xs text-muted-foreground">
+          <output className="block px-3 pt-1 text-xs text-muted-foreground">
             {t("正在读取图片…", locale)}
-          </p>
+          </output>
         )}
         {(attachments.error || dropError) && (
           <p role="alert" className="px-3 pt-1 text-xs wrap-anywhere text-destructive">
@@ -772,13 +792,12 @@ export function Composer({
           </p>
         )}
         {imagesBlocked && (
-          <div
+          <output
             id={imageNoticeId}
             className={cn(
               "flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-1 text-xs",
               PERMISSION_ATTENTION_TEXT,
             )}
-            role="status"
           >
             <ImageOffIcon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 basis-44">
@@ -799,12 +818,13 @@ export function Composer({
                 {t("选择模型", locale)}
               </Button>
             )}
-          </div>
+          </output>
         )}
         <div
           ref={attachEditor}
           contentEditable
           tabIndex={0}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The multiline editor embeds reference chips inside its editable text.
           role="textbox"
           aria-multiline="true"
           data-slot="input-group-control"
@@ -834,7 +854,6 @@ export function Composer({
           }}
           onBlur={() => {
             setFocused(false);
-            setSkillError(null);
           }}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => {
@@ -905,6 +924,7 @@ export function Composer({
               </DialogTrigger>
               <DialogContent
                 className="gap-3 p-4"
+                initialFocus={pickerInput}
                 finalFocus={editor}
                 closeLabel={t("关闭", locale)}
               >
@@ -924,7 +944,7 @@ export function Composer({
                 </div>
                 <Input
                   ref={pickerInput}
-                  autoFocus
+                  // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The editable file query controls a custom list of file and folder matches.
                   role="combobox"
                   aria-autocomplete="list"
                   aria-expanded={pickerOpen}

@@ -317,6 +317,17 @@ export async function verifyGitComparison(page, window, app, project, alternate)
   };
   await assertComparisonControlsFit();
   await openPicker("commit");
+  const commitSearch = picker.getByRole("searchbox");
+  for (const length of [40, 64]) {
+    const id = "0".repeat(length);
+    await commitSearch.fill(id);
+    const exact = picker.locator('[data-git-comparison-option][title="' + id + '"]');
+    await exact.waitFor();
+    await commitSearch.press("ArrowDown");
+    await exact.and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("ArrowUp");
+    await commitSearch.and(page.locator(":focus")).waitFor();
+  }
   await choose("Root review fixture", /Root review fixture/);
   await changes.getByText("Root commit compared with the empty tree", { exact: true }).waitFor();
   await assertComparisonControlsFit();

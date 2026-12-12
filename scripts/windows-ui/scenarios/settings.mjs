@@ -20,6 +20,15 @@ import {
 
 const instructions = "Use the desktop scene fixture when verifying this profile.";
 
+async function assertNamedControls(scope, roles) {
+  for (const role of roles) {
+    const controls = scope.getByRole(role);
+    await controls.first().waitFor();
+    const unnamed = scope.getByRole(role, { name: /^\s*$/ });
+    assert.equal(await unnamed.count(), 0, "Missing accessible name on " + role + " in " + scope);
+  }
+}
+
 export async function verifySettings(page) {
   await page.keyboard.press("Control+,");
   const search = page.getByRole("searchbox", { name: "搜索设置" });
@@ -81,11 +90,13 @@ export async function verifySettingLocations(page, window) {
         const search = navigation.getByRole("searchbox");
         await search.fill(locale.thinking);
         await navigation.getByText(locale.thinking, { exact: true }).waitFor();
+        await assertNamedControls(navigation, ["searchbox", "button"]);
         await search.press("Enter");
         await assertFocusedSetting(page, "可用思考强度");
         await page.keyboard.press("Enter");
         const levels = page.getByRole("menuitemcheckbox").first();
         await levels.waitFor();
+        await assertNamedControls(page, ["menuitemcheckbox"]);
         await page.keyboard.press("Escape");
         await levels.waitFor({ state: "hidden" });
         await assertFocusedSetting(page, "可用思考强度");
@@ -96,6 +107,7 @@ export async function verifySettingLocations(page, window) {
         await page.keyboard.press("Enter");
         const activeLanguage = page.getByRole("option", { name: locale.name, exact: true });
         await activeLanguage.waitFor();
+        await assertNamedControls(page, ["option"]);
         await page.keyboard.press("Escape");
         await activeLanguage.waitFor({ state: "hidden" });
         await assertFocusedSetting(page, "语言");
@@ -138,6 +150,24 @@ export async function verifySettingLocations(page, window) {
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "搜索" });
   await button(palette, "全部").click();
+  const input = palette.getByRole("textbox", { name: "搜索", exact: true });
+  await input.fill("设置");
+  await input.fill("");
+  await assertNamedControls(palette, ["textbox", "button", "listbox", "option"]);
+  const options = palette.getByRole("option");
+  const selected = palette.getByRole("option", { selected: true });
+  await options.nth(1).waitFor();
+  const expectActive = async (index) => {
+    await options.nth(index).and(selected).waitFor();
+    assert.equal(await options.nth(index).getAttribute("aria-selected"), "true");
+    assert.equal(await input.getAttribute("aria-activedescendant"), await selected.getAttribute("id"));
+  };
+  await expectActive(0);
+  await input.press("ArrowDown");
+  await expectActive(1);
+  await input.fill("设置");
+  await expectActive(0);
+  await input.fill("");
   await page.keyboard.press("Escape");
   await palette.waitFor({ state: "hidden" });
   await resize(page, window, wide);

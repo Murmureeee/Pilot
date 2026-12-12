@@ -104,9 +104,11 @@ export function NextTurnQueue({
       latestRequest++;
       unsubscribe();
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reload a failed queue for the same session.
   }, [sessionId, reload]);
 
   useEffect(() => {
+    if (!queue) return;
     const handle = movingHandle.current;
     movingHandle.current = null;
     if (
@@ -160,6 +162,7 @@ export function NextTurnQueue({
   if (!entries.length && !readError) return null;
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Track focus entering and leaving child controls so a drained queue can return focus to the editor.
     <section
       ref={trigger}
       tabIndex={-1}
@@ -178,9 +181,9 @@ export function NextTurnQueue({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 not-empty:pt-1">
             {pause && (
               <>
-                <span role="status" className={PERMISSION_ATTENTION_TEXT}>
+                <output className={PERMISSION_ATTENTION_TEXT}>
                   {t(PAUSE_LABELS[pause.kind], locale)}
-                </span>
+                </output>
                 {needsTrust && (
                   <Button
                     ref={projectConfig}
@@ -207,9 +210,9 @@ export function NextTurnQueue({
             )}
           </div>
           {pause?.detail && (
-            <p className="mt-1 wrap-anywhere text-muted-foreground" role="status">
+            <output className="mt-1 block wrap-anywhere text-muted-foreground">
               {localizeError(pause.detail, locale)}
-            </p>
+            </output>
           )}
           {needsTrust && (
             <p className="mt-1 text-muted-foreground">
@@ -223,6 +226,7 @@ export function NextTurnQueue({
               const multiple = entries.length > 1;
               const toggle = (): void => setExpanded(open ? undefined : id);
               return (
+                // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Each row is a drop target. Its drag handle also supports arrow-key reordering.
                 <li
                   key={id}
                   data-queued-id={id}

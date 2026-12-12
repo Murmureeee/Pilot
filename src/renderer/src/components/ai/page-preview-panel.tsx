@@ -289,9 +289,9 @@ export function PagePreviewPanel({
         </p>
       )}
       {loading && (
-        <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
+        <output className="block px-3 py-2 text-xs text-muted-foreground">
           {t("正在打开页面…", locale)}
-        </p>
+        </output>
       )}
       {loadError && (
         <p className="px-3 py-2 text-xs text-destructive" role="alert">

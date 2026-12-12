@@ -1,7 +1,8 @@
 // @env node
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { assertFixtureExited } from "../runner.mts";
 import {
   assertFits,
   assertMutedActivity,
@@ -27,7 +28,8 @@ export async function verifyParallelSessions(page, window, app, model, projects,
     'const { writeFileSync } = require("node:fs");',
     'const { basename, join } = require("node:path");',
     'const directory = process.cwd();',
-    'writeFileSync(join(__dirname, basename(directory) + ".pid"), String(process.pid));',
+    'const marker = basename(directory) + "." + require("node:crypto").randomUUID() + ".pid";',
+    'writeFileSync(join(__dirname, marker), String(process.pid), { flag: "wx" });',
     'require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {',
     '  const request = JSON.parse(line);',
     '  if (!Object.hasOwn(request, "id")) return;',
@@ -221,8 +223,11 @@ export async function verifyParallelSessions(page, window, app, model, projects,
   assert.equal((await snapshot()).sessionId, b);
 
   for (const directory of projects) {
-    const pid = Number(readFileSync(join(scratch, basename(directory) + ".pid"), "utf8"));
-    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    const markers = readdirSync(scratch).filter((name) =>
+      name.startsWith(basename(directory) + ".") && name.endsWith(".pid"),
+    );
+    assert.ok(markers.length > 0, "Expected a workspace MCP process for " + basename(directory));
+    for (const marker of markers) assertFixtureExited(join(scratch, marker));
   }
   console.log("Parallel notice minimum contrast " + contrast.toFixed(2) + ":1");
   console.log("Electron working set in KiB idle / two pending tasks / settled: " +

@@ -192,9 +192,9 @@ function WorkspaceLoadFeedback({
   const locale = useLocale();
   if (!loaded)
     return (
-      <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+      <output className="block px-2 py-2 text-xs text-muted-foreground">
         {t("加载中…", locale)}
-      </p>
+      </output>
     );
   if (!("error" in loaded)) return null;
   return (
@@ -241,6 +241,7 @@ export function WorkspaceDirectoryTree({
     return () => {
       obsolete = true;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Refresh a cached directory after retry or when locating a newly created file.
   }, [attempt, path, workingDirectory]);
   const preview = loaded && "preview" in loaded && loaded.preview;
   useLayoutEffect(() => {
@@ -287,9 +288,7 @@ export function WorkspaceDirectoryTree({
 function DirectoryBranch({ path, ...actions }: TreeActions & { path: string }): JSX.Element {
   const open = actions.expanded.has(path);
   const [visited, setVisited] = useState(open);
-  useEffect(() => {
-    if (open) setVisited(true);
-  }, [open]);
+  if (open && !visited) setVisited(true);
   const Icon = open ? FolderOpenIcon : FolderIcon;
   const current = path === actions.selectedDirectoryPath;
   const filtered = actions.filteredEntries?.get(path);
@@ -417,10 +416,8 @@ export function WorkspaceFileTree({
     }
   }, [hidden, search.canLoadMore, search.error, search.pending]);
 
-  useLayoutEffect(() => {
-    setLocation(undefined);
-    setUnavailable(undefined);
-  }, [hidden, selectedPath]);
+  if (location && (hidden || location.path !== selectedPath)) setLocation(undefined);
+  if (unavailable && (hidden || unavailable !== selectedPath)) setUnavailable(undefined);
 
   useLayoutEffect(() => {
     if (hidden || !viewport.current || !contents.current || didRestore.current) return;
@@ -526,9 +523,9 @@ export function WorkspaceFileTree({
         </IconButton>
       </div>
       {unavailable && unavailable === selectedPath && (
-        <p role="status" className="shrink-0 px-2 py-2 text-xs text-muted-foreground">
+        <output className="block shrink-0 px-2 py-2 text-xs text-muted-foreground">
           {t("在文件树中找不到当前文件。", locale)}
-        </p>
+        </output>
       )}
       <div
         ref={viewport}
@@ -594,9 +591,9 @@ export function WorkspaceFileTree({
             />
           ) : (
             !search.error && (
-              <p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+              <output className="block px-2 py-2 text-xs text-muted-foreground">
                 {t(search.pending ? "正在搜索文件…" : "没有匹配的文件。请调整关键词。", locale)}
-              </p>
+              </output>
             )
           )}
         </div>

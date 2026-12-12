@@ -63,6 +63,7 @@ import {
 } from "@renderer/stores/review";
 import type { PromptMention, WorkspaceReferencePreview } from "@shared/contract";
 
+import { ReadingRegion } from "./reading-region";
 import { ResourceRow } from "./resource-row";
 import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
 import { WorkspaceEntryIcon } from "./workspace-entry-icon";
@@ -278,8 +279,8 @@ function WorkspaceFiles({
     [scrollPositions, tabId],
   );
   const restoredFile = useRef<HTMLElement>(null);
-  const markdownScroll = useRef<HTMLDivElement>(null);
-  const restoredMarkdown = useRef<HTMLDivElement>(null);
+  const markdownScroll = useRef<HTMLElement>(null);
+  const restoredMarkdown = useRef<HTMLElement>(null);
   const directoryFocus = useRef<DirectoryTrail>(null);
   const appliedJump = useRef(0);
   const jumpReturnToFile = useRef(false);
@@ -361,7 +362,7 @@ function WorkspaceFiles({
   }, [active, completed, prepared, reference, reloadCount]);
 
   useLayoutEffect(() => {
-    if (!active || treeOnly || !reference || !fileScroll.current) return;
+    if (!active || treeOnly || !current || !showSource || !reference || !fileScroll.current) return;
     const viewport = fileScroll.current;
     const freshViewport = restoredFile.current !== viewport;
     const target = viewport.querySelector<HTMLElement>("[data-reference-line]");
@@ -391,10 +392,18 @@ function WorkspaceFiles({
 
   useLayoutEffect(() => {
     const viewport = markdownScroll.current;
-    if (!active || treeOnly || !viewport || restoredMarkdown.current === viewport) return;
+    if (
+      !active ||
+      treeOnly ||
+      !current ||
+      !showMarkdown ||
+      !viewport ||
+      restoredMarkdown.current === viewport
+    )
+      return;
     viewport.scrollTop = scrollPositions.get(`markdown:${tabId}`) ?? 0;
     restoredMarkdown.current = viewport;
-  }, [active, treeOnly, current, selectedMarkdownView, showMarkdown, scrollPositions, tabId]);
+  }, [active, treeOnly, current, showMarkdown, scrollPositions, tabId]);
 
   useLayoutEffect(() => {
     if (
@@ -572,6 +581,7 @@ function WorkspaceFiles({
                   <TooltipTrigger asChild>
                     <h2
                       ref={heading}
+                      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A focused title reveals the full path even when the visible heading is truncated.
                       tabIndex={path ? 0 : -1}
                       aria-label={name}
                       className="flex h-7 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -746,9 +756,9 @@ function WorkspaceFiles({
             </p>
           )}
           {reference && !current && (
-            <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
+            <output className="block px-3 py-4 text-xs text-muted-foreground">
               {t("加载中…", locale)}
-            </p>
+            </output>
           )}
           {error && (
             <div className="flex flex-col items-start gap-2 px-3 py-4">
@@ -795,12 +805,10 @@ function WorkspaceFiles({
                   </CodeBlock>
                 )}
                 {showMarkdown && (
-                  <div
+                  <ReadingRegion
                     ref={markdownScroll}
                     data-workspace-markdown-preview
-                    role="region"
                     aria-label={t("预览", locale)}
-                    tabIndex={0}
                     className="min-h-0 min-w-0 flex-1 scrollbar-thin overflow-auto overscroll-contain bg-background px-4 py-3 outline-none group-data-markdown-split:border-t focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset @[40rem]:group-data-markdown-split:border-s @[40rem]:group-data-markdown-split:border-t-0"
                     onScroll={(event) => {
                       if (
@@ -819,7 +827,7 @@ function WorkspaceFiles({
                       content={text}
                       onOpenReference={openMarkdownReference}
                     />
-                  </div>
+                  </ReadingRegion>
                 )}
               </div>
             ) : (

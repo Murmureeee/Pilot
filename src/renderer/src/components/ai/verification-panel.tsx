@@ -83,7 +83,7 @@ function VerificationOutput({
   const viewport = useRef<HTMLPreElement>(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
-    if (active && follow.current && viewport.current)
+    if (active && output && follow.current && viewport.current)
       viewport.current.scrollTop = viewport.current.scrollHeight;
   }, [active, output]);
   return (
@@ -317,6 +317,7 @@ export function VerificationPanel({
     review.composerId === composerId ? review.verificationTarget : undefined,
   );
   const [selected, setSelected] = useState(target?.runId);
+  const [appliedTarget, setAppliedTarget] = useState(target);
   const [kind, setKind] = useState<VerificationKind>("test");
   const [drafts, setDrafts] = useState<Partial<Record<VerificationKind, string>>>({});
   const [pending, setPending] = useState(false);
@@ -350,11 +351,13 @@ export function VerificationPanel({
       ? latest
       : (current ?? (selectedSummary && { ...selectedSummary, output: "" }));
 
-  useLayoutEffect(() => {
-    if (!target) return;
-    setError("");
-    setSelected(target.runId);
-  }, [target]);
+  if (target !== appliedTarget) {
+    setAppliedTarget(target);
+    if (target) {
+      setError("");
+      setSelected(target.runId);
+    }
+  }
 
   const receive = useCallback((next: VerificationResult): void => {
     const { output: _output, truncated: _truncated, ...run } = next;
@@ -365,8 +368,7 @@ export function VerificationPanel({
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const unsubscribe = window.pi.onAgentEvent((event) => {
+    return window.pi.onAgentEvent((event) => {
       if (event.type === "verification_updated" && event.result.sessionId === composerId)
         receive(event.result);
       if (
@@ -375,6 +377,10 @@ export function VerificationPanel({
       )
         setRetry((value) => value + 1);
     });
+  }, [composerId, receive]);
+
+  useEffect(() => {
+    let active = true;
     void window.pi.sessionVerification(composerId).then(
       (value) => {
         if (!active) return;
@@ -387,9 +393,9 @@ export function VerificationPanel({
     );
     return () => {
       active = false;
-      unsubscribe();
     };
-  }, [composerId, projectDirectory, receive, retry, shell, visible, workingDirectory]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A new execution context, opening the panel or retrying invalidates saved commands and run history.
+  }, [composerId, projectDirectory, retry, shell, visible, workingDirectory]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -413,6 +419,7 @@ export function VerificationPanel({
     return () => {
       active = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Reload the same run after a read retry or refresh of the session.
   }, [composerId, readRetry, retry, selectedId]);
 
   const retryRead = (): void => {
@@ -462,7 +469,7 @@ export function VerificationPanel({
               }
             }}
           >
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("验证类型", locale)}>
+            <fieldset className="flex flex-wrap gap-1.5" aria-label={t("验证类型", locale)}>
               {VERIFICATION_KINDS.map((item) => (
                 <Button
                   key={item}
@@ -475,7 +482,7 @@ export function VerificationPanel({
                   {t(VERIFICATION_LABELS[item], locale)}
                 </Button>
               ))}
-            </div>
+            </fieldset>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <code className="min-w-0 flex-1 basis-28 truncate text-xs" title={command}>
                 {command || t("输入验证命令", locale)}
@@ -546,9 +553,7 @@ export function VerificationPanel({
           </div>
         )}
         {!state && !error && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {t("加载中…", locale)}
-          </p>
+          <output className="block text-xs text-muted-foreground">{t("加载中…", locale)}</output>
         )}
         {state && runs.length === 0 && !selectedId && (
           <p className="text-xs text-muted-foreground">
@@ -608,9 +613,9 @@ export function VerificationPanel({
               </div>
             ) : (
               !error && (
-                <p role="status" className="text-xs text-muted-foreground">
+                <output className="block text-xs text-muted-foreground">
                   {t("加载中…", locale)}
-                </p>
+                </output>
               )
             )}
             <Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>

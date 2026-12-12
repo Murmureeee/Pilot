@@ -33,6 +33,7 @@ export function ComposerRequestCard({
   const descriptionId = useId();
   return (
     <section
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Ctrl+L returns to the active request so keyboard users can review it before acting.
       tabIndex={0}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}

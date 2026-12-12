@@ -41,6 +41,7 @@ import { McpConnectionStatus } from "./mcp-connection-status";
 import { McpOAuthControl } from "./mcp-oauth-control";
 import { PluginPackageDialog } from "./plugin-package-dialog";
 import { ProjectDefaultModel } from "./project-default-model";
+import { ReadingRegion } from "./reading-region";
 import { InstalledExtensionList, ResourceRow } from "./resource-row";
 
 const TRUST_LABELS: Record<ProjectTrustState, string> = {
@@ -214,19 +215,32 @@ function useProjectConfig(composerId: string | null): {
 } {
   const directory = useAgentStore(selectProjectDirectory);
   const [config, setConfig] = useState<ProjectConfigInfo | null>(null);
-  const [error, setError] = useState<string>();
   const [reload, setReload] = useState(0);
+  const [failure, setFailure] = useState<{
+    composerId: string;
+    directory: string;
+    reload: number;
+    message: string;
+  }>();
   const refresh = (): void => setReload((value) => value + 1);
   useEffect(() => {
     if (!composerId || !directory) return;
     let live = true;
-    setError(undefined);
     void window.pi.sessionProjectConfig(composerId).then(
       (data) => {
-        if (live) setConfig(data);
+        if (live) {
+          setConfig(data);
+          setFailure(undefined);
+        }
       },
       (cause: unknown) => {
-        if (live) setError(cause instanceof Error ? cause.message : String(cause));
+        if (live)
+          setFailure({
+            composerId,
+            directory,
+            reload,
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
       },
     );
     const unsubscribe = window.pi.onAgentEvent((event) => {
@@ -241,6 +255,13 @@ function useProjectConfig(composerId: string | null): {
       unsubscribe();
     };
   }, [composerId, directory, reload]);
+  const error =
+    failure &&
+    failure.composerId === composerId &&
+    failure.directory === directory &&
+    failure.reload === reload
+      ? failure.message
+      : undefined;
   return { config: config?.directory === directory ? config : null, error, refresh };
 }
 
@@ -438,7 +459,7 @@ function ProjectConfigDialogBody({
     state.composerId === composerId ? selectProjectGroup(state) : null,
   );
   const waiting = useAgentStore((state) => Boolean(state.pendingProjectTrust));
-  const content = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const setTrust = async (revision: string | null): Promise<void> => {
@@ -471,12 +492,10 @@ function ProjectConfigDialogBody({
           {t("查看此项目声明的技能、MCP 服务、授权规则和验证命令。", locale)}
         </DialogDescription>
       </DialogHeader>
-      <div
+      <ReadingRegion
         ref={content}
-        role="region"
         aria-label={t("项目配置详情", locale)}
-        tabIndex={0}
-        className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-sm px-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-sm px-1"
       >
         {modelProject && (
           <ProjectDefaultModel
@@ -489,12 +508,9 @@ function ProjectConfigDialogBody({
           <div className="grid gap-3">
             <div className="grid gap-0.5 text-sm">
               <p className="font-mono wrap-anywhere">{config.directory}</p>
-              <p
-                className={needsTrust ? PERMISSION_ATTENTION_TEXT : "text-muted-foreground"}
-                role="status"
-              >
+              <output className={needsTrust ? PERMISSION_ATTENTION_TEXT : "text-muted-foreground"}>
                 {t(TRUST_LABELS[config.trust], locale)}
-              </p>
+              </output>
               {config.files.length > 0 && (
                 <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
                   {config.files.join(", ")}
@@ -533,9 +549,9 @@ function ProjectConfigDialogBody({
           </div>
         ) : (
           !loadError && (
-            <p role="status" className="text-sm text-muted-foreground">
+            <output className="block text-sm text-muted-foreground">
               {t("正在读取项目配置…", locale)}
-            </p>
+            </output>
           )
         )}
         {(error || loadError) && (
@@ -543,7 +559,7 @@ function ProjectConfigDialogBody({
             {t("操作失败，请重试。", locale)} {localizeError(error ?? loadError ?? "", locale)}
           </p>
         )}
-      </div>
+      </ReadingRegion>
       <DialogFooter className="flex-row flex-wrap justify-end gap-2">
         <Button
           type="button"

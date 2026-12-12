@@ -118,6 +118,7 @@ export function GitAnnotationEditor({
           }}
         >
           <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain p-1">
+            {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live location contains multiple paragraphs for path and old and new line ranges. */}
             <div role="status" className="shrink-0">
               <GitAnnotationLocation reference={annotation.reference} />
             </div>
@@ -332,9 +333,7 @@ export function GitAnnotationQueue({
               ))}
             </ol>
           ) : (
-            <p role="status" className="text-xs text-muted-foreground">
-              {t("暂无批注", locale)}
-            </p>
+            <output className="block text-xs text-muted-foreground">{t("暂无批注", locale)}</output>
           )}
           {!onAppend && notes.length > 0 && (
             <p className="mt-2 text-xs text-muted-foreground">

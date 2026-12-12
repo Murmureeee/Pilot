@@ -43,11 +43,15 @@ node scripts/verify-windows-ui.mjs --next-turn-queue
 
 ## Windows 桌面场景
 
-构建后，`pnpm verify:windows:ui` 运行完整桌面场景。需要复现或复核特定场景时，向 `node scripts/verify-windows-ui.mjs` 传入下表的一个参数。桌面场景串行运行，脚本使用独立临时配置并在退出时清理。代码改动仍需完整执行第 1–8 步。[场景入口](../../scripts/verify-windows-ui.mjs)
+构建后，`pnpm verify:windows:ui` 不传参数时运行完整桌面场景。参数拼写错误、重复指定或混用分片与专项时，脚本在创建临时目录和启动应用前报错。需要复现或复核特定场景时，向 `node scripts/verify-windows-ui.mjs` 传入下表的一个参数。桌面场景串行运行，脚本使用独立临时配置并在退出时清理。代码改动仍需完整执行第 1–8 步。[场景入口](../../scripts/verify-windows-ui.mjs)
 
 PR 和 `main` 的自动检查在两台 Windows runner 上并行运行 `pnpm verify:windows:ui --shard core` 和 `pnpm verify:windows:ui --shard integrations`。两组覆盖完整场景，涉及重启和恢复的步骤在同一组执行。日志分别记录各场景和 Electron 启停耗时。[CI 配置](../../.github/workflows/windows.yml)
 
 Actions Summary 列出每组最慢的十个场景。失败时查看 `Pilot-desktop-failure-*` 附件中的错误日志和可用的窗口截图，再按失败日志里的命令重跑。本机可用 `PILOT_DESKTOP_FAILURE_DIR` 指定专项的失败证据目录，验收后清理。[桌面场景](../../scripts/verify-windows-ui.mjs)
+
+[设置定位场景](../../scripts/windows-ui/scenarios/settings.mjs)在三种语言、亮暗主题、宽窗和 150% 缩放的窄窗下，按可访问角色核对导航、搜索框、思考强度菜单及语言选项的名称。命令面板另检输入框、按钮、结果列表和选项的名称，以及方向键和重新搜索后选中项与 `aria-activedescendant` 的对应关系。静态检查遇到自定义控件、键盘滚动或显式重试时，先核对实际行为。确需保留的例外限定到单行、单条规则并注明原因。[Oxlint 配置](../../.oxlintrc.json)将失效的豁免视为错误。
+
+对照 955dfe4、e017e24 和当前入口，原有参数均保留，当前 32 个专项都已列入下表。无参数运行的顺序为初始集成组、核心组、剩余集成组。两段集成组同属 `integrations`，核心组属 `core`。分片不打断共享配置的重启场景。[参数与退出测试](../../tests/desktop-runner.test.ts)覆盖非法选项、跨平台限制、Windows 进程号复用与仍在运行的进程。检查并发会话的 MCP 进程时，按每次启动写入的标记逐个核对。若进程号仍存在，只有确认属于标记写入后新启动的进程才接受。
 
 | 范围 | 参数 |
 | --- | --- |
@@ -59,3 +63,12 @@ Actions Summary 列出每组最慢的十个场景。失败时查看 `Pilot-deskt
 | 验证、变更、终端和页面预览 | `--review-workbench`、`--review-resources` |
 | PR 检查与 Git 工作树 | `--pr-checks`、`--worktrees` |
 | 子智能体与待处理请求 | `--subtasks`、`--subtask-controls`、`--pending-actions` |
+| 项目模型与定时任务模型 | `--project-models`、`--scheduled-models` |
+| 导入会话、移动项目与备份迁移 | `--session-import`、`--project-relocation`、`--backup-migration` |
+| 通知历史与任务总览 | `--notification-history`、`--task-overview` |
+| 验证恢复与后台命令结果 | `--verification-recovery`、`--background-command-results` |
+| 图片、待发队列、计划与目标验收 | `--images`、`--next-turn-queue`、`--plan-acceptance`、`--goal-acceptance` |
+| Git 比较、行引用与文件标签菜单 | `--git-comparison`、`--file-line-references`、`--file-tab-context-menu` |
+| 并行工作树与 MCP 恢复 | `--worker-worktrees`、`--mcp-recovery` |
+
+并行会话场景为每个 MCP 子进程单独记录 PID。遇到仍被占用的 Windows PID 时，[进程检查](../../scripts/windows-ui/runner.mts)核对进程创建时间和该子进程写入标记的时间。只有确认 PID 已释放，或现有进程晚于标记启动，才通过退出检查。进程仍在运行或无法核实身份时保留失败。[参数与进程测试](../../tests/desktop-runner.test.ts)

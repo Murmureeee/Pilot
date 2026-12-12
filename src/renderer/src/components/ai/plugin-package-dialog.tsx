@@ -112,9 +112,9 @@ function Inventory({
             );
           })}
           {preview.current && (
-            <p role="status" className="text-xs text-muted-foreground">
+            <output className="block text-xs text-muted-foreground">
               {t("当前已是最新版本。", locale)}
-            </p>
+            </output>
           )}
         </section>
       )}
@@ -381,9 +381,9 @@ export function PluginPackageDialog({
             </div>
           )}
           {busy === "preview" && (
-            <p className="py-2 text-xs text-muted-foreground" role="status">
+            <output className="block py-2 text-xs text-muted-foreground">
               {t(skill ? "正在读取技能…" : "正在读取插件…", locale)}
-            </p>
+            </output>
           )}
           {preview && <Inventory preview={preview} locale={locale} heading={previewHeading} />}
           {empty && (

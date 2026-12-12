@@ -13,6 +13,7 @@ import type { ApprovalMode, PlanDecision, PlanProposal } from "@shared/contract"
 
 import { ComposerRequestCard } from "./composer-request-card";
 import { PlanCriteria, PlanCriteriaEditor } from "./plan-criteria";
+import { ReadingRegion } from "./reading-region";
 import { Response } from "./response";
 
 export function PlanReviewCard({
@@ -273,14 +274,12 @@ export function PlanReviewCard({
               />
             </label>
           )}
-          <div
-            role="region"
+          <ReadingRegion
             aria-label={t("计划内容", locale)}
-            tabIndex={0}
-            className="min-h-16 shrink-0 rounded-md px-2 py-1 text-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="min-h-16 shrink-0 rounded-md px-2 py-1 text-sm wrap-anywhere"
           >
             <Response content={proposal.markdown} />
-          </div>
+          </ReadingRegion>
           <PlanCriteria
             criteria={proposal.criteria ?? []}
             previousCriteria={proposal.revision && (proposal.revision.previousCriteria ?? [])}

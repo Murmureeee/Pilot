@@ -31,6 +31,7 @@ import { DiffMarkdown } from "./diff-markdown";
 import { useDiffView } from "./diff-view-context";
 import { DiffLines } from "./file-diff-preview";
 import { gitDiffContextRows } from "./git-diff-context-gap";
+import { ReadingRegion } from "./reading-region";
 
 function summarizeDiff(diff: FileDiff | null): { added: number; removed: number } | undefined {
   if (!diff || diff.truncated) return undefined;
@@ -183,9 +184,8 @@ export function GitDiffPreview({
         </CodeBlock>
       ) : (
         data?.diff && (
-          <div
-            className="scrollbar-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            tabIndex={0}
+          <ReadingRegion
+            className="scrollbar-thin overflow-x-auto"
             aria-label={t("逐行差异", locale)}
           >
             <DiffLines
@@ -239,7 +239,7 @@ export function GitDiffPreview({
                 </>
               )}
             />
-          </div>
+          </ReadingRegion>
         )
       )}
       {error ? (
@@ -326,6 +326,7 @@ export function GitCheckpointFilePreview({
     return () => {
       active = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A refresh signal invalidates the diff even when the checkpoint and path stay the same.
   }, [checkpointId, path, composerId, refreshToken]);
 
   const review = async (button: HTMLButtonElement, hunks?: number[]): Promise<void> => {
@@ -367,9 +368,8 @@ export function GitCheckpointFilePreview({
   return (
     <div className="min-w-0 border-t border-border" data-git-checkpoint-diff>
       {data?.diff && (
-        <div
-          className="scrollbar-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          tabIndex={0}
+        <ReadingRegion
+          className="scrollbar-thin overflow-x-auto"
           aria-label={t("逐行差异", locale)}
         >
           <DiffLines
@@ -415,7 +415,7 @@ export function GitCheckpointFilePreview({
               ) : null
             }
           />
-        </div>
+        </ReadingRegion>
       )}
       {error && <DiffStatus error message={error} />}
       {data?.conflict && <DiffStatus error message={GIT_ROLLBACK_CONFLICT_LABELS[data.conflict]} />}
@@ -483,14 +483,13 @@ export function GitCheckpointFilePreview({
                 )}
               </DialogDescription>
             </DialogHeader>
-            <div
-              className="min-h-0 overflow-auto rounded-md border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              tabIndex={0}
+            <ReadingRegion
+              className="min-h-0 overflow-auto rounded-md border border-border"
               aria-label={t("预览撤销范围", locale)}
             >
               <DiffLines diff={preview.diff} path={preview.path} />
               {preview.diff.truncated && <DiffStatus message="仅显示部分差异" />}
-            </div>
+            </ReadingRegion>
             <div>
               {applyError && <DiffStatus error message={applyError} />}
               <DialogFooter>

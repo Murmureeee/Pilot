@@ -77,6 +77,7 @@ export function ComposerSuggestions({
       ref={list}
       className="max-h-[min(21rem,50dvh,calc(var(--radix-popover-content-available-height,100dvh)-2px))] overflow-y-auto overscroll-contain p-1"
     >
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The editor retains focus while its active descendant moves through mixed file and command suggestions. */}
       <div id={id} role="listbox" aria-label={label}>
         {options.map(
           (
@@ -106,6 +107,7 @@ export function ComposerSuggestions({
               <div
                 id={id + "-" + index}
                 ref={index === activeIndex ? active : undefined}
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Reference suggestions need an icon, a path and keyboard selection from the editor.
                 role="option"
                 tabIndex={-1}
                 aria-selected={index === activeIndex}
@@ -201,9 +203,9 @@ export function ComposerSuggestions({
         </p>
       )}
       {!error && options.length === 0 && (
-        <p role="status" className="px-2.5 py-1.5 text-xs wrap-anywhere text-muted-foreground">
+        <output className="block px-2.5 py-1.5 text-xs wrap-anywhere text-muted-foreground">
           {feedback}
-        </p>
+        </output>
       )}
     </div>
   );

@@ -1,9 +1,10 @@
 // @env browser
 import { BotIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type JSX } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 
 import { Button } from "@renderer/components/ui/button";
+import { useActiveClock } from "@renderer/hooks/use-active-clock";
 import { SUBAGENTS_RECENT_LIMIT } from "@renderer/lib/constants";
 import { t, useLocale } from "@renderer/lib/i18n";
 import { relativeTime } from "@renderer/lib/relative-time";
@@ -100,7 +101,6 @@ export function SubagentsPanel({
   const [reading] = useState(() => readState(composerId, workingDirectory));
   const selectedId = useStore(reading, (state) => state.selectedId);
   const showAll = useStore(reading, (state) => state.showAllFinished);
-  const [now, setNow] = useState(Date.now);
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const listFocus = useRef<{ id: string; restore: boolean }>(null);
@@ -135,12 +135,7 @@ export function SubagentsPanel({
     : groups.finished.slice(0, SUBAGENTS_RECENT_LIMIT);
   const remaining = groups.finished.length - visibleFinished.length;
 
-  useEffect(() => {
-    if (!active || showDetail) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [active, showDetail]);
+  const now = useActiveClock(active && !showDetail, 30_000);
 
   useLayoutEffect(() => {
     if (!active) return;
@@ -152,6 +147,7 @@ export function SubagentsPanel({
     const viewport = list.current;
     if (!viewport) return;
     const target = listFocus.current;
+    if (target && !target.restore && !showAll) return;
     if (!target || target.restore) viewport.scrollTop = reading.getState().listScrollTop;
     if (!target) return;
     listFocus.current = null;

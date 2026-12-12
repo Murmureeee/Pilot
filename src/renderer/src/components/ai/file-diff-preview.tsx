@@ -20,6 +20,7 @@ import type { FileChangeSummary, FileDiff, FileDiffLine } from "@shared/contract
 
 import { DiffLineRow, ReviewDiffRows } from "./diff-line-row";
 import { useDiffView } from "./diff-view-context";
+import { ReadingRegion } from "./reading-region";
 
 function hunkHeader(lines: FileDiffLine[]): string {
   const before = lines.find((line) => line.before !== undefined)?.before ?? 0;
@@ -155,9 +156,9 @@ export function DiffLines({
             {preferences.fullFile && visible.at(-1) && hunkGap?.(display.length)}
           </>
         ) : (
-          <p role="status" className="px-3 py-2 font-sans text-muted-foreground">
+          <output className="block px-3 py-2 font-sans text-muted-foreground">
             {t("筛选后没有可见变更", locale)}
-          </p>
+          </output>
         )}
       </div>
     );
@@ -243,6 +244,7 @@ export function FileDiffPreview({
     return () => {
       mounted = false;
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must fetch the same change again after a failed preview.
   }, [available, change.id, retry, sessionId]);
 
   const undo = async (): Promise<void> => {
@@ -260,9 +262,8 @@ export function FileDiffPreview({
 
   return (
     <div className="min-w-0 border-t" data-file-diff>
-      <div
+      <ReadingRegion
         className="relative scrollbar-thin overflow-x-auto"
-        tabIndex={diff ? 0 : undefined}
         aria-label={diff ? t("逐行差异", locale) : undefined}
       >
         {diff ? (
@@ -301,21 +302,16 @@ export function FileDiffPreview({
             {t("此文件没有可用的差异预览。", locale)}
           </p>
         ) : (
-          <p
-            role="status"
-            className="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground"
-          >
+          <output className="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground">
             <LoaderCircleIcon aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />
             {t("加载中…", locale)}
-          </p>
+          </output>
         )}
-      </div>
+      </ReadingRegion>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border px-3 py-2">
         <div className="min-w-0 flex-1 text-xs">
           {change.reverted && (
-            <p role="status" className="text-muted-foreground">
-              {t("已撤销", locale)}
-            </p>
+            <output className="block text-muted-foreground">{t("已撤销", locale)}</output>
           )}
           {diff?.truncated && (
             <p className="text-muted-foreground">{t("仅显示部分差异", locale)}</p>

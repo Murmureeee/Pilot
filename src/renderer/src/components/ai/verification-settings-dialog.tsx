@@ -111,7 +111,7 @@ export function VerificationSettingsDialog({
             </div>
           </dl>
           {project.afterTurnSource === "project" && <ProjectConfigSource />}
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("验证类型", locale)}>
+          <fieldset className="flex flex-wrap gap-1.5" aria-label={t("验证类型", locale)}>
             {VERIFICATION_KINDS.map((item) => (
               <Button
                 key={item}
@@ -125,7 +125,7 @@ export function VerificationSettingsDialog({
                 {t(VERIFICATION_LABELS[item], locale)}
               </Button>
             ))}
-          </div>
+          </fieldset>
           <div className="grid gap-1.5">
             <label htmlFor={id} className="text-sm font-medium">
               {t("命令", locale)}

@@ -9,13 +9,14 @@ import {
   HistoryIcon,
   SearchIcon,
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type JSX, type RefObject } from "react";
 
 import { Button } from "@renderer/components/ui/button";
 import { DropdownMenuItem } from "@renderer/components/ui/dropdown-menu";
 import { IconButton } from "@renderer/components/ui/icon-button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@renderer/components/ui/input-group";
 import { TREE_MIN_WIDTH, TREE_MAX_WIDTH } from "@renderer/features/git/constants";
+import type { GitReviewScope } from "@renderer/features/git/review-cache";
 import {
   DeferredDiff,
   DiffNumbers,
@@ -45,6 +46,7 @@ import { referenceName } from "@renderer/lib/workspace-links";
 import { selectWorkspaceRun, useAgentStore } from "@renderer/stores/agent";
 import { useGitAnnotationStore } from "@renderer/stores/git-annotations";
 import type {
+  GitComparisonView,
   GitChangesView,
   GitCommitResult,
   GitComparisonRequest,
@@ -66,8 +68,7 @@ import { GitPullRequestChecksButton } from "./git-pull-request-checks";
 import { ResourceRow } from "./resource-row";
 import { ReviewFileTreeToggle, ReviewPageToolbar } from "./review-page-toolbar";
 
-const rangeReadings = new Map<string, RangeReading>();
-function readRange(key: string): RangeReading {
+function readRange(rangeReadings: ReadonlyMap<string, RangeReading>, key: string): RangeReading {
   return (
     rangeReadings.get(key) ?? {
       expanded: new Set(),
@@ -79,7 +80,66 @@ function readRange(key: string): RangeReading {
   );
 }
 
+function useRangeReading(
+  rangeReadings: Map<string, RangeReading>,
+  rangeKey: string,
+  range: GitChangesRange,
+  view: GitChangesView | null | undefined,
+  comparisonView: GitComparisonView | undefined,
+  scroller: RefObject<HTMLDivElement | null>,
+): { reading: RangeReading; removed: boolean } {
+  const [removedFromRange, setRemovedFromRange] = useState<string>();
+  const areaRange = GIT_CHANGE_AREAS.find((area) => area === range);
+  const checkpoint = range === "checkpoint" ? view?.checkpoint : undefined;
+  // Reconcile only a fresh review. A staged file may move between areas before the next refresh.
+  const reconciliation = useMemo(() => {
+    if (!view?.changes && !comparisonView) return;
+    const visibleKeys = new Set(
+      comparisonView
+        ? comparisonView.changes.map(({ path }) => gitFileKey({ path, area: "comparison" }))
+        : checkpoint
+          ? checkpoint.files.map(({ path }) => "checkpoint:" + checkpoint.id + ":" + path)
+          : view?.changes?.filter(({ area }) => !areaRange || areaRange === area).map(gitFileKey),
+    );
+    const previous = rangeReadings.get(rangeKey);
+    const current = previous ?? readRange(rangeReadings, rangeKey);
+    const comparisonRevision = comparisonView && `${comparisonView.before}:${comparisonView.after}`;
+    if (comparisonRevision && current.comparisonRevision !== comparisonRevision) {
+      return {
+        previous,
+        next: {
+          ...current,
+          comparisonRevision,
+          expanded: visibleKeys,
+          reviewed: new Set<string>(),
+          scrollTop: 0,
+        },
+        reset: true,
+        removed: false,
+      };
+    }
+    const expanded = new Set([...current.expanded].filter((key) => visibleKeys.has(key)));
+    const reviewed = new Set([...(current.reviewed ?? [])].filter((key) => visibleKeys.has(key)));
+    const removed = expanded.size !== current.expanded.size;
+    if (!removed && reviewed.size === (current.reviewed?.size ?? 0)) return;
+    return { previous, next: { ...current, expanded, reviewed }, reset: false, removed };
+  }, [areaRange, checkpoint, comparisonView, rangeKey, rangeReadings, view]);
+  const pendingReading =
+    reconciliation && reconciliation.previous === rangeReadings.get(rangeKey)
+      ? reconciliation
+      : undefined;
+  const reading = pendingReading?.next ?? readRange(rangeReadings, rangeKey);
+  if (pendingReading?.removed && removedFromRange !== rangeKey) setRemovedFromRange(rangeKey);
+  useLayoutEffect(() => {
+    if (!pendingReading) return;
+    rangeReadings.set(rangeKey, pendingReading.next);
+    if (pendingReading.reset) scroller.current?.scrollTo({ top: 0 });
+  }, [rangeKey, rangeReadings, pendingReading, scroller]);
+  return { reading, removed: removedFromRange === rangeKey };
+}
+
 export function GitChangesPanel({
+  scope,
   composerId,
   workingDirectory,
   active,
@@ -91,6 +151,7 @@ export function GitChangesPanel({
   canShowTurn,
   onAppendAnnotations,
 }: {
+  scope: GitReviewScope;
   composerId: string;
   workingDirectory: string | null;
   active: boolean;
@@ -113,7 +174,6 @@ export function GitChangesPanel({
   const drag = useRef<{ x: number; width: number }>(null);
   const [revision, setRevision] = useState(0);
   const [pullRequestRevision, setPullRequestRevision] = useState(0);
-  const [removedFromRange, setRemovedFromRange] = useState<string>();
   const [commit, setCommit] = useState<GitCommitResult>();
   const [annotation, setAnnotation] = useState<GitAnnotationSource>();
   const [checkpointSummaries, setCheckpointSummaries] = useState<
@@ -127,7 +187,12 @@ export function GitChangesPanel({
   }>();
   const panel = useRef<HTMLDivElement>(null);
   const annotationScope = JSON.stringify([composerId, workingDirectory]);
+  const rangeReadings = comparison ? scope.comparisons : scope.ranges;
   const rangeKey = JSON.stringify([composerId, workingDirectory, range, comparison]);
+
+  useLayoutEffect(() => {
+    if (comparison) scope.comparisons.touch(rangeKey);
+  }, [comparison, rangeKey, scope]);
 
   const currentComparison = useGitComparison(
     active,
@@ -137,12 +202,10 @@ export function GitChangesPanel({
     revision,
   );
   const comparisonView = currentComparison?.view;
-  const reading = readRange(rangeKey);
   const updateReading = (patch: Partial<RangeReading>): void => {
-    rangeReadings.set(rangeKey, { ...readRange(rangeKey), ...patch });
+    rangeReadings.set(rangeKey, { ...readRange(rangeReadings, rangeKey), ...patch });
     redraw((value) => value + 1);
   };
-  const treeOnly = compact && reading.treeOpen;
   const busy = useAgentStore((state) => selectWorkspaceRun(state) !== null);
   const showCheckpoint = range === "checkpoint";
   const live = !comparison && range !== "history" && !showCheckpoint;
@@ -161,6 +224,15 @@ export function GitChangesPanel({
   const changes = view?.changes;
   const checkpoint = showCheckpoint ? view?.checkpoint : undefined;
   const areaRange = GIT_CHANGE_AREAS.find((area) => area === range);
+  const { reading, removed } = useRangeReading(
+    rangeReadings,
+    rangeKey,
+    range,
+    view,
+    comparisonView,
+    scroller,
+  );
+  const treeOnly = compact && reading.treeOpen;
   const groupedChanges: { area: GitReviewFile["area"]; files: GitReviewFile[] }[] = comparison
     ? [
         {
@@ -191,38 +263,6 @@ export function GitChangesPanel({
     : filteredGroups.some(({ files }) => files.length > 0);
   const ready = comparison ? Boolean(currentComparison) : view !== undefined;
 
-  useEffect(() => {
-    if (!view?.changes && !comparisonView) return;
-    const visibleKeys = new Set(
-      comparisonView
-        ? comparisonView.changes.map(({ path }) => gitFileKey({ path, area: "comparison" }))
-        : showCheckpoint && checkpoint
-          ? checkpoint.files.map(({ path }) => "checkpoint:" + checkpoint.id + ":" + path)
-          : view?.changes?.filter(({ area }) => !areaRange || areaRange === area).map(gitFileKey),
-    );
-    const current = readRange(rangeKey);
-    const comparisonRevision = comparisonView && `${comparisonView.before}:${comparisonView.after}`;
-    if (comparisonRevision && current.comparisonRevision !== comparisonRevision) {
-      rangeReadings.set(rangeKey, {
-        ...current,
-        comparisonRevision,
-        expanded: visibleKeys,
-        reviewed: new Set(),
-        scrollTop: 0,
-      });
-      if (scroller.current) scroller.current.scrollTop = 0;
-      redraw((value) => value + 1);
-      return;
-    }
-    const expanded = new Set([...current.expanded].filter((key) => visibleKeys.has(key)));
-    const reviewed = new Set([...(current.reviewed ?? [])].filter((key) => visibleKeys.has(key)));
-    if (expanded.size === current.expanded.size && reviewed.size === (current.reviewed?.size ?? 0))
-      return;
-    rangeReadings.set(rangeKey, { ...current, expanded, reviewed });
-    if (expanded.size !== current.expanded.size) setRemovedFromRange(rangeKey);
-    redraw((value) => value + 1);
-  }, [areaRange, checkpoint, comparisonView, rangeKey, showCheckpoint, view]);
-
   useLayoutEffect(() => {
     if (!active || !panel.current) return;
     const element = panel.current;
@@ -237,7 +277,7 @@ export function GitChangesPanel({
   useLayoutEffect(() => {
     const viewport = scroller.current;
     if (!active || !ready || treeOnly || !viewport || !scrollContents.current) return;
-    const target = readRange(rangeKey).scrollTop;
+    const target = readRange(rangeReadings, rangeKey).scrollTop;
     restoringScroll.current = target > 0;
     const restore = (): void => {
       if (!restoringScroll.current) return;
@@ -253,13 +293,13 @@ export function GitChangesPanel({
       restoringScroll.current = false;
       observer.disconnect();
     };
-  }, [active, rangeKey, ready, treeOnly]);
+  }, [active, rangeKey, rangeReadings, ready, treeOnly]);
 
   const navigateToFile = (key: string, clearFilter = false): void => {
     updateReading({
       selectedKey: key,
       ...(clearFilter ? { filter: "" } : {}),
-      expanded: new Set(readRange(rangeKey).expanded).add(key),
+      expanded: new Set(readRange(rangeReadings, rangeKey).expanded).add(key),
       ...(compact ? { treeOpen: false } : {}),
     });
     requestAnimationFrame(() => {
@@ -301,7 +341,11 @@ export function GitChangesPanel({
     changes,
     liveChanges: liveReview.view?.changes,
     onStaged: (selection) => {
-      const expanded = expandedAfterStaging(readRange(rangeKey).expanded, selection, areaRange);
+      const expanded = expandedAfterStaging(
+        readRange(rangeReadings, rangeKey).expanded,
+        selection,
+        areaRange,
+      );
       updateReading({ expanded });
     },
     refresh,
@@ -309,13 +353,13 @@ export function GitChangesPanel({
   const changeRange = (next: GitChangesRange): void => {
     if (scroller.current && !treeOnly)
       rangeReadings.set(rangeKey, {
-        ...readRange(rangeKey),
+        ...readRange(rangeReadings, rangeKey),
         scrollTop: scroller.current.scrollTop,
       });
     onRangeChange(next);
   };
   const toggle = (key: string): void => {
-    const expanded = new Set(readRange(rangeKey).expanded);
+    const expanded = new Set(readRange(rangeReadings, rangeKey).expanded);
     if (expanded.has(key)) expanded.delete(key);
     else expanded.add(key);
     updateReading({ expanded });
@@ -561,7 +605,7 @@ export function GitChangesPanel({
                   onBranchChanged={() => {
                     refreshPullRequest();
                     for (const available of rangeOptions) {
-                      rangeReadings.delete(
+                      scope.ranges.delete(
                         JSON.stringify([composerId, workingDirectory, available, null]),
                       );
                     }
@@ -634,7 +678,7 @@ export function GitChangesPanel({
             onScroll={(event) => {
               if (!active || !ready || restoringScroll.current) return;
               rangeReadings.set(rangeKey, {
-                ...readRange(rangeKey),
+                ...readRange(rangeReadings, rangeKey),
                 scrollTop: event.currentTarget.scrollTop,
               });
             }}
@@ -647,13 +691,10 @@ export function GitChangesPanel({
             className="min-h-0 min-w-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain"
           >
             <div ref={scrollContents}>
-              {removedFromRange === rangeKey && (
-                <p
-                  role="status"
-                  className="border-b border-border/65 px-3 py-2 text-xs text-muted-foreground"
-                >
+              {removed && (
+                <output className="block border-b border-border/65 px-3 py-2 text-xs text-muted-foreground">
                   {t("部分文件已从当前变更范围移除。", locale)}
-                </p>
+                </output>
               )}
               {checkpoint && filteredHasFiles ? (
                 <ul aria-label={t("任务检查点", locale)} data-git-checkpoint>
@@ -879,9 +920,9 @@ export function GitChangesPanel({
                 })
               ) : (
                 !(error || changes === null) && (
-                  <p role="status" className="px-3 py-4 text-xs text-muted-foreground">
+                  <output className="block px-3 py-4 text-xs text-muted-foreground">
                     {t(filter && hasFiles ? "没有匹配的文件" : emptyMessage, locale)}
-                  </p>
+                  </output>
                 )
               )}
             </div>
@@ -899,6 +940,7 @@ export function GitChangesPanel({
           >
             {!compact && (
               <div
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- This adjustable splitter exposes a width and supports both arrow keys and pointer drag.
                 role="separator"
                 aria-label={t("调整文件目录宽度", locale)}
                 aria-orientation="vertical"
@@ -990,9 +1032,9 @@ export function GitChangesPanel({
                 )
               )}
               {!filteredHasFiles && (
-                <p role="status" className="px-1.5 py-1 text-xs text-muted-foreground">
+                <output className="block px-1.5 py-1 text-xs text-muted-foreground">
                   {t(filter && hasFiles ? "没有匹配的文件" : emptyMessage, locale)}
-                </p>
+                </output>
               )}
             </div>
           </aside>
@@ -1017,23 +1059,22 @@ export function GitChangesPanel({
               </div>
             )}
             {commit && (
-              <div
-                role="status"
+              <output
                 data-git-commit={commit.commit}
                 className="flex basis-full items-start gap-1.5 text-xs text-success"
               >
                 <CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                <div className="min-w-0">
-                  <p className="wrap-anywhere">
+                <span className="min-w-0">
+                  <span className="block wrap-anywhere">
                     {commit.branch
                       ? t("已提交到 {0}", locale, [commit.branch])
                       : t("已提交到游离 HEAD", locale)}
-                  </p>
-                  <p className="font-mono break-all text-muted-foreground select-all">
+                  </span>
+                  <span className="block font-mono break-all text-muted-foreground select-all">
                     {commit.commit}
-                  </p>
-                </div>
-              </div>
+                  </span>
+                </span>
+              </output>
             )}
           </div>
         )}

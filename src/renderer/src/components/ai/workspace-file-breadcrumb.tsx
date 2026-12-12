@@ -206,6 +206,7 @@ export function WorkspaceFileBreadcrumb({
     if (openSegment === undefined || !content.current) return;
     content.current.scrollTop = 0;
     content.current.focus({ preventScroll: true });
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Picking a hidden breadcrumb replaces the contents of the same open popover.
   }, [openSegment, overflowPick]);
 
   function renderSegment(

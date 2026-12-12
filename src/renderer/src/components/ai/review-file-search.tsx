@@ -117,6 +117,7 @@ function FileSearch({
   }
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape and arrow navigation work across the query and result controls as one search.
     <form
       className="grid min-w-0 gap-1.5"
       onSubmit={(event) => void submit(event)}
@@ -150,6 +151,7 @@ function FileSearch({
         </InputGroupAddon>
         <InputGroupInput
           ref={focusRef}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The editable path or URL controls an asynchronous file and folder popup.
           role="combobox"
           aria-label={label}
           aria-autocomplete="list"
@@ -182,6 +184,7 @@ function FileSearch({
         <div
           ref={list}
           id={listId}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The query retains focus while navigating file rows and the load-more row.
           role="listbox"
           aria-label={t("文件搜索结果", locale)}
           className="grid max-h-48 min-w-0 content-start gap-0.5 overflow-auto overscroll-contain rounded-md border p-1 text-xs"
@@ -191,6 +194,7 @@ function FileSearch({
               type="button"
               key={entry.path}
               id={listId + "-" + index}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Each path includes its icon and directory and can be selected with Enter in the query.
               role="option"
               tabIndex={-1}
               aria-selected={index === selection}
@@ -210,6 +214,7 @@ function FileSearch({
             <button
               type="button"
               id={listId + "-" + entries.length}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Load more is reachable by the same arrows as file matches while typing.
               role="option"
               tabIndex={-1}
               aria-selected={selection === entries.length}
@@ -236,7 +241,7 @@ function FileSearch({
         </p>
       )}
       {search && !error && !showOptions && (
-        <p role="status" className="text-xs text-muted-foreground">
+        <output className="block text-xs text-muted-foreground">
           {t(
             !workingDirectory
               ? "请先选择工作目录。"
@@ -245,7 +250,7 @@ function FileSearch({
                 : "没有匹配的文件。请调整关键词。",
             locale,
           )}
-        </p>
+        </output>
       )}
     </form>
   );

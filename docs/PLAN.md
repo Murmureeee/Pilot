@@ -18,13 +18,13 @@
 
 - [x] **P0 · 会话数据可靠性。** [故障注入与 Windows 专项](./history/2026-12.md#engineering-recovery)。 注入索引写入失败、部分文件操作失败和意外退出，重启后索引、正文、草稿、图片及待发队列一致。复核分叉、批量归档、工作树关联、备份恢复的多文件失败路径。[会话测试](../tests/session-store.test.ts) · [备份规格](./spec/backup-migration.md)
 - [x] **P1 · 会话加载。** [Windows 实测](./history/2026-12.md#engineering-render)。 未缓存的历史转录首次打开只解析一次，普通切换只传一次完整快照。验证切换与流式增量的顺序、旧图片打开、搜索、分叉和回退；用相同消息和附件比较耗时、快照大小与内存。[性能规格](./spec/session-performance.md)
-- [ ] **P1 · 静态检查与桌面测试。** 自研组件、工具函数、Hooks 纳入 Oxlint 与 Knip，约束渲染层依赖方向。桌面场景按功能拆分，保持重启组、分片、参数和失败证据可用。明确 Linux 本机与 Windows 验收入口。[桌面验证](./engineering/desktop.md)
+- [x] **P1 · 静态检查与桌面测试。** [Windows 全量及专项验收](./history/2026-12.md#engineering-desktop)。 自研组件、工具函数、Hooks 纳入 Oxlint 与 Knip，约束渲染层依赖方向。桌面场景按功能拆分，保持重启组、分片、参数和失败证据可用。明确 Linux 本机与 Windows 验收入口。[桌面验证](./engineering/desktop.md)
 - [x] **P1 · 文档与协作。** [分区治理与更新矩阵验收](./history/2026-12.md#engineering-docs)。 从路线图定位下一步，从设计索引直达页面规范；旧书签可查，月度记录、历史专项与现行规则分开。按目录查工程规则，验证本地链接与锚点。[开发文档](./README.md) · [架构决策](./adr/README.md)
 - [x] **P1 · 模块与契约。** [宿主及存储已验](./history/2026-12.md#engineering-host)。 [IPC 契约与回执已验](./history/2026-12.md#engineering-ipc)。按会话、队列、Git、工作树、目标拆分宿主与存储职责，分离运行阶段；按领域组织 IPC，约束请求和返回类型，检查注册及桥接完整性。保留参数校验、权限门和用量快照语义。[系统边界](./architecture/README.md)
 - [ ] **P1 · 渲染与长期使用。** 业务组件、类型和常量就近维护。测量历史行复用、按帧合并、订阅范围、图片按需取用与缓存上限，复核连续切换、搜索和休眠恢复。评估索引查询、用量增量计算、转录整理和同步 I/O，验证旧数据、分叉去重及损坏隔离。[性能取舍](./adr/0005-desktop-performance.md)
 - [x] **P1 · 性能回归。** [工具与基准](./history/2026-12.md#engineering-trends)及[远端矩阵](./history/2026-12.md#engineering-matrix)已验。 对冷启动、消息增量、长短会话、文件搜索、图片、用量与内存保留可对照的基线；记录脱敏的耗时、传输体积与事件循环延迟。区分 PR 快检、定期和发行前基准，先记录趋势再定阻断阈值。[性能脚本](../scripts/verify-windows-performance.mjs)
 - [x] **P1 · 存储管理。** [统计、确认与保护范围已验](./history/2026-12.md#engineering-storage)。 查看附件、日志与缓存分类占用，预览并确认清理可再生成的数据，保护历史、草稿与恢复文件。
-- [ ] **P2 · 日常维护。** 核对三种语言的键与占位符、键盘与无障碍，明确开发工具版本。按发行跟踪依赖维护状态、许可证、安装包体积与升级兼容性。
+- [x] **P2 · 日常维护。** [语言与存储](./history/2026-12.md#engineering-storage)、[可访问性](./history/2026-12.md#engineering-desktop)和[工具与维护](./history/2026-12.md#engineering-trends)已验。 核对三种语言的键与占位符、键盘与无障碍，明确开发工具版本。按发行跟踪依赖维护状态、许可证、安装包体积与升级兼容性。
 
 ## 发行待办
 

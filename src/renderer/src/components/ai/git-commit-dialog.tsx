@@ -88,9 +88,7 @@ export function GitCommitDialog({
     >
       <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
         {selections.length > 0 && (
-          <span className="sr-only" role="status">
-            {t("已选 {0} 个文件", locale, [selections.length])}
-          </span>
+          <output className="sr-only">{t("已选 {0} 个文件", locale, [selections.length])}</output>
         )}
         <DialogTrigger
           render={<Button ref={trigger} variant="ghost" size="icon-sm" className="rounded-full" />}

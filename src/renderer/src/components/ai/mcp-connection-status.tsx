@@ -29,18 +29,17 @@ export function McpConnectionStatus({
       data-mcp-connection-failure={failure}
       className="text-xs wrap-anywhere"
     >
-      <p
-        role="status"
+      <output
         className={
           status === "error"
-            ? "text-destructive"
+            ? "block text-destructive"
             : status === "connected"
-              ? "text-success"
-              : "text-muted-foreground"
+              ? "block text-success"
+              : "block text-muted-foreground"
         }
       >
         {t(label, locale)}
-      </p>
+      </output>
       {error && <p className="text-muted-foreground">{localizeError(error, locale)}</p>}
     </div>
   );

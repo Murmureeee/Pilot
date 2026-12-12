@@ -227,9 +227,9 @@ export function FileChangesNavigator({
             onSelect={onSelect}
           />
         ) : (
-          <p role="status" className="px-1.5 py-2 text-xs text-muted-foreground">
+          <output className="block px-1.5 py-2 text-xs text-muted-foreground">
             {t("没有匹配的文件", locale)}
-          </p>
+          </output>
         )}
       </div>
     </nav>
